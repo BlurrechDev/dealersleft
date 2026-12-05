@@ -1,0 +1,12 @@
+{
+  "name": "cardtable",
+  "version": "1.0.0",
+  "description": "Poker, Hearts and Bridge in the browser: against the computer, or with friends over the network.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/sim.js"
+  },
+  "engines": { "node": ">=18" }
+}

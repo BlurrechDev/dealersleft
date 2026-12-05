@@ -1,0 +1,295 @@
+// Hearts for 3 or 4 players. "American" and "British" (Black Maria) are presets over a set of
+// independent rule options, so any mix of opening lead, heart-leading and passing rules can be played.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
+  else (root.CT = root.CT || {}).hearts = factory(root.CT.cards);
+})(typeof self !== 'undefined' ? self : this, function (C) {
+  'use strict';
+  const { rv } = C;
+
+  const PRESETS = {
+    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: true, moon: false },
+  };
+  const PASS_MODES = {
+    rotate4: ['left', 'right', 'across', 'hold'],
+    rotate3: ['left', 'right', 'across'],
+    rotate2: ['left', 'right'],
+    left: ['left'], right: ['right'], across: ['across'], none: ['hold'],
+  };
+  const defaults = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS.american);
+
+  function normalise(opts) {
+    opts = opts || {};
+    const o = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS[opts.style] || PRESETS.american, opts);
+    o.players = o.players === 3 ? 3 : 4;
+    o.passCount = Math.max(1, Math.min(4, Math.floor(o.passCount) || 3));
+    if (!PASS_MODES[o.passMode]) o.passMode = 'rotate4';
+    o.target = Math.max(10, Math.floor(o.target) || 100);
+    return o;
+  }
+
+  function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
+
+  function points(s, card) {
+    if (card[1] === 'H') return 1;
+    if (card === 'QS') return 13;
+    if (s.opts.spades) { if (card === 'KS') return 10; if (card === 'AS') return 7; }
+    return 0;
+  }
+
+  function create(opts, names, rng) {
+    opts = normalise(opts);
+    rng = rng || Math.random;
+    const n = names.length;
+    const s = {
+      game: 'hearts', opts, names, n, rng, log: [],
+      scores: new Array(n).fill(0), dealer: Math.floor(rng() * n), handNo: 0,
+    };
+    deal(s);
+    return s;
+  }
+
+  function passDirection(s) {
+    let seq = PASS_MODES[s.opts.passMode];
+    if (s.n === 3) seq = seq.filter((d) => d !== 'across');
+    if (!seq.length) seq = ['hold'];
+    return seq[(s.handNo - 1) % seq.length];
+  }
+
+  function deal(s) {
+    s.handNo++;
+    let deck = C.deck();
+    // Three players: drop one low card so the deck divides evenly, keeping the 2♣ if it has to lead.
+    if (s.n === 3) deck = deck.filter((c) => c !== (s.opts.firstLead === 'twoClubs' ? '2D' : '2C'));
+    C.shuffle(deck, s.rng);
+    const per = deck.length / s.n;
+    s.hands = [];
+    for (let i = 0; i < s.n; i++) s.hands.push(C.sortHand(deck.slice(i * per, (i + 1) * per)));
+    s.taken = s.hands.map(() => []);
+    s.trick = []; s.trickNo = 0; s.trickWinner = null; s.lastTrick = null;
+    s.heartsBroken = false; s.handResult = null; s.auto = 0;
+    s.received = s.hands.map(() => null);
+    s.passDir = passDirection(s);
+    if (s.passDir === 'hold') {
+      log(s, `Hand ${s.handNo}: No Passing`);
+      startPlay(s);
+    } else {
+      s.phase = 'pass'; s.turn = null;
+      s.passSel = s.hands.map(() => null);
+      log(s, `Hand ${s.handNo}: Pass ${s.opts.passCount} ${s.passDir.charAt(0).toUpperCase() + s.passDir.slice(1)}`);
+    }
+  }
+
+  function startPlay(s) {
+    s.phase = 'play';
+    s.leader = s.opts.firstLead === 'twoClubs'
+      ? s.hands.findIndex((h) => h.includes('2C'))
+      : (s.dealer + 1) % s.n;
+    s.turn = s.leader;
+  }
+
+  function legal(s, seat) {
+    const hand = s.hands[seat], o = s.opts;
+    const first = s.trickNo === 0;
+    const clean = (cards) => { // no penalty cards on the first trick, unless there is nothing else
+      if (!(first && o.safeFirstTrick)) return cards;
+      const safe = cards.filter((c) => !points(s, c));
+      return safe.length ? safe : cards;
+    };
+    if (!s.trick.length) {
+      if (first && o.firstLead === 'twoClubs') return ['2C'];
+      let cards = hand.slice();
+      if (o.heartsLead === 'broken' && !s.heartsBroken) {
+        const other = cards.filter((c) => c[1] !== 'H');
+        if (other.length) cards = other;
+      }
+      return clean(cards);
+    }
+    const follow = hand.filter((c) => c[1] === s.trick[0].card[1]);
+    return clean(follow.length ? follow : hand.slice());
+  }
+
+  function act(s, seat, a) {
+    if (a.type === 'pass') {
+      if (s.phase !== 'pass' || s.passSel[seat]) throw new Error('You cannot pass cards now');
+      const cards = Array.from(new Set(a.cards || []));
+      if (cards.length !== s.opts.passCount || !cards.every((c) => s.hands[seat].includes(c))) {
+        throw new Error(`Choose ${s.opts.passCount} cards to pass`);
+      }
+      s.passSel[seat] = cards;
+      if (s.passSel.every(Boolean)) exchange(s);
+      return;
+    }
+    if (a.type === 'play') {
+      if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
+      if (!legal(s, seat).includes(a.card)) throw new Error('You cannot play that card');
+      s.hands[seat].splice(s.hands[seat].indexOf(a.card), 1);
+      s.trick.push({ seat, card: a.card });
+      if (a.card[1] === 'H' && !s.heartsBroken) { s.heartsBroken = true; log(s, 'Hearts Are Broken'); }
+      if (s.trick.length === s.n) {
+        s.trickWinner = C.trickWinner(s.trick, null).seat;
+        s.turn = null; s.auto = 1300;
+      } else {
+        s.turn = (seat + 1) % s.n;
+      }
+      return;
+    }
+    throw new Error('Unknown action');
+  }
+
+  function exchange(s) {
+    const off = { left: 1, right: s.n - 1, across: 2 }[s.passDir];
+    for (let i = 0; i < s.n; i++) s.hands[i] = s.hands[i].filter((c) => !s.passSel[i].includes(c));
+    for (let i = 0; i < s.n; i++) {
+      const to = (i + off) % s.n;
+      s.hands[to].push(...s.passSel[i]);
+      s.received[to] = s.passSel[i].slice();
+    }
+    s.hands.forEach((h) => C.sortHand(h));
+    s.passSel = null;
+    startPlay(s);
+  }
+
+  // Timed step after a trick is complete: gather it in and lead to the next.
+  function advance(s) {
+    s.auto = 0;
+    const w = s.trickWinner;
+    const cards = s.trick.map((t) => t.card);
+    s.taken[w].push(...cards);
+    const pts = cards.reduce((t, c) => t + points(s, c), 0);
+    if (pts) log(s, `${s.names[w]} Takes ${pts} Point${pts === 1 ? '' : 's'}`);
+    s.lastTrick = { cards: s.trick, winner: w };
+    s.trick = []; s.trickWinner = null; s.trickNo++;
+    if (s.hands[0].length) { s.leader = s.turn = w; return; }
+    scoreHand(s);
+  }
+
+  function handPoints(s) { return s.taken.map((cards) => cards.reduce((t, c) => t + points(s, c), 0)); }
+
+  function scoreHand(s) {
+    let pts = handPoints(s);
+    const total = pts.reduce((a, b) => a + b, 0);
+    let moon = null;
+    if (s.opts.moon) {
+      const shooter = pts.findIndex((p) => p === total && total > 0);
+      if (shooter >= 0) { moon = shooter; pts = pts.map((p, i) => (i === shooter ? 0 : total)); log(s, `${s.names[shooter]} Shoots the Moon!`); }
+    }
+    pts.forEach((p, i) => { s.scores[i] += p; });
+    s.handResult = { points: pts, moon };
+    s.turn = null;
+    if (s.scores.some((x) => x >= s.opts.target)) {
+      const best = Math.min(...s.scores);
+      s.winners = s.scores.map((x, i) => (x === best ? i : -1)).filter((i) => i >= 0);
+      s.phase = 'gameOver';
+      log(s, `${s.winners.map((i) => s.names[i]).join(' and ')} Win${s.winners.length > 1 ? '' : 's'} the Game`);
+    } else {
+      s.phase = 'handOver';
+    }
+  }
+
+  function next(s) {
+    if (s.phase !== 'handOver') return;
+    s.dealer = (s.dealer + 1) % s.n;
+    deal(s);
+  }
+
+  function pending(s) {
+    if (s.phase === 'pass') return s.passSel.map((p, i) => (p ? -1 : i)).filter((i) => i >= 0);
+    if (s.phase === 'play' && s.turn != null) return [s.turn];
+    return [];
+  }
+
+  function view(s, seat) {
+    const mine = seat >= 0 && seat < s.n;
+    return {
+      game: 'hearts', phase: s.phase, opts: s.opts, n: s.n, handNo: s.handNo, dealer: s.dealer,
+      hand: mine ? s.hands[seat] : [], counts: s.hands.map((h) => h.length),
+      passDir: s.passDir, passCount: s.opts.passCount,
+      passed: s.phase === 'pass' && mine ? !!s.passSel[seat] : false,
+      waitingOn: s.phase === 'pass' ? pending(s) : [],
+      received: mine && s.phase === 'play' && s.trickNo === 0 ? s.received[seat] : null,
+      trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, turn: s.turn,
+      legal: mine && s.phase === 'play' && s.turn === seat ? legal(s, seat) : null,
+      scores: s.scores, handPoints: handPoints(s), heartsBroken: s.heartsBroken,
+      handResult: s.handResult, lastTrick: s.lastTrick, winners: s.winners || null,
+      log: s.log.slice(-40),
+    };
+  }
+
+  // ---------- bot ----------
+
+  function botPass(s, seat) {
+    const hand = s.hands[seat];
+    const len = {}; for (const c of hand) len[c[1]] = (len[c[1]] || 0) + 1;
+    const lowSpades = hand.filter((c) => c[1] === 'S' && rv(c) < 12).length;
+    const danger = (c) => {
+      const r = rv(c);
+      if (c === 'QS') return lowSpades >= 4 ? 20 : 100;
+      if (c === 'AS' || c === 'KS') return s.opts.spades ? 95 : (lowSpades >= 3 ? 30 : 85);
+      let d = r * 2;
+      if (c[1] === 'H') d += r >= 10 ? 14 : 2;
+      if (c[1] !== 'S' && len[c[1]] <= 2) d += 12; // emptying a short suit gives room to discard later
+      if (c[1] === 'S') d -= 10; // low spades guard against the queen
+      return d;
+    };
+    return hand.slice().sort((a, b) => danger(b) - danger(a)).slice(0, s.opts.passCount);
+  }
+
+  function botPlay(s, seat) {
+    const cards = legal(s, seat);
+    if (cards.length === 1) return cards[0];
+    const pen = (c) => points(s, c);
+    const byRank = (a, b) => rv(a) - rv(b);
+    const played = new Set();
+    for (const t of s.taken) for (const c of t) played.add(c);
+    const queenOut = !played.has('QS') && !s.hands[seat].includes('QS');
+
+    if (!s.trick.length) {
+      // Lead low. Low spades are good for drawing out the queen; high spades are not while she is out.
+      const score = (c) => {
+        let v = rv(c);
+        if (c[1] === 'S') v += queenOut ? (rv(c) > 12 ? 20 : -3) : 0;
+        if (c === 'QS') v += 30;
+        if (c[1] === 'H') v += 1;
+        return v;
+      };
+      return cards.slice().sort((a, b) => score(a) - score(b))[0];
+    }
+
+    const suit = s.trick[0].card[1];
+    if (cards[0][1] === suit) {
+      const top = Math.max(...s.trick.filter((t) => t.card[1] === suit).map((t) => rv(t.card)));
+      const under = cards.filter((c) => rv(c) < top).sort(byRank);
+      if (under.length) {
+        const worst = under.filter(pen).sort((a, b) => pen(b) - pen(a))[0];
+        return worst && pen(worst) > 1 ? worst : under[under.length - 1];
+      }
+      const trickPts = s.trick.reduce((t, x) => t + pen(x.card), 0);
+      const last = s.trick.length === s.n - 1;
+      const clean = cards.filter((c) => pen(c) <= 1).sort(byRank);
+      const pool = clean.length ? clean : cards.slice().sort(byRank);
+      // Forced to win: shed a high card if the trick is harmless and nobody plays after, else stay low.
+      return last && trickPts === 0 ? pool[pool.length - 1] : pool[0];
+    }
+
+    // Void in the suit led: throw the most dangerous card.
+    const dump = (c) => {
+      if (pen(c) > 1) return 100 + pen(c);
+      if (c[1] === 'S' && rv(c) > 12 && queenOut) return 90;
+      if (c[1] === 'H') return 50 + rv(c);
+      return rv(c);
+    };
+    return cards.slice().sort((a, b) => dump(b) - dump(a))[0];
+  }
+
+  function bot(s, seat) {
+    if (s.phase === 'pass') return { type: 'pass', cards: botPass(s, seat) };
+    return { type: 'play', card: botPlay(s, seat) };
+  }
+
+  return {
+    id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 4, defaults, PRESETS, PASS_MODES, normalise,
+    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points,
+  };
+});

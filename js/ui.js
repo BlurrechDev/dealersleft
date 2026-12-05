@@ -1,0 +1,680 @@
+// Drawing the table: cards, seats, and the per-game felt and controls.
+(function () {
+  'use strict';
+  const CT = window.CT, C = CT.cards, bridge = CT.bridge;
+  // U+FE0E keeps the suit marks as text glyphs instead of emoji on phones.
+  const SYM = { C: '♣︎', D: '♦︎', H: '♥︎', S: '♠︎', N: 'NT' };
+  const isTouch = () => !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const sizes = { cw: 80, narrow: false };
+
+  // ---------- small helpers ----------
+
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const k in props || {}) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') for (const p in v) { if (p.startsWith('--')) el.style.setProperty(p, v[p]); else el.style[p] = v[p]; }
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el) el[k] = v;
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid == null || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+
+  const fmt = (n) => Number(n).toLocaleString('en-GB');
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+
+  // Text with suit marks coloured, e.g. log lines and option labels.
+  function rich(text) {
+    const frag = document.createDocumentFragment();
+    for (const part of String(text).split(/([♠♥♦♣])/)) {
+      if (!part) continue;
+      const st = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' }[part];
+      frag.append(st ? h('span', { class: 's' + st }, SYM[st]) : part);
+    }
+    return frag;
+  }
+
+  function measure() {
+    const w = window.innerWidth, ht = window.innerHeight;
+    sizes.cw = Math.round(Math.max(46, Math.min(92, w * 0.15, ht * 0.15)));
+    sizes.narrow = w < 640;
+    sizes.w = w;
+    const st = document.documentElement.style;
+    st.setProperty('--cw', sizes.cw + 'px');
+    st.setProperty('--tw', Math.round(sizes.cw * 0.86) + 'px');
+    st.setProperty('--mw', Math.round(Math.max(28, sizes.cw * 0.52)) + 'px');
+  }
+
+  function cardEl(card, cls) {
+    if (!card) return h('div', { class: 'card back ' + (cls || '') });
+    const red = card[1] === 'H' || card[1] === 'D';
+    return h('div', { class: `card ${red ? 'red' : 'black'} ${cls || ''}`, 'data-card': card },
+      h('span', { class: 'idx' }, h('b', null, card[0] === 'T' ? '10' : card[0]), h('i', null, SYM[card[1]])),
+      h('span', { class: 'pip' }, SYM[card[1]]));
+  }
+  const cardText = (card) => h('span', { class: 'ctext s' + card[1] }, (card[0] === 'T' ? '10' : card[0]) + SYM[card[1]]);
+  const bidText = (level, strain) => h('span', { class: 'ctext s' + strain }, level + SYM[strain]);
+
+  function callEl(call) {
+    if (call === 'P') return h('span', { class: 'call pass' }, 'Pass');
+    if (call === 'X') return h('span', { class: 'call dbl' }, 'Dbl');
+    if (call === 'XX') return h('span', { class: 'call rdbl' }, 'Rdbl');
+    return h('span', { class: 'call' }, bidText(call[0], call[1]));
+  }
+
+  // Alternate colours, with trumps (if any) on the left.
+  const suitOrder = (trump) => ({ H: 'HSDC', D: 'DSHC', C: 'CHSD' }[trump] || 'SHCD');
+
+  // On a phone a poker table hugs the edges, to leave the middle column clear for the board.
+  function edgePos(r, n) {
+    const X0 = 13, X1 = 87, Y0 = 10, Y1 = 86, half = 26, side = Y1 - Y0, top = 52;
+    let t = (r / n) * (2 * half + 2 * side + top);
+    if (t < half) return { x: 50 - (t / half) * (50 - X0), y: Y1 + 4 };
+    t -= half;
+    if (t < side) return { x: X0, y: Y1 - t };
+    t -= side;
+    if (t < top) return { x: X0 + (t / top) * (X1 - X0), y: Y0 };
+    t -= top;
+    if (t < side) return { x: X1, y: Y0 + t };
+    return { x: X1 - ((t - side) / half) * (X1 - 50), y: Y1 + 4 };
+  }
+
+  function seatPos(r, n, edges) {
+    if (edges && sizes.narrow) return edgePos(r, n);
+    const a = (2 * Math.PI * r) / n;
+    const A = sizes.narrow ? 37 : 41, B = sizes.narrow ? 39 : 37;
+    return { x: 50 - A * Math.sin(a), y: 50 + B * Math.cos(a) };
+  }
+
+  // The player's own cards. opts: legal (playable cards, or null), onTap, selected, marks, order
+  function handEl(cards, opts) {
+    opts = opts || {};
+    const sorted = C.sortHand(cards.slice(), opts.order);
+    const n = sorted.length;
+    const avail = Math.min(sizes.w, 980) - 20;
+    const step = n > 1 ? Math.min(n > 6 ? sizes.cw * 0.6 : sizes.cw + 8, (avail - sizes.cw) / (n - 1)) : sizes.cw;
+    const el = h('div', { class: 'hand' + (opts.legal ? ' choosing' : ''), style: { '--step': step + 'px' } });
+    for (const c of sorted) {
+      const ok = opts.onTap && (!opts.legal || opts.legal.includes(c));
+      const cls = [
+        ok ? 'ok' : '', opts.legal && !ok ? 'dim' : '',
+        opts.selected && opts.selected.includes(c) ? 'sel' : '',
+        opts.marks && opts.marks.includes(c) ? 'mark' : '',
+      ].join(' ');
+      const ce = cardEl(c, cls);
+      if (ok) ce.addEventListener('click', () => opts.onTap(c));
+      el.append(ce);
+    }
+    return el;
+  }
+
+  // With a mouse, a click plays the card. On a touch screen the first tap lifts it, and it is played
+  // with the Play button that appears (or by tapping it again), which forgives a fat finger.
+  function tapToPlay(T, card, play) {
+    const ui = T.ctx.ui;
+    if (!isTouch() || ui.sel[0] === card) { ui.sel = []; play(card); } else { ui.sel = [card]; T.ctx.rerender(); }
+  }
+
+  function button(label, onclick, cls, disabled) {
+    return h('button', { class: 'btn ' + (cls || ''), onclick, disabled: !!disabled, type: 'button' }, label);
+  }
+
+  function trickEls(T, trick, winner) {
+    const felt = document.querySelector('.felt');
+    const fw = felt ? felt.clientWidth : window.innerWidth, fh = felt ? felt.clientHeight : window.innerHeight * 0.6;
+    return trick.map((t) => {
+      const p = T.pos(t.seat);
+      const x = 50 + (p.x - 50) * 0.34, y = 48 + (p.y - 50) * 0.42;
+      const fresh = T.isNew('t' + t.card);
+      const el = cardEl(t.card, 'tcard' + (fresh ? ' enter' : '') + (winner != null ? ' collect' : '') + (winner === t.seat ? ' winner' : ''));
+      el.style.left = x + '%'; el.style.top = y + '%';
+      el.style.setProperty('--fx', ((p.x - x) / 100) * fw * 0.8 + 'px');
+      el.style.setProperty('--fy', ((p.y - y) / 100) * fh * 0.8 + 'px');
+      if (winner != null) {
+        const w = T.pos(winner);
+        el.style.setProperty('--wx', ((w.x - x) / 100) * fw * 0.8 + 'px');
+        el.style.setProperty('--wy', ((w.y - y) / 100) * fh * 0.8 + 'px');
+      }
+      return el;
+    });
+  }
+
+  function backsEl(count) {
+    return count ? h('div', { class: 'backs', title: plural(count, 'Card') }, h('span', { class: 'card back tiny' }), String(count)) : null;
+  }
+
+  function standings(T, rows, unit) { // rows: [{label, value, win, extra}]
+    return h('table', { class: 'scores' }, rows.map((r) =>
+      h('tr', { class: r.win ? 'win' : '' }, h('td', null, r.label), r.extra != null ? h('td', { class: 'num dimtx' }, r.extra) : null, h('td', { class: 'num' }, r.value, unit ? ' ' + unit : ''))));
+  }
+
+  // Buttons shown when a hand or the whole game has finished.
+  function endControls(T, nextLabel) {
+    const { g, v, ctx } = T;
+    if (g.phase === 'handOver') {
+      return T.seated || v.host ? [button(nextLabel, () => ctx.send({ type: 'next' }), 'primary')] : null;
+    }
+    return [
+      v.host ? button('Play Again', () => ctx.send({ type: 'again' }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
+      v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
+    ];
+  }
+
+  // ---------- Hearts ----------
+
+  function heartsUI(T) {
+    const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`], prompt: '', controls: null, hand: null, panel: null };
+    const myTurn = seated && g.phase === 'play' && g.turn === me;
+    for (let i = 0; i < n; i++) {
+      out.plates[i] = {
+        sub: [`${g.scores[i]} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` +${g.handPoints[i]}`) : null],
+        cls: (g.turn === i ? 'turn ' : '') + (g.phase === 'pass' && g.waitingOn.includes(i) ? 'thinking' : ''),
+        badges: i === g.dealer ? [{ t: 'D', title: 'Dealer' }] : [],
+        extra: backsEl(g.counts[i]),
+      };
+    }
+    if (g.heartsBroken && g.phase === 'play') out.info.push(h('span', { class: 'tag' }, rich('♥ Broken')));
+    out.felt.push(...trickEls(T, g.trick, g.trickWinner));
+
+    if (g.phase === 'pass') {
+      const off = { left: 1, right: n - 1, across: 2 }[g.passDir];
+      const arrow = { left: '←', right: '→', across: '↑' }[g.passDir];
+      out.felt.push(h('div', { class: 'note' }, `Pass ${plural(g.passCount, 'Card')} ${cap(g.passDir)} ${arrow}`));
+      if (!seated) out.prompt = 'Players Are Choosing Cards to Pass';
+      else if (g.passed) { out.prompt = 'Waiting for the Others to Pass'; out.hand = handEl(g.hand); }
+      else {
+        ui.sel = ui.sel.filter((c) => g.hand.includes(c)).slice(0, g.passCount);
+        out.prompt = `Choose ${plural(g.passCount, 'Card')} to Pass ${cap(g.passDir)} to ${v.seats[(me + off) % n].name}`;
+        const ready = ui.sel.length === g.passCount;
+        out.controls = [button(`Pass ${arrow}  ${ui.sel.length}/${g.passCount}`, () => {
+          const cards = ui.sel.slice(); ui.sel = [];
+          ctx.act({ type: 'pass', cards });
+        }, 'primary', !ready)];
+        out.hand = handEl(g.hand, {
+          selected: ui.sel,
+          onTap: (c) => {
+            if (ui.sel.includes(c)) ui.sel = ui.sel.filter((x) => x !== c);
+            else if (ui.sel.length < g.passCount) ui.sel.push(c);
+            ctx.rerender();
+          },
+        });
+      }
+    } else if (g.phase === 'play') {
+      if (myTurn) {
+        if (!g.trick.length) out.prompt = g.legal.length === 1 && g.legal[0] === '2C' ? rich('Your Lead: The 2♣ Starts') : 'Your Lead';
+        else {
+          const st = g.trick[0].card[1], follow = g.hand.some((c) => c[1] === st);
+          out.prompt = follow ? ['Your Turn: Follow ', h('span', { class: 's' + st }, SYM[st])] : ['Your Turn: No ', h('span', { class: 's' + st }, SYM[st]), ', Play Anything'];
+        }
+      } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}`;
+      else if (g.trickWinner != null) out.prompt = `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Take' : 'Takes'} the Trick`;
+      if (myTurn) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
+      if (seated) {
+        out.hand = handEl(g.hand, {
+          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null, marks: g.received,
+          onTap: myTurn ? (c) => tapToPlay(T, c, out.play.go) : null,
+        });
+      }
+    } else {
+      const over = g.phase === 'gameOver';
+      const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: '+' + g.handResult.points[i], value: g.scores[i], win: over && g.winners.includes(i), i }));
+      if (over) rows.sort((a, b) => a.value - b.value);
+      const moon = g.handResult.moon;
+      out.panel = h('div', { class: 'panel' },
+        h('h2', null, over ? 'Game Over' : `Hand ${g.handNo}`),
+        moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the Moon!`) : null,
+        over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
+        standings(T, rows, 'Pts'));
+      out.prompt = over ? 'Game Over' : 'Hand Finished';
+      out.controls = endControls(T, 'Deal Next Hand');
+    }
+    return out;
+  }
+
+  // ---------- Bridge ----------
+
+  function auctionEl(T) {
+    const { g, me, v } = T;
+    const n = T.n;
+    const order = Array.from({ length: n }, (_, k) => (me + k + 1) % n); // clockwise from my left, ending with me
+    const cells = order.map((seat) => h('div', { class: 'ahead' + (g.style === 'contract' && g.vul[seat % 2] ? ' vul' : '') }, T.name(seat)));
+    const calls = new Array(order.indexOf(g.dealer)).fill(null).concat(g.auction.map((a) => a.call));
+    if (g.phase === 'auction') calls.push('?');
+    for (const c of calls) cells.push(h('div', { class: 'acell' }, c == null ? '' : c === '?' ? h('span', { class: 'pulse' }, '…') : callEl(c)));
+    return h('div', { class: 'auction', style: { gridTemplateColumns: `repeat(${n}, 1fr)` } }, cells);
+  }
+
+  function bidBox(T) {
+    const { g, ctx } = T, ui = ctx.ui;
+    const bids = g.legalCalls.filter(bridge.isBid);
+    const minLevel = bids.length ? Number(bids[0][0]) : 8;
+    if (!(ui.level >= minLevel && ui.level <= 7)) ui.level = Math.min(minLevel, 7);
+    const call = (c) => ctx.act({ type: 'call', call: c });
+    return h('div', { class: 'bidbox' },
+      h('div', { class: 'brow' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
+        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: lv < minLevel, onclick: () => { ui.level = lv; ctx.rerender(); } }, lv))),
+      h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
+        h('button', { type: 'button', class: 'bid strain s' + st, disabled: !g.legalCalls.includes(ui.level + st), onclick: () => call(ui.level + st) }, bidText(ui.level, st)))),
+      h('div', { class: 'brow' },
+        button('Pass', () => call('P'), 'pass'),
+        g.style === 'contract' ? button('Double', () => call('X'), 'dbl', !g.legalCalls.includes('X')) : null,
+        g.style === 'contract' ? button('Redouble', () => call('XX'), 'rdbl', !g.legalCalls.includes('XX')) : null));
+  }
+
+  function partnerPicker(T) {
+    const { g, ctx } = T, ui = ctx.ui;
+    if (!ui.pSuit) ui.pSuit = g.trump || 'S';
+    const held = (c) => g.hand.includes(c);
+    if (!ui.pRank || held(ui.pRank + ui.pSuit)) ui.pRank = 'AKQJT98765432'.split('').find((r) => !held(r + ui.pSuit));
+    const card = ui.pRank + ui.pSuit;
+    return h('div', { class: 'bidbox' },
+      h('div', { class: 'brow' }, ['S', 'H', 'D', 'C'].map((st) =>
+        h('button', { type: 'button', class: 'bid strain s' + st + (st === ui.pSuit ? ' on' : ''), onclick: () => { ui.pSuit = st; ctx.rerender(); } }, SYM[st]))),
+      h('div', { class: 'brow wrap' }, 'AKQJT98765432'.split('').map((r) =>
+        h('button', { type: 'button', class: 'bid rank' + (r === ui.pRank ? ' on' : ''), disabled: held(r + ui.pSuit), onclick: () => { ui.pRank = r; ctx.rerender(); } }, r === 'T' ? '10' : r))),
+      h('div', { class: 'brow' }, button(['Call the ', cardText(card), ' as Partner'], () => ctx.act({ type: 'partner', card }), 'primary')));
+  }
+
+  function dummyEl(T, canPlay) {
+    const { g, me, ctx } = T, ui = ctx.ui;
+    const rel = (g.dummy - me + 4) % 4, p = T.pos(g.dummy);
+    const el = h('div', { class: `dummy rel${rel}${canPlay ? ' live' : ''}`, style: { left: p.x + '%', top: p.y + '%' } },
+      h('div', { class: 'dlabel' + (g.turn === g.dummy ? ' turn' : '') }, T.v.seats[g.dummy].name, h('span', { class: 'dimtx' }, ' Dummy')));
+    for (const st of suitOrder(g.trump)) {
+      const cards = g.dummyHand.filter((c) => c[1] === st).sort((a, b) => C.rv(b) - C.rv(a));
+      if (!cards.length) continue;
+      const row = h('div', { class: 'drow' });
+      for (const c of cards) {
+        const ok = canPlay && g.legal.includes(c);
+        const ce = cardEl(c, 'mini' + (ok ? ' ok' : canPlay ? ' dim' : '') + (canPlay && ui.sel[0] === c ? ' sel' : ''));
+        if (ok) ce.addEventListener('click', () => tapToPlay(T, c, (card) => ctx.act({ type: 'play', card })));
+        row.append(ce);
+      }
+      el.append(row);
+    }
+    return el;
+  }
+
+  function bridgeUI(T) {
+    const { g, v, me, seated, ctx } = T;
+    const sg = g.style === 'singapore', c = g.contract;
+    const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo}${g.deals ? ' of ' + g.deals : ''}`], prompt: '', controls: null, hand: null, panel: null };
+    const order = suitOrder(g.trump);
+    const myAct = seated && g.actor === me;
+    const teamName = (t) => (seated ? (me % 2 === t ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
+    const contractEl = () => [bidText(c.level, c.strain), c.doubled ? h('span', { class: 'dbltag' }, c.doubled === 2 ? ' ××' : ' ×') : null];
+
+    for (let i = 0; i < T.n; i++) {
+      const badges = [];
+      if (g.phase === 'auction' && i === g.dealer) badges.push({ t: 'D', title: 'Dealer' });
+      if (g.declarer === i) badges.push({ t: '★', title: 'Declarer', cls: 'gold' });
+      if (g.dummy === i && g.phase !== 'auction') badges.push({ t: 'Dm', title: 'Dummy' });
+      if (sg && g.partner === i) badges.push({ t: 'P', title: "Declarer's Partner", cls: 'gold' });
+      let sub;
+      if (sg) sub = g.phase === 'auction' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
+      else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '');
+      out.plates[i] = {
+        sub, badges, cls: (g.turn === i ? 'turn ' : '') + (!sg && g.vul[i % 2] ? 'vul' : ''),
+        extra: g.dummy === i && g.dummyHand ? null : backsEl(g.counts[i]),
+      };
+    }
+
+    if (c && (g.phase === 'play' || g.phase === 'partner')) {
+      const need = 6 + c.level;
+      const lines = [h('div', { class: 'big' }, contractEl(), ' ', h('small', null, 'by ' + T.name(g.declarer)))];
+      if (sg) {
+        if (g.partnerCard) lines.push(h('div', null, 'Partner: ', cardText(g.partnerCard), g.partner != null && g.partner !== g.declarer ? ` (${T.name(g.partner)})` : ''));
+        if (T.n === 3) lines.push(h('div', null, 'Plays Alone'));
+        lines.push(h('div', null, `Needs ${g.need} Tricks, Defence ${g.defenceNeed}`));
+        if (g.trump && g.phase === 'play') lines.push(h('div', { class: 'dimtx' }, g.trumpBroken ? 'Trumps Broken' : 'Trumps Not Broken'));
+      } else {
+        const d = g.declarer % 2;
+        const got = [g.tricks[0] + g.tricks[2], g.tricks[1] + g.tricks[3]];
+        lines.push(h('div', null, `${teamName(d)} ${got[d]}/${need} · ${teamName(1 - d)} ${got[1 - d]}/${14 - need}`));
+      }
+      out.felt.push(h('div', { class: 'chipbox' }, lines));
+    }
+    if (!sg) out.info.push(`${teamName(seated ? me % 2 : 0)} ${fmt(g.scores[seated ? me % 2 : 0])} · ${teamName(seated ? 1 - (me % 2) : 1)} ${fmt(g.scores[seated ? 1 - (me % 2) : 1])}`);
+
+    if (g.phase === 'auction') {
+      out.felt.push(auctionEl(T));
+      if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`;
+      if (seated) out.hand = handEl(g.hand, { order });
+    } else if (g.phase === 'partner') {
+      out.felt.push(auctionEl(T));
+      if (myAct) { out.prompt = 'You Won the Bidding: Call a Card and Its Holder Is Your Partner'; out.controls = [partnerPicker(T)]; }
+      else out.prompt = `${v.seats[g.declarer].name} Is Calling a Partner Card`;
+      if (seated) out.hand = handEl(g.hand, { order });
+    } else if (g.phase === 'play') {
+      out.felt.push(...trickEls(T, g.trick, g.trickWinner));
+      const fromDummy = myAct && g.turn === g.dummy;
+      const fromHand = myAct && g.turn === me;
+      if (fromDummy || fromHand) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
+      if (g.dummyHand && !(seated && g.dummy === me)) { out.felt.push(dummyEl(T, fromDummy)); out.plates[g.dummy].hidden = true; }
+      if (fromDummy) out.prompt = 'Play a Card From Dummy';
+      else if (fromHand) {
+        if (!g.trick.length) out.prompt = sg && g.trump && !g.trumpBroken ? 'Your Lead (Trumps Not Broken Yet)' : 'Your Lead';
+        else { const st = g.trick[0].card[1]; out.prompt = ['Your Turn: ', g.hand.some((x) => x[1] === st) ? 'Follow ' : 'No ', h('span', { class: 's' + st }, SYM[st])]; }
+      } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.actor].name}${g.actor !== g.turn ? ' to Play From Dummy' : ''}`;
+      else if (g.trickWinner != null) out.prompt = `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Win' : 'Wins'} the Trick`;
+      if (sg && seated && g.partner === me && g.declarer !== me) out.prompt = [out.prompt, h('span', { class: 'gold' }, `  ·  You Are ${v.seats[g.declarer].name}'s Partner`)];
+      if (seated) {
+        out.hand = handEl(g.hand, {
+          order, legal: fromHand ? g.legal : null, selected: fromHand ? ctx.ui.sel : null,
+          onTap: fromHand ? (card) => tapToPlay(T, card, (x) => ctx.act({ type: 'play', card: x })) : null,
+        });
+      }
+    } else {
+      const over = g.phase === 'gameOver', r = g.result;
+      let rows;
+      if (sg) rows = v.seats.map((s, i) => ({ label: T.name(i), value: plural(g.scores[i], 'Win'), win: over ? g.winners.includes(i) : r.winners && r.winners.includes(i), n: g.scores[i] })).sort((a, b) => b.n - a.n);
+      else rows = [0, 1].map((t) => ({ label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.team === t && r.points ? '+' + r.points : '' }));
+      out.panel = h('div', { class: 'panel' },
+        h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
+        h('p', null, rich(r.text)),
+        standings(T, rows));
+      out.prompt = over ? 'Game Over' : 'Deal Finished';
+      out.controls = endControls(T, 'Deal Next Hand');
+      if (seated && g.hand.length) out.hand = handEl(g.hand, { order });
+    }
+    return out;
+  }
+
+  // ---------- Poker ----------
+
+  function pokerUI(T) {
+    const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`, `Blinds ${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}`], prompt: '', controls: null, hand: null, panel: null };
+    const res = g.result;
+    const won = new Set();
+    if (res) for (const p of res.pots) if (!p.returned) p.winners.forEach((i) => won.add(i));
+
+    for (let i = 0; i < n; i++) {
+      const p = g.players[i];
+      const badges = [];
+      if (i === g.button && !p.out) badges.push({ t: 'D', title: 'Dealer Button' });
+      if (i === g.sbSeat && g.phase === 'preflop') badges.push({ t: 'SB', title: 'Small Blind' });
+      if (i === g.bbSeat && g.phase === 'preflop') badges.push({ t: 'BB', title: 'Big Blind' });
+      let cards = null;
+      if (p.hole && i !== v.you) cards = h('div', { class: 'holes' }, p.hole.map((c) => cardEl(c, 'mini')));
+      else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: 'holes' }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      out.plates[i] = {
+        sub, badges, extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cards, res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
+        cls: (g.turn === i ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
+      };
+    }
+
+    out.felt.push(h('div', { class: 'board' },
+      h('div', { class: 'pot' }, 'Pot ', h('b', null, fmt(g.pot))),
+      h('div', { class: 'bcards' }, [0, 1, 2, 3, 4].map((i) => (g.board[i] ? cardEl(g.board[i], 'bcard' + (T.isNew('b' + g.board[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))))));
+
+    const mine = seated ? g.players[me] : null;
+    if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
+    if (mine && mine.hole) out.hand.classList.toggle('faded', mine.folded);
+
+    const L = g.actions;
+    if (L) {
+      const key = `${g.handNo}/${g.phase}/${g.currentBet}`;
+      if (ui.raiseKey !== key) { ui.raiseKey = key; ui.raise = L.minTo; }
+      const clamp = (x) => Math.max(L.minTo, Math.min(L.maxTo, Math.round(x)));
+      ui.raise = clamp(ui.raise);
+      const raiseLabel = (amt) => (amt >= L.maxTo && L.maxTo === mine.bet + mine.chips ? `All-In ${fmt(amt)}` : `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
+      const raiseBtn = L.canRaise ? button(raiseLabel(ui.raise), () => ctx.act({ type: 'raise', amount: ui.raise }), 'primary') : null;
+      const setRaise = (x) => { ui.raise = clamp(x); ctx.rerender(); };
+      out.prompt = L.toCall ? `Your Turn: ${fmt(L.toCall)} to Call` : 'Your Turn';
+      out.controls = [
+        L.canRaise && L.maxTo > L.minTo ? h('div', { class: 'raise' },
+          h('input', {
+            type: 'range', min: L.minTo, max: L.maxTo, step: 1, value: ui.raise, 'aria-label': 'Raise Amount',
+            oninput: (e) => { ui.raise = clamp(Number(e.target.value)); raiseBtn.textContent = raiseLabel(ui.raise); },
+          }),
+          h('div', { class: 'presets' },
+            button('Min', () => setRaise(L.minTo), 'small'),
+            button('½ Pot', () => setRaise(g.currentBet + L.pot / 2), 'small'),
+            button('Pot', () => setRaise(g.currentBet + L.pot), 'small'),
+            button('Max', () => setRaise(L.maxTo), 'small'))) : null,
+        h('div', { class: 'actions' },
+          L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
+          L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' })),
+          raiseBtn),
+      ];
+    } else if (res) {
+      const lines = res.pots.filter((p) => !p.returned).map((p) => {
+        const who = p.winners.map(T.name).join(' and ');
+        const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
+        return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
+      });
+      out.prompt = lines.join(' · ');
+      if (g.phase === 'gameOver') {
+        const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(g.players[i].chips), win: i === g.winner, n: g.players[i].chips })).sort((a, b) => b.n - a.n);
+        out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, `${T.name(g.winner)} ${g.winner === v.you ? 'Have' : 'Has'} All the Chips`), standings(T, rows));
+      }
+      out.controls = endControls(T, 'Deal Next Hand');
+    } else if (g.turn != null) {
+      out.prompt = `Waiting for ${v.seats[g.turn].name}`;
+    } else out.prompt = 'Dealing';
+    if (mine && mine.out && g.phase !== 'gameOver') {
+      out.prompt = ['You Are Out of Chips', out.prompt ? ' · ' : '', out.prompt];
+      if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
+    }
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me]) : null];
+    return out;
+  }
+
+  // ---------- 52 Pickup ----------
+
+  // One ticking clock for the scramble; the element it writes to is replaced on every redraw.
+  let clock = null;
+  function runClock() {
+    if (clock) return;
+    clock = setInterval(() => {
+      const el = document.querySelector('.ptimer[data-from]');
+      if (el) el.textContent = ((performance.now() - Number(el.dataset.from)) / 1000).toFixed(1) + 's';
+    }, 100);
+  }
+
+  function bestTime(ms) { // the fastest solo clear on this device
+    try {
+      const old = Number(localStorage.getItem('ct.pickupBest')) || 0;
+      if (ms && (!old || ms < old)) localStorage.setItem('ct.pickupBest', String(ms));
+      return old;
+    } catch (e) { return 0; }
+  }
+
+  function pickupUI(T) {
+    const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
+    const now = performance.now();
+    const byValue = g.scoring === 'rank', solo = n === 1;
+    const amount = (x) => (byValue ? `${x} Pts` : plural(x, 'Card'));
+    const secs = (ms) => (ms / 1000).toFixed(1);
+    const out = { felt: [], plates: {}, info: [], prompt: '', controls: null, hand: null, panel: null };
+
+    // Redraws happen many times a second here, so animations are resumed from when they began.
+    if (ui.pkDeal !== g.deal) { ui.pkDeal = g.deal; ui.pkThrown = g.phase === 'throw' ? now : -1e9; ui.pkPlay = null; ui.pkGone = {}; }
+    if (g.phase === 'play' && ui.pkPlay == null) ui.pkPlay = now;
+    if (!ui.pkSeen) { ui.pkSeen = {}; for (const x of g.grabs) ui.pkSeen[x.seq] = -1e9; }
+
+    const lead = Math.max(...g.round);
+    for (let i = 0; i < n; i++) out.plates[i] = { sub: amount(g.round[i]), hidden: true, cls: '' };
+    if (g.rounds > 1) out.info.push(`Throw ${g.roundNo} of ${g.rounds}`);
+    out.info.push(`${g.left} Left`);
+    if (g.phase === 'play') { out.info.push(h('span', { class: 'ptimer', 'data-from': ui.pkPlay }, secs(now - ui.pkPlay) + 's')); runClock(); }
+    else if (g.ms != null) out.info.push(h('span', { class: 'ptimer' }, secs(g.ms) + 's'));
+
+    // Everyone's haul along the top, leaving the whole table for the mess.
+    const chipX = (i) => ((i + 0.5) / n) * 100;
+    if (!solo) {
+      out.felt.push(h('div', { class: 'pscore' }, v.seats.map((s, i) =>
+        h('div', { class: 'pchip' + (i === v.you ? ' me' : '') + (lead > 0 && g.round[i] === lead ? ' lead' : '') },
+          h('span', null, T.name(i), s.connected ? null : ' ⌁'), h('b', null, g.round[i]),
+          g.rounds > 1 ? h('small', null, `Total ${g.scores[i] + (g.phase === 'play' || g.phase === 'throw' ? g.round[i] : 0)}`) : null))));
+    }
+
+    const live = seated && g.phase === 'play';
+    const throwing = g.phase === 'throw';
+    const elapsed = now - ui.pkThrown;
+    for (const c of g.cards) {
+      if (ui.pkGone[c.card] && now - ui.pkGone[c.card] < 1500) continue; // grabbed here, waiting for the table to agree
+      const el = cardEl(c.card, 'pcard' + (throwing ? ' toss' : '') + (live ? ' ok' : ''));
+      const st = el.style;
+      st.setProperty('--x', c.x + '%'); st.setProperty('--y', c.y + '%'); st.setProperty('--r', c.r + 'deg');
+      if (throwing) {
+        st.setProperty('--mx', c.mx + '%'); st.setProperty('--my', c.my + '%');
+        st.setProperty('--sx', (c.i % 2 ? 30 : -30) + 'px'); st.setProperty('--sr', (c.i % 2 ? 7 : -7) + 'deg');
+        st.animationDelay = Math.round(c.i * 18 - elapsed) + 'ms';
+      }
+      if (live) {
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (ui.pkGone[c.card]) return;
+          ui.pkGone[c.card] = performance.now();
+          el.classList.add('gone');
+          ctx.act({ type: 'grab', card: c.card });
+        });
+      }
+      out.felt.push(el);
+    }
+
+    // A card just picked up flies off to whoever took it.
+    const seen = {};
+    for (const x of g.grabs) {
+      seen[x.seq] = ui.pkSeen[x.seq] == null ? now : ui.pkSeen[x.seq];
+      const age = now - seen[x.seq];
+      if (age > 420) continue;
+      const el = cardEl(x.card, 'pcard ghost');
+      const st = el.style, mine = x.seat === v.you;
+      st.setProperty('--x', x.x + '%'); st.setProperty('--y', x.y + '%'); st.setProperty('--r', x.r + 'deg');
+      st.setProperty('--gx', (mine || solo ? 50 : chipX(x.seat)) + '%'); st.setProperty('--gy', mine || solo ? '108%' : '4%');
+      st.animationDelay = -Math.round(age) + 'ms';
+      out.felt.push(el);
+    }
+    ui.pkSeen = seen;
+
+    const latest = g.grabs.filter((x) => x.seat === v.you).pop();
+    if (seated) out.hand = handEl(g.hand, { marks: latest && g.phase === 'play' ? [latest.card] : null });
+
+    if (throwing) {
+      out.felt.push(h('div', { class: 'shout' }, h('b', null, '52 Pickup!'), h('span', null, `${T.name(g.thrower)} Threw the Deck`)));
+      out.prompt = 'Get Ready…';
+    } else if (g.phase === 'play') {
+      out.prompt = !seated ? 'Watching the Scramble' : solo ? 'Pick Them All Up, Fast as You Can' : byValue ? 'Pick Them Up! Kings Are Worth the Most' : 'Pick Them Up! Every Card Is a Point';
+    } else {
+      const over = g.phase === 'gameOver';
+      const top = v.seats.map((s, i) => i).filter((i) => g.round[i] === lead);
+      let headline, line;
+      if (solo) {
+        const old = over ? bestTime(g.ms) : 0;
+        headline = 'All Picked Up';
+        line = [`52 Cards in ${secs(g.ms)} Seconds`, byValue ? '' : '', h('br'),
+          h('span', { class: 'gold' }, !old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`)];
+      } else if (over) {
+        headline = 'Game Over';
+        line = `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} the Scramble in ${secs(g.ms)} Seconds`;
+      } else {
+        headline = `Throw ${g.roundNo} of ${g.rounds}`;
+        line = `${top.map(T.name).join(' and ')} Picked Up the Most`;
+      }
+      const many = g.rounds > 1;
+      const rows = v.seats.map((s, i) => ({
+        label: T.name(i), n: many ? g.scores[i] : g.round[i],
+        extra: many ? '+' + g.round[i] : byValue ? plural(g.counts[i], 'Card') : null,
+        value: amount(many ? g.scores[i] : g.round[i]),
+        win: over ? g.winners.includes(i) : g.round[i] === lead,
+      })).sort((a, b) => b.n - a.n);
+      out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), solo ? null : standings(T, rows));
+      out.prompt = over ? 'Game Over' : 'All Picked Up';
+      out.controls = endControls(T, 'Throw Them Again');
+      if (over && seated) {
+        const text = solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
+          : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
+        out.controls = out.controls.concat(button('Share Result', () => ctx.share(text)));
+      }
+    }
+    return out;
+  }
+
+  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI };
+
+  // ---------- the table screen ----------
+
+  function plateEl(T, seat, info) {
+    const p = T.pos(seat), s = T.v.seats[seat];
+    return h('div', { class: 'plate ' + (info.cls || ''), style: { left: p.x + '%', top: p.y + '%' } },
+      h('div', { class: 'pbox' },
+        h('div', { class: 'pname' }, s.name, s.connected ? null : h('span', { class: 'off', title: 'Disconnected: The Computer Covers Their Turns' }, ' ⌁')),
+        h('div', { class: 'psub' }, info.sub),
+        (info.badges || []).length ? h('div', { class: 'badges' }, info.badges.map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : null),
+      info.extra);
+  }
+
+  function drawerEl(T) {
+    const { g, v, ctx } = T;
+    const last = g.lastTrick;
+    return h('aside', { class: 'drawer' + (ctx.ui.drawer ? ' open' : '') },
+      h('div', { class: 'dhead' }, h('h3', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
+      last ? h('section', null, h('h4', null, 'Last Trick'),
+        h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
+      h('section', null, h('h4', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
+      h('section', null, h('h4', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(line))))));
+  }
+
+  function renderTable(v, ctx) {
+    const g = v.game, n = v.seats.length;
+    const seated = v.you >= 0, me = seated ? v.you : 0;
+    const prev = ctx.seen || new Set(), keys = new Set();
+    const T = {
+      v, g, n, me, seated, ctx,
+      name: (i) => (i === v.you ? 'You' : v.seats[i].name),
+      pos: (seat) => seatPos((seat - me + n) % n, n, g.game === 'poker'),
+      isNew: (key) => { keys.add(key); return !prev.has(key); },
+    };
+    if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
+    const out = GAME_UI[g.game](T);
+    ctx.seen = keys;
+    // Touch screens: a lifted card gets an explicit Play button.
+    const lifted = ctx.ui.sel[0];
+    if (out.play && isTouch()) {
+      const ready = lifted && out.play.legal.includes(lifted);
+      // Always present on your turn (disabled until a card is lifted) so the layout does not jump.
+      out.controls = [button(ready ? ['Play the ', cardText(lifted)] : 'Tap a Card to Choose It',
+        () => { ctx.ui.sel = []; out.play.go(lifted); }, 'primary playbtn', !ready)];
+    }
+
+    const felt = h('div', { class: 'felt' }, h('div', { class: 'ring' }));
+    for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
+    felt.append(...out.felt.filter(Boolean));
+    if (out.panel) felt.append(out.panel);
+
+    const mine = seated ? out.plates[me] : null;
+    const myTurn = seated && (g.actor != null ? g.actor === me : g.turn === me) && !['handOver', 'gameOver'].includes(g.phase);
+    const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') },
+      h('div', { class: 'dockbar' },
+        seated ? h('div', { class: 'meplate ' + (mine.cls || '') },
+          h('b', null, v.seats[me].name), ' ',
+          h('span', { class: 'psub' }, out.mine || mine.sub),
+          (mine.badges || []).map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : h('div', { class: 'meplate' }, 'Watching'),
+        h('div', { class: 'prompt', role: 'status' }, out.prompt)),
+      out.controls ? h('div', { class: 'controls' }, out.controls) : null,
+      out.hand);
+
+    return h('div', { class: 'screen table game-' + g.game },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'Leave Table', onclick: ctx.leave }, '‹'),
+        h('div', { class: 'title' }, ctx.title(v)),
+        h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
+      felt, dock, drawerEl(T));
+  }
+
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, SYM };
+})();

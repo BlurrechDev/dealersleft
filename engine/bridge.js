@@ -1,0 +1,639 @@
+// Bridge for four players, in two styles:
+//   contract  – partnership contract bridge (South/North v West/East), auction with doubles, a dummy,
+//               duplicate scoring with Chicago vulnerability.
+//   singapore – floating bridge: no fixed partners, the winning bidder calls a card and whoever holds
+//               it is the secret partner; no dummy, trumps cannot be led until broken.
+//               With three players the 2♣ is set aside (17 cards each) and the bidder plays alone.
+// Seats run clockwise: 0 South, 1 West, 2 North, 3 East.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
+  else (root.CT = root.CT || {}).bridge = factory(root.CT.cards);
+})(typeof self !== 'undefined' ? self : this, function (C) {
+  'use strict';
+  const { rv } = C;
+  const STRAINS = ['C', 'D', 'H', 'S', 'N'];
+  const SUITS = ['S', 'H', 'D', 'C'];
+  const COMPASS = ['South', 'West', 'North', 'East'];
+  const defaults = { style: 'contract', deals: 8, players: 4 };
+
+  function normalise(opts) {
+    const o = Object.assign({}, defaults, opts);
+    o.style = o.style === 'singapore' ? 'singapore' : 'contract';
+    o.players = o.style === 'singapore' && Number(o.players) === 3 ? 3 : 4; // contract bridge needs four
+    o.deals = Math.max(0, Math.floor(o.deals) || 0);
+    return o;
+  }
+
+  const isBid = (call) => /^[1-7][CDHSN]$/.test(call);
+  const bidRank = (call) => (Number(call[0]) - 1) * 5 + STRAINS.indexOf(call[1]);
+  const callText = (call) => (call === 'P' ? 'Pass' : call === 'X' ? 'Double' : call === 'XX' ? 'Redouble' : call[0] + C.SYM[call[1]]);
+  function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
+
+  const HCP = { A: 4, K: 3, Q: 2, J: 1 };
+  const hcp = (hand) => hand.reduce((t, c) => t + (HCP[c[0]] || 0), 0);
+  const lens = (hand) => { const l = { S: 0, H: 0, D: 0, C: 0 }; for (const c of hand) l[c[1]]++; return l; };
+  const lengthPts = (l) => SUITS.reduce((t, x) => t + Math.max(0, l[x] - 4), 0);
+  const washPoints = (hand) => hcp(hand) + lengthPts(lens(hand));
+  const balanced = (l) => { const v = SUITS.map((x) => l[x]); return Math.min(...v) >= 2 && v.filter((x) => x === 2).length <= 1 && Math.max(...v) <= 5; };
+
+  // ---------- deal and auction ----------
+
+  function create(opts, names, rng) {
+    opts = normalise(opts);
+    rng = rng || Math.random;
+    const n = opts.players;
+    const s = {
+      game: 'bridge', style: opts.style, opts, names, n, rng, log: [],
+      dealer: Math.floor(rng() * n), dealNo: 0,
+      scores: opts.style === 'contract' ? [0, 0] : new Array(n).fill(0),
+    };
+    deal(s);
+    return s;
+  }
+
+  function deal(s) {
+    s.dealNo++;
+    for (;;) {
+      const deck = C.shuffle(s.n === 3 ? C.deck().filter((c) => c !== '2C') : C.deck(), s.rng);
+      s.total = deck.length / s.n; // tricks in the deal
+      s.hands = Array.from({ length: s.n }, (_, i) => C.sortHand(deck.slice(i * s.total, (i + 1) * s.total)));
+      // Singapore "wash": a hand worth under four points is thrown in and redealt.
+      if (s.style !== 'singapore' || s.hands.every((h) => washPoints(h) >= 4)) break;
+    }
+    s.auction = []; s.phase = 'auction'; s.turn = s.dealer;
+    s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
+    s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
+    s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
+    s.partnerCard = null; s.partner = null; s.partnerRevealed = false;
+    s.result = null; s.auto = 0;
+    // Chicago: nobody vulnerable, then the dealer's side twice, then everybody.
+    const k = (s.dealNo - 1) % 4, side = s.dealer % 2;
+    s.vul = s.style === 'contract'
+      ? [k === 3 || ((k === 1 || k === 2) && side === 0), k === 3 || ((k === 1 || k === 2) && side === 1)]
+      : [false, false];
+    log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals`);
+  }
+
+  function lastBid(s) {
+    for (let i = s.auction.length - 1; i >= 0; i--) if (isBid(s.auction[i].call)) return s.auction[i];
+    return null;
+  }
+  function lastNonPass(s) {
+    for (let i = s.auction.length - 1; i >= 0; i--) if (s.auction[i].call !== 'P') return s.auction[i];
+    return null;
+  }
+
+  function legalCalls(s) {
+    const out = ['P'];
+    const lb = lastBid(s);
+    for (let r = lb ? bidRank(lb.call) + 1 : 0; r < 35; r++) out.push((Math.floor(r / 5) + 1) + STRAINS[r % 5]);
+    if (s.style === 'contract') {
+      const lnp = lastNonPass(s);
+      if (lnp && lnp.seat % 2 !== s.turn % 2) {
+        if (isBid(lnp.call)) out.push('X');
+        else if (lnp.call === 'X') out.push('XX');
+      }
+    }
+    return out;
+  }
+
+  function legalPlays(s) {
+    const hand = s.hands[s.turn];
+    if (s.trick.length) {
+      const follow = hand.filter((c) => c[1] === s.trick[0].card[1]);
+      return follow.length ? follow : hand.slice();
+    }
+    if (s.style === 'singapore' && s.trump && !s.trumpBroken) {
+      const other = hand.filter((c) => c[1] !== s.trump);
+      if (other.length) return other;
+    }
+    return hand.slice();
+  }
+
+  // The player who must act now. In contract bridge the declarer plays dummy's cards.
+  function actor(s) {
+    if (s.turn == null) return null;
+    if (s.phase === 'play' && s.dummy != null && s.turn === s.dummy) return s.declarer;
+    return s.turn;
+  }
+
+  function contractText(s) {
+    const c = s.contract;
+    return c.level + C.SYM[c.strain] + (c.doubled === 2 ? ' Redoubled' : c.doubled === 1 ? ' Doubled' : '');
+  }
+
+  function act(s, seat, a) {
+    const name = s.names[seat];
+    if (a.type === 'call') {
+      if (s.phase !== 'auction' || s.turn !== seat) throw new Error('It is not your turn to call');
+      if (!legalCalls(s).includes(a.call)) throw new Error('That call is not allowed');
+      s.auction.push({ seat, call: a.call });
+      const lb = lastBid(s);
+      let passes = 0;
+      for (let i = s.auction.length - 1; i >= 0 && s.auction[i].call === 'P'; i--) passes++;
+      if (!lb && passes === s.n) {
+        if (s.style === 'singapore') {
+          log(s, 'Everyone Passed: Dealing Again');
+          s.dealNo--; deal(s);
+        } else {
+          log(s, 'Passed Out');
+          s.result = { passedOut: true, text: 'Passed Out: No Score' };
+          endDeal(s);
+        }
+      } else if (lb && passes === s.n - 1) {
+        finalize(s, lb);
+      } else {
+        s.turn = (seat + 1) % s.n;
+      }
+      return;
+    }
+    if (a.type === 'partner') {
+      if (s.phase !== 'partner' || s.declarer !== seat) throw new Error('Only the declarer calls a partner');
+      if (!C.deck().includes(a.card) || s.hands[seat].includes(a.card)) throw new Error('Call a card you do not hold');
+      s.partnerCard = a.card;
+      s.partner = s.hands.findIndex((h) => h.includes(a.card));
+      // The player on declarer's left leads, except in no-trumps where declarer leads.
+      s.leader = s.turn = s.contract.strain === 'N' ? seat : (seat + 1) % s.n;
+      s.phase = 'play';
+      log(s, `${name} Calls the ${C.label(a.card)} as Partner`);
+      return;
+    }
+    if (a.type === 'play') {
+      if (s.phase !== 'play' || s.turn == null || actor(s) !== seat) throw new Error('It is not your turn');
+      if (!legalPlays(s).includes(a.card)) throw new Error('You cannot play that card');
+      const who = s.turn;
+      s.hands[who].splice(s.hands[who].indexOf(a.card), 1);
+      s.trick.push({ seat: who, card: a.card });
+      s.played.push(a.card);
+      if (s.dummy != null) s.dummyShown = true; // dummy goes down after the opening lead
+      if (s.trump && a.card[1] === s.trump) s.trumpBroken = true;
+      if (a.card === s.partnerCard) { s.partnerRevealed = true; log(s, `${s.names[who]} Is ${s.names[s.declarer]}'s Partner`); }
+      if (s.trick.length === s.n) {
+        s.trickWinner = C.trickWinner(s.trick, s.trump).seat;
+        s.turn = null; s.auto = 1300;
+      } else {
+        s.turn = (who + 1) % s.n;
+      }
+      return;
+    }
+    throw new Error('Unknown action');
+  }
+
+  function finalize(s, lb) {
+    const level = Number(lb.call[0]), strain = lb.call[1];
+    let doubled = 0;
+    for (const a of s.auction.slice(s.auction.indexOf(lb) + 1)) { if (a.call === 'X') doubled = 1; if (a.call === 'XX') doubled = 2; }
+    s.contract = { level, strain, doubled };
+    s.trump = strain === 'N' ? null : strain;
+    if (s.style === 'contract') {
+      // Declarer is whoever on the winning side first named the strain.
+      s.declarer = s.auction.find((a) => isBid(a.call) && a.call[1] === strain && a.seat % 2 === lb.seat % 2).seat;
+      s.dummy = (s.declarer + 2) % 4;
+      s.leader = s.turn = (s.declarer + 1) % 4;
+      s.phase = 'play';
+    } else if (s.n === 3) { // three-handed: no partner to call, the bidder plays the other two
+      s.declarer = lb.seat;
+      s.leader = s.turn = strain === 'N' ? s.declarer : (s.declarer + 1) % s.n;
+      s.phase = 'play';
+    } else {
+      s.declarer = lb.seat;
+      s.turn = s.declarer;
+      s.phase = 'partner';
+    }
+    log(s, `Contract: ${contractText(s)} by ${s.names[s.declarer]}`);
+  }
+
+  // Timed step after a trick is complete.
+  function advance(s) {
+    s.auto = 0;
+    const w = s.trickWinner;
+    s.tricks[w]++;
+    s.lastTrick = { cards: s.trick, winner: w };
+    s.trick = []; s.trickWinner = null;
+    const need = 6 + s.contract.level;
+    if (s.style === 'contract') {
+      if (s.hands.every((h) => !h.length)) return scoreContract(s);
+    } else {
+      const got = s.tricks[s.declarer] + (s.partner == null ? 0 : s.tricks[s.partner]);
+      const against = s.tricks.reduce((a, b) => a + b, 0) - got;
+      if (got >= need) return scoreSingapore(s, true);
+      if (against > s.total - need) return scoreSingapore(s, false);
+    }
+    s.leader = s.turn = w;
+  }
+
+  // Duplicate score for the declaring side (negative when the contract fails).
+  function contractScore(level, strain, doubled, vul, tricks) {
+    const diff = tricks - (6 + level);
+    if (diff < 0) {
+      if (!doubled) return diff * (vul ? 100 : 50);
+      let pen = 0;
+      for (let i = 1; i <= -diff; i++) pen += vul ? (i === 1 ? 200 : 300) : (i === 1 ? 100 : i <= 3 ? 200 : 300);
+      return -pen * doubled;
+    }
+    const per = strain === 'C' || strain === 'D' ? 20 : 30;
+    const trickPts = (per * level + (strain === 'N' ? 10 : 0)) * [1, 2, 4][doubled];
+    let sc = trickPts + (trickPts >= 100 ? (vul ? 500 : 300) : 50);
+    if (level === 6) sc += vul ? 750 : 500;
+    if (level === 7) sc += vul ? 1500 : 1000;
+    sc += 50 * doubled; // for making a doubled or redoubled contract
+    sc += diff * (doubled ? (vul ? 200 : 100) * doubled : per);
+    return sc;
+  }
+
+  function scoreContract(s) {
+    const team = s.declarer % 2, c = s.contract;
+    const tricks = s.tricks[s.declarer] + s.tricks[s.dummy];
+    const diff = tricks - (6 + c.level);
+    const score = contractScore(c.level, c.strain, c.doubled, s.vul[team], tricks);
+    if (score > 0) s.scores[team] += score; else s.scores[1 - team] -= score;
+    const outcome = diff === 0 ? 'Made Exactly' : diff > 0 ? `Made With ${diff} Overtrick${diff > 1 ? 's' : ''}` : `Down ${-diff}`;
+    const text = `${contractText(s)} by ${s.names[s.declarer]}: ${outcome}`;
+    s.result = { declarer: s.declarer, tricks, diff, score, team: score > 0 ? team : 1 - team, points: Math.abs(score), text };
+    log(s, `${text} (${score > 0 ? '+' : ''}${score})`);
+    endDeal(s);
+  }
+
+  function scoreSingapore(s, made) {
+    const bidders = s.partner == null ? [s.declarer] : [s.declarer, s.partner];
+    const side = made ? bidders : s.names.map((_, i) => i).filter((i) => !bidders.includes(i));
+    for (const i of side) s.scores[i]++;
+    const text = `${contractText(s)} by ${s.names[s.declarer]}${s.partner == null ? '' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
+    s.result = { declarer: s.declarer, partner: s.partner, made, winners: side, text };
+    s.partnerRevealed = true;
+    log(s, text);
+    endDeal(s);
+  }
+
+  function endDeal(s) {
+    s.turn = null;
+    if (s.opts.deals && s.dealNo >= s.opts.deals) {
+      const best = Math.max(...s.scores);
+      const top = s.scores.map((x, i) => (x === best ? i : -1)).filter((i) => i >= 0);
+      s.winners = s.style === 'contract' ? [0, 1, 2, 3].filter((i) => top.includes(i % 2)) : top;
+      s.phase = 'gameOver';
+    } else {
+      s.phase = 'handOver';
+    }
+  }
+
+  function next(s) {
+    if (s.phase !== 'handOver') return;
+    s.dealer = (s.dealer + 1) % s.n;
+    deal(s);
+  }
+
+  function pending(s) {
+    if (s.phase === 'auction' || s.phase === 'partner' || s.phase === 'play') {
+      const a = actor(s);
+      return a == null ? [] : [a];
+    }
+    return [];
+  }
+
+  function view(s, seat) {
+    const mine = seat >= 0 && seat < s.n;
+    const who = pending(s)[0];
+    const need = s.contract ? 6 + s.contract.level : null;
+    const over = s.phase === 'handOver' || s.phase === 'gameOver';
+    return {
+      game: 'bridge', style: s.style, n: s.n, phase: s.phase, dealNo: s.dealNo, deals: s.opts.deals,
+      need, defenceNeed: need == null ? null : s.total - need + 1,
+      dealer: s.dealer, vul: s.vul, auction: s.auction, turn: s.turn, actor: who == null ? null : who,
+      hand: mine ? s.hands[seat] : [], counts: s.hands.map((h) => h.length),
+      contract: s.contract, declarer: s.declarer, trump: s.trump, trumpBroken: s.trumpBroken,
+      dummy: s.dummy, dummyHand: s.dummyShown ? s.hands[s.dummy] : null,
+      trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, tricks: s.tricks,
+      legalCalls: mine && s.phase === 'auction' && s.turn === seat ? legalCalls(s) : null,
+      legal: mine && s.phase === 'play' && who === seat ? legalPlays(s) : null,
+      partnerCard: s.partnerCard,
+      partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,
+      scores: s.scores, result: s.result, lastTrick: s.lastTrick, winners: s.winners || null,
+      log: s.log.slice(-40),
+    };
+  }
+
+  // ---------- bidding bot: contract ----------
+
+  // Combined points needed before bidding to a level: with a trump fit, or in no-trumps.
+  const NEED_MAJOR = { 2: 18, 3: 23, 4: 25, 5: 25, 6: 33, 7: 37 };
+  const NEED_MINOR = { 2: 18, 3: 23, 4: 23, 5: 29, 6: 33, 7: 37 };
+  const NEED_NT = { 1: 18, 2: 23, 3: 25, 4: 25, 5: 25, 6: 33, 7: 37 };
+
+  // Read an auction: the least each player has promised in points, and in each suit's length.
+  function readAuction(s) {
+    const pts = [0, 0, 0, 0];
+    const len = [0, 1, 2, 3].map(() => ({ S: 0, H: 0, D: 0, C: 0 }));
+    const bids = [[], [], [], []];
+    let anyBid = null;
+    for (const { seat, call } of s.auction) {
+      const pd = (seat + 2) % 4;
+      const sideHasBid = bids[seat].length || bids[pd].length;
+      if (call === 'X') {
+        if (!sideHasBid && anyBid && Number(anyBid[0]) <= 2) pts[seat] = Math.max(pts[seat], 13);
+        continue;
+      }
+      if (!isBid(call)) continue;
+      const lv = Number(call[0]), st = call[1];
+      let shown;
+      if (!anyBid) { // opening bid
+        if (st === 'N') { shown = lv === 1 ? 15 : lv === 2 ? 20 : 25; for (const x of SUITS) len[seat][x] = 2; }
+        else { shown = lv === 1 ? 12 : 6; len[seat][st] = lv === 1 ? (st === 'S' || st === 'H' ? 5 : 4) : lv === 2 ? 6 : 7; }
+      } else if (!sideHasBid) { // overcall, or an answer to partner's takeout double
+        const cheapest = Number(anyBid[0]) + (STRAINS.indexOf(st) > STRAINS.indexOf(anyBid[1]) ? 0 : 1);
+        const jump = lv > cheapest;
+        if (pts[pd] >= 13) shown = jump ? 10 : 0;
+        else shown = st === 'N' ? 15 : lv === 1 ? 8 : lv === 2 ? 11 : 13;
+        if (st !== 'N') len[seat][st] = pts[pd] >= 13 ? 4 : 5;
+      } else if (st === 'N') {
+        shown = NEED_NT[lv] - pts[pd];
+      } else if (bids[pd].some((b) => b[1] === st)) { // raising partner
+        shown = (st === 'S' || st === 'H' ? NEED_MAJOR : NEED_MINOR)[lv] - pts[pd];
+        len[seat][st] = Math.max(len[seat][st], 3);
+      } else if (bids[seat].some((b) => b[1] === st)) { // rebidding own suit
+        shown = lv <= 2 ? 0 : (st === 'S' || st === 'H' ? NEED_MAJOR : NEED_MINOR)[lv] - pts[pd];
+        len[seat][st] = Math.max(len[seat][st] + 1, 6);
+      } else { // new suit
+        shown = lv === 1 ? 6 : lv === 2 ? 10 : 12;
+        len[seat][st] = Math.max(len[seat][st], 4);
+      }
+      pts[seat] = Math.max(pts[seat], shown || 0);
+      bids[seat].push(call);
+      anyBid = call;
+    }
+    return { pts, len, bids };
+  }
+
+  function botCallContract(s, seat) {
+    const legal = legalCalls(s), hand = s.hands[seat], L = lens(hand), h = hcp(hand);
+    const pts = h + lengthPts(L);
+    const pd = (seat + 2) % 4, lb = lastBid(s), lnp = lastNonPass(s);
+    const can = (call) => legal.includes(call);
+    const read = readAuction(s);
+    const mine = read.bids[seat], pdBids = read.bids[pd];
+    const oppBids = read.bids[(seat + 1) % 4].concat(read.bids[(seat + 3) % 4]);
+    const oppSuits = oppBids.map((b) => b[1]).filter((x) => x !== 'N');
+    const cheapest = (st) => { for (let lv = 1; lv <= 7; lv++) if (can(lv + st)) return lv + st; return null; };
+    const byLength = (suits) => suits.slice().sort((a, b) => L[b] - L[a] || SUITS.indexOf(a) - SUITS.indexOf(b));
+    const stopper = (st) => hand.some((c) => c[1] === st && (c[0] === 'A' || (c[0] === 'K' && L[st] >= 2) || (c[0] === 'Q' && L[st] >= 3)));
+    const major = (st) => st === 'S' || st === 'H';
+
+    // Double the opponents when they look to be well out of their depth.
+    const orDouble = () => {
+      if (!can('X') || !lb || h < 10) return 'P';
+      const lv = Number(lb.call[0]);
+      const theirs = 40 - (h + read.pts[pd]);
+      const needs = { 3: 24, 4: 26, 5: 29, 6: 32, 7: 36 }[lv];
+      return needs && theirs <= needs - 5 ? 'X' : 'P';
+    };
+
+    if (!mine.length && !pdBids.length) {
+      // Partner made a takeout double and the next hand passed: we have to answer.
+      if (lnp && lnp.seat === pd && lnp.call === 'X' && lb && Number(lb.call[0]) <= 3) {
+        const theirs = lb.call[1];
+        if (theirs !== 'N' && L[theirs] >= 5 && h >= 8) return 'P';
+        const st = byLength(SUITS.filter((x) => !oppSuits.includes(x)))[0];
+        let bid = cheapest(st);
+        if (bid && pts >= 10 && Number(bid[0]) <= 2 && can((Number(bid[0]) + 1) + st)) bid = (Number(bid[0]) + 1) + st;
+        return bid || 'P';
+      }
+      if (!oppBids.length) { // opening
+        if (balanced(L) && h >= 15 && h <= 17) return '1N';
+        if (balanced(L) && h >= 20 && h <= 21) return '2N';
+        if (pts >= 12 && h >= 10) {
+          if (Math.max(L.S, L.H) >= 5) return L.S >= L.H ? '1S' : '1H';
+          return L.D > L.C || (L.D === L.C && L.D >= 4) ? '1D' : '1C';
+        }
+        for (const st of SUITS) if (L[st] >= 7 && h >= 5 && h <= 10 && can('3' + st)) return '3' + st;
+        for (const st of ['S', 'H', 'D']) if (L[st] === 6 && h >= 6 && h <= 10 && can('2' + st)) return '2' + st;
+        return 'P';
+      }
+      // The opponents opened: overcall, or double for takeout.
+      if (balanced(L) && h >= 15 && h <= 18 && can('1N') && oppSuits.every(stopper)) return '1N';
+      const st = byLength(SUITS.filter((x) => L[x] >= 5 && !oppSuits.includes(x)))[0];
+      const bid = st && cheapest(st);
+      if (bid) {
+        const lv = Number(bid[0]);
+        if ((lv === 1 && pts >= 8) || (lv === 2 && pts >= 11) || (lv === 3 && L[st] >= 6 && pts >= 13)) return bid;
+      }
+      const theirs = lb.call[1];
+      if (can('X') && h >= 13 && Number(lb.call[0]) <= 2 && theirs !== 'N' && L[theirs] <= 2 &&
+          SUITS.every((x) => x === theirs || L[x] >= 3)) return 'X';
+      return orDouble();
+    }
+
+    if (!pdBids.length) return orDouble(); // we have bid, partner has not joined in
+
+    // Partner has bid. Work out a fit and the combined strength, and go straight to where it belongs.
+    const pLen = read.len[pd];
+    let fit = null;
+    for (const st of SUITS) {
+      if (oppSuits.includes(st) || L[st] + pLen[st] < 8) continue;
+      if (!fit || (major(st) && !major(fit)) || (major(st) === major(fit) && L[st] + pLen[st] > L[fit] + pLen[fit])) fit = st;
+    }
+    let combined = pts + read.pts[pd];
+    if (fit && pLen[fit] >= 4 && L[fit] >= 3) combined += SUITS.reduce((t, x) => t + (x === fit ? 0 : Math.max(0, 3 - L[x])), 0);
+
+    const levelFor = (table, max) => { for (let lv = max; lv >= 1; lv--) if (table[lv] && combined >= table[lv]) return lv; return 0; };
+    let target = null;
+    if (fit && major(fit)) {
+      let lv = levelFor(NEED_MAJOR, 7); if (lv === 5) lv = 4;
+      if (lv) target = lv + fit;
+    } else if (combined >= 33) {
+      target = levelFor(fit ? NEED_MINOR : NEED_NT, 7) + (fit || 'N');
+    } else if (combined >= 25) {
+      target = fit && combined >= 29 ? '5' + fit : '3N';
+    } else if (fit) {
+      const lv = levelFor(NEED_MINOR, 3);
+      if (lv) target = lv + fit;
+    } else if (combined >= 23) {
+      target = '2N';
+    }
+    if (target) {
+      const there = lb.seat % 2 === seat % 2 && lb.call[1] === target[1] && Number(lb.call[0]) >= Number(target[0]);
+      if (there) return 'P';
+      return can(target) ? target : orDouble();
+    }
+
+    // Not enough for a fit bid or no-trumps yet: describe the hand cheaply.
+    if (!mine.length && pts < 6) return 'P';
+    const bidSuits = mine.concat(pdBids, oppBids).map((b) => b[1]);
+    const fresh = SUITS.filter((x) => L[x] >= 4 && !bidSuits.includes(x))
+      .sort((a, b) => (L[b] >= 5) - (L[a] >= 5) || L[b] - L[a] || bidRank('1' + a) - bidRank('1' + b));
+    for (const st of fresh) {
+      const bid = cheapest(st);
+      if (!bid) continue;
+      const lv = Number(bid[0]);
+      if (lv === 1 && pts >= 6) return bid;
+      if (lv === 2 && ((!mine.length && pts >= 10) || combined >= 21)) return bid;
+    }
+    const pdLast = pdBids[pdBids.length - 1], pdFirst = pdBids[0];
+    const forced = mine.length === 1 && pdBids.length === 1 && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4;
+    if (can('1N') && (forced || (!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))) return '1N';
+    if (pdFirst[1] !== 'N' && pdLast[1] !== 'N' && pdFirst[1] !== pdLast[1] && L[pdFirst[1]] > L[pdLast[1]] && L[pdFirst[1]] >= 3) {
+      const back = cheapest(pdFirst[1]);
+      if (back && Number(back[0]) <= 2) return back;
+    }
+    if (mine.length && mine[0][1] !== 'N' && (forced ? L[mine[0][1]] >= 5 : L[mine[0][1]] >= 6 && mine.length === 1)) {
+      const again = cheapest(mine[0][1]);
+      if (again && Number(again[0]) <= 2) return again;
+    }
+    if (forced) { const nt = cheapest('N'); if (nt && Number(nt[0]) <= 2) return nt; }
+    return orDouble();
+  }
+
+  // ---------- bidding bot: Singapore ----------
+
+  // Rough count of the tricks a hand should take with the given strain as trumps.
+  function ownTricks(hand, strain) {
+    const L = lens(hand);
+    let t = 0;
+    for (const st of SUITS) {
+      const n = L[st], has = (r) => hand.includes(r + st);
+      if (has('A')) t += 1;
+      if (has('K') && n >= 2) t += has('A') ? 1 : 0.6;
+      if (has('Q') && n >= 3) t += has('A') || has('K') ? 0.7 : 0.3;
+      if (has('J') && n >= 4) t += 0.2;
+      if (st === strain) t += Math.max(0, n - 3) * 0.9;
+      else if (strain === 'N') t += Math.max(0, n - 4) * 0.5;
+      else if (L[strain] >= 4) t += n === 0 ? 1.5 : n === 1 ? 0.8 : n === 2 ? 0.2 : 0;
+    }
+    return t;
+  }
+
+  const SOLO_HELP = 2.1; // tuned by simulation so about two contracts in three make
+  function botCallSingapore(s, seat) {
+    const legal = legalCalls(s), hand = s.hands[seat], L = lens(hand);
+    const options = [];
+    for (const st of STRAINS) {
+      if (st === 'N' ? !(balanced(L) && hcp(hand) >= 14) : L[st] < 5 && !(L[st] === 4 && hcp(hand) >= 15)) continue;
+      // The partner you call brings the card you most need, and a fair share of what is left.
+      // With four, the partner you call brings the card you most need and a fair share of the rest.
+      const help = s.n === 3 ? SOLO_HELP : 4.2;
+      options.push({ st, level: Math.floor(ownTricks(hand, st) + help + (s.rng() - 0.5) * 0.6 - 6) });
+    }
+    options.sort((a, b) => b.level - a.level);
+    for (const o of options) {
+      for (let lv = 1; lv <= o.level; lv++) if (legal.includes(lv + o.st)) return lv + o.st;
+    }
+    return 'P';
+  }
+
+  function botPartner(s, seat) {
+    const hand = s.hands[seat], L = lens(hand), tr = s.trump;
+    const sides = SUITS.filter((x) => x !== tr).sort((a, b) => L[b] - L[a]);
+    const wish = [];
+    if (tr) wish.push('A' + tr);
+    for (const st of sides) wish.push('A' + st);
+    if (tr) wish.push('K' + tr);
+    for (const st of sides) wish.push('K' + st);
+    if (tr) wish.push('Q' + tr);
+    for (const st of sides) wish.push('Q' + st);
+    return wish.find((c) => !hand.includes(c)) || C.deck().find((c) => !hand.includes(c));
+  }
+
+  // ---------- card play bot (both styles) ----------
+
+  // Does `me` know that `other` is on the same side?
+  function allies(s, me, other) {
+    if (me === other) return true;
+    if (s.style === 'contract') return me % 2 === other % 2;
+    const d = s.declarer, p = s.partner;
+    if (s.n === 3) return me !== d && other !== d; // the two defenders know each other
+    if (me === d) return s.partnerRevealed && other === p;
+    if (me === p) return other === d;
+    if (other === d) return false;
+    return s.partnerRevealed && other !== p;
+  }
+
+  function botPlay(s) {
+    const seat = s.turn, hand = s.hands[seat], cards = legalPlays(s), trump = s.trump;
+    if (cards.length === 1) return cards[0];
+    // Everything this player can see: cards played, their own hand, dummy, and for declarer both hands.
+    const seen = new Set(s.played);
+    hand.forEach((c) => seen.add(c));
+    let friend = null;
+    if (s.style === 'contract' && s.dummyShown) {
+      s.hands[s.dummy].forEach((c) => seen.add(c));
+      if (seat === s.declarer || seat === s.dummy) {
+        friend = seat === s.dummy ? s.declarer : s.dummy;
+        s.hands[friend].forEach((c) => seen.add(c));
+      }
+    }
+    const isTop = (c) => {
+      for (let r = rv(c) + 1; r <= 14; r++) if (!seen.has(C.RANKS[r - 2] + c[1])) return false;
+      return true;
+    };
+    const declSide = s.style === 'contract' ? seat % 2 === s.declarer % 2 : seat === s.declarer || seat === s.partner;
+    const discard = () => {
+      const side = cards.filter((c) => c[1] !== trump);
+      const pool = side.length ? side : cards;
+      const spare = pool.filter((c) => !isTop(c));
+      return C.lowest(spare.length ? spare : pool);
+    };
+
+    if (!s.trick.length) {
+      const tr = trump ? cards.filter((c) => c[1] === trump) : [];
+      if (declSide && tr.length) { // draw trumps while the other side still has some
+        let unseen = 13;
+        for (const c of seen) if (c[1] === trump) unseen--;
+        if (unseen > 0) {
+          const top = tr.filter(isTop);
+          if (top.length) return C.highest(top);
+          const hi = C.highest(tr);
+          return rv(hi) >= 12 ? hi : C.lowest(tr);
+        }
+      }
+      const winners = cards.filter((c) => c[1] !== trump && isTop(c));
+      if (winners.length) return C.highest(winners);
+      const side = cards.filter((c) => c[1] !== trump);
+      const pool = side.length ? side : cards;
+      const count = {};
+      for (const c of pool) count[c[1]] = (count[c[1]] || 0) + 1;
+      const st = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+      const suit = pool.filter((c) => c[1] === st).sort((a, b) => rv(b) - rv(a));
+      if (suit.length >= 2 && rv(suit[0]) >= 11 && rv(suit[0]) - rv(suit[1]) === 1) return suit[0]; // top of a sequence
+      return suit.length >= 4 ? suit[3] : suit[suit.length - 1]; // fourth best, else lowest
+    }
+
+    const lead = s.trick[0].card[1];
+    const win = C.trickWinner(s.trick, trump);
+    const partnerWinning = allies(s, seat, win.seat);
+    const last = s.trick.length === 3;
+    const beating = cards.filter((c) => C.beats(c, win.card, trump));
+
+    if (cards[0][1] === lead) {
+      if (!beating.length) return C.lowest(cards);
+      if (partnerWinning && (last || isTop(win.card) || rv(win.card) >= 11)) return C.lowest(cards);
+      if (last) return C.lowest(beating);
+      // The hand across the table plays after us and can win it more cheaply.
+      if (friend != null && !s.trick.some((t) => t.seat === friend)) {
+        const theirs = s.hands[friend].filter((c) => c[1] === lead && C.beats(c, win.card, trump) && isTop(c));
+        if (theirs.length) return C.lowest(cards);
+      }
+      const tops = beating.filter(isTop);
+      if (s.trick.length === 1) { // second hand low, but cover an honour and don't sit on a winner in a short suit
+        if (rv(win.card) >= 10) return C.lowest(beating);
+        if (tops.length && (trump || cards.length <= 2)) return C.lowest(tops);
+        return C.lowest(cards);
+      }
+      return tops.length ? C.lowest(tops) : C.highest(beating); // third hand high
+    }
+
+    // Void in the suit led: ruff if it helps, otherwise throw a loser.
+    if (partnerWinning && (last || rv(win.card) >= 11 || win.card[1] === trump)) return discard();
+    return beating.length ? C.lowest(beating) : discard();
+  }
+
+  function bot(s, seat) {
+    if (s.phase === 'auction') return { type: 'call', call: s.style === 'contract' ? botCallContract(s, seat) : botCallSingapore(s, seat) };
+    if (s.phase === 'partner') return { type: 'partner', card: botPartner(s, seat) };
+    return { type: 'play', card: botPlay(s) };
+  }
+
+  return {
+    id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
+    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot,
+    legalCalls, legalPlays, contractScore, callText, isBid, bidRank, hcp, washPoints,
+  };
+});

@@ -1,0 +1,554 @@
+// App shell: the home screen, rule options, the lobby, and the connection to a table
+// (a Room running in this page for play against the computer, or one on the server for shared tables).
+(function () {
+  'use strict';
+  const CT = window.CT, UI = window.CTUI;
+  const { h, rich, button, plural } = UI;
+  const GAMES = CT.room.GAMES;
+  const root = document.getElementById('app');
+
+  const GAME_LIST = [
+    { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
+    { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
+    { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['KD', 'AC'] },
+    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', '3C'] },
+  ];
+
+  // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
+  const SCHEMA = {
+    poker: [
+      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['shortdeck', 'Short-Deck'], ['custom', 'Custom']] },
+      { key: 'hole', label: 'Hole Cards', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']] },
+      { key: 'exactlyTwo', label: 'Cards Used From Hand', choices: [[false, 'Any'], [true, 'Exactly Two']] },
+      { key: 'limit', label: 'Betting', choices: [['no', 'No-Limit'], ['pot', 'Pot-Limit'], ['fixed', 'Fixed-Limit']] },
+      { key: 'deck', label: 'Deck', choices: [['full', '52 Cards'], ['short', '36 Cards, Six and Up']] },
+      { key: 'ante', label: 'Ante', choices: [[0, 'None'], [1, 'Half a Big Blind'], [2, 'One Big Blind']] },
+      { key: 'chips', label: 'Starting Chips', choices: [[500, '500'], [1000, '1,000'], [2000, '2,000'], [5000, '5,000']] },
+      { key: 'sb', label: 'Blinds', choices: [[5, '5 / 10'], [10, '10 / 20'], [25, '25 / 50'], [50, '50 / 100']] },
+      { key: 'blindsUp', label: 'Blinds Double', choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']] },
+    ],
+    hearts: [
+      { key: 'style', label: 'Rules', preset: true, choices: [['american', 'American'], ['british', 'British (Black Maria)'], ['custom', 'Custom']] },
+      { key: 'players', label: 'Players', choices: [[4, '4'], [3, '3']] },
+      { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', "Dealer's Left Leads Any Card"]] },
+      { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['anytime', 'At Any Time']] },
+      { key: 'safeFirstTrick', label: 'First Trick', choices: [[true, 'No Penalty Cards'], [false, 'Anything Goes']] },
+      { key: 'passMode', label: 'Passing', choices: [['rotate4', 'Left, Right, Across, Hold'], ['rotate3', 'Left, Right, Across'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['across', 'Always Across'], ['none', 'No Passing']] },
+      { key: 'passCount', label: 'Cards Passed', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
+      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13'], [true, 'Q♠ 13, K♠ 10, A♠ 7']] },
+      { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
+      { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points']] },
+    ],
+    bridge: [
+      { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['singapore', 'Singapore (Floating Partner)']] },
+      { key: 'players', label: 'Players', choices: [[4, '4'], [3, '3']], when: (o) => o.style === 'singapore' },
+      { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']] },
+    ],
+    pickup: [
+      { key: 'scoring', label: 'Scoring', choices: [['one', '1 Point a Card'], ['rank', 'Card Value: Ace 1 up to King 13']] },
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'With 1 player it is you against the clock. Otherwise the computer takes any seat nobody fills.' },
+      { key: 'rounds', label: 'Length', choices: [[1, '1 Throw'], [3, '3 Throws'], [5, '5 Throws']] },
+      { key: 'pace', label: 'Computer Players', choices: [['slow', 'Sleepy'], ['normal', 'Lively'], ['fast', 'Frantic']], when: (o) => o.players > 1 },
+    ],
+  };
+
+  const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], [true, 'Instant']] };
+
+  const store = {
+    get(key, fallback) { try { const v = localStorage.getItem('ct.' + key); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+    set(key, value) { try { localStorage.setItem('ct.' + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+  };
+
+  const saved = store.get('opts', {});
+  const app = {
+    name: store.get('name', ''),
+    gameId: GAMES[store.get('game')] ? store.get('game') : 'hearts',
+    opts: Object.fromEntries(Object.keys(GAMES).map((id) => [id, Object.assign({}, GAMES[id].defaults, saved[id])])),
+    bots: store.get('bots', 4),
+    quick: store.get('quick', false),
+    page: 'home', // 'home' (choose a game), 'game' (join a table or start one) or 'new' (rules for a new game)
+    booted: false, // whether we know yet if there is a server to share tables through
+    ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
+    conn: null, view: null, server: null, rooms: [], joinCode: null, down: false, busy: false,
+    ui: { sel: [], drawer: false },
+  };
+
+  // ---------- options ----------
+
+  // Apply one changed field, keeping the preset name honest: a preset sets its rules, and a
+  // hand-edited rule either lands on a preset again or becomes "Custom".
+  function applyOption(gameId, opts, key, value) {
+    const next = Object.assign({}, opts, { [key]: value });
+    const presets = GAMES[gameId].PRESETS;
+    if (!presets) return next;
+    if (key === 'style') return presets[value] ? Object.assign(next, presets[value]) : next;
+    const keys = Object.keys(Object.values(presets)[0]);
+    if (keys.includes(key)) {
+      const match = Object.keys(presets).find((name) => keys.every((k) => presets[name][k] === next[k]));
+      next.style = match || 'custom';
+    }
+    return next;
+  }
+
+  // Some rules only apply to one style (the player count only matters in Singapore Bridge).
+  const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
+  const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : String(value); };
+
+  function rulesSummary(gameId, opts) {
+    return fieldsFor(gameId, opts).map((f) => [f.label, choiceText(f, opts[f.key])]);
+  }
+
+  function variantName(gameId, opts) {
+    const f = SCHEMA[gameId][0];
+    if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : 'Contract Bridge';
+    if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
+    if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
+    return GAMES[gameId].name;
+  }
+
+  function field(f, value, onChange, disabled) {
+    // Every choice is a row of our own buttons: no browser dropdowns.
+    const tight = f.choices.every((c) => String(c[1]).length <= 2);
+    const control = h('div', { class: 'seg' + (tight ? ' tight' : ''), role: 'group', 'aria-label': f.label }, f.choices.map(([v, text]) =>
+      h('button', { type: 'button', class: v === value ? 'on' : '', disabled, 'aria-pressed': String(v === value), onclick: () => onChange(v) }, rich(text))));
+    return h('div', { class: 'field' }, h('span', { class: 'flabel' }, f.label), control, f.hint ? h('p', { class: 'hint' }, f.hint) : null);
+  }
+
+  function optionsPanel(gameId, opts, onChange, disabled) {
+    const fields = fieldsFor(gameId, opts);
+    const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
+    if (!fields[0].preset) return h('div', { class: 'options' }, fields.map((f) => field(f, opts[f.key], set(f.key), disabled)));
+    const custom = opts.style === 'custom';
+    return h('div', { class: 'options' },
+      field(fields[0], opts.style, set('style'), disabled),
+      h('details', { class: 'custom', open: custom || app.ui.customOpen, ontoggle: (e) => { app.ui.customOpen = e.target.open; } },
+        h('summary', null, custom ? 'Custom Rules' : 'Customise the Rules'),
+        fields.slice(1).map((f) => field(f, opts[f.key], set(f.key), disabled))));
+  }
+
+  // ---------- connections ----------
+
+  function onView(view) {
+    const was = app.view;
+    app.view = view; app.down = false;
+    if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
+    render();
+  }
+
+  function localConn(gameId, options) {
+    const pid = 'local-player';
+    // ?speed=0.2 makes the computer players move five times faster (handy for testing).
+    const speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
+    const room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate: (r) => onView(r.viewFor(pid)) });
+    return {
+      local: true,
+      send(action) { try { room.handle(pid, action); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
+      close() { clearTimeout(room.timer); room.onUpdate = function () {}; room.state = null; },
+    };
+  }
+
+  function playerId() {
+    let pid = null;
+    try { pid = sessionStorage.getItem('ct.pid'); } catch (e) { /* ignore */ }
+    if (!pid) {
+      const bytes = new Uint8Array(12);
+      (window.crypto || window.msCrypto).getRandomValues(bytes);
+      pid = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      try { sessionStorage.setItem('ct.pid', pid); } catch (e) { /* ignore */ }
+    }
+    return pid;
+  }
+
+  async function post(path, body) {
+    const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'The server did not answer');
+    return data;
+  }
+
+  function netConn(code) {
+    const pid = playerId();
+    let es = null, closed = false;
+    const conn = {
+      local: false, code,
+      send: (action) => post('api/action', { room: code, pid, action }),
+      open() {
+        es = new EventSource(`api/events?room=${encodeURIComponent(code)}&pid=${pid}`);
+        es.onmessage = (e) => onView(JSON.parse(e.data));
+        es.onerror = () => {
+          if (closed) return;
+          app.down = true; render();
+          // EventSource retries dropped connections itself; a closed one means the table has gone.
+          if (es.readyState === 2) setTimeout(() => { if (!closed) conn.send({ type: 'join', name: app.name }).then(() => conn.open(), () => { toast('That Table Has Closed'); leave(); }); }, 1500);
+        };
+      },
+      close() { closed = true; if (es) es.close(); },
+    };
+    return conn;
+  }
+
+  function toast(message) {
+    const el = h('div', { class: 'toast', role: 'alert' }, message);
+    document.body.append(el);
+    setTimeout(() => el.classList.add('gone'), 2600);
+    setTimeout(() => el.remove(), 3200);
+  }
+  const fail = (e) => toast(e.message || String(e));
+
+  function copyText(text, done) {
+    const ok = () => toast(done);
+    const old = () => {
+      const box = h('textarea', { value: text, readOnly: true, style: { position: 'fixed', opacity: '0' } });
+      document.body.append(box); box.select();
+      try { document.execCommand('copy'); ok(); } catch (e) { toast('Copying Is Blocked Here'); }
+      box.remove();
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, old); else old();
+  }
+
+  // Pass a result on: the phone's share sheet where there is one, otherwise the clipboard.
+  function share(text) {
+    const url = location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '';
+    if (navigator.share && window.isSecureContext) navigator.share({ title: 'Card Table', text, url: url || undefined }).catch(() => {});
+    else copyText(`${text} ${url}`.trim(), 'Result Copied');
+  }
+  const send = (action) => app.conn.send(action).catch(fail);
+
+  function saveSetup() {
+    store.set('name', app.name); store.set('game', app.gameId); store.set('opts', app.opts); store.set('bots', app.bots); store.set('quick', app.quick);
+  }
+
+  function myName() { return (app.name || '').trim() || 'Player'; }
+
+  // The name is only asked for when it matters: on hosting or joining a shared table.
+  function askName(title, cta, then) { app.ask = { title, cta, then }; render(); }
+
+  const CODE = /^[A-Za-z]{4,8}$/; // table codes are six letters; the server can be set to use 4 to 8
+
+  // Pages: '' is the game list, '#/hearts' a game's page, '#ABCD' an invitation to a table.
+  function route() {
+    const hash = location.hash.slice(1);
+    const game = /^\/(\w+)(\/new)?$/.exec(hash);
+    app.joinCode = null;
+    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; }
+    else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
+    else app.page = 'home';
+  }
+  // The address of the page we are on (the game list has none).
+  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new' }[app.page] || location.pathname + location.search);
+  function nav(page, gameId) {
+    app.page = page; app.ask = null;
+    if (gameId) { app.gameId = gameId; saveSetup(); }
+    history.pushState(null, '', pageUrl());
+    window.scrollTo(0, 0);
+    render();
+  }
+
+  async function playLocal() {
+    saveSetup();
+    const opts = app.opts[app.gameId];
+    app.conn = localConn(app.gameId, opts);
+    try {
+      await app.conn.send({ type: 'join', name: (app.name || '').trim() || 'You' });
+      if (app.gameId === 'poker') {
+        const bots = Math.max(1, Math.min(GAMES.poker.seats(opts) - 1, app.bots));
+        for (let i = 0; i < bots; i++) await app.conn.send({ type: 'addBot' });
+      }
+      await app.conn.send({ type: 'start' });
+    } catch (e) { fail(e); leave(); }
+  }
+
+  function hostTable() {
+    askName('Host a Table', 'Create Table', async () => {
+      if (app.busy) return;
+      app.busy = true;
+      try {
+        const { code } = await post('api/create', { gameId: app.gameId, options: app.opts[app.gameId], public: false, quick: app.quick });
+        await enterTable(code);
+      } catch (e) { fail(e); }
+      app.busy = false;
+    });
+  }
+
+  function joinTable(code) {
+    code = String(code || '').trim().toUpperCase();
+    if (!CODE.test(code)) return toast('A Table Code Is Six Letters');
+    askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code));
+  }
+
+  async function enterTable(code) {
+    saveSetup();
+    const conn = netConn(code);
+    try {
+      await conn.send({ type: 'join', name: myName() });
+      app.conn = conn; app.joinCode = null;
+      history.replaceState(null, '', '#' + code);
+      conn.open();
+    } catch (e) { fail(e); app.joinCode = null; history.replaceState(null, '', pageUrl()); render(); }
+  }
+
+  function leave() {
+    if (app.conn) app.conn.close();
+    if (app.view && GAMES[app.view.gameId]) app.gameId = app.view.gameId;
+    app.conn = null; app.view = null; app.down = false; app.seen = null;
+    app.ui = { sel: [], drawer: false };
+    // Back to the page the table was entered from, so the browser's history stays in step.
+    history.replaceState(null, '', pageUrl());
+    refreshRooms();
+    render();
+  }
+
+  // Asked in the page itself: browser confirm() dialogs are suppressed in embedded views.
+  function confirmLeave() {
+    const g = app.view && app.view.game;
+    if (!g || g.phase === 'gameOver') return leave();
+    app.ui.leaving = true; render();
+  }
+
+  function shareUrl(code) {
+    let host = location.host;
+    // A link to "localhost" is no use to anyone else, so swap in this machine's network address.
+    if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && app.server && app.server.addresses.length) {
+      host = app.server.addresses[0] + (location.port ? ':' + location.port : '');
+    }
+    return `${location.protocol}//${host}/#${code}`;
+  }
+
+  async function refreshRooms() {
+    if (!app.server || app.view) return;
+    try {
+      const res = await fetch('api/rooms');
+      const data = await res.json();
+      const before = JSON.stringify(app.rooms);
+      app.rooms = data.rooms || [];
+      if (!app.view && JSON.stringify(app.rooms) !== before && document.activeElement.tagName !== 'INPUT') render();
+    } catch (e) { /* server away: keep the old list */ }
+  }
+
+  // ---------- screens ----------
+
+  function nameField() {
+    return h('label', { class: 'field' }, h('span', { class: 'flabel' }, 'Your Name'),
+      h('input', { type: 'text', name: 'player', maxLength: 16, value: app.name, placeholder: 'Player', autocomplete: 'nickname', oninput: (e) => { app.name = e.target.value; } }));
+  }
+
+  function brand() {
+    return h('div', { class: 'brand' },
+      h('div', { class: 'logo', 'aria-hidden': 'true' }, UI.cardEl('AS', 'l1'), UI.cardEl('KH', 'l2')),
+      h('div', null, h('h1', null, 'Card Table'), h('p', null, 'Choose a Game')));
+  }
+
+  function roomList(rooms, emptyText) {
+    if (!rooms.length) return h('p', { class: 'hint' }, emptyText);
+    return h('ul', { class: 'rooms' }, rooms.map((r) =>
+      h('li', null,
+        h('div', null, h('b', null, variantName(r.gameId, { style: r.style || 'custom' })), h('small', null, `${r.host || 'Someone'}'s Table · ${r.players}/${r.seats} Seated${r.started ? ' · In Play' : ''}`)),
+        button(r.started ? 'Watch' : 'Join', () => joinTable(r.code), 'small'))));
+  }
+
+  // Joining a private table by its code: offered on the game list and on every game's page.
+  function codeJoin() {
+    if (!app.server) return null;
+    return h('form', { class: 'codejoin', onsubmit: (e) => { e.preventDefault(); joinTable(e.target.elements.code.value); } },
+      h('span', { class: 'flabel' }, 'Have a Table Code?'),
+      h('div', { class: 'row' },
+        h('input', { name: 'code', type: 'text', maxLength: 8, placeholder: 'Table Code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Table Code' }),
+        h('button', { class: 'btn', type: 'submit' }, 'Join Table')));
+  }
+
+  // As many columns as fit, but with the rows kept even: four games sit 2 by 2 rather than 3 and 1.
+  function gridColumns(count) {
+    const width = Math.min(window.innerWidth, 680) - 28;
+    const fit = Math.max(1, Math.min(4, Math.floor((width + 12) / 162)));
+    return Math.ceil(count / Math.ceil(count / fit));
+  }
+
+  // Step one: nothing but the games. Adding a game is one more card here.
+  function homeScreen() {
+    return h('div', { class: 'screen home' },
+      brand(),
+      h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${gridColumns(GAME_LIST.length)}, 1fr)` } }, GAME_LIST.map((g) => {
+        const open = app.rooms.filter((r) => r.gameId === g.id).length;
+        return h('button', { type: 'button', class: 'gamecard g-' + g.id, onclick: () => nav('game', g.id) },
+          h('span', { class: 'logo', 'aria-hidden': 'true' }, UI.cardEl(g.cards[0], 'l1'), UI.cardEl(g.cards[1], 'l2')),
+          h('b', null, g.name), h('small', null, g.blurb),
+          open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
+      })),
+      app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
+      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking.'));
+  }
+
+  // Step two, for one game: sit down at an open table, or set up a new one.
+  function gameScreen() {
+    const game = GAME_LIST.find((g) => g.id === app.gameId);
+    // Opened from disk there are no tables to join, so go straight to setting up a game.
+    if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        h('div', { class: 'title' }, game.name)),
+      h('div', { class: 'sheet' },
+        h('h2', null, 'New Game'),
+        h('p', { class: 'hint lead' }, 'Play Against the Computer, or Host a Table for Friends'),
+        h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), 'primary big'))),
+      h('div', { class: 'sheet' },
+        h('h2', null, 'Join a Table'),
+        roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
+        codeJoin()));
+  }
+
+  // Step three, only for a new game: its rules, then play the computer or host a table.
+  function newGameScreen() {
+    const game = GAME_LIST.find((g) => g.id === app.gameId), opts = app.opts[app.gameId];
+    const maxBots = GAMES.poker.seats(app.opts.poker) - 1;
+    const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': app.server ? `Back to ${game.name}` : 'All Games', onclick: () => nav(app.server ? 'game' : 'home') }, '‹'),
+        h('div', { class: 'title' }, `New ${game.name} Game`)),
+      h('div', { class: 'sheet' },
+        optionsPanel(app.gameId, opts, setOpts, false),
+        app.gameId === 'poker' ? field({ label: 'Computer Players', choices: Array.from({ length: maxBots }, (_, i) => [i + 1, String(i + 1)]) },
+          Math.min(app.bots, maxBots), (v) => { app.bots = v; saveSetup(); render(); }) : null,
+        GAMES[app.gameId].realtime ? null : field(SPEED, app.quick, (v) => { app.quick = v; saveSetup(); render(); }),
+        h('div', { class: 'cta' },
+          button(app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer', playLocal, 'primary big'),
+          button('Host a Table for Friends', hostTable, 'big', !app.server)),
+        app.server ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')));
+  }
+
+  // Arriving by an invitation link.
+  function joinScreen() {
+    return h('div', { class: 'screen home' },
+      brand(),
+      h('form', { class: 'sheet', onsubmit: (e) => { e.preventDefault(); enterTable(app.joinCode); } },
+        h('h2', null, `Join Table ${app.joinCode}`),
+        nameField(),
+        h('div', { class: 'cta' },
+          h('button', { class: 'btn primary big', type: 'submit' }, 'Take a Seat'),
+          button('Not Now', () => nav('home'), 'big'))));
+  }
+
+  function nameModal() {
+    const done = (e) => {
+      e.preventDefault();
+      const then = app.ask.then;
+      app.ask = null; saveSetup(); render();
+      then();
+    };
+    return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ask = null; render(); } } },
+      h('form', { class: 'box', role: 'dialog', 'aria-label': app.ask.title, onsubmit: done },
+        h('h2', null, app.ask.title),
+        nameField(),
+        h('div', { class: 'cta' },
+          h('button', { class: 'btn primary big', type: 'submit' }, app.ask.cta),
+          button('Cancel', () => { app.ask = null; render(); }, 'big'))));
+  }
+
+  function lobbyScreen(v) {
+    const url = shareUrl(v.code);
+    const configure = (patch) => send(Object.assign({ type: 'configure', gameId: v.gameId, options: v.options }, patch));
+    const humans = v.seats.filter((s) => s.kind === 'human').length;
+    const empty = v.seats.filter((s) => s.kind === 'empty').length;
+    const fills = v.gameId !== 'poker';
+    // A four-seat game that also works three-handed can start one short instead of adding the computer.
+    const seated = v.seats.length - empty;
+    const threeOk = v.gameId === 'hearts' || (v.gameId === 'bridge' && v.options.style === 'singapore');
+    const startShort = v.host && threeOk && v.seats.length === 4 && seated === 3;
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'Leave Table', onclick: leave }, '‹'),
+        h('div', { class: 'title' }, `Table ${v.code}`),
+        h('div', { class: 'info' }, h('span', null, v.public ? 'Public' : 'Private'))),
+      h('div', { class: 'sheet' },
+        h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}'s Table`),
+        h('div', { class: 'share' },
+          h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
+          button('Copy Link', () => copyText(url, 'Link Copied'), 'small')),
+        h('p', { class: 'hint' }, `Or share the code ${v.code}. Anyone on the same network can open the link.`),
+        v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null),
+      h('div', { class: 'sheet' },
+        h('h2', null, 'Seats'),
+        h('ul', { class: 'seats' }, v.seats.map((s, i) =>
+          h('li', { class: s.kind },
+            h('span', { class: 'dot' }),
+            s.kind === 'empty' ? h('span', { class: 'who' }, fills ? 'Open Seat (Computer Plays if Nobody Joins)' : 'Open Seat')
+              : h('span', { class: 'who' }, h('b', null, s.name), s.kind === 'bot' ? ' · Computer' : '', s.host ? ' · Host' : '', i === v.you ? ' · You' : '', s.connected ? '' : ' · Away'),
+            v.host && s.kind === 'bot' ? button('Remove', () => send({ type: 'removeBot', seat: i }), 'small') : null))),
+        v.watchers ? h('p', { class: 'hint' }, `Watching: ${v.watchers}`) : null,
+        v.host ? h('div', { class: 'cta' },
+          button(empty && fills ? 'Start (Computer Fills Empty Seats)' : 'Start the Game', () => send({ type: 'start' }), 'primary big'),
+          startShort ? button('Start With 3 Players', () => app.conn.send({ type: 'configure', gameId: v.gameId, options: Object.assign({}, v.options, { players: 3 }) })
+            .then(() => app.conn.send({ type: 'start' })).catch(fail), 'big') : null,
+          button('Add a Computer Player', () => send({ type: 'addBot' }), 'big', !empty))
+          : h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`),
+        v.host && humans < 2 ? h('p', { class: 'hint' }, 'Nobody else has joined yet. You can start anyway and play the computer.') : null),
+      h('div', { class: 'sheet' },
+        h('h2', null, v.host ? 'Game and Rules' : variantName(v.gameId, v.options)),
+        v.host ? [
+          h('div', { class: 'gametabs' }, GAME_LIST.map((g) =>
+            h('button', { type: 'button', class: g.id === v.gameId ? 'on' : '', onclick: () => configure({ gameId: g.id, options: app.opts[g.id] }) }, h('b', null, g.name), h('small', null, g.blurb)))),
+          optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false),
+          GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
+        ] : h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))));
+  }
+
+  function render() {
+    let screen;
+    if (app.view && app.view.started) {
+      screen = UI.renderTable(app.view, {
+        ui: app.ui, local: app.conn.local, get seen() { return app.seen; }, set seen(v) { app.seen = v; },
+        act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
+        newGame: () => { leave(); playLocal(); },
+        title: (v) => variantName(v.gameId, v.options),
+        rules: (v) => rulesSummary(v.gameId, v.options),
+      });
+    } else if (app.view) screen = lobbyScreen(app.view);
+    else if (app.joinCode) screen = joinScreen();
+    else if (app.page === 'new') screen = newGameScreen();
+    else if (app.page === 'game') screen = gameScreen();
+    else screen = homeScreen();
+    if (app.ui.leaving && app.view) {
+      screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
+        h('div', { class: 'box', role: 'dialog', 'aria-label': 'Leave This Game?' },
+          h('h2', null, 'Leave This Game?'),
+          h('p', null, app.conn.local ? 'The game in progress will be lost.' : 'The computer covers your seat while you are away. Rejoin with the same name to take it back.'),
+          h('div', { class: 'cta' },
+            button('Leave', leave, 'danger big'),
+            button('Keep Playing', () => { app.ui.leaving = false; render(); }, 'primary big')))));
+    }
+    const asking = app.ask && !app.view;
+    if (asking) screen.append(nameModal());
+    if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
+    const scroll = root.firstChild && !app.view ? window.scrollY : null;
+    const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
+    root.replaceChildren(screen);
+    if (scroll != null) window.scrollTo(0, scroll);
+    const drawer = root.querySelector('.drawer');
+    if (drawer) drawer.scrollTop = drawerScroll;
+    if (asking) { const box = root.querySelector('.modal input'); box.focus(); box.select(); }
+  }
+
+  // ---------- start ----------
+
+  async function boot() {
+    UI.measure();
+    let timer = null;
+    window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { UI.measure(); render(); }, 80); });
+    // Back and forward move between the game list, a game's page and an invitation.
+    window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; route(); render(); } });
+    route();
+    render();
+    if (location.protocol.startsWith('http')) {
+      try {
+        const res = await fetch('api/info');
+        if (res.ok) app.server = await res.json();
+      } catch (e) { /* static hosting or opened from disk: play against the computer only */ }
+    }
+    app.booted = true;
+    route(); // an invitation link only makes sense once we know there is a server
+    render();
+    if (app.server) { refreshRooms(); setInterval(refreshRooms, 5000); }
+  }
+  boot();
+})();

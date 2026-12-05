@@ -1,0 +1,73 @@
+// Shared card helpers. A card is a two-character string: rank + suit, e.g. "QS", "TH", "2C".
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else (root.CT = root.CT || {}).cards = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const SUITS = ['C', 'D', 'H', 'S'];
+  const RANKS = '23456789TJQKA';
+  const SYM = { C: '♣', D: '♦', H: '♥', S: '♠', N: 'NT' };
+  const RANK_NAME = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
+  const RANK_WORD = {
+    2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven', 8: 'Eight',
+    9: 'Nine', 10: 'Ten', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace',
+  };
+
+  const rv = (card) => RANKS.indexOf(card[0]) + 2; // 2..14
+  const suitOf = (card) => card[1];
+  const label = (card) => (RANK_NAME[card[0]] || card[0]) + SYM[card[1]];
+
+  function deck() {
+    const d = [];
+    for (const s of SUITS) for (const r of RANKS) d.push(r + s);
+    return d;
+  }
+
+  function shuffle(arr, rng) {
+    rng = rng || Math.random;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  // Deterministic generator for tests and replays.
+  function seeded(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Sort for display: suits in the given order, high cards first within a suit.
+  function sortHand(cards, order) {
+    order = order || 'SHCD';
+    return cards.sort((a, b) =>
+      order.indexOf(a[1]) - order.indexOf(b[1]) || rv(b) - rv(a));
+  }
+
+  // trick: [{seat, card}] in play order. Returns the winning entry.
+  function trickWinner(trick, trump) {
+    let best = trick[0];
+    for (let i = 1; i < trick.length; i++) {
+      if (beats(trick[i].card, best.card, trump)) best = trick[i];
+    }
+    return best;
+  }
+
+  // Does `card` beat `best`, the card currently winning the trick?
+  function beats(card, best, trump) {
+    if (card[1] === best[1]) return rv(card) > rv(best);
+    return !!trump && card[1] === trump;
+  }
+
+  const lowest = (cards) => cards.reduce((a, b) => (rv(b) < rv(a) ? b : a));
+  const highest = (cards) => cards.reduce((a, b) => (rv(b) > rv(a) ? b : a));
+
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest };
+});
