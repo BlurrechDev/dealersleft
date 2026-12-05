@@ -96,6 +96,7 @@
   }
 
   // The player's own cards. opts: legal (playable cards, or null), onTap, selected, marks, order
+  const signed = (x) => (x > 0 ? '+' + x : x < 0 ? '−' + -x : '0');
   function handEl(cards, opts) {
     opts = opts || {};
     const sorted = C.sortHand(cards.slice(), opts.order);
@@ -111,6 +112,7 @@
         opts.marks && opts.marks.includes(c) ? 'mark' : '',
       ].join(' ');
       const ce = cardEl(c, cls);
+      if (opts.tags && opts.tags[c] != null) ce.append(h('span', { class: 'ctag' + (opts.tags[c] < 0 ? ' bad' : '') }, signed(opts.tags[c])));
       if (ok) ce.addEventListener('click', () => opts.onTap(c));
       el.append(ce);
     }
@@ -538,11 +540,26 @@
     } catch (e) { return 0; }
   }
 
+  // The fastest clear of one day's scatter on this device.
+  function dailyBest(day, ms) {
+    try {
+      const kept = JSON.parse(localStorage.getItem('ct.daily') || 'null');
+      const old = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
+      if (ms && (!old || ms < old)) localStorage.setItem('ct.daily', JSON.stringify({ day, ms }));
+      return old;
+    } catch (e) { return 0; }
+  }
+  // '2026-12-05' as '5 Dec 2026'.
+  function dayText(day) {
+    const [y, m, d] = String(day).split('-').map(Number);
+    return `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
+  }
+
   function pickupUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
     const now = performance.now();
-    const byValue = g.scoring === 'rank', solo = n === 1;
-    const amount = (x) => (byValue ? `${x} Pts` : plural(x, 'Card'));
+    const byValue = g.scoring === 'rank', solo = n === 1, points = byValue || g.mystery;
+    const amount = (x) => (points ? `${x} Pts` : plural(x, 'Card'));
     const secs = (ms) => (ms / 1000).toFixed(1);
     const out = { felt: [], plates: {}, info: [], prompt: '', controls: null, hand: null, panel: null };
 
@@ -553,6 +570,7 @@
 
     const lead = Math.max(...g.round);
     for (let i = 0; i < n; i++) out.plates[i] = { sub: amount(g.round[i]), hidden: true, cls: '' };
+    if (g.day) out.info.push('Daily Scatter');
     if (g.rounds > 1) out.info.push(`Throw ${g.roundNo} of ${g.rounds}`);
     out.info.push(`${g.left} Left`);
     if (g.phase === 'play') { out.info.push(h('span', { class: 'ptimer', 'data-from': ui.pkPlay }, secs(now - ui.pkPlay) + 's')); runClock(); }
@@ -572,7 +590,8 @@
     const elapsed = now - ui.pkThrown;
     for (const c of g.cards) {
       if (ui.pkGone[c.card] && now - ui.pkGone[c.card] < 1500) continue; // grabbed here, waiting for the table to agree
-      const el = cardEl(c.card, 'pcard' + (throwing ? ' toss' : '') + (live ? ' ok' : ''));
+      // A mystery card lies face down: nobody knows what it is worth until it is picked up.
+      const el = cardEl(c.down ? null : c.card, 'pcard' + (c.down ? ' mys' : '') + (throwing ? ' toss' : '') + (live ? ' ok' : ''));
       const st = el.style;
       st.setProperty('--x', c.x + '%'); st.setProperty('--y', c.y + '%'); st.setProperty('--r', c.r + 'deg');
       if (throwing) {
@@ -597,6 +616,11 @@
     for (const x of g.grabs) {
       seen[x.seq] = ui.pkSeen[x.seq] == null ? now : ui.pkSeen[x.seq];
       const age = now - seen[x.seq];
+      if (x.down && age < 1300) { // turned over as it is taken: what it was worth, for everyone to see
+        const pop = h('div', { class: 'ppop' + (x.worth < 0 ? ' bad' : x.worth === 0 ? ' nil' : '') }, signed(x.worth));
+        pop.style.left = x.x + '%'; pop.style.top = x.y + '%'; pop.style.animationDelay = -Math.round(age) + 'ms';
+        out.felt.push(pop);
+      }
       if (age > 420) continue;
       const el = cardEl(x.card, 'pcard ghost');
       const st = el.style, mine = x.seat === v.you;
@@ -608,22 +632,26 @@
     ui.pkSeen = seen;
 
     const latest = g.grabs.filter((x) => x.seat === v.you).pop();
-    if (seated) out.hand = handEl(g.hand, { marks: latest && g.phase === 'play' ? [latest.card] : null });
+    if (seated) out.hand = handEl(g.hand, { marks: latest && g.phase === 'play' ? [latest.card] : null, tags: g.bonus });
 
     if (throwing) {
       out.felt.push(h('div', { class: 'shout' }, h('b', null, '52 Pickup!'), h('span', null, `${T.name(g.thrower)} Threw the Deck`)));
       out.prompt = 'Get Ready…';
     } else if (g.phase === 'play') {
-      out.prompt = !seated ? 'Watching the Scramble' : solo ? 'Pick Them All Up, Fast as You Can' : byValue ? 'Pick Them Up! Kings Are Worth the Most' : 'Pick Them Up! Every Card Is a Point';
+      out.prompt = !seated ? 'Watching the Scramble' : solo ? 'Pick Them All Up, Fast as You Can' : g.mystery ? 'Pick Them Up! Face-Down Cards Are a Gamble' : byValue ? 'Pick Them Up! Kings Are Worth the Most' : 'Pick Them Up! Every Card Is a Point';
     } else {
       const over = g.phase === 'gameOver';
       const top = v.seats.map((s, i) => i).filter((i) => g.round[i] === lead);
       let headline, line;
       if (solo) {
-        const old = over ? bestTime(g.ms) : 0;
-        headline = 'All Picked Up';
-        line = [`52 Cards in ${secs(g.ms)} Seconds`, byValue ? '' : '', h('br'),
-          h('span', { class: 'gold' }, !old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`)];
+        // Looked up once for each throw: the page is redrawn many times while the result shows.
+        if (over && ui.pkBestFor !== g.deal) { ui.pkBestFor = g.deal; ui.pkBest = g.day ? dailyBest(g.day, g.ms) : bestTime(g.ms); }
+        const old = over ? ui.pkBest : 0;
+        headline = g.day ? `Daily Scatter, ${dayText(g.day)}` : 'All Picked Up';
+        line = [`52 Cards in ${secs(g.ms)} Seconds`, h('br'),
+          h('span', { class: 'gold' }, g.day
+            ? (!old ? 'Your First Go at Today\u2019s Scatter' : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
+            : (!old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`))];
       } else if (over) {
         headline = 'Game Over';
         line = `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} the Scramble in ${secs(g.ms)} Seconds`;
@@ -634,20 +662,140 @@
       const many = g.rounds > 1;
       const rows = v.seats.map((s, i) => ({
         label: T.name(i), n: many ? g.scores[i] : g.round[i],
-        extra: many ? '+' + g.round[i] : byValue ? plural(g.counts[i], 'Card') : null,
+        extra: many ? signed(g.round[i]) : points ? plural(g.counts[i], 'Card') : null,
         value: amount(many ? g.scores[i] : g.round[i]),
         win: over ? g.winners.includes(i) : g.round[i] === lead,
       })).sort((a, b) => b.n - a.n);
       out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
-      const tell = !over ? null : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
+      const tell = !over ? null : solo && g.day ? `Daily Scatter, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds. It is the same scatter for everyone today. Beat that.`
+        : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
     }
     return out;
   }
 
-  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI };
+  // ---------- Tripoley ----------
+
+  const STAKE_UI = [
+    ['AH', () => cardText('AH')], ['KH', () => cardText('KH')], ['QH', () => cardText('QH')],
+    ['JH', () => cardText('JH')], ['TH', () => cardText('TH')], ['KQ', () => [cardText('KH'), cardText('QH')]],
+    ['run', () => '8·9·10'], ['kitty', () => 'Kitty'], ['pot', () => 'Pot'],
+  ];
+
+  function tripoleyUI(T) {
+    const { g, v, me, seated, ctx, n } = T;
+    const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo} of ${g.deals}`], prompt: '', controls: null, hand: null, panel: null };
+    const b = g.bet, pk = g.poker, res = g.result;
+    const betting = g.phase === 'bet', show = g.phase === 'showdown', rummy = g.phase === 'rummy';
+    const ended = g.phase === 'handOver' || g.phase === 'gameOver';
+    const names = (list) => list.map(T.name).join(' and ');
+    const verb = (list, one, many) => (list.length > 1 || list[0] === v.you ? many : one);
+
+    for (let i = 0; i < n; i++) {
+      const folded = b && !b.live[i] && (betting || show);
+      out.plates[i] = {
+        sub: folded ? 'Folded' : fmt(g.chips[i]),
+        badges: i === g.dealer ? [{ t: 'D', title: 'Dealer' }] : [],
+        extra: [
+          betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
+          backsEl(g.counts[i]),
+        ],
+        cls: (g.turn === i ? 'turn ' : '') + (folded ? 'folded ' : '') + ((show && pk.winners.includes(i)) || (ended && res.winner === i) ? 'won' : ''),
+      };
+    }
+
+    // The layout: nine stakes, each growing until somebody wins it.
+    out.felt.push(h('div', { class: 'tlayout' }, STAKE_UI.map(([id, label]) => {
+      const claim = g.phase === 'hearts' ? g.claims.find((c) => c.stake === id) : null;
+      const amount = id === 'pot' && betting ? g.layout.pot + b.total : g.layout[id];
+      const live = (id === 'pot' && betting) || (id === 'kitty' && rummy);
+      return h('div', { class: 'tstake' + (claim ? ' paid' : '') + (live ? ' live' : '') + (id === 'kitty' || id === 'pot' ? ' wide' : '') },
+        h('span', { class: 'tl' }, label()), h('b', null, fmt(amount)),
+        claim ? h('small', null, `${names(claim.seats)} +${fmt(claim.amount)}`) : null);
+    })));
+
+    // The showdown: the best five cards of everyone still in, the winner's picked out.
+    if (show && pk.shown.length) {
+      out.felt.push(h('div', { class: 'tshow' }, pk.shown.map((i) =>
+        h('div', { class: 'ts' + (pk.winners.includes(i) ? ' win' : '') },
+          h('b', null, T.name(i)),
+          h('div', { class: 'holes' }, pk.hands[i].cards.map((c) => cardEl(c, 'mini'))),
+          h('span', null, pk.hands[i].text)))));
+    }
+
+    // The rummy sequence on the table, lowest card first.
+    if (rummy) {
+      out.felt.push(h('div', { class: 'trun' },
+        g.pile.map((t) => h('div', { class: 'tr' + (T.isNew('p' + t.card) ? ' enter' : '') }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))),
+        g.stopped ? h('div', { class: 'tstop' }, 'Stopped') : null));
+    }
+
+    const hand = seated ? g.hand : null;
+    const mineLeads = seated && rummy && g.turn === me ? g.leads : null;
+    if (g.phase === 'swap') {
+      if (seated && g.turn === me) {
+        out.prompt = 'You Deal: Keep Your Hand, or Swap It Unseen for the Spare';
+        out.controls = [button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'), button('Swap for the Spare Hand', () => ctx.act({ type: 'swap', take: true }))];
+      } else out.prompt = `Waiting for ${v.seats[g.dealer].name} to Keep or Swap`;
+    } else if (g.phase === 'hearts') {
+      out.prompt = g.claims.length ? 'Paying the Hearts Stakes' : 'No Paying Cards: The Stakes Stay';
+    } else if (betting) {
+      const L = g.actions;
+      if (L) {
+        out.prompt = L.toCall ? `Poker: ${fmt(L.toCall)} to Call` : 'Poker: Your Turn';
+        out.controls = [h('div', { class: 'actions' },
+          L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
+          L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' })),
+          L.canRaise ? button(`${L.isBet ? 'Bet' : 'Raise to'} ${fmt(L.raiseTo)}`, () => ctx.act({ type: 'raise' }), 'primary') : null)];
+      } else out.prompt = `Poker: Waiting for ${v.seats[g.turn].name}`;
+    } else if (show) {
+      out.prompt = `${names(pk.winners)} ${verb(pk.winners, 'Wins', 'Win')} the Pot: ${fmt(pk.amount)}${pk.winners.length > 1 ? ' Each' : ''}${pk.shown.length ? ' With ' + pk.hands[pk.winners[0]].text : ''}`;
+    } else if (rummy) {
+      const other = g.lastSuit && !g.leadAny ? (g.lastSuit === 'H' || g.lastSuit === 'D' ? 'Black ' : 'Red ') : '';
+      if (mineLeads) {
+        out.prompt = `Your Lead: Start a ${other}Suit With Its Lowest Card`;
+        out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'lead', card }) };
+      } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name} to Lead`;
+      else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
+    } else {
+      const over = g.phase === 'gameOver';
+      const rows = v.seats.map((s, i) => ({
+        label: T.name(i), n: g.chips[i], value: fmt(g.chips[i]),
+        extra: i === res.winner ? 'Out' : plural(res.left[i], 'Card') + ' Left',
+        win: over ? g.winners.includes(i) : i === res.winner,
+      }));
+      if (over) rows.sort((x, y) => y.n - x.n);
+      out.panel = h('div', { class: 'panel' },
+        h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
+        h('p', null, `${T.name(res.winner)} Went Out: ${fmt(res.kitty)} From the Kitty and ${fmt(res.paid)} for the Cards Left`),
+        over && res.shared ? h('p', null, `The Rest of the Layout Was Shared Out: ${fmt(res.shared)} Each`) : null,
+        over ? h('p', { class: 'gold' }, `${names(g.winners)} ${verb(g.winners, 'Wins', 'Win')} With the Most Chips`) : null,
+        standings(T, rows, 'Chips'));
+      out.prompt = over ? 'Game Over' : 'Deal Finished';
+      let tell = null;
+      if (over && seated) {
+        const place = 1 + g.chips.filter((x) => x > g.chips[me]).length;
+        tell = g.winners.includes(me) ? `I won at Tripoley with ${fmt(g.chips[me])} chips after ${g.deals} deals.` : `I came ${ordinal(place)} of ${n} at Tripoley with ${fmt(g.chips[me])} chips.`;
+      }
+      out.controls = endControls(T, 'Deal Next Hand', tell);
+    }
+
+    if (hand) {
+      // Marked: the cards that are paying this player now, or the five that make their poker hand.
+      const paying = g.phase === 'hearts' ? g.claims.filter((c) => c.seats.includes(me)).flatMap((c) => c.cards || []) : null;
+      const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
+      out.hand = handEl(hand, {
+        order: 'SHCD', marks, legal: mineLeads, selected: mineLeads ? ctx.ui.sel : null,
+        onTap: mineLeads ? (c) => tapToPlay(T, c, out.play.go) : null,
+      });
+      out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
+    }
+    return out;
+  }
+
+  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI };
 
   // ---------- the table screen ----------
 
@@ -671,6 +819,7 @@
       h('div', { class: 'dhead' }, h('h3', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
       last ? h('section', null, h('h4', null, 'Last Trick'),
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
+      ctx.howTo && ctx.howTo(v) ? h('section', null, h('h4', null, 'How to Play'), ctx.howTo(v).map((line) => h('p', { class: 'howto' }, rich(line)))) : null,
       h('section', null, h('h4', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
       h('section', null, h('h4', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(line))))));
   }
@@ -682,7 +831,7 @@
     const T = {
       v, g, n, me, seated, ctx,
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
-      pos: (seat) => seatPos((seat - me + n) % n, n, g.game === 'poker'),
+      pos: (seat) => seatPos((seat - me + n) % n, n, g.game === 'poker' || g.game === 'tripoley'),
       until: (seat) => (v.clock && v.clock[seat] != null ? v.at + v.clock[seat] : null), // when that seat's turn clock runs out
       isNew: (key) => { keys.add(key); return !prev.has(key); },
     };

@@ -27,9 +27,15 @@ Things to do before, and after, putting Dealers Left on the public internet.
       them ([DEPLOY.md](DEPLOY.md), "Recorded results and redeploying"). Your Games: games against
       the computer and at private tables, kept only in the player's own browser. Tested in
       `test/results.js`, including stopping and restarting the real server; checked in a browser
-      with 52 Pickup only.
+      with 52 Pickup and Poker.
 - [x] **Players who leave or go quiet.** Built: see "Leaving and going quiet" below for how it
       behaves and what has and has not been checked.
+- [x] **Tables survive a restart.** Open tables are saved when the server stops (and once a minute)
+      and picked up when it starts, so the site can be updated at any hour; the pages reconnect by
+      themselves ([DEPLOY.md](DEPLOY.md), "Tables in play and restarting"). Tested for every game in
+      `test/restart.js`; checked in a browser at a Bridge table.
+- [x] **Privacy wording.** An About and Privacy page, linked from the foot of the game list, says
+      what the server keeps, what the browser keeps and what the site does not do.
 - [ ] Try it on real phones (iOS Safari and Android Chrome), especially the 52 Pickup scramble.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
@@ -40,8 +46,9 @@ Things to do before, and after, putting Dealers Left on the public internet.
 The aim: one player closing the page, or wandering off with it open, must not spoil the game for
 the rest. This is built. The rules are in `engine/room.js` and tested in `test/room.js` (every
 waiting time shrunk a thousandfold); the lobby options, notices, seat labels, countdown, I'm Back
-and the host's replace button were checked in a browser at a Hearts table with two players. Not
-yet tried: Poker and Bridge tables in a browser, real phones, and more than two people at once.
+and the host's replace button were checked in a browser at a Hearts table with two players; the
+countdown, the timed-out move and the "Computer for" label at Poker and Bridge tables too. Not yet
+tried: real phones, and more than two people at once.
 
 **Room options the host sets, for any game**
 
@@ -66,12 +73,16 @@ yet tried: Poker and Bridge tables in a browser, real phones, and more than two 
 
 **Going quiet (still connected, not playing)**
 
+- Slower decisions get twice the limit: a call in a bridge auction (and choosing a partner in
+  Singapore Bridge), and in Poker a bet to call of half the pot or more, or one that takes 40% or
+  more of the player's chips. The lobby says so under the limit.
 - With a turn time limit, a player sees their own countdown throughout their turn; everyone else
   sees it on that seat for the last ten seconds, when it also turns red and the player's phone
   vibrates (where it can).
 - **Play for Them:** one move is made on their behalf and they stay in. Poker: check if possible,
-  otherwise fold. Hearts and Bridge: the card, pass or call the computer would choose (a pass in a
-  bridge auction). After three in a row they are treated as having left, so a sleeper cannot slow
+  otherwise fold. Hearts and Bridge: the card the computer would choose, and always a pass in a
+  bridge auction, so no contract is bid in a quiet player's name. Tripoley: keep the hand dealt,
+  check or fold, lead as the computer would. After three in a row they are treated as having left, so a sleeper cannot slow
   every round.
 - **Treat as Left:** the first time-out is handled exactly like leaving, above.
 - A player the clock ran out on sees "The Computer Is Playing for You" (or that the game is waiting
@@ -96,9 +107,10 @@ yet tried: Poker and Bridge tables in a browser, real phones, and more than two 
 - Poker: the host's replace button hands the seat to the computer, which then plays that player's
   chips, as in every other game. (The first plan was to fold them and sit them out; decided on
   5 December 2026 to keep it the same everywhere.)
-- [ ] A returning player has only the log to see what was played for them; there is no summary.
-- [ ] The turn clock is the same length for every decision. Bridge bidding and a big poker bet may
-      deserve longer than following suit.
+- A returning player is shown a panel, While You Were Away, listing what the computer played in
+  their name (the last 16 lines, by hand), and in Poker their chips now. It shows once they are
+  back and goes when they press Got It. A player who stayed at the table and only ran out of time
+  is not shown it. Checked in a browser at a Bridge table.
 - A seat is taken back by a key kept in the browser, never by typing the same name, so it cannot
   be taken back from a different device or after clearing the browser's storage.
 - The server decides every time-out; the browser only draws the countdown. The clock does not run
@@ -108,8 +120,14 @@ yet tried: Poker and Bridge tables in a browser, real phones, and more than two 
 
 - [ ] More games. Each one is an engine in `engine/`, an entry in the room's game list, a rules
       schema in `js/app.js` and a table drawing in `js/ui.js`; the game list page grows by one card.
-- [ ] **Tripoley.** The three-part game: Hearts stakes on the layout, then a poker hand, then
-      Michigan rummy, played for chips over a number of deals.
+- [x] **Tripoley.** Built: Hearts stakes on the layout, a round of poker betting, then Michigan
+      rummy, for chips over 4, 8 or 12 deals, three to seven players (rules in the README). Tested
+      in `test/sim.js` and played against the computer in a browser, at desktop and phone widths;
+      not yet played at a shared table with other people. Choices made that the owner may want
+      changed: the dealer swaps for the spare hand unseen (no auction of it); one betting round
+      with a fixed bet; cards that must be played in the rummy are played automatically, so the
+      only rummy decision is which suit to start; after the last deal the layout is shared out
+      evenly rather than played off.
 - [ ] **Shed** (the shedding game with three face-down and three face-up cards). It needs a
       preset of the owner's own house rules. **Ask for the full rules before starting the build**;
       the owner has asked to be prompted. What has been given so far:
@@ -124,9 +142,14 @@ yet tried: Poker and Bridge tables in a browser, real phones, and more than two 
         special ranks), whether a burn gives another turn, picking up the pile, the swap before
         the first turn, who starts, playing several cards of a rank at once, the face-down
         endgame, and finishing on a special card.
-- [ ] Tables in play do not survive a restart of the server (they live in memory), so a
-      redeployment ends them. Saving and restoring them would let the site be updated at any hour.
-- [ ] 52 Pickup: face-down cards worth a mystery amount, a daily fixed scatter everyone can race on.
+- [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
+      up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
+      clock; best time kept on the device, result can be shared). Both checked in a browser.
+- [ ] A shared leaderboard for the Daily Scatter. Not built on purpose: the run happens in the
+      player's own browser, so a time sent to the server could be made up. It would need the run
+      played through the server, and a decision that solo names and times are shown publicly.
+- [ ] Poker: at an all-in showdown the table now leaves an unmatched bet out of the pot it shows;
+      worth a look at whether the returned chips should be announced.
 
 ## Domain shortlist
 

@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -17,8 +17,11 @@
   const NEXT_HAND = 20000;       // with a turn limit on, the next hand deals itself after this long
   const GAME_OVER = 5 * 60000;   // a finished game returns to the lobby after this long
   const HOST_IDLE = 10 * 60000;  // a host who does nothing in the lobby for this long hands the table on
+  const RESTORE_GRACE = 30000;   // after the server restarts, players get this much longer to reconnect
   const STRIKES = 3;             // turns played for a quiet player before they are treated as having left
   const TURN_LIMITS = [0, 30, 60, 120]; // seconds; 0 is no limit
+  const SLOW = 2;                // a decision the game calls slow (a bid, a big bet) gets this many times the limit
+  const MISSED = 16;             // how many of the moves played for an absent player are kept to show them
 
   const MAX_MEMBERS = 40; // players and watchers at one table
 
@@ -43,7 +46,8 @@
     hearts: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
     bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
-    pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null }),
+    tripoley: (s) => ({ scores: s.chips, winners: s.winners, unit: 'Chips' }),
+    pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
   };
 
   // The record of a finished game: who played, what they scored, who won. Small and plain, since
@@ -54,7 +58,7 @@
     return {
       v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
       game: gameId, style: (s.opts && s.opts.style) || null, at: Date.now(),
-      unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms,
+      unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms, day: f.day || null,
       players: s.names.map((name, i) => ({ name, score: Number(f.scores[i]) || 0, won: won.includes(i), bot: !seats[i] || seats[i].kind !== 'human' })),
     };
   }
@@ -148,10 +152,12 @@
       this.onUpdate(this);
     }
 
-    setConnected(pid, on) {
+    // extra: more time than usual to come back (used when it was the server that went away).
+    setConnected(pid, on, extra) {
       const m = this.members.get(pid);
       if (!m || m.connected === on) return;
-      m.connected = on; m.lostAt = Date.now();
+      extra = on ? 0 : extra || 0;
+      m.connected = on; m.lostAt = Date.now() + extra;
       if (!on) {
         const t = setTimeout(() => {
           if (this.closed) return;
@@ -162,7 +168,7 @@
           }
           this.passHost();
           this.changed();
-        }, this.wait(this.state ? GRACE : LOBBY_GRACE) + 50);
+        }, this.wait(this.state ? GRACE : LOBBY_GRACE) + extra + 50);
         if (t.unref) t.unref();
       }
       this.changed();
@@ -218,6 +224,11 @@
           break;
         }
         case 'here': break; // the host's page saying its owner is still about
+        case 'seen': { // the returning player has read what was played for them
+          const seat = this.seatOf(pid);
+          if (seat >= 0) this.forget(seat);
+          break;
+        }
         case 'configure':
           hostOnly(); lobbyOnly();
           if (GAMES[a.gameId]) this.gameId = a.gameId;
@@ -272,12 +283,18 @@
           }
           this.game.act(this.state, seat, a.action || {});
           this.seats[seat].strikes = 0;
+          if (!this.seats[seat].wasAway) this.forget(seat); // they were watching: nothing to tell them
           delete this.clock[seat]; // a fresh allowance if it is still (or again) their turn
           break;
         }
         default: throw new Error('Unknown request');
       }
       this.changed();
+    }
+
+    forget(seat) {
+      const s = this.seats[seat];
+      delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway;
     }
 
     botName() {
@@ -322,7 +339,7 @@
         const key = s.name.toLowerCase();
         seen[key] = (seen[key] || 0) + 1;
         if (seen[key] > 1) s.name = `${s.name} ${seen[key]}`;
-        s.strikes = 0; s.status = 'here';
+        s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway;
       }
       this.state = this.game.create(this.options, this.seats.map((s) => s.name));
       this.startedAt = Date.now(); this.result = null;
@@ -332,6 +349,22 @@
     botControls(seat) {
       const s = this.seats[seat];
       return !!s && (s.kind === 'bot' || (s.kind === 'human' && this.cover && this.isAway(s.pid)));
+    }
+
+    // Make a move for a seat. When the seat is a person's, what was done is kept in a few words, so
+    // they can be told on their return what was played in their name.
+    playFor(i, move) {
+      const g = this.game, s = this.state, seat = this.seats[i];
+      let line = null;
+      if (seat.kind === 'human' && g.say) { try { line = g.say(s, i, move); } catch (e) { line = null; } }
+      const hand = line && g.handName ? g.handName(s) : null;
+      g.act(s, i, move);
+      if (!line) return;
+      const lines = seat.missed || [];
+      if (hand && hand !== seat.missedHand) { lines.push(hand + ':'); seat.missedHand = hand; }
+      lines.push(line);
+      seat.missed = lines.slice(-MISSED);
+      seat.missedCount = (seat.missedCount || 0) + 1;
     }
 
     // Schedule whatever should happen next without a human: a timed step, or a bot's move.
@@ -351,7 +384,7 @@
           this.hands[i] = setTimeout(() => {
             this.hands[i] = null;
             if (this.state !== s || !g.pending(s).includes(i) || !this.botControls(i)) return this.tick();
-            try { g.act(s, i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; }
+            try { this.playFor(i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; }
             this.changed();
           }, g.botDelay(s, i) * this.speed);
         }
@@ -363,7 +396,7 @@
       this.timer = setTimeout(() => {
         this.timer = null;
         if (this.state === s && g.pending(s).includes(seat) && this.botControls(seat)) {
-          try { g.act(s, seat, g.bot(s, seat)); } catch (e) { console.error('bot move failed', e); return; }
+          try { this.playFor(seat, g.bot(s, seat)); } catch (e) { console.error('bot move failed', e); return; }
         }
         this.changed();
       }, delay);
@@ -379,6 +412,7 @@
         if (status === (seat.status || 'here')) continue;
         seat.status = status;
         if (!s) continue;
+        if (status !== 'here') seat.wasAway = true;
         const idle = m && m.idle; // still at the table, but the clock ran out on them
         if (status === 'covered') this.notice(idle ? `${seat.name} Ran Out of Time: The Computer Is Playing for Them` : `The Computer Is Playing for ${seat.name}`);
         else if (status === 'away') this.notice(idle ? `${seat.name} Ran Out of Time: The Game Is Waiting for Them` : `${seat.name} Has Left: The Game Is Waiting for Them`);
@@ -391,7 +425,8 @@
       this.seats.forEach((seat, i) => {
         const ticking = pend.includes(i) && seat.kind === 'human' && !this.isAway(seat.pid);
         if (!ticking) delete this.clock[i];
-        else if (!this.clock[i]) this.clock[i] = now + this.wait(this.turnLimit * 1000);
+        // Some decisions deserve longer than following suit: the game says which (a bid, a big bet).
+        else if (!this.clock[i]) this.clock[i] = now + this.wait(this.turnLimit * 1000 * (g.slow && g.slow(s, i) ? SLOW : 1));
       });
       // The next hand deals itself only while somebody is actually playing: a table of sleepers stops here.
       const awake = this.seats.some((seat) => seat.kind === 'human' && !this.isAway(seat.pid));
@@ -425,7 +460,7 @@
             if (m) { m.gone = true; m.idle = true; }
           } else {
             try {
-              g.act(s, i, g.idleMove ? g.idleMove(s, i) : g.bot(s, i));
+              this.playFor(i, g.idleMove ? g.idleMove(s, i) : g.bot(s, i));
               this.notice(`Time Ran Out: The Computer Played for ${seat.name}`);
             } catch (e) { console.error('timed move failed', e); }
           }
@@ -464,6 +499,49 @@
       } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }
     }
 
+    // Everything needed to carry this table across a restart of the server, as plain data.
+    // Timers and connections are not saved: restore() starts them afresh.
+    snapshot() {
+      if (this.closed) return null;
+      return {
+        v: 1, code: this.code, gameId: this.gameId, options: this.options, public: this.public, quick: this.quick,
+        hosted: this.hosted, speed: this.speed, cover: this.cover, turnLimit: this.turnLimit, limitChosen: this.limitChosen,
+        onTimeout: this.onTimeout, hostPid: this.hostPid, hostIdle: this.hostIdle,
+        members: [...this.members].map(([pid, m]) => [pid, { name: m.name, key: m.key || null, gone: !!m.gone, idle: !!m.idle }]),
+        seats: this.seats, state: this.state, notices: this.notices.slice(-6), noticeSeq: this.noticeSeq,
+        startedAt: this.startedAt, result: this.result,
+      };
+    }
+
+    // The table as it was when snapshot() was taken (after a trip through JSON). Everyone starts
+    // out disconnected, with extra time to come back before the computer covers for them.
+    // Returns null for anything that is not a snapshot this version understands.
+    static restore(data, hooks) {
+      if (!data || data.v !== 1 || !GAMES[data.gameId] || !Array.isArray(data.seats) || !Array.isArray(data.members)) return null;
+      const r = new Room(Object.assign({}, hooks, {
+        code: data.code, gameId: data.gameId, options: data.options, isPublic: data.public, quick: data.quick,
+        hosted: data.hosted, speed: data.speed,
+      }));
+      r.cover = data.cover !== false;
+      r.turnLimit = TURN_LIMITS.includes(data.turnLimit) ? data.turnLimit : 0;
+      r.limitChosen = !!data.limitChosen;
+      r.onTimeout = data.onTimeout === 'leave' ? 'leave' : 'play';
+      r.seats = data.seats;
+      r.hostPid = data.hostPid; r.hostIdle = !!data.hostIdle; r.hostSeen = Date.now();
+      r.state = data.state || null;
+      if (r.state) r.state.rng = Math.random; // the one thing in a game's state that is not data
+      r.notices = Array.isArray(data.notices) ? data.notices : [];
+      r.noticeSeq = Number(data.noticeSeq) || 0;
+      r.startedAt = data.startedAt || null;
+      r.result = data.result || null;
+      for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0 });
+      if (r.state) { r.game.view(r.state, 0); r.game.pending(r.state); } // throws here, not later, if the state is unusable
+      const extra = (hooks && hooks.grace != null ? hooks.grace : RESTORE_GRACE) * r.scale;
+      for (const pid of [...r.members.keys()]) r.setConnected(pid, false, extra);
+      r.changed();
+      return r;
+    }
+
     // One line for the list of open tables.
     summary() {
       const host = this.members.get(this.hostPid);
@@ -478,7 +556,7 @@
     }
 
     viewFor(pid) {
-      const seat = this.seatOf(pid), now = Date.now();
+      const seat = this.seatOf(pid), now = Date.now(), mine = this.seats[seat];
       const host = this.members.get(this.hostPid);
       let watchers = 0;
       for (const [id, m] of this.members) if (m.connected && !m.gone && this.seatOf(id) < 0) watchers++;
@@ -500,6 +578,9 @@
         notices: this.notices.slice(-6),
         clock, nextIn: this.nextAt ? Math.max(0, this.nextAt - now) : null,
         started: !!this.state, result: this.result,
+        // For a player who is back: what the computer played for them, newest last.
+        missed: mine && mine.wasAway && (mine.status || 'here') === 'here' && mine.missed && this.state
+          ? { lines: mine.missed, count: mine.missedCount } : null,
         game: this.state ? this.game.view(this.state, seat) : null,
       };
     }

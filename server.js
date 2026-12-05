@@ -11,7 +11,8 @@
 //   CODE_LENGTH     letters in a table code, 4 to 8 (6)
 //   MAX_ROOMS       tables open at once (2000)
 //   RATE_LIMIT=off  switch the per-address limits off
-//   DATA_DIR        where finished public games are kept (./data, or the folder systemd provides).
+//   DATA_DIR        where finished public games are kept (./data, or the folder systemd provides),
+//                   and where tables in play are saved so that they carry on after a restart.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
 const http = require('http');
@@ -118,6 +119,60 @@ function newCode() {
   }
 }
 
+// ---------- tables that outlive a restart ----------
+// Tables live in memory. So that a new version can go out while people are playing, every table
+// is written to one file when the server is told to stop (and once a minute, in case it is not
+// told), and read back when it starts. Players' pages reconnect by themselves and carry on.
+const TABLES_FILE = path.join(DATA_DIR, 'tables.json');
+const TABLES_MAX_AGE = 15 * 60 * 1000; // a saved file older than this is from an outage, not a restart: its players have gone
+let tablesDirty = false;
+
+function addRoom(room, entry) {
+  entry.room = room;
+  rooms.set(room.code, entry);
+  return entry;
+}
+const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult: (r) => { if (r.listed) results.add(r); } });
+
+function saveTables() {
+  if (!results.saving) return false; // nowhere to write (the start-up message has already said so)
+  const tables = [];
+  for (const { room } of rooms.values()) {
+    if (room.closed || !room.members.size) continue;
+    try { tables.push(room.snapshot()); } catch (e) { console.error(`Could not save table ${room.code}: ${e.message}`); }
+  }
+  const tmp = TABLES_FILE + '.tmp';
+  try {
+    const fd = fs.openSync(tmp, 'w');
+    try { fs.writeSync(fd, JSON.stringify({ v: 1, at: Date.now(), tables })); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, TABLES_FILE); // swapped in whole: a crash mid-write leaves the previous file
+    tablesDirty = false;
+    return true;
+  } catch (e) {
+    console.error(`Could not save the tables in play (${e.code || e.message})`);
+    return false;
+  }
+}
+
+function loadTables() {
+  let saved;
+  try { saved = JSON.parse(fs.readFileSync(TABLES_FILE, 'utf8')); } catch (e) { return 0; } // no file, or not ours to read
+  if (!saved || saved.v !== 1 || !Array.isArray(saved.tables) || !(Date.now() - saved.at < TABLES_MAX_AGE)) return 0;
+  let n = 0;
+  for (const data of saved.tables) {
+    if (rooms.size >= MAX_ROOMS) break;
+    try {
+      const entry = { streams: new Map(), created: Date.now(), used: true };
+      const room = Room.restore(data, hooksFor(entry));
+      if (!room || rooms.has(room.code)) continue;
+      addRoom(room, entry);
+      if (room.state) room.notice('The Server Restarted: The Game Carries On');
+      n++;
+    } catch (e) { console.error(`Could not restore a table: ${e.message}`); } // one bad table must not cost the rest
+  }
+  return n;
+}
+
 // A table that has closed (everyone left): end its streams and forget it.
 function drop(entry) {
   for (const set of entry.streams.values()) for (const res of set) res.end();
@@ -125,6 +180,8 @@ function drop(entry) {
 }
 
 function push(entry) {
+  tablesDirty = true;
+  if (!entry.room) return; // still being restored
   if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
     if (!set.size) continue;
@@ -193,9 +250,7 @@ async function api(req, res, url) {
     const body = await readJson(req);
     if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'Too many tables are open right now' });
     const entry = { streams: new Map(), created: Date.now(), used: false };
-    entry.room = new Room({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick === true, hosted: true, onUpdate: () => push(entry),
-      onResult: (r) => { if (r.listed) results.add(r); } });
-    rooms.set(entry.room.code, entry);
+    addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick === true, hosted: true }, hooksFor(entry))), entry);
     return send(res, 200, { code: entry.room.code });
   }
 
@@ -301,18 +356,22 @@ setInterval(() => {
   }
   for (const [key, b] of buckets) if (now - b.at > 10 * 60 * 1000) buckets.delete(key);
   results.flush(); // anything that could not be written earlier (a full disk, say)
+  if (tablesDirty) saveTables(); // so that even a crash loses at most the last minute of play
 }, 60 * 1000).unref();
+
+const restored = loadTables();
 
 server.listen(PORT, HOST, () => {
   const port = server.address().port;
   console.log('\n  Dealers Left is running\n');
   console.log(`  This computer:   http://localhost:${port}`);
   console.log(`  Results kept in: ${results.saving ? results.file : 'memory only (nowhere to save them)'}`);
+  if (restored) console.log(`  Tables restored: ${restored}`);
   if (PUBLIC_URL) console.log(`  Public address:  ${PUBLIC_URL}`);
   else if (HOST !== '127.0.0.1' && HOST !== 'localhost') for (const a of lanAddresses()) console.log(`  On your network: http://${a}:${port}`);
   console.log('\n  Host a table in the browser, then share its link with the other players.\n');
 });
 
-// Being stopped for a redeployment: results are already on disk, so there is nothing to save.
-// Open tables live in memory and end here; their players are told the table has closed.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { results.flush(); process.exit(0); });
+// Being stopped (a redeployment, a reboot): results are already on disk; the tables in play are
+// saved now, and the next start picks them up.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveTables(); results.flush(); process.exit(0); });

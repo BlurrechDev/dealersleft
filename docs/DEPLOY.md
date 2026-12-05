@@ -9,7 +9,8 @@ keeps the open tables in memory. Two properties decide the design:
 
 - **Long-lived connections.** Each player holds a Server-Sent Events stream open for the whole game.
 - **State lives in the process.** There is no database. Two copies of the server would not see each
-  other's tables, and a restart ends the games in progress (players just host again).
+  other's tables. A restart does not end the games in progress: the tables are written to disk
+  when the service stops and read back when it starts.
 
 So the right shape is exactly one small always-on machine. Serverless options fit badly: Lambda
 would need the state moved into DynamoDB and the transport rewritten for API Gateway WebSockets, and
@@ -71,8 +72,8 @@ a real server yet, so read the script before using it.
 6. **HTTPS.** Nothing to do: Caddy gets and renews the certificate once the DNS record resolves.
    `flush_interval -1` in the Caddyfile stops it buffering the event streams.
 
-7. **Updates.** Run `install.sh` again with the same arguments. A restart closes open tables, so do
-   it when nobody is playing. Recorded results are not affected: see the next section.
+7. **Updates.** Run `install.sh` again with the same arguments. Tables in play carry on after the
+   restart and recorded results are not affected: see the next two sections.
 
 ## Recorded results and redeploying
 
@@ -93,10 +94,28 @@ for keeping: each player's browser keeps its own.
   instance loses it. Copy it off now and then
   (`scp ubuntu@<address>:/var/lib/dealersleft/results.jsonl .`, which needs read access: run it as a
   user in the `dealersleft` group or with `sudo cat`), or switch on Lightsail's daily snapshots.
-- **Tables in play are not saved.** They live in memory, so a restart ends them and their players
-  see "That Table Has Closed". Only finished games are recorded.
 - **Removing a result** (an offensive name that got past the filter, say): stop the service, delete
   that line from the file, start the service.
+
+## Tables in play and restarting
+
+Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results file.
+
+- **A normal stop** (an update, `systemctl restart`, a reboot) writes every open table as the
+  service goes down. The new process reads them back, and each player's page, which has been
+  showing "Connection Lost. Reconnecting…", joins again by itself; it keeps trying for about a
+  minute. The table gets a notice, "The Server Restarted: The Game Carries On".
+- **Nobody loses their seat for it.** After a restart every player gets an extra 30 seconds to
+  reconnect before the computer covers for them (or the game starts waiting for them).
+- **A crash or a power cut** cannot write on the way down, so the file is also written once a
+  minute while anything has changed. At worst a table goes back up to a minute.
+- **Tables older than 15 minutes are not restored.** After a long outage the players have gone;
+  the file is ignored and they host again.
+- **A table that cannot be read back** (a damaged file, or one written by a version whose rules
+  have since changed in a way the saved game does not fit) is dropped on its own; the other tables
+  and the results are not affected.
+- This is tested for every game in `test/restart.js`, including stopping and killing the real
+  server mid-game, and was checked in a browser with a Bridge table (5 December 2026).
 
 ## What is already in place for a public site
 
@@ -122,10 +141,12 @@ for keeping: each player's browser keeps its own.
 - **Play money only.** Keep it that way: real-money poker is regulated gambling.
 - **Abuse reports.** There is no way to remove a player or a public table short of restarting the
   service. Fine for a small site; worth a host "remove player" button if public tables get busy.
-- **Privacy note.** The server keeps no accounts and writes no logs of its own, but Caddy logs
-  requests by default. Say so on the site, or turn the access log off. It does now keep one thing:
-  the names (as typed) and scores of finished public games, shown on the Results page. The lobby
-  tells players this when a table is public; the site's privacy wording should say it too.
+- **Privacy note.** Done: the site has an About and Privacy page (linked from the foot of the game
+  list) saying what is and is not kept. Keep it true. The server keeps no accounts and no log of
+  visits; Caddy writes an access log only if a `log` directive is added to the Caddyfile, and ours
+  has none (its own start-up and error messages still go to the system journal). What the server
+  does keep: the names (as typed) and scores of finished public games, shown on the Results page,
+  and the open tables while they last. The lobby says so when a table is public.
 
 ## If it ever outgrows one box
 

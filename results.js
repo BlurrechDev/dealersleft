@@ -28,7 +28,7 @@ function clean(r, games) {
     players.push({ name, score, won: p.won === true, bot: p.bot === true });
   }
   return {
-    id, game, style: text(r.style, 20), at, secs: num(r.secs), ms: num(r.ms),
+    id, game, style: text(r.style, 20), at, secs: num(r.secs), ms: num(r.ms), day: /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
     unit: text(r.unit, 12) || 'Pts', low: r.low === true, players,
   };
 }

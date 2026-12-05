@@ -288,8 +288,18 @@
     return { type: 'play', card: botPlay(s, seat) };
   }
 
+  // A move in a few words, for telling a returning player what was played in their name.
+  function say(s, seat, a) {
+    if (a.type === 'pass') {
+      const c = (a.cards || []).map(C.label);
+      return 'Passed ' + (c.length > 1 ? c.slice(0, -1).join(', ') + ' and ' + c[c.length - 1] : c.join(''));
+    }
+    return a.type === 'play' ? 'Played ' + C.label(a.card) : null;
+  }
+  const handName = (s) => 'Hand ' + s.handNo;
+
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 4, defaults, PRESETS, PASS_MODES, normalise,
-    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points,
+    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, say, handName,
   };
 });

@@ -306,6 +306,14 @@
     return pots;
   }
 
+  // The pot as the table shows it: once the betting is over, a bet nobody could match is not part
+  // of it (it goes back to whoever made it).
+  function shownPot(s) {
+    if (s.turn != null) return potTotal(s);
+    const pots = sidePots(s);
+    return pots.reduce((t, p, i) => t + (p.eligible.length === 1 && pots.length > 1 && i > 0 ? 0 : p.amount), 0);
+  }
+
   function finish(s, showdown) {
     s.turn = null; s.auto = 0;
     const inHand = [];
@@ -350,7 +358,7 @@
     const shown = s.result ? s.result.shown : [];
     const me = s.players[seat];
     return {
-      game: 'poker', opts: s.opts, phase: s.phase, handNo: s.handNo, board: s.board, pot: potTotal(s), ante: s.ante,
+      game: 'poker', opts: s.opts, phase: s.phase, handNo: s.handNo, board: s.board, pot: shownPot(s), ante: s.ante,
       button: s.button, sbSeat: s.sbSeat, bbSeat: s.bbSeat, sb: s.sb, bb: s.bb,
       turn: s.turn, currentBet: s.currentBet,
       players: s.players.map((p, i) => ({
@@ -428,9 +436,29 @@
     return L && L.canCheck ? { type: 'check' } : { type: 'fold' };
   }
 
+  // A move in a few words, for telling a returning player what was played in their name.
+  function say(s, seat, a) {
+    const p = s.players[seat], toCall = Math.max(0, s.currentBet - p.bet);
+    if (a.type === 'fold') return 'Folded';
+    if (a.type === 'check' || (a.type === 'call' && !toCall)) return 'Checked';
+    if (a.type === 'call') return toCall >= p.chips ? `Called ${p.chips}, All-In` : `Called ${toCall}`;
+    if (a.type === 'raise') return (s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    return null;
+  }
+  const handName = (s) => 'Hand ' + s.handNo;
+
+  // Decisions that get a longer turn clock: a bet to call of half the pot or more (and at least
+  // four big blinds), or one that takes 40% or more of the player's chips.
+  function slow(s, seat) {
+    const p = s.players[seat], L = limits(s, seat);
+    if (!L.toCall) return false;
+    const before = L.pot - L.toCall; // roughly the pot the bet was made into
+    return (L.toCall >= 4 * s.bb && L.toCall * 2 >= before) || L.toCall * 5 >= p.chips * 2;
+  }
+
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
-    seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove,
+    seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
     evaluate, best, cmp, describe, sidePots, equity,
   };
 });

@@ -11,6 +11,7 @@
     { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
     { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
     { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['KD', 'AC'] },
+    { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
     { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', '3C'] },
   ];
 
@@ -44,11 +45,19 @@
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']], when: (o) => o.style === 'singapore' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']] },
     ],
+    tripoley: [
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], hint: 'The computer takes any seat nobody fills.' },
+      { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
+      { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
+      { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']] },
+    ],
     pickup: [
       { key: 'scoring', label: 'Scoring', choices: [['one', '1 Point a Card'], ['rank', 'Card Value: Ace 1 up to King 13']] },
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'With 1 player it is you against the clock. Otherwise the computer takes any seat nobody fills.' },
       { key: 'rounds', label: 'Length', choices: [[1, '1 Throw'], [3, '3 Throws'], [5, '5 Throws']] },
       { key: 'pace', label: 'Computer Players', choices: [['slow', 'Sleepy'], ['normal', 'Lively'], ['fast', 'Frantic']], when: (o) => o.players > 1 },
+      { key: 'mystery', label: 'Mystery Cards', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.players > 1,
+        hint: 'On: ten cards land face down. Most are worth extra, a few cost you points, and nobody knows which until they are picked up.' },
     ],
   };
 
@@ -57,7 +66,10 @@
   const COVER = { key: 'cover', label: 'Computer Replacement', choices: [[true, 'On'], [false, 'Off']], hint: 'On: the computer plays for anyone who leaves, until they come back. Off: the game waits for them.' };
   const LIMIT = { key: 'turnLimit', label: 'Turn Time Limit', choices: [[0, 'Off'], [30, '30 Seconds'], [60, '1 Minute'], [120, '2 Minutes']] };
   const TIMEOUT = { key: 'onTimeout', label: 'When Time Runs Out', choices: [['play', 'Play for Them'], ['leave', 'Treat as Left']], hint: 'Play for Them: one move is made and they stay in (three in a row counts as leaving).' };
-  const tableFields = (v) => [COVER].concat(GAMES[v.gameId].realtime ? [] : v.turnLimit ? [LIMIT, TIMEOUT] : [LIMIT]);
+  // Which decisions get twice the time, said under the limit once one is chosen.
+  const SLOW_HINT = { bridge: 'Bidding and choosing a partner get twice as long.', poker: 'A big bet to call gets twice as long.' };
+  const tableFields = (v) => [COVER].concat(GAMES[v.gameId].realtime ? []
+    : v.turnLimit ? [Object.assign({}, LIMIT, { hint: SLOW_HINT[v.gameId] }), TIMEOUT] : [LIMIT]);
 
   const store = {
     get(key, fallback) { try { const v = localStorage.getItem('ct.' + key); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
@@ -95,6 +107,17 @@
     }
     return next;
   }
+
+  // A few lines on how a less familiar game goes, shown with the rules at the table.
+  const HOW_TO = {
+    tripoley: [
+      'Every deal, each player puts one chip on each of the nine stakes. The whole deck is dealt, with one spare hand nobody plays. The dealer may swap their hand for the spare, unseen.',
+      'Hearts: whoever holds the A♥, K♥, Q♥, J♥ or 10♥ takes that stake. K♥ and Q♥ together take a second one, and the 8, 9 and 10 of one suit take another. A stake nobody wins stays and grows.',
+      'Poker: one round of betting on the best five cards in each hand. The best hand still in takes the Pot and the bets.',
+      'Rummy: the poker winner starts a suit with their lowest card of it, and whoever holds the next card up plays it, until the ace or a card in the spare hand stops the run. The last to play starts again in a suit of the other colour. First out of cards takes the Kitty, and a chip from each player for every card they still hold.',
+      'After the last deal anything left on the layout is shared out. Most chips wins.',
+    ],
+  };
 
   // Some rules only apply to one style (the player count only matters in Singapore Bridge).
   const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
@@ -155,6 +178,7 @@
     if (list.some((x) => x && x.id === r.id)) return;
     list.unshift({
       id: r.id, game: r.game, style: r.style || null, at: r.at, secs: r.secs == null ? null : r.secs, ms: r.ms == null ? null : r.ms,
+      day: typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
       unit: r.unit || 'Pts', low: !!r.low, players: r.players.map((p) => ({ name: p.name, score: p.score, won: !!p.won, bot: !!p.bot })),
       you: view.you, where: view.hosted ? (view.public ? 'public' : 'private') : 'solo',
     });
@@ -217,7 +241,7 @@
   async function post(path, body) {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'The server did not answer');
+    if (!res.ok) { const e = new Error(data.error || 'The server did not answer'); e.status = res.status; throw e; }
     return data;
   }
 
@@ -233,12 +257,25 @@
         es.onerror = () => {
           if (closed) return;
           app.down = true; render();
-          // EventSource retries dropped connections itself; a closed one means the table has gone.
-          if (es.readyState === 2) setTimeout(() => { if (!closed) conn.send({ type: 'join', name: app.name, key: seatKey() }).then(() => conn.open(), () => { toast('That Table Has Closed'); leave(); }); }, 1500);
+          // EventSource retries dropped connections itself. A closed one means the server refused
+          // us: either the table has gone, or the server is restarting (a new version going out).
+          if (es.readyState === 2) rejoin(0);
         };
       },
       close() { closed = true; if (es) es.close(); },
     };
+    // Tables are carried across a restart, so keep knocking for about a minute before giving up.
+    // Only a clear "no" from the server itself (that table does not exist) ends it at once.
+    function rejoin(tries) {
+      setTimeout(() => {
+        if (closed) return;
+        conn.send({ type: 'join', name: app.name, key: seatKey() }).then(() => { if (!closed) conn.open(); }, (e) => {
+          if (closed) return;
+          const final = e.status === 400 || e.status === 403 || e.status === 404;
+          if (final || tries >= 20) { toast('That Table Has Closed'); leave(); } else rejoin(tries + 1);
+        });
+      }, tries ? 3000 : 1500);
+    }
     return conn;
   }
 
@@ -325,11 +362,12 @@
     app.joinCode = null;
     if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; }
     else if (hash === '/results') { app.page = 'results'; loadResults(); }
+    else if (hash === '/about') app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
     else app.page = 'home';
   }
   // The address of the page we are on (the game list has none).
-  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results' }[app.page] || location.pathname + location.search);
+  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page] || location.pathname + location.search);
   function nav(page, gameId) {
     app.page = page; app.ask = null;
     if (gameId) { app.gameId = gameId; saveSetup(); }
@@ -339,9 +377,11 @@
     render();
   }
 
-  async function playLocal() {
-    saveSetup();
-    const opts = app.opts[app.gameId];
+  // The day's fixed scatter: alone against the clock, the same cards in the same places for everyone.
+  const playDaily = () => startLocal({ scoring: 'one', players: 1, rounds: 1, daily: true });
+  const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
+
+  async function startLocal(opts) {
     app.conn = localConn(app.gameId, opts);
     try {
       await app.conn.send({ type: 'join', name: (app.name || '').trim() || 'You' });
@@ -387,6 +427,8 @@
     if (app.conn && !app.conn.local && app.view) app.conn.send({ type: 'leave' }).catch(() => {});
     if (app.conn) app.conn.close();
     app.noticeSeq = null;
+    // What was happening at the table is no longer news once we have left it.
+    for (const el of document.querySelectorAll('#toasts .toast.notice')) el.remove();
     if (app.view && GAMES[app.view.gameId]) app.gameId = app.view.gameId;
     app.conn = null; app.view = null; app.down = false; app.seen = null;
     app.ui = { sel: [], drawer: false };
@@ -484,7 +526,38 @@
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
-      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking.', tipLink()));
+      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking. ',
+        h('a', { href: '#/about', onclick: (e) => { e.preventDefault(); nav('about'); } }, 'About and Privacy'), tipLink()));
+  }
+
+  // What the site is, and exactly what it does and does not keep.
+  const SOURCE_URL = 'https://github.com/BlurrechDev/dealersleft';
+  function aboutScreen() {
+    const out = (label, href) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
+    const sheet = (title, ...body) => h('div', { class: 'sheet prose' }, h('h2', null, title), body);
+    const list = (...items) => h('ul', null, items.map((x) => h('li', null, x)));
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        h('div', { class: 'title' }, 'About and Privacy')),
+      sheet('About Dealers Left',
+        h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
+        h('p', null, 'The code is open: ', out('Dealers Left on GitHub', SOURCE_URL), '.')),
+      sheet('What the Site Does Not Do',
+        list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
+      sheet('What the Server Keeps',
+        list(
+          [h('b', null, 'Your name at a table. '), 'The name you type is shown to the other people at that table, and to anyone looking at the list of open public tables. Use any name you like.'],
+          [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
+          [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
+          [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
+        h('p', null, 'Games at private tables and against the computer are never listed, and their results are not kept by the server.')),
+      sheet('What Your Browser Keeps',
+        h('p', null, 'Kept on your own device, and sent nowhere except as needed to play:'),
+        list('The name you last used and the rules you last chose.', 'Your results against the computer and at private tables (the Results page can clear them).', 'Your best 52 Pickup times.', 'A random key that lets you take your seat back if your connection drops.'),
+        h('p', null, 'Clearing this site’s data in your browser removes all of it.')),
+      sheet('Removing a Public Result',
+        h('p', null, 'If a public result shows a name you want removed, ask on ', out('the project’s GitHub page', SOURCE_URL + '/issues'), ' and say which game and when.')));
   }
 
   // Step two, for one game: sit down at an open table, or set up a new one.
@@ -500,11 +573,24 @@
         h('h2', null, 'New Game'),
         h('p', { class: 'hint lead' }, 'Play Against the Computer, or Host a Table for Friends'),
         h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), 'primary big'))),
+      game.id === 'pickup' ? dailySheet() : null,
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
         codeJoin()),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
+  }
+
+  const dayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+  function dailySheet() {
+    const kept = store.get('daily', null), day = new Date().toISOString().slice(0, 10);
+    const best = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
+    return h('div', { class: 'sheet' },
+      h('h2', null, 'Daily Scatter'),
+      h('p', { class: 'hint lead' }, 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.'),
+      best ? h('p', { class: 'hint' }, `Your best today is ${(best / 1000).toFixed(1)} seconds.`) : null,
+      h('div', { class: 'cta' }, button(best ? 'Play Today\u2019s Scatter Again' : 'Play Today\u2019s Scatter', playDaily, 'primary big')));
   }
 
   // ---------- the Results page ----------
@@ -523,7 +609,8 @@
     // Winners first, then by score (the lowest first in games where low wins).
     const order = r.players.map((p, i) => Object.assign({ i }, p)).sort((a, b) => (b.won - a.won) || (r.low ? a.score - b.score : b.score - a.score));
     const took = r.secs ? (r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`) : null;
-    const where = !mine ? null : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table' : alone ? 'Against the Clock' : 'Against the Computer';
+    const where = !mine ? null : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
+      : r.day ? `Daily Scatter, ${dayText(r.day)}` : alone ? 'Against the Clock' : 'Against the Computer';
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
@@ -575,7 +662,8 @@
         h('div', { class: 'cta' },
           button(app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer', playLocal, 'primary big'),
           button('Host a Table for Friends', hostTable, 'big', !app.server)),
-        app.server ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')));
+        app.server ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
+      app.gameId === 'pickup' && !app.server ? dailySheet() : null);
   }
 
   // Arriving by an invitation link.
@@ -669,10 +757,12 @@
         newGame: () => { leave(); playLocal(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
+        howTo: (v) => HOW_TO[v.gameId] || null,
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();
     else if (app.page === 'results') screen = resultsScreen();
+    else if (app.page === 'about') screen = aboutScreen();
     else if (app.page === 'new') screen = newGameScreen();
     else if (app.page === 'game') screen = gameScreen();
     else screen = homeScreen();
@@ -686,6 +776,21 @@
           h('div', { class: 'cta' },
             button('Leave', leave, 'danger big'),
             button('Keep Playing', () => { app.ui.leaving = false; render(); }, 'primary big')))));
+    }
+    if (app.view && app.view.missed && !app.ui.leaving) {
+      // Back at the table: what the computer played in this player's name while they were away.
+      const m = app.view.missed, seen = () => send({ type: 'seen' });
+      const g = app.view.game, me = g && g.players && g.players[app.view.you];
+      const chipsNow = app.view.gameId === 'poker' && me ? me.chips : null;
+      screen.append(h('div', { class: 'modal' },
+        h('div', { class: 'box', role: 'dialog', 'aria-label': 'While You Were Away' },
+          h('h2', null, 'While You Were Away'),
+          h('p', null, m.count === 1 ? 'The computer made one move for you.'
+            : `The computer made ${m.count} moves for you.${m.count > m.lines.filter((t) => !t.endsWith(':')).length ? ' The most recent are shown.' : ''}`),
+          h('ul', { class: 'missed' }, m.lines.map((t) => h('li', { class: t.endsWith(':') ? 'mh' : null },
+            t.replace(/:$/, '').split(/([♥♦])/).map((part) => (part === '♥' || part === '♦' ? h('span', { class: 'rs' }, part) : part))))),
+          chipsNow == null ? null : h('p', null, `You have ${chipsNow.toLocaleString('en')} chips.`),
+          h('div', { class: 'cta' }, button('Got It', seen, 'primary big')))));
     }
     if (app.ui.clearing && !app.view) {
       const close = () => { app.ui.clearing = false; render(); };

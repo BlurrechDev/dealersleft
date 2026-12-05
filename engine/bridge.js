@@ -631,9 +631,27 @@
     return { type: 'play', card: botPlay(s) };
   }
 
+  // The move made for a player whose time has run out: a pass in the auction, so the computer never
+  // bids a contract in their name; otherwise the card the computer would play.
+  function idleMove(s, seat) {
+    return s.phase === 'auction' ? { type: 'call', call: 'P' } : bot(s, seat);
+  }
+
+  // A move in a few words, for telling a returning player what was played in their name.
+  function say(s, seat, a) {
+    if (a.type === 'call') return a.call === 'P' ? 'Passed' : a.call === 'X' ? 'Doubled' : a.call === 'XX' ? 'Redoubled' : 'Bid ' + callText(a.call);
+    if (a.type === 'partner') return `Called the ${C.label(a.card)} as Partner`;
+    if (a.type === 'play') return 'Played ' + C.label(a.card) + (s.turn !== seat ? ' From Dummy' : '');
+    return null;
+  }
+  const handName = (s) => 'Deal ' + s.dealNo;
+
+  // Decisions that get a longer turn clock: a call in the auction, and choosing a partner.
+  const slow = (s) => s.phase === 'auction' || s.phase === 'partner';
+
   return {
     id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
-    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot,
+    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
     legalCalls, legalPlays, contractScore, callText, isBid, bidRank, hcp, washPoints,
   };
 });

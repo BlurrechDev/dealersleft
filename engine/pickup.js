@@ -6,11 +6,14 @@
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { scoring: 'one', players: 4, rounds: 1, pace: 'normal' };
+  const defaults = { scoring: 'one', players: 4, rounds: 1, pace: 'normal', mystery: false, daily: false };
   const THROW_MS = 2400; // how long the cards take to land before anyone may grab
   // How long a computer player takes over each card, in milliseconds.
   const PACE = { slow: [1500, 2600], normal: [850, 1500], fast: [420, 800] };
   const RANKS = 'A23456789TJQK';
+  // Mystery cards land face down and score a hidden amount in place of their own: mostly good,
+  // some worth nothing, a few that cost points. Multiplied by seven when cards score their value.
+  const MYSTERY = [5, 3, 3, 2, 2, 2, 0, 0, -2, -3];
 
   function normalise(opts) {
     const o = Object.assign({}, defaults, opts);
@@ -18,6 +21,8 @@
     o.players = Math.max(1, Math.min(6, Math.round(Number(o.players)) || defaults.players));
     o.rounds = [1, 3, 5].includes(o.rounds) ? o.rounds : 1;
     if (!PACE[o.pace]) o.pace = 'normal';
+    o.mystery = o.mystery === true && o.players > 1; // alone it is a race against the clock, not for points
+    o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -25,23 +30,39 @@
   // Ace is 1 and King is 13 when cards score their value.
   const value = (opts, card) => (opts.scoring === 'rank' ? RANKS.indexOf(card[0]) + 1 : 1);
   const total = (opts) => (opts.scoring === 'rank' ? 364 : 52);
+  // What a card on the table scores for whoever picks it up.
+  const worth = (opts, c) => (c.down ? c.worth : value(opts, c.card));
   const round1 = (x) => Math.round(x * 10) / 10;
 
+  // The day a daily scatter belongs to (by the clock in Greenwich, so it is the same everywhere).
+  const today = () => new Date().toISOString().slice(0, 10);
+  function hash(text) { // a number from a string, to seed the day's scatter
+    let x = 2166136261;
+    for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
+    return x >>> 0;
+  }
+
   function scatter(s) {
-    const rng = s.rng;
+    // The daily scatter is laid out from the date alone, so everyone gets the same one.
+    const rng = s.opts.daily ? C.seeded(hash(`${s.day}/${s.roundNo}/${s.opts.mystery ? 'm' : ''}`)) : s.rng;
     // x and y are percentages of the table; (mx, my) is a point each card tumbles through on its way.
     s.cards = C.shuffle(C.deck(), rng).map((card, i) => ({
       card, i, owner: null,
       x: round1(7 + rng() * 86), y: round1(17 + rng() * 70), r: Math.round(rng() * 360 - 180),
       mx: round1(10 + rng() * 80), my: round1(20 + rng() * 60),
     }));
+    if (s.opts.mystery) {
+      const worths = C.shuffle(MYSTERY.slice(), rng), times = s.opts.scoring === 'rank' ? 7 : 1;
+      C.shuffle(s.cards.slice(), rng).slice(0, worths.length).forEach((c, k) => { c.down = true; c.worth = worths[k] * times; });
+    }
+    s.total = s.cards.reduce((t, c) => t + worth(s.opts, c), 0);
     s.round = s.names.map(() => 0);
     s.counts = s.names.map(() => 0);
     s.grabs = [];
     s.left = 52;
     s.ms = null; s.t0 = null;
     s.thrower = Math.floor(rng() * s.n);
-    s.deal = Math.floor(rng() * 1e9); // tells one throw from the next, so each plays its opening once
+    s.deal = Math.floor(Math.random() * 1e9); // tells one throw from the next, so each plays its opening once
     s.phase = 'throw';
     s.auto = THROW_MS;
     s.log.push(`Round ${s.roundNo}: ${s.names[s.thrower]} Threw the Whole Deck in the Air`);
@@ -52,6 +73,7 @@
     const s = {
       game: 'pickup', opts, names: names.slice(), n: names.length, rng: rng || Math.random,
       roundNo: 1, scores: names.map(() => 0), seq: 0, log: [], winners: null,
+      day: opts.daily ? today() : null,
     };
     scatter(s);
     return s;
@@ -75,9 +97,11 @@
     if (c.owner != null) return; // somebody else got there first: not an error, just too slow
     c.owner = seat;
     s.counts[seat]++;
-    s.round[seat] += value(s.opts, c.card);
+    s.round[seat] += worth(s.opts, c);
     s.left--;
-    s.grabs.push({ card: c.card, seat, seq: ++s.seq, x: c.x, y: c.y, r: c.r });
+    const grab = { card: c.card, seat, seq: ++s.seq, x: c.x, y: c.y, r: c.r };
+    if (c.down) { grab.down = true; grab.worth = c.worth; } // turned over: now everyone sees what it was worth
+    s.grabs.push(grab);
     if (s.grabs.length > 8) s.grabs.shift();
     if (s.left === 0) finish(s);
   }
@@ -110,7 +134,9 @@
     let pick = null;
     for (let k = 0; k < looks; k++) {
       const c = loose[Math.floor(Math.random() * loose.length)];
-      if (!pick || value(s.opts, c.card) > value(s.opts, pick.card)) pick = c;
+      // A face-down card could be anything, so to a computer player it is an ordinary one.
+      const see = (x) => (x.down ? (s.opts.scoring === 'rank' ? 7 : 1) : value(s.opts, x.card));
+      if (!pick || see(c) > see(pick)) pick = c;
     }
     return { type: 'grab', card: pick.card };
   }
@@ -121,13 +147,22 @@
     return lo + Math.random() * (hi - lo);
   }
 
-  // Nothing is hidden in this game, so every seat (and anyone watching) sees the same table.
+  // Every seat (and anyone watching) sees the same table. The one hidden thing is what a face-down
+  // mystery card is worth, which nobody is told until it has been picked up.
   function view(s, seat) {
+    const mine = seat >= 0 ? s.cards.filter((c) => c.owner === seat) : [];
+    const bonus = {};
+    for (const c of mine) if (c.down) bonus[c.card] = c.worth;
     return {
       game: 'pickup', phase: s.phase, deal: s.deal, roundNo: s.roundNo, rounds: s.opts.rounds, scoring: s.opts.scoring,
-      cards: s.cards.filter((c) => c.owner == null).map((c) => ({ card: c.card, i: c.i, x: c.x, y: c.y, r: c.r, mx: c.mx, my: c.my })),
-      hand: seat >= 0 ? s.cards.filter((c) => c.owner === seat).map((c) => c.card) : [],
-      grabs: s.grabs, left: s.left, total: total(s.opts),
+      mystery: s.opts.mystery, day: s.day,
+      cards: s.cards.filter((c) => c.owner == null).map((c) => {
+        const o = { card: c.card, i: c.i, x: c.x, y: c.y, r: c.r, mx: c.mx, my: c.my };
+        if (c.down) o.down = true;
+        return o;
+      }),
+      hand: mine.map((c) => c.card), bonus,
+      grabs: s.grabs, left: s.left, total: s.total == null ? total(s.opts) : s.total,
       counts: s.counts, round: s.round, scores: s.scores,
       thrower: s.thrower, ms: s.ms, winners: s.winners, log: s.log,
     };
@@ -135,6 +170,6 @@
 
   return {
     id: 'pickup', name: '52 Pickup', realtime: true, defaults, normalise, seats, create, act, advance, next, pending, view, bot, botDelay,
-    value, total, THROW_MS,
+    value, total, today, MYSTERY, THROW_MS,
   };
 });

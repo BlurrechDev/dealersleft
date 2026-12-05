@@ -6,6 +6,7 @@ const poker = require('../engine/poker.js');
 const hearts = require('../engine/hearts.js');
 const bridge = require('../engine/bridge.js');
 const pickup = require('../engine/pickup.js');
+const tripoley = require('../engine/tripoley.js');
 const { Room } = require('../engine/room.js');
 
 const GAMES = Number(process.argv[2]) || 60;
@@ -227,6 +228,124 @@ function run(game, s, check) {
     }
   }
   console.log(`pickup   ok  ${throws} throws`);
+
+  // Mystery cards: ten land face down, and what they are worth is not told until they are picked up.
+  for (const scoring of ['one', 'rank']) {
+    const s = pickup.create({ scoring, players: 3, mystery: true }, names(3), C.seeded(7));
+    const down = s.cards.filter((c) => c.down), times = scoring === 'rank' ? 7 : 1;
+    assert.strictEqual(down.length, 10);
+    assert.deepStrictEqual(down.map((c) => c.worth / times).sort((a, b) => a - b), pickup.MYSTERY.slice().sort((a, b) => a - b));
+    const table = pickup.view(s, 0).cards;
+    assert.strictEqual(table.filter((c) => c.down).length, 10);
+    assert(table.every((c) => !('worth' in c)), 'the amount is hidden while the card is on the table');
+    pickup.advance(s);
+    pickup.act(s, 1, { type: 'grab', card: down[0].card });
+    assert.strictEqual(s.round[1], down[0].worth);
+    assert.strictEqual(s.grabs[0].worth, down[0].worth, 'and shown to everyone once it is picked up');
+    assert.deepStrictEqual(pickup.view(s, 1).bonus, { [down[0].card]: down[0].worth });
+    assert.deepStrictEqual(pickup.view(s, 0).bonus, {});
+    let turn = 0;
+    while (s.phase === 'play') { const seat = turn++ % 3; pickup.act(s, seat, pickup.bot(s, seat)); }
+    assert.strictEqual(s.round.reduce((a, b) => a + b, 0), s.total);
+    assert.strictEqual(s.total, pickup.total(s.opts) + down.reduce((t, c) => t + c.worth - pickup.value(s.opts, c.card), 0));
+  }
+  console.log('pickup   ok  mystery cards: ten face down, hidden until picked up, scored as shown');
+
+  // The daily scatter: the same for everyone on the day, whatever their own luck, and new each day.
+  {
+    const lay = (s) => s.cards.map((c) => [c.card, c.x, c.y, c.r, c.mx, c.my].join(' ')).join('|');
+    const a = pickup.create({ players: 1, daily: true }, ['A'], C.seeded(1));
+    const b = pickup.create({ players: 1, daily: true }, ['B'], C.seeded(2));
+    assert.strictEqual(a.day, pickup.today());
+    assert.strictEqual(lay(a), lay(b), 'two people get the same scatter');
+    assert.notStrictEqual(a.deal, b.deal, 'though each throw is still its own');
+    const c = pickup.create({ players: 1 }, ['C'], C.seeded(1));
+    assert.notStrictEqual(lay(a), lay(c), 'an ordinary throw is not the daily one');
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 36 * 3600 * 1000;
+      const RealDate = Date;
+      const later = new RealDate(realNow() + 36 * 3600 * 1000).toISOString().slice(0, 10);
+      global.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(realNow() + 36 * 3600 * 1000); } };
+      const d = pickup.create({ players: 1, daily: true }, ['D'], C.seeded(1));
+      global.Date = RealDate;
+      assert.strictEqual(d.day, later);
+      assert.notStrictEqual(lay(a), lay(d), 'tomorrow brings a different one');
+    } finally { Date.now = realNow; }
+    const three = pickup.create({ players: 1, rounds: 3, daily: true }, ['E'], C.seeded(1));
+    const first = lay(three);
+    pickup.advance(three);
+    while (three.phase === 'play') pickup.act(three, 0, pickup.bot(three, 0));
+    pickup.next(three);
+    assert.notStrictEqual(lay(three), first, 'each throw of a longer daily game is laid out afresh');
+  }
+  console.log('pickup   ok  daily scatter: the same for everyone, new each day');
+}
+
+// ---------- tripoley ----------
+{
+  const T = tripoley;
+  // The best five cards of a long hand, whichever five they are.
+  assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
+  assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
+  let deals = 0, stopped = 0, shared = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const n = 3 + (seed % 5), start = n * 200;
+    const s = T.create({ players: n, deals: 4 }, names(n), C.seeded(seed));
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 5000, 'the game ends');
+      const onTable = Object.values(s.layout).reduce((a, x) => a + x, 0) + (s.phase === 'bet' ? s.bet.total : 0);
+      assert.strictEqual(s.chips.reduce((a, x) => a + x, 0) + onTable, start, 'no chip is made or lost');
+      assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, 52, 'nor any card');
+      if (s.phase === 'handOver') { deals++; T.next(s); continue; }
+      const seat = T.pending(s)[0];
+      if (seat == null) { assert(s.auto > 0, 'something is always due: ' + s.phase); if (s.stopped) stopped++; T.advance(s); continue; }
+      const v = T.view(s, seat), other = T.view(s, (seat + 1) % n);
+      assert.strictEqual(v.hand.length, s.hands[seat].length);
+      assert(!('hands' in other) && !('spare' in other && Array.isArray(other.spare)), 'no one sees another hand or the spare');
+      if (s.phase === 'rummy') {
+        assert(v.leads.length >= 1 && other.leads === null);
+        // Each lead is the lowest card held in its suit, and after the first run it changes colour.
+        for (const c of v.leads) assert(!s.hands[seat].some((x) => x[1] === c[1] && C.rv(x) < C.rv(c)));
+        if (s.lastSuit && !v.leadAny) for (const c of v.leads) assert.notStrictEqual('HD'.includes(c[1]), 'HD'.includes(s.lastSuit));
+        const high = s.hands[seat].find((c) => !v.leads.includes(c));
+        if (high) assert.throws(() => T.act(s, seat, { type: 'lead', card: high }));
+      }
+      if (s.phase === 'bet') assert.throws(() => T.act(s, (seat + 1) % n, { type: 'check' }), 'out of turn');
+      const move = T.bot(s, seat);
+      assert(typeof T.say(s, seat, move) === 'string');
+      T.act(s, seat, move);
+    }
+    deals++;
+    assert(Object.values(s.layout).every((x) => x === 0), 'the layout is cleared at the end');
+    assert.strictEqual(s.chips.reduce((a, x) => a + x, 0), start);
+    assert(s.winners.length >= 1 && s.winners.every((i) => s.chips[i] === Math.max(...s.chips)));
+    if (s.result.shared) shared++;
+  }
+  assert(stopped > 100 && shared > 0);
+
+  // The hearts stakes: the holder is paid, an unwon stake stays, and a quiet dealer keeps their hand.
+  {
+    const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(5));
+    const all = s.hands.flat().concat(s.spare).filter((c) => !['KH', 'QH', 'AH', '8S', '9S', 'TS'].includes(c));
+    s.hands = [['KH', 'QH'].concat(all.slice(0, 11)), ['8S', '9S', 'TS'].concat(all.slice(11, 21)), all.slice(21, 34)];
+    s.spare = ['AH'].concat(all.slice(34));
+    const before = s.chips.slice();
+    assert.deepStrictEqual(T.idleMove(s, s.dealer), { type: 'swap', take: false });
+    T.act(s, s.dealer, { type: 'swap', take: false });
+    assert.strictEqual(s.phase, 'hearts');
+    const got = (id) => s.claims.find((c) => c.stake === id);
+    assert.deepStrictEqual(got('KH').seats, [0]); assert.deepStrictEqual(got('QH').seats, [0]); assert.deepStrictEqual(got('KQ').seats, [0]);
+    assert.deepStrictEqual(got('run').seats, [1]);
+    assert.strictEqual(got('AH'), undefined, 'the ace is in the spare hand');
+    assert.strictEqual(s.layout.AH, 3, 'so its stake stays for the next deal');
+    assert.strictEqual(s.layout.KH, 0);
+    assert.strictEqual(s.chips[1] - before[1], 3);
+    T.advance(s);
+    assert.strictEqual(s.phase, 'bet');
+    assert.deepStrictEqual(T.idleMove(s, s.turn), { type: 'check' });
+  }
+  console.log(`tripoley ok  ${deals} deals: chips and cards always add up, leads follow the rules`);
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.

@@ -4,6 +4,7 @@
 const assert = require('assert');
 const { Room } = require('../engine/room.js');
 const poker = require('../engine/poker.js');
+const bridge = require('../engine/bridge.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const table = (gameId, extra) => new Room(Object.assign({ gameId, hosted: true, timeScale: 0.001, speed: 0.001, quick: true }, extra));
@@ -201,6 +202,64 @@ async function main() {
     r.handle('p1', { type: 'start' });
     await sleep(120);
     assert(texts(r).some((t) => t.startsWith('Time Ran Out')));
+  }
+  { // bridge: a quiet player passes in the auction, so no contract is bid in their name
+    for (const style of ['contract', 'singapore']) {
+      const s = bridge.create({ style, players: 4, deals: 4 }, ['Ann', 'Bob', 'Cy', 'Di']);
+      for (let i = 0; i < 6 && s.phase === 'auction'; i++) {
+        const seat = bridge.pending(s)[0];
+        if (seat === undefined) { bridge.advance(s); continue; }
+        const move = seat === 0 ? bridge.idleMove(s, seat) : bridge.bot(s, seat);
+        if (seat === 0) assert.deepStrictEqual(move, { type: 'call', call: 'P' }, style);
+        bridge.act(s, seat, move);
+      }
+    }
+  }
+  { // a returning player is told what the computer played for them
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'start' });
+    r.handle('p2', { type: 'leave' });
+    assert(await drive(r, ['p1'], () => (r.seats[1].missedCount || 0) >= 3), 'moves for Bob are kept');
+    assert.strictEqual(r.viewFor('p2').missed, null, 'nothing is shown while they are away');
+    assert.strictEqual(r.viewFor('p1').missed, null, 'and never to anyone else');
+    join(r, 'p2', 'Bob');
+    const m = r.viewFor('p2').missed;
+    assert(m && m.count >= 3 && m.lines[0] === 'Hand 1:' && m.lines.slice(1).every((t) => /^(Passed|Played) /.test(t)), JSON.stringify(m));
+    assert(m.lines.length <= 16);
+    r.handle('p2', { type: 'seen' });
+    assert.strictEqual(r.viewFor('p2').missed, null, 'gone once read');
+
+    // A player who stayed at the table and only ran out of time is not shown a summary.
+    const q = table('hearts');
+    join(q, 'p1', 'Ann'); join(q, 'p2', 'Bob');
+    q.handle('p1', { type: 'configure', turnLimit: 30, onTimeout: 'play' });
+    q.handle('p1', { type: 'start' });
+    await sleep(60);
+    assert(texts(q).some((t) => t.startsWith('Time Ran Out')));
+    assert.strictEqual(q.viewFor('p1').missed, null);
+    assert.strictEqual(q.viewFor('p2').missed, null);
+  }
+  { // slower decisions get twice the limit: a bridge call, a big poker bet
+    const r = table('bridge', { options: { style: 'contract', players: 4, deals: 4 } });
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob'); join(r, 'p3', 'Cy'); join(r, 'p4', 'Di');
+    r.handle('p1', { type: 'configure', gameId: 'bridge', options: r.options, turnLimit: 30 });
+    r.handle('p1', { type: 'start' });
+    const left = Object.values(r.viewFor('p1').clock);
+    assert(left.length === 1 && left[0] > 30 && left[0] <= 60, 'a call gets double: ' + left);
+    assert(await drive(r, ['p1', 'p2', 'p3', 'p4'], () => r.state.phase === 'play' && !r.state.auto && Object.keys(r.clock).length === 1));
+    const card = Object.values(r.viewFor('p1').clock);
+    assert(card[0] > 0 && card[0] <= 30, 'a card gets the plain limit: ' + card);
+
+    const s = poker.create(Object.assign({}, poker.defaults, { chips: 1000, sb: 5 }), ['Ann', 'Bob']);
+    const first = poker.pending(s)[0];
+    assert(!poker.slow(s, first), 'completing the small blind is not a big bet');
+    const L = poker.view(s, first).actions;
+    poker.act(s, first, { type: 'raise', amount: L.maxTo });
+    assert(poker.slow(s, poker.pending(s)[0]), 'an all-in to call is');
+    const t = poker.create(Object.assign({}, poker.defaults, { chips: 1000, sb: 5 }), ['Ann', 'Bob']);
+    poker.act(t, poker.pending(t)[0], { type: 'raise', amount: 20 });
+    assert(!poker.slow(t, poker.pending(t)[0]), 'a minimum raise is not');
   }
   { // no clocks in a game without turns, nor against the computer on your own
     const r = table('pickup', { options: { players: 2 } });
