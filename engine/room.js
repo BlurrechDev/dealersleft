@@ -13,7 +13,22 @@
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   const GRACE = 12000; // how long a dropped player is waited for before a bot covers their turns
 
-  const cleanName = (name) => String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  const MAX_MEMBERS = 40; // players and watchers at one table
+
+  // Names are free text shown to strangers at public tables, so keep them short, printable and civil:
+  // letters, digits, emoji and a little punctuation only (which also leaves no room for a web address),
+  // and a name built on one of a few strong words is dropped for the default.
+  let PRINTABLE;
+  try { PRINTABLE = new RegExp("[^\\p{L}\\p{N}\\p{Extended_Pictographic} '_!-]", 'gu'); } catch (e) { PRINTABLE = /[^A-Za-z0-9 '_!-]/g; }
+  const RUDE = /fuck|shit|cunt|nigg|fagg|retard|rapist|nazi|hitler|kike|wank|twat|bitch|whore|slut|pussy|penis|vagina|porn|paedo/;
+  const LOOKALIKE = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '!': 'i' };
+  function cleanName(name) {
+    let s = String(name || '');
+    if (s.normalize) s = s.normalize('NFKC');
+    s = Array.from(s.replace(PRINTABLE, ' ').replace(/\s+/g, ' ').trim()).slice(0, 16).join('').trim();
+    const plain = s.toLowerCase().replace(/[013457!]/g, (c) => LOOKALIKE[c]).replace(/[^a-z]/g, '');
+    return RUDE.test(plain) ? '' : s;
+  }
 
   class Room {
     constructor({ code, gameId, options, onUpdate, speed, isPublic, quick }) {
@@ -71,6 +86,7 @@
         case 'join': {
           const name = cleanName(a.name) || 'Player';
           let m = this.members.get(pid);
+          if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This table is full');
           if (!m) { m = { name, connected: true, lostAt: 0 }; this.members.set(pid, m); } else m.name = name;
           if (!this.hostPid) this.hostPid = pid;
           let seat = this.seatOf(pid);
@@ -238,5 +254,5 @@
     }
   }
 
-  return { Room, GAMES };
+  return { Room, GAMES, cleanName };
 });

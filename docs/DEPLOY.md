@@ -34,77 +34,70 @@ EC2; Lightsail is simply fewer decisions.
 
 ## Steps
 
+The files for this are in [`deploy/`](../deploy): the systemd unit, the settings file, the Caddy
+configuration, and `install.sh`, which does steps 4 to 6 in one go. None of it has been run against
+a real server yet, so read the script before using it.
+
 1. **Domain.** Register it (Route 53, or any registrar) and create a hosted zone.
-2. **Instance.** Create the Lightsail instance, attach a static IP, and open ports 80 and 443 in its
-   firewall. Leave 22 closed to the world and use Lightsail's browser SSH, or restrict it to your IP.
-3. **DNS.** Point an `A` record for the domain at the static IP.
-4. **Install.**
+2. **Instance.** Create the Lightsail instance (Ubuntu LTS), attach a static IP, and open ports 80
+   and 443 in its firewall. Leave 22 closed to the world and use Lightsail's browser SSH, or restrict
+   it to your IP.
+3. **DNS.** Point `A` records for the domain and `www` at the static IP.
+4. **Install.** Push this repository somewhere the instance can clone it, then on the instance:
 
    ```bash
-   sudo apt update && sudo apt install -y nodejs caddy git
-   sudo useradd --system --create-home --shell /usr/sbin/nologin cardtable
-   sudo -u cardtable git clone <your repo url> /home/cardtable/app
+   git clone <your repo url> cardtable && sudo cardtable/deploy/install.sh example.com <your repo url>
    ```
 
-   Check `node --version` is 18 or newer; if the distribution's package is older, install Node from
-   NodeSource instead.
+   The script installs Node, Caddy and unattended security upgrades, creates a `cardtable` service
+   user, clones the app to `/home/cardtable/app`, writes `/etc/cardtable.env`, installs the service
+   and the Caddy configuration, and starts both. It stops if the distribution's Node is older than 18;
+   install a newer one from NodeSource and run it again.
 
-5. **Service.** `/etc/systemd/system/cardtable.service`:
+5. **Settings.** `/etc/cardtable.env` (from `deploy/cardtable.env.example`):
 
-   ```ini
-   [Unit]
-   Description=Card Table
-   After=network.target
+   | Setting | Meaning |
+   | --- | --- |
+   | `HOST=127.0.0.1`, `PORT=8377` | listen only to Caddy on the same machine |
+   | `PUBLIC_URL=https://example.com` | the site's address, used in link previews |
+   | `TRUST_PROXY=1` | take each visitor's address from Caddy, so limits apply per visitor |
+   | `TIP_URL=` | the Buy Me a Coffee link; the footer link stays hidden while this is empty |
+   | `CODE_LENGTH`, `MAX_ROOMS`, `RATE_LIMIT=off` | optional: table code length (6), tables at once (2000), limits off |
 
-   [Service]
-   User=cardtable
-   WorkingDirectory=/home/cardtable/app
-   Environment=HOST=127.0.0.1 PORT=8377
-   ExecStart=/usr/bin/node server.js
-   Restart=always
-   NoNewPrivileges=true
-   ProtectSystem=strict
-   ProtectHome=read-only
+   After changing it: `sudo systemctl restart cardtable`.
 
-   [Install]
-   WantedBy=multi-user.target
-   ```
+6. **HTTPS.** Nothing to do: Caddy gets and renews the certificate once the DNS record resolves.
+   `flush_interval -1` in the Caddyfile stops it buffering the event streams.
 
-   ```bash
-   sudo systemctl enable --now cardtable
-   ```
+7. **Updates.** Run `install.sh` again with the same arguments. A restart closes open tables, so do
+   it when nobody is playing.
 
-6. **HTTPS.** `/etc/caddy/Caddyfile`:
+## What is already in place for a public site
 
-   ```
-   example.com {
-       reverse_proxy 127.0.0.1:8377 {
-           flush_interval -1
-       }
-   }
-   ```
+- **Per-address limits.** Creating tables, moves, event streams and page loads each have an
+  allowance per visitor address (an IPv6 /64 counts as one). Asking for tables that do not exist is
+  limited hardest, and once that allowance is spent every lookup from the address is refused for a
+  while, so table codes cannot be guessed by brute force. A table holds at most 40 people, and one
+  nobody connects to is dropped after ten minutes.
+- **Table codes.** Six letters, about 148 million combinations; `CODE_LENGTH=8` lengthens them.
+- **Names.** Reduced to letters, digits, emoji and a little punctuation, 16 characters at most,
+  which leaves no room for markup or a web address; a name built on one of a short list of strong
+  words is replaced with "Player". The list is in `engine/room.js` and is deliberately short.
+- **Wording.** The lobby says "anyone with the link can join" when the site is not on a home network.
+- **Headers.** A content security policy that allows only the site's own files, no framing by other
+  sites, no content-type sniffing.
+- **Link previews.** Open Graph tags and `og.png` (drawn from `deploy/og.svg`).
+- **No third parties.** No scripts, fonts, images or analytics from anywhere else.
 
-   `flush_interval -1` stops Caddy buffering the event streams. Then `sudo systemctl reload caddy`.
+## Still to do before opening it to the internet
 
-7. **Updates.** `sudo -u cardtable git -C /home/cardtable/app pull && sudo systemctl restart cardtable`.
-   A restart closes open tables, so do it when nobody is playing.
-
-## Before opening it to the internet
-
-The server was written for a home network. These are worth doing first:
-
-- **Wording.** The lobby says "anyone on the same network can open the link"; on a public site that
-  should read "anyone with the link". The share link itself already uses the site's own address.
-- **Rate limiting.** Creating tables and posting moves are unauthenticated. There is a cap on the
-  number of open tables and on request size, but no per-address limit. Add one in the server or in
-  front of it before publicising the address.
-- **Table codes.** Private tables are protected by a six-letter code (about 148 million
-  combinations), which leaves plenty of room for many tables at once. It is still guessable by a
-  script with no rate limit, so add the rate limiting above; `CODE_LENGTH=8` lengthens it further.
-- **Names.** Player names are free text shown to others at public tables. Decide whether you want
-  any filtering.
+- **Run it for real.** The install script, the Caddy configuration and the limits have only been
+  exercised on a development machine (`npm test` covers the server's side of it).
 - **Play money only.** Keep it that way: real-money poker is regulated gambling.
-- **Patching.** Turn on unattended security upgrades on the instance.
+- **Abuse reports.** There is no way to remove a player or a public table short of restarting the
+  service. Fine for a small site; worth a host "remove player" button if public tables get busy.
+- **Privacy note.** The server keeps no accounts and writes no logs of its own, but Caddy logs
+  requests by default. Say so on the site, or turn the access log off.
 
 ## If it ever outgrows one box
 

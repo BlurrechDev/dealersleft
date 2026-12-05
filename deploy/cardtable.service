@@ -1,0 +1,20 @@
+# /etc/systemd/system/cardtable.service
+[Unit]
+Description=Card Table
+After=network.target
+
+[Service]
+User=cardtable
+WorkingDirectory=/home/cardtable/app
+EnvironmentFile=/etc/cardtable.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

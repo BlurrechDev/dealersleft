@@ -1,0 +1,110 @@
+// Server checks: starts the real server on a spare port and talks to it over HTTP.
+'use strict';
+const assert = require('assert');
+const { spawn } = require('child_process');
+const path = require('path');
+const { cleanName } = require('../engine/room.js');
+
+function start(port, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), HOST: '127.0.0.1' }, env) });
+    child.stdout.on('data', (d) => { if (String(d).includes('is running')) resolve(child); });
+    child.stderr.on('data', (d) => process.stderr.write(d));
+    child.on('exit', (code) => reject(new Error('server exited ' + code)));
+  });
+}
+
+async function main() {
+  // ---------- names ----------
+  assert.strictEqual(cleanName('  Paul  '), 'Paul');
+  assert.strictEqual(cleanName('Zoë 🎉'), 'Zoë 🎉');
+  assert.strictEqual(cleanName("O'Brien-Smith"), "O'Brien-Smith");
+  assert.strictEqual(cleanName('<b>x</b>'), 'b x b', 'markup characters are dropped');
+  assert(!/[./:]/.test(cleanName('go to www.spam.com/now')), 'no room for a web address');
+  assert.strictEqual(cleanName('sh1thead'), '', 'look-alike digits do not get a rude name through');
+  assert.strictEqual(cleanName('Dick'), 'Dick', 'ordinary names survive');
+  assert.strictEqual(Array.from(cleanName('a'.repeat(40))).length, 16);
+  console.log('names    ok');
+
+  // ---------- a home-network server ----------
+  const A = 'http://127.0.0.1:18377';
+  let child = await start(18377, { TIP_URL: '', PUBLIC_URL: '', TRUST_PROXY: '' });
+  try {
+    const post = (p, body, headers) => fetch(A + p, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify(body) });
+    let res = await fetch(A + '/');
+    const html = await res.text();
+    assert.strictEqual(res.status, 200);
+    assert(res.headers.get('content-security-policy').includes("default-src 'self'"));
+    assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff');
+    assert(html.includes(`property="og:image" content="${A}/og.png"`), 'the preview picture is a full address');
+    assert(html.includes(`property="og:url" content="${A}/"`));
+
+    res = await fetch(A + '/og.png');
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get('content-type'), 'image/png');
+    const stamp = res.headers.get('last-modified');
+    await res.arrayBuffer();
+    assert.strictEqual((await fetch(A + '/og.png', { headers: { 'If-Modified-Since': stamp } })).status, 304);
+    for (const p of ['/server.js', '/package.json', '/test/sim.js', '/css/../server.js', '/.git/config']) assert.strictEqual((await fetch(A + p)).status, 404, p + ' is not served');
+
+    const info = await (await fetch(A + '/api/info')).json();
+    assert.strictEqual(info.tip, null, 'no tip link until one is configured');
+    assert(Array.isArray(info.addresses));
+
+    const { code } = await (await post('/api/create', { gameId: 'pickup', options: { players: 2 } })).json();
+    assert(/^[A-Z]{6}$/.test(code), 'six-letter table code: ' + code);
+    const pid = 'testplayer0001';
+    assert.strictEqual((await fetch(`${A}/api/events?room=${code}&pid=${pid}`)).status, 403, 'no updates before joining');
+    assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'sh1t <b>' } })).status, 200);
+    const stream = await fetch(`${A}/api/events?room=${code}&pid=${pid}`);
+    assert.strictEqual(stream.status, 200);
+    const reader = stream.body.getReader();
+    let text = '';
+    while (!text.includes('data: ')) text += Buffer.from((await reader.read()).value).toString();
+    await reader.cancel();
+    const view = JSON.parse(text.slice(text.indexOf('data: ') + 6).split('\n')[0]);
+    assert.strictEqual(view.seats[0].name, 'Player', 'a rude name falls back to the default');
+    assert.strictEqual(view.gameId, 'pickup');
+
+    // Tables can only be created so fast from one address.
+    const made = [];
+    for (let i = 0; i < 8; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
+    assert(made.includes(429) && made.filter((s) => s === 200).length <= 5, 'creating tables is limited: ' + made);
+
+    // Guessing codes is cut off, and then even a right guess is refused for a while.
+    const guesses = [];
+    for (let i = 0; i < 26; i++) guesses.push((await post('/api/action', { room: 'ZZZZZ' + 'ABCDEFGHJKMNPQRSTUVWXYZABC'[i], pid, action: { type: 'join', name: 'x' } })).status);
+    assert.strictEqual(guesses[0], 404);
+    assert.strictEqual(guesses[25], 429, 'guessing table codes is cut off: ' + guesses);
+    assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'x' } })).status, 429);
+    console.log('server   ok  home network: files, headers, table codes, name filter, limits');
+  } finally { child.kill(); }
+
+  // ---------- a public server behind a proxy ----------
+  const B = 'http://127.0.0.1:18378';
+  child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1' });
+  try {
+    const html = await (await fetch(B + '/')).text();
+    assert(html.includes('property="og:image" content="https://cards.example/og.png"'));
+    const info = await (await fetch(B + '/api/info')).json();
+    assert.strictEqual(info.tip, 'https://example.com/tip');
+    assert.deepStrictEqual(info.addresses, [], 'a public site does not reveal the machine\'s own addresses');
+    // Each visitor behind the proxy has their own allowance.
+    const create = (from) => fetch(B + '/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from }, body: JSON.stringify({ gameId: 'hearts' }) }).then((r) => r.status);
+    const one = [], two = [];
+    for (let i = 0; i < 7; i++) one.push(await create('203.0.113.7'));
+    for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
+    assert(one.includes(429), 'one visitor is limited: ' + one);
+    assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
+    console.log('server   ok  public: preview address, tip link, per-visitor limits behind a proxy');
+  } finally { child.kill(); }
+
+  // A bad TIP_URL is ignored rather than shown.
+  child = await start(18379, { TIP_URL: 'javascript:alert(1)' });
+  try {
+    assert.strictEqual((await (await fetch('http://127.0.0.1:18379/api/info')).json()).tip, null);
+  } finally { child.kill(); }
+  console.log('all good');
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

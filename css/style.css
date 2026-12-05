@@ -115,6 +115,8 @@ input[type=text] {
 .hint + .field { margin-top: 16px; }
 .hint.lead { margin: -6px 0 12px; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
+.tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
+.tip:hover { border-color: var(--gold); }
 .wait { color: var(--muted); font-style: italic; }
 
 .rooms, .seats { list-style: none; margin: 0; padding: 0; }

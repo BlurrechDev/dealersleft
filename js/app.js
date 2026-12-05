@@ -29,7 +29,7 @@
     ],
     hearts: [
       { key: 'style', label: 'Rules', preset: true, choices: [['american', 'American'], ['british', 'British (Black Maria)'], ['custom', 'Custom']] },
-      { key: 'players', label: 'Players', choices: [[4, '4'], [3, '3']] },
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']] },
       { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', "Dealer's Left Leads Any Card"]] },
       { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['anytime', 'At Any Time']] },
       { key: 'safeFirstTrick', label: 'First Trick', choices: [[true, 'No Penalty Cards'], [false, 'Anything Goes']] },
@@ -41,7 +41,7 @@
     ],
     bridge: [
       { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['singapore', 'Singapore (Floating Partner)']] },
-      { key: 'players', label: 'Players', choices: [[4, '4'], [3, '3']], when: (o) => o.style === 'singapore' },
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']], when: (o) => o.style === 'singapore' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']] },
     ],
     pickup: [
@@ -305,6 +305,9 @@
     app.ui.leaving = true; render();
   }
 
+  // Reached at a home-network address (or this machine itself) rather than a public site?
+  const onLan = () => /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[|.*\.local$)/.test(location.hostname);
+
   function shareUrl(code) {
     let host = location.host;
     // A link to "localhost" is no use to anyone else, so swap in this machine's network address.
@@ -346,6 +349,13 @@
         button(r.started ? 'Watch' : 'Join', () => joinTable(r.code), 'small'))));
   }
 
+  // "Buy Me a Coffee": written, but shown only once the server has been given the link (TIP_URL).
+  function tipLink() {
+    const url = app.server && app.server.tip;
+    if (!url || !/^https:\/\//.test(url)) return null;
+    return h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Buy Me a Coffee');
+  }
+
   // Joining a private table by its code: offered on the game list and on every game's page.
   function codeJoin() {
     if (!app.server) return null;
@@ -375,7 +385,7 @@
           open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
-      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking.'));
+      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking.', tipLink()));
   }
 
   // Step two, for one game: sit down at an open table, or set up a new one.
@@ -465,7 +475,7 @@
         h('div', { class: 'share' },
           h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
           button('Copy Link', () => copyText(url, 'Link Copied'), 'small')),
-        h('p', { class: 'hint' }, `Or share the code ${v.code}. Anyone on the same network can open the link.`),
+        h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null),
       h('div', { class: 'sheet' },
         h('h2', null, 'Seats'),

@@ -1,0 +1,13 @@
+# /etc/caddy/Caddyfile  (replace example.com with the domain)
+example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8377 {
+		# Send the event streams through as they are written.
+		flush_interval -1
+	}
+}
+
+# Send the www name to the bare one.
+www.example.com {
+	redir https://example.com{uri} permanent
+}

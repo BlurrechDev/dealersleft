@@ -20,7 +20,8 @@ node server.js
 
 Open the address it prints. Choose a game, press **Host a Table for Friends**, and share the link
 (or the six-letter code) shown in the lobby. Anyone on the same Wi-Fi or LAN can join from a phone,
-tablet or computer. Set `PORT` to change the port (default 8377).
+tablet or computer. Set `PORT` to change the port (default 8377); the other settings, which matter
+on a public site, are listed at the top of `server.js` and in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 In the lobby the host:
 
@@ -101,8 +102,11 @@ css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
 engine/         cards, poker, hearts, bridge, pickup and the room, shared by browser and server
-server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in)
+server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
+                per-address limits, security headers
+deploy/         service unit, Caddy configuration and install script for a public server
 test/sim.js     rule checks and whole-game simulations
+test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
 ```
 
 The game engines are the single source of truth for the rules. A `Room` wraps one engine with seats,
@@ -110,7 +114,7 @@ computer players and timing; it runs inside the page for solo play and inside th
 tables, so both behave identically. The server only ever sends a player what that seat may see.
 
 ```bash
-npm test        # hand rankings, scoring tables, and a few thousand simulated hands
+npm test        # hand rankings, scoring tables, a few thousand simulated hands, then the server checks
 ```
 
 To add a game: write its engine, list it in `engine/room.js`, and give it a rules schema in

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#1c6e55"/><stop offset=".55" stop-color="#0f4a36"/><stop offset="1" stop-color="#072419"/>
+    </radialGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset="1" stop-color="#f1ead8"/></linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity=".45"/></filter>
+    <g id="card"><rect x="-70" y="-98" width="140" height="196" rx="13" fill="url(#face)" stroke="#000" stroke-opacity=".25"/></g>
+  </defs>
+  <rect width="1200" height="630" fill="url(#felt)"/>
+  <g font-family="Georgia, 'Times New Roman', serif" font-weight="700" filter="url(#sh)">
+    <g transform="translate(1050 135) rotate(24)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#c5222b">7</text><text x="-58" y="-12" font-size="38" fill="#c5222b">♦</text><text x="6" y="80" font-size="88" fill="#c5222b">♦</text></g>
+    <g transform="translate(1105 345) rotate(-63)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#171b20">3</text><text x="-58" y="-12" font-size="38" fill="#171b20">♣</text><text x="6" y="80" font-size="88" fill="#171b20">♣</text></g>
+    <g transform="translate(885 485) rotate(-142)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#171b20">J</text><text x="-58" y="-12" font-size="38" fill="#171b20">♠</text><text x="6" y="80" font-size="88" fill="#171b20">♠</text></g>
+    <g transform="translate(1065 535) rotate(38)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#c5222b">Q</text><text x="-58" y="-12" font-size="38" fill="#c5222b">♥</text><text x="6" y="80" font-size="88" fill="#c5222b">♥</text></g>
+    <g transform="translate(840 215) rotate(-14)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#171b20">A</text><text x="-58" y="-12" font-size="38" fill="#171b20">♠</text><text x="6" y="80" font-size="88" fill="#171b20">♠</text></g>
+    <g transform="translate(930 245) rotate(9)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#c5222b">K</text><text x="-58" y="-12" font-size="38" fill="#c5222b">♥</text><text x="6" y="80" font-size="88" fill="#c5222b">♥</text></g>
+  </g>
+  <g font-family="Georgia, 'Times New Roman', serif">
+    <text x="70" y="250" font-size="112" font-weight="700" fill="#f6efdc">Card Table</text>
+    <text x="74" y="322" font-size="36" fill="#e4b85c">Poker · Hearts · Bridge · 52 Pickup</text>
+  </g>
+  <g font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" fill="#cfe0d6">
+    <text x="74" y="410" font-size="30">Play the computer, or share a table</text>
+    <text x="74" y="452" font-size="30">with friends, straight from the browser.</text>
+    <text x="74" y="494" font-size="30">No accounts, no tracking.</text>
+  </g>
+</svg>
