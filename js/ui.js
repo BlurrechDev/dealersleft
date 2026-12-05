@@ -30,6 +30,7 @@
   const fmt = (n) => Number(n).toLocaleString('en-GB');
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+  const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 
   // Text with suit marks coloured, e.g. log lines and option labels.
   function rich(text) {
@@ -156,15 +157,18 @@
       h('tr', { class: r.win ? 'win' : '' }, h('td', null, r.label), r.extra != null ? h('td', { class: 'num dimtx' }, r.extra) : null, h('td', { class: 'num' }, r.value, unit ? ' ' + unit : ''))));
   }
 
-  // Buttons shown when a hand or the whole game has finished.
-  function endControls(T, nextLabel) {
+  // Buttons shown when a hand or the whole game has finished. shareText, when there is something
+  // worth telling people, adds a Share Result button for the player it is about.
+  function endControls(T, nextLabel, shareText) {
     const { g, v, ctx } = T;
+    const share = shareText && T.seated ? button('Share Result', () => ctx.share(shareText)) : null;
     if (g.phase === 'handOver') {
-      return T.seated || v.host ? [button(nextLabel, () => ctx.send({ type: 'next' }), 'primary')] : null;
+      return T.seated || v.host ? [button(nextLabel, () => ctx.send({ type: 'next' }), 'primary'), share] : null;
     }
     return [
       v.host ? button('Play Again', () => ctx.send({ type: 'again' }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
       v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
+      share,
     ];
   }
 
@@ -235,7 +239,12 @@
         over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
         standings(T, rows, 'Pts'));
       out.prompt = over ? 'Game Over' : 'Hand Finished';
-      out.controls = endControls(T, 'Deal Next Hand');
+      let tell = null;
+      if (over && seated) {
+        const place = 1 + g.scores.filter((x) => x < g.scores[me]).length;
+        tell = g.winners.includes(me) ? `I won at Hearts with ${g.scores[me]} points, the fewest at the table.` : `I came ${ordinal(place)} of ${n} at Hearts with ${g.scores[me]} points.`;
+      } else if (moon === v.you) tell = 'I shot the moon at Hearts: every penalty card in one hand.';
+      out.controls = endControls(T, 'Deal Next Hand', tell);
     }
     return out;
   }
@@ -383,7 +392,20 @@
         h('p', null, rich(r.text)),
         standings(T, rows));
       out.prompt = over ? 'Game Over' : 'Deal Finished';
-      out.controls = endControls(T, 'Deal Next Hand');
+      let tell = null;
+      if (over && seated) {
+        if (sg) tell = `I ${g.winners.includes(me) ? 'won' : 'played'} a game of Singapore Bridge with ${plural(g.scores[me], 'win')}.`;
+        else {
+          const us = g.scores[me % 2], them = g.scores[1 - (me % 2)];
+          tell = `We ${us > them ? 'won' : us < them ? 'lost' : 'tied'} at Contract Bridge, ${fmt(us)} to ${fmt(them)}.`;
+        }
+      } else if (seated && c && c.level >= 6 && !r.passedOut) { // a slam bid and made is worth telling people about
+        const ours = sg ? g.declarer === me || g.partner === me : g.declarer % 2 === me % 2;
+        if (ours && (sg ? r.made : r.diff >= 0)) {
+          tell = `${sg && T.n === 3 ? 'I' : 'We'} bid and made a ${c.level === 7 ? 'grand ' : ''}slam at Bridge: ${c.level}${{ S: '♠', H: '♥', D: '♦', C: '♣', N: 'NT' }[c.strain]}.`;
+        }
+      }
+      out.controls = endControls(T, 'Deal Next Hand', tell);
       if (seated && g.hand.length) out.hand = handEl(g.hand, { order });
     }
     return out;
@@ -459,7 +481,11 @@
         const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(g.players[i].chips), win: i === g.winner, n: g.players[i].chips })).sort((a, b) => b.n - a.n);
         out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, `${T.name(g.winner)} ${g.winner === v.you ? 'Have' : 'Has'} All the Chips`), standings(T, rows));
       }
-      out.controls = endControls(T, 'Deal Next Hand');
+      let tell = null;
+      if (g.phase === 'gameOver' && seated) {
+        tell = g.winner === me ? `I took every chip at ${ctx.title(v)} against ${plural(n - 1, 'player')}.` : `${v.seats[g.winner].name} took every chip from me at ${ctx.title(v)}. Rematch?`;
+      }
+      out.controls = endControls(T, 'Deal Next Hand', tell);
     } else if (g.turn != null) {
       out.prompt = `Waiting for ${v.seats[g.turn].name}`;
     } else out.prompt = 'Dealing';
@@ -473,14 +499,35 @@
 
   // ---------- 52 Pickup ----------
 
-  // One ticking clock for the scramble; the element it writes to is replaced on every redraw.
-  let clock = null;
+  // The clocks on the page: the 52 Pickup stopwatch and the turn countdowns. Their elements are
+  // replaced on every redraw, so one ticker writes to whatever is there now.
+  const clockText = (ms) => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  let clock = null, buzzed = null;
+  function paintClock(el, now) {
+    const left = Number(el.dataset.until) - now;
+    el.textContent = clockText(left);
+    el.classList.toggle('soon', left <= 10000);
+    // Our own turn running out: a nudge on phones that can give one.
+    if (left <= 10000 && left > 0 && el.classList.contains('turnclock') && buzzed !== el.dataset.until) {
+      buzzed = el.dataset.until;
+      try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) { /* not allowed here */ }
+    }
+  }
   function runClock() {
     if (clock) return;
     clock = setInterval(() => {
-      const el = document.querySelector('.ptimer[data-from]');
-      if (el) el.textContent = ((performance.now() - Number(el.dataset.from)) / 1000).toFixed(1) + 's';
+      const now = performance.now();
+      const sw = document.querySelector('.ptimer[data-from]');
+      if (sw) sw.textContent = ((now - Number(sw.dataset.from)) / 1000).toFixed(1) + 's';
+      for (const el of document.querySelectorAll('.tclock[data-until]')) paintClock(el, now);
     }, 100);
+  }
+  // A countdown to a moment (in performance.now() time). Other players' clocks only show near the end.
+  function clockEl(until, cls) {
+    runClock();
+    const el = h('span', { class: 'tclock ' + (cls || ''), 'data-until': until });
+    paintClock(el, performance.now());
+    return el;
   }
 
   function bestTime(ms) { // the fastest solo clear on this device
@@ -516,7 +563,7 @@
     if (!solo) {
       out.felt.push(h('div', { class: 'pscore' }, v.seats.map((s, i) =>
         h('div', { class: 'pchip' + (i === v.you ? ' me' : '') + (lead > 0 && g.round[i] === lead ? ' lead' : '') },
-          h('span', null, T.name(i), s.connected ? null : ' ⌁'), h('b', null, g.round[i]),
+          h('span', null, s.status === 'covered' || s.took ? 'Computer for ' : '', T.name(i), s.status === 'away' ? ' (Away)' : ''), h('b', null, g.round[i]),
           g.rounds > 1 ? h('small', null, `Total ${g.scores[i] + (g.phase === 'play' || g.phase === 'throw' ? g.round[i] : 0)}`) : null))));
     }
 
@@ -593,12 +640,9 @@
       })).sort((a, b) => b.n - a.n);
       out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
-      out.controls = endControls(T, 'Throw Them Again');
-      if (over && seated) {
-        const text = solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
-          : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
-        out.controls = out.controls.concat(button('Share Result', () => ctx.share(text)));
-      }
+      const tell = !over ? null : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
+        : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
+      out.controls = endControls(T, 'Throw Them Again', tell);
     }
     return out;
   }
@@ -608,11 +652,14 @@
   // ---------- the table screen ----------
 
   function plateEl(T, seat, info) {
-    const p = T.pos(seat), s = T.v.seats[seat];
-    return h('div', { class: 'plate ' + (info.cls || ''), style: { left: p.x + '%', top: p.y + '%' } },
+    const p = T.pos(seat), s = T.v.seats[seat], until = T.until(seat);
+    // A seat the computer is playing for someone, or one the game is waiting on, says so in words.
+    const tag = s.status === 'away' ? 'Waiting for' : s.status === 'covered' || s.took ? 'Computer for' : null;
+    return h('div', { class: 'plate ' + (info.cls || '') + (tag ? (s.status === 'away' ? ' away' : ' covered') : ''), style: { left: p.x + '%', top: p.y + '%' } },
       h('div', { class: 'pbox' },
-        h('div', { class: 'pname' }, s.name, s.connected ? null : h('span', { class: 'off', title: 'Disconnected: The Computer Covers Their Turns' }, ' ⌁')),
-        h('div', { class: 'psub' }, info.sub),
+        tag ? h('div', { class: 'ptag' }, tag) : null,
+        h('div', { class: 'pname' }, s.name, !tag && !s.connected ? h('span', { class: 'off', title: 'Connection Lost' }, ' ⌁') : null),
+        h('div', { class: 'psub' }, info.sub, until ? [' ', clockEl(until)] : null),
         (info.badges || []).length ? h('div', { class: 'badges' }, info.badges.map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : null),
       info.extra);
   }
@@ -636,6 +683,7 @@
       v, g, n, me, seated, ctx,
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
       pos: (seat) => seatPos((seat - me + n) % n, n, g.game === 'poker'),
+      until: (seat) => (v.clock && v.clock[seat] != null ? v.at + v.clock[seat] : null), // when that seat's turn clock runs out
       isNew: (key) => { keys.add(key); return !prev.has(key); },
     };
     if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
@@ -650,6 +698,24 @@
         () => { ctx.ui.sel = []; out.play.go(lifted); }, 'primary playbtn', !ready)];
     }
 
+    const playing = g.phase !== 'handOver' && g.phase !== 'gameOver';
+    const myStatus = seated ? v.seats[me].status : 'here';
+    if (myStatus !== 'here') {
+      // The clock ran out on us. Nothing is played from here until we say we are back.
+      out.play = null;
+      out.prompt = myStatus === 'covered' ? 'The Computer Is Playing for You' : 'You Ran Out of Time: The Game Is Waiting for You';
+      out.controls = [button("I'm Back", () => ctx.send({ type: 'back' }), 'primary')];
+      if (out.hand) out.hand.classList.add('inert');
+    }
+    // With replacement off the game waits for a player who has gone; the host can end the wait.
+    if (v.host && playing) {
+      v.seats.forEach((s, i) => {
+        if (s.status === 'away' && i !== v.you) out.controls = (out.controls || []).concat(button(`Let the Computer Play for ${s.name}`, () => ctx.send({ type: 'remove', seat: i })));
+      });
+    }
+    const myClock = seated && T.until(me) && myStatus === 'here' ? clockEl(T.until(me), 'mine turnclock') : null;
+    const nextClock = v.nextIn != null && g.phase === 'handOver' ? [' · Next Hand in ', clockEl(v.at + v.nextIn, 'mine')] : null;
+
     const felt = h('div', { class: 'felt' }, h('div', { class: 'ring' }));
     for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
     felt.append(...out.felt.filter(Boolean));
@@ -663,7 +729,7 @@
           h('b', null, v.seats[me].name), ' ',
           h('span', { class: 'psub' }, out.mine || mine.sub),
           (mine.badges || []).map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : h('div', { class: 'meplate' }, 'Watching'),
-        h('div', { class: 'prompt', role: 'status' }, out.prompt)),
+        h('div', { class: 'prompt', role: 'status' }, out.prompt, myClock, nextClock)),
       out.controls ? h('div', { class: 'controls' }, out.controls) : null,
       out.hand);
 

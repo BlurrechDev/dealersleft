@@ -1,0 +1,19 @@
+#!/bin/sh
+# First start of the Dealers Left instance. Lightsail runs this once, as root.
+# What it did is in /var/log/dealersleft-bootstrap.log on the instance.
+exec > /var/log/dealersleft-bootstrap.log 2>&1
+set -eux
+export DEBIAN_FRONTEND=noninteractive
+
+cat > /etc/dealersleft.env <<'ENV'
+HOST=127.0.0.1
+PORT=8377
+PUBLIC_URL=https://${domain}
+TRUST_PROXY=1
+TIP_URL=${tip_url}
+ENV
+
+apt-get update
+apt-get install -y git
+git clone --depth 1 '${repo_url}' /root/dealersleft-src
+bash /root/dealersleft-src/deploy/install.sh '${domain}' '${repo_url}'

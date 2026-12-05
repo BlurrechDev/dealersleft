@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is not committed.
+domain   = "example.com"
+repo_url = "https://github.com/you/dealersleft.git"
+
+# region       = "eu-west-2"
+# create_zone  = false                 # the hosted zone already exists (domain registered in Route 53)
+# manage_dns   = false                 # DNS is somewhere else: point A records at the "address" output
+# ssh_cidrs    = ["203.0.113.4/32"]    # your own address, to allow SSH
+# tip_url      = "https://example.com/your-tip-page"
+# daily_snapshot_time = "04:00"        # daily backup of the instance, including recorded results (costs a little)

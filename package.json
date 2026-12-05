@@ -1,12 +1,12 @@
 {
-  "name": "cardtable",
+  "name": "dealersleft",
   "version": "1.0.0",
   "description": "Poker, Hearts, Bridge and 52 Pickup in the browser: against the computer, or with friends over the network.",
   "private": true,
   "license": "MIT",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/sim.js && node test/server.js"
+    "test": "node test/sim.js && node test/room.js && node test/results.js && node test/server.js"
   },
   "engines": { "node": ">=18" }
 }

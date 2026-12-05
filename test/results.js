@@ -1,0 +1,265 @@
+// Recording finished games: what a game's record says, which games are listed for everyone, and
+// that the server's results file survives restarts, crashes mid-write and changes of version.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { Room, GAMES, finalResult } = require('../engine/room.js');
+const { Results } = require('../results.js');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dealersleft-results-'));
+const game = (id, at, extra) => Object.assign({ v: 1, id, game: 'hearts', style: 'american', at, unit: 'Pts', low: true, players: [{ name: 'Ann', score: 12, won: true, bot: false }, { name: 'Bob', score: 104, won: false, bot: false }] }, extra);
+
+// Play a whole game with the computer in every seat.
+function playOut(id, opts, names) {
+  const g = GAMES[id], s = g.create(Object.assign({}, g.defaults, opts), names);
+  for (let i = 0; s.phase !== 'gameOver'; i++) {
+    assert(i < 400000, id + ' did not finish');
+    if (s.auto) g.advance(s);
+    else if (s.phase === 'handOver') g.next(s);
+    else { const seat = g.pending(s)[0]; g.act(s, seat, g.bot(s, seat)); }
+  }
+  return s;
+}
+
+function start(port, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), HOST: '127.0.0.1', RATE_LIMIT: 'off' }, env) });
+    child.out = '';
+    child.stdout.on('data', (d) => { child.out += d; if (child.out.includes('share its link')) resolve(child); });
+    child.stderr.on('data', (d) => { child.out += d; });
+    child.on('exit', (code) => reject(new Error('server exited ' + code)));
+  });
+}
+const stop = (child) => new Promise((resolve) => { child.removeAllListeners('exit'); child.on('exit', resolve); child.kill('SIGTERM'); });
+
+async function main() {
+  // ---------- what a record says ----------
+  {
+    const seats = [{ kind: 'human' }, { kind: 'bot' }, { kind: 'human' }, { kind: 'bot' }];
+    let s = playOut('hearts', {}, ['Ann', 'Ada', 'Bob', 'Bertie']);
+    let r = finalResult('hearts', s, seats);
+    assert.strictEqual(r.game, 'hearts'); assert.strictEqual(r.style, 'american'); assert(r.low, 'lowest score wins at hearts');
+    assert.deepStrictEqual(r.players.map((p) => p.bot), [false, true, false, true]);
+    const best = Math.min(...r.players.map((p) => p.score));
+    assert(r.players.every((p) => p.won === (p.score === best)), 'the winner has the lowest score');
+    assert(r.players.some((p) => p.score >= 100));
+
+    s = playOut('poker', {}, ['Ann', 'Bob', 'Cy']);
+    r = finalResult('poker', s, seats);
+    assert.strictEqual(r.players.filter((p) => p.won).length, 1);
+    assert.strictEqual(r.players.find((p) => p.won).score, 3000, 'the winner holds every chip');
+    assert.strictEqual(r.unit, 'Chips');
+
+    s = playOut('bridge', { deals: 2 }, ['N', 'E', 'S', 'W']);
+    r = finalResult('bridge', s, seats);
+    assert.strictEqual(r.players[0].score, r.players[2].score, 'partners share a score in contract bridge');
+    assert.strictEqual(r.players[0].won, r.players[2].won);
+    assert(r.players.some((p) => p.won));
+
+    s = playOut('bridge', { style: 'singapore', deals: 2 }, ['A', 'B', 'C', 'D']);
+    r = finalResult('bridge', s, seats);
+    assert.strictEqual(r.players.length, 4); assert(r.players.some((p) => p.won));
+
+    s = playOut('pickup', { players: 3 }, ['A', 'B', 'C']);
+    r = finalResult('pickup', s, seats);
+    assert.strictEqual(r.players.reduce((n, p) => n + p.score, 0), 52);
+    assert.strictEqual(r.ms, null);
+    s = playOut('pickup', { players: 1 }, ['Solo']);
+    r = finalResult('pickup', s, [{ kind: 'human' }]);
+    assert(r.ms >= 0 && r.players[0].score === 52, 'alone, the time is the result');
+    assert.doesNotThrow(() => JSON.parse(JSON.stringify(r)));
+  }
+  console.log('results  ok  a record for each game: players, scores, winners');
+
+  // ---------- which games are listed ----------
+  {
+    const got = [];
+    const table = (isPublic, hosted = true) => new Room({ gameId: 'pickup', options: { players: 2 }, hosted, isPublic, speed: 0.001, timeScale: 0.001, onResult: (r) => got.push(r) });
+    const finish = async (room, pids) => {
+      await sleep(30);
+      for (let i = 0; room.state && room.state.phase !== 'gameOver'; i++) {
+        assert(i < 3000, 'the game did not finish');
+        const loose = room.state.cards.find((c) => c.owner == null);
+        if (room.state.phase === 'play' && loose) room.handle(pids[i % pids.length], { type: 'game', action: { type: 'grab', card: loose.card } });
+        else await sleep(2);
+      }
+    };
+    let r = table(true);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'a' }); r.handle('p2', { type: 'join', name: 'Bob', key: 'b' });
+    r.handle('p1', { type: 'start' });
+    await finish(r, ['p1', 'p2']);
+    assert.strictEqual(got.length, 1, 'recorded once');
+    assert(got[0].listed, 'a public table with two people is listed');
+    assert.strictEqual(r.viewFor('p1').result.id, got[0].id, 'and the players are shown the same record');
+    r.handle('p2', { type: 'leave' }); r.handle('p1', { type: 'here' });
+    assert.strictEqual(got.length, 1, 'not recorded again when the table changes afterwards');
+    r.handle('p1', { type: 'again' });
+    assert.strictEqual(r.viewFor('p1').result, null);
+    r.close();
+
+    r = table(false);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'a' }); r.handle('p2', { type: 'join', name: 'Bob', key: 'b' });
+    r.handle('p1', { type: 'start' });
+    await finish(r, ['p1', 'p2']);
+    assert.strictEqual(got[1].listed, false, 'a private table is never listed');
+    r.close();
+
+    r = table(true);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'a' });
+    r.handle('p1', { type: 'start' });
+    await finish(r, ['p1']);
+    assert.strictEqual(got[2].listed, false, 'one person against the computer is their own business, even at a public table');
+    assert.deepStrictEqual(got[2].players.map((p) => p.bot), [false, true]);
+    r.close();
+
+    r = table(false, false); // against the computer, in the browser
+    r.handle('me', { type: 'join', name: 'Me' });
+    r.handle('me', { type: 'start' });
+    await finish(r, ['me']);
+    assert.strictEqual(got[3].listed, false);
+    assert(got[3].secs >= 0);
+    clearTimeout(r.timer); Object.values(r.hands).forEach(clearTimeout);
+  }
+  console.log('results  ok  listed only for public tables with two or more people');
+
+  // ---------- the file on disk ----------
+  {
+    const dir = tmp(), file = path.join(dir, 'results.jsonl'), logs = [];
+    const open = (keep) => new Results({ dir, keep, games: Object.keys(GAMES), log: (m) => logs.push(m) });
+    let R = open(50);
+    assert(R.saving);
+    assert(R.add(game('g1', 1)) && R.add(game('g2', 2)) && R.add(game('g3', 3, { game: 'poker' })));
+    assert(!R.add(game('g2', 2)), 'the same game is not added twice');
+    assert(!R.add({ id: 'bad' }) && !R.add(null) && !R.add(game('g9', 9, { game: 'tiddlywinks' })) && !R.add(game('g9', 9, { players: [{ name: '', score: 1 }] })), 'nonsense is refused');
+    assert.deepStrictEqual(R.latest(null, 10).map((r) => r.id), ['g3', 'g2', 'g1'], 'newest first');
+    assert.deepStrictEqual(R.latest('hearts', 1).map((r) => r.id), ['g2']);
+    assert.strictEqual(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length, 3, 'on disk at once, one line each');
+
+    // The server is stopped and a new one started (a redeployment): everything is still there.
+    R = open(50);
+    assert.deepStrictEqual(R.latest(null, 10).map((r) => r.id), ['g3', 'g2', 'g1']);
+
+    // A crash in the middle of a write leaves half a line. A newer version of the code has also
+    // written a line this version cannot show. Neither costs us the other results.
+    const newer = JSON.stringify({ v: 7, id: 'future', kind: 'tournament', at: 5, rounds: [1, 2] });
+    fs.appendFileSync(file, newer + '\n{"v":1,"id":"torn","game":"hear');
+    R = open(50);
+    assert.deepStrictEqual(R.latest(null, 10).map((r) => r.id), ['g3', 'g2', 'g1']);
+    assert(logs.some((m) => /skipped 1 damaged line/.test(m)));
+    let text = fs.readFileSync(file, 'utf8');
+    assert(text.endsWith('\n') && !text.includes('"torn"'), 'the damaged line is gone');
+    assert(text.includes(newer), 'the line from a newer version is kept for when that version runs again');
+    assert(R.add(game('g4', 4)));
+    R = open(50);
+    assert.deepStrictEqual(R.latest(null, 10).map((r) => r.id), ['g4', 'g3', 'g2', 'g1'], 'and writing carries on cleanly after it');
+    assert(!fs.existsSync(file + '.tmp'));
+
+    // Only the newest are kept, in memory and (after a tidy) on disk.
+    R = open(5);
+    for (let i = 10; i < 30; i++) R.add(game('h' + i, i));
+    assert.deepStrictEqual(R.latest(null, 99).map((r) => r.id), ['h29', 'h28', 'h27', 'h26', 'h25']);
+    assert(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length <= 8);
+    R = open(5);
+    assert.strictEqual(R.latest(null, 99)[0].id, 'h29');
+
+    // An empty file, and a file of rubbish, are both survivable.
+    fs.writeFileSync(file, '');
+    assert.strictEqual(open(5).latest(null, 9).length, 0);
+    fs.writeFileSync(file, 'not json at all\n\n[1,2]\n"text"\n');
+    R = open(5);
+    assert.strictEqual(R.latest(null, 9).length, 0);
+    assert(R.add(game('after', 1)));
+    assert.strictEqual(open(5).latest(null, 9)[0].id, 'after');
+
+    // Nowhere to write (a read-only disk, a wrong path): the server must still run.
+    const blocked = path.join(dir, 'a-file-not-a-folder');
+    fs.writeFileSync(blocked, 'x');
+    const M = new Results({ dir: path.join(blocked, 'data'), log: (m) => logs.push(m) });
+    assert(!M.saving);
+    assert(logs.some((m) => /Results will not be saved/.test(m)), 'and it says so');
+    assert(M.add(game('m1', 1)));
+    assert.strictEqual(M.latest(null, 9)[0].id, 'm1', 'results are still shown until it restarts');
+
+    // The folder stops being writable while running, then comes back: nothing recorded meanwhile is lost.
+    R = open(50);
+    const real = R.file;
+    R.file = path.join(blocked, 'nope.jsonl');
+    assert(R.add(game('w1', 100)) && R.add(game('w2', 101)));
+    assert.strictEqual(R.unsaved.length, 2);
+    R.file = real;
+    R.flush();
+    assert.strictEqual(R.unsaved.length, 0);
+    assert.deepStrictEqual(open(50).latest(null, 2).map((r) => r.id), ['w2', 'w1']);
+  }
+  console.log('results  ok  file: restart, torn line, newer-version line, trimming, rubbish, unwritable folder');
+
+  // ---------- the real server, stopped and started again ----------
+  {
+    const dir = tmp(), U = 'http://127.0.0.1:18380';
+    const post = (p, body) => fetch(U + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const listed = async (q) => (await (await fetch(U + '/api/results' + (q || ''))).json()).results;
+    const cards = []; for (const r of 'A23456789TJQK') for (const s of 'SHDC') cards.push(r + s);
+    // Two people play a whole game of 52 Pickup at a table.
+    const play = async (isPublic, names) => {
+      const { code } = await post('/api/create', { gameId: 'pickup', options: { players: names.length }, public: isPublic });
+      const pids = names.map((n) => 'pid-' + n.toLowerCase() + '-' + code);
+      for (let i = 0; i < names.length; i++) await post('/api/action', { room: code, pid: pids[i], action: { type: 'join', name: names[i], key: 'key-' + i } });
+      await post('/api/action', { room: code, pid: pids[0], action: { type: 'start' } });
+      await sleep(2600); // the cards are in the air
+      for (let i = 0; i < cards.length; i++) await post('/api/action', { room: code, pid: pids[i % pids.length], action: { type: 'game', action: { type: 'grab', card: cards[i] } } });
+      await sleep(100);
+    };
+
+    let child = await start(18380, { DATA_DIR: dir });
+    try {
+      assert(child.out.includes(path.join(dir, 'results.jsonl')), 'the server says where results are kept');
+      assert.deepStrictEqual(await listed(), []);
+      await Promise.all([play(true, ['Ann', 'Bob']), play(false, ['Cy', 'Di']), play(true, ['Eve'])]);
+      const rows = await listed();
+      assert.strictEqual(rows.length, 1, 'only the public game between two people is listed: ' + JSON.stringify(rows));
+      assert.deepStrictEqual(rows[0].players.map((p) => [p.name, p.score, p.bot]), [['Ann', 26, false], ['Bob', 26, false]]);
+      assert.strictEqual(rows[0].game, 'pickup');
+      assert(rows[0].players.every((p) => p.won), 'a tie is a win for both');
+      assert(!('listed' in rows[0]) && !JSON.stringify(rows).includes('key-'), 'nothing private goes out with it');
+      assert.deepStrictEqual(await listed('?game=hearts'), []);
+      assert.strictEqual((await listed('?game=pickup')).length, 1);
+    } finally { await stop(child); }
+
+    // Redeployed: a new server process, the same data folder.
+    child = await start(18380, { DATA_DIR: dir });
+    try {
+      const rows = await listed();
+      assert.strictEqual(rows.length, 1, 'the result is still there after a restart');
+      assert.strictEqual(rows[0].players[0].name, 'Ann');
+    } finally { child.removeAllListeners('exit'); child.kill('SIGKILL'); await sleep(150); } // this time it is killed outright
+
+    fs.appendFileSync(path.join(dir, 'results.jsonl'), '{"half a li'); // as if it died mid-write
+    child = await start(18380, { DATA_DIR: dir });
+    try {
+      assert.strictEqual((await listed()).length, 1, 'and after a crash that left a damaged line');
+    } finally { await stop(child); }
+
+    // With nowhere to save, the server still starts and still serves.
+    const blocked = path.join(dir, 'blocked');
+    fs.writeFileSync(blocked, 'x');
+    child = await start(18380, { DATA_DIR: path.join(blocked, 'data') });
+    try {
+      assert(/Results will not be saved/.test(child.out) && /memory only/.test(child.out));
+      assert.deepStrictEqual(await listed(), []);
+      assert.strictEqual((await fetch(U + '/')).status, 200);
+    } finally { await stop(child); }
+
+    // Under systemd the folder comes from StateDirectory=.
+    const state = tmp();
+    child = await start(18380, { DATA_DIR: '', STATE_DIRECTORY: state });
+    try { assert(child.out.includes(path.join(state, 'results.jsonl'))); } finally { await stop(child); }
+  }
+  console.log('results  ok  server: public game listed, private and solo not, kept across restart, kill and damage');
+  console.log('all good');
+}
+
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

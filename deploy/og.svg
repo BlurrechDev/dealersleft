@@ -17,7 +17,7 @@
     <g transform="translate(930 245) rotate(9)"><use href="#card"/><text x="-56" y="-52" font-size="44" fill="#c5222b">K</text><text x="-58" y="-12" font-size="38" fill="#c5222b">♥</text><text x="6" y="80" font-size="88" fill="#c5222b">♥</text></g>
   </g>
   <g font-family="Georgia, 'Times New Roman', serif">
-    <text x="70" y="250" font-size="112" font-weight="700" fill="#f6efdc">Card Table</text>
+    <text x="70" y="250" font-size="98" font-weight="700" fill="#f6efdc">Dealers Left</text>
     <text x="74" y="322" font-size="36" fill="#e4b85c">Poker · Hearts · Bridge · 52 Pickup</text>
   </g>
   <g font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif" fill="#cfe0d6">

@@ -1,4 +1,4 @@
-# Card Table
+# Dealers Left
 
 Poker, Hearts, Bridge and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
@@ -29,10 +29,21 @@ In the lobby the host:
 - sets the table **Private** (link or code only) or **Public** (listed under Open Tables for
   everyone using that server),
 - adds computer players, or starts and lets the computer fill the empty seats,
-- can start a four-seat game with three people where the game allows it (Hearts, Singapore Bridge).
+- can start a four-seat game with three people where the game allows it (Hearts, Singapore Bridge),
+- decides what happens if a player leaves or goes quiet: **Computer Replacement** on or off, a
+  **Turn Time Limit** (off, 30 seconds, 1 minute, 2 minutes), and whether running out of time means
+  **Play for Them** or **Treat as Left**.
 
-If someone drops out mid-game the computer covers their turns after a few seconds; rejoining with
-the same name takes the seat back.
+If someone leaves or drops out mid-game, everyone is told and the seat is labelled: with replacement
+on the computer plays for them until they return; with it off the game waits, and the host can hand
+the seat to the computer. Opening the table again in the same browser takes the seat back. A player
+who lets the clock run out three times running is treated as having left until they press
+**I'm Back**. A table everyone has left is closed.
+
+**Results.** The Results page lists finished games. Games at public tables with two or more
+people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` points) and shown to
+everyone; they survive restarts and updates. Every other game, against the computer or at a
+private table, is kept only in the browser of each person who played.
 
 ## The games
 
@@ -102,10 +113,13 @@ css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
 engine/         cards, poker, hearts, bridge, pickup and the room, shared by browser and server
+results.js      the file of finished public games (Node only)
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
                 per-address limits, security headers
-deploy/         service unit, Caddy configuration and install script for a public server
+deploy/         service unit, Caddy configuration, install script and Terraform for a public server
 test/sim.js     rule checks and whole-game simulations
+test/room.js    a shared table when players leave or go quiet: replacement, turn limits, host hand-over
+test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage
 test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
 ```
 

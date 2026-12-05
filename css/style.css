@@ -203,6 +203,16 @@ input[type=text] {
 .plate.thinking .psub::after { content: " …"; }
 .plate.vul .pbox { border-color: rgba(255, 138, 128, .75); }
 .plate.folded { opacity: .45; }
+/* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
+.plate.covered .pbox { border: 1px dashed #7cc7ff; background: #12324a; }
+.plate.away .pbox { border: 1px dashed var(--gold); }
+.ptag { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: #7cc7ff; white-space: nowrap; }
+.plate.away .ptag { color: var(--gold); }
+.tclock { display: none; font-variant-numeric: tabular-nums; font-weight: 700; }
+.tclock.soon, .tclock.mine { display: inline-block; }
+.tclock.soon { color: #ff8a80; animation: pulse 1s infinite; }
+.prompt .tclock { margin-left: 8px; }
+.hand.inert { pointer-events: none; opacity: .45; }
 .plate.won .pbox { background: #5a4513; border-color: var(--gold); }
 .badges { position: absolute; top: -10px; right: -8px; display: flex; gap: 2px; }
 .badge {
@@ -399,12 +409,20 @@ input[type=text] {
 .modal .box { width: min(400px, 100%); background: var(--sheet); border: 1px solid var(--gold); border-radius: 16px; padding: 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .modal h2 { font-size: 22px; margin-bottom: 8px; }
 .modal p { margin: 0 0 14px; color: var(--muted); }
+.modal p.quote { color: inherit; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.sharelinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.sharelinks a { flex: 1 1 auto; text-align: center; text-decoration: none; }
 
-.toast {
+#toasts {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
-  max-width: 90vw; padding: 10px 16px; border-radius: 12px; background: #2b1a19; border: 1px solid var(--danger);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, .5); transition: opacity .5s;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: 92vw; pointer-events: none;
 }
+.toast {
+  max-width: 100%; padding: 10px 16px; border-radius: 12px; background: #2b1a19; border: 1px solid var(--danger);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .5); transition: opacity .5s; text-align: center;
+}
+/* Table announcements: the computer taking a seat, someone coming back, a change of host. */
+.toast.notice { background: #12324a; border-color: #7cc7ff; font-weight: 600; }
 .toast.gone { opacity: 0; }
 .banner { position: fixed; top: 0; left: 0; right: 0; z-index: 40; text-align: center; padding: 6px; background: var(--danger); font-size: 13px; font-weight: 600; }
 
@@ -434,3 +452,24 @@ input[type=text] {
   .tcard.collect, .tcard.enter.collect { animation: collect .01s linear 1s forwards; }
   .hand .card, .drawer { transition: none; }
 }
+
+/* ---------- results ---------- */
+.more { display: flex; justify-content: center; gap: 10px; margin: 0 0 14px; }
+.hint.first { margin-top: 0; }
+.results { list-style: none; margin: 0; padding: 0; }
+.result { padding: 14px 0; border-top: 1px solid var(--line); }
+.result:first-child { border-top: 0; padding-top: 0; }
+.result:last-child { padding-bottom: 0; }
+.rhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; }
+.rhead b { font-family: var(--serif); font-size: 17px; }
+.rhead small { color: var(--muted); font-size: 12.5px; }
+.rplayers { list-style: none; margin: 0; padding: 0; }
+.rplayers li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; color: var(--muted); }
+.rplayers li.won { color: inherit; }
+.rplayers li.won b { color: var(--gold); }
+.rname { min-width: 0; overflow-wrap: anywhere; }
+.rname i { font-style: normal; font-size: 11.5px; margin-left: 7px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.rname i.rwon { border-color: var(--gold); color: var(--gold); }
+.rscore { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rsolo { margin: 0; }
+.rsolo b { color: var(--gold); }

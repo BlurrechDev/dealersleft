@@ -422,9 +422,15 @@
     return { type: 'fold' };
   }
 
+  // The move made for a player whose time has run out: never puts their chips in.
+  function idleMove(s, seat) {
+    const L = view(s, seat).actions;
+    return L && L.canCheck ? { type: 'check' } : { type: 'fold' };
+  }
+
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
-    seats: maxSeats, create, act, advance, next, pending, view, bot,
+    seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove,
     evaluate, best, cmp, describe, sidePots, equity,
   };
 });

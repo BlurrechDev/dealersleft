@@ -53,6 +53,11 @@
   };
 
   const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], [true, 'Instant']] };
+  // What a shared table does about players who leave or go quiet. The host sets these in the lobby.
+  const COVER = { key: 'cover', label: 'Computer Replacement', choices: [[true, 'On'], [false, 'Off']], hint: 'On: the computer plays for anyone who leaves, until they come back. Off: the game waits for them.' };
+  const LIMIT = { key: 'turnLimit', label: 'Turn Time Limit', choices: [[0, 'Off'], [30, '30 Seconds'], [60, '1 Minute'], [120, '2 Minutes']] };
+  const TIMEOUT = { key: 'onTimeout', label: 'When Time Runs Out', choices: [['play', 'Play for Them'], ['leave', 'Treat as Left']], hint: 'Play for Them: one move is made and they stay in (three in a row counts as leaving).' };
+  const tableFields = (v) => [COVER].concat(GAMES[v.gameId].realtime ? [] : v.turnLimit ? [LIMIT, TIMEOUT] : [LIMIT]);
 
   const store = {
     get(key, fallback) { try { const v = localStorage.getItem('ct.' + key); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
@@ -66,7 +71,8 @@
     opts: Object.fromEntries(Object.keys(GAMES).map((id) => [id, Object.assign({}, GAMES[id].defaults, saved[id])])),
     bots: store.get('bots', 4),
     quick: store.get('quick', false),
-    page: 'home', // 'home' (choose a game), 'game' (join a table or start one) or 'new' (rules for a new game)
+    page: 'home', // 'home' (choose a game), 'game' (join a table or start one), 'new' (rules for a new game) or 'results'
+    res: { tab: null, game: 'all', list: null, failed: false }, // the Results page
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
     conn: null, view: null, server: null, rooms: [], joinCode: null, down: false, busy: false,
@@ -97,6 +103,7 @@
   function rulesSummary(gameId, opts) {
     return fieldsFor(gameId, opts).map((f) => [f.label, choiceText(f, opts[f.key])]);
   }
+  const tableSummary = (v) => (v.hosted ? tableFields(v).map((f) => [f.label, choiceText(f, v[f.key])]) : []);
 
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
@@ -126,11 +133,59 @@
         fields.slice(1).map((f) => field(f, opts[f.key], set(f.key), disabled))));
   }
 
+  // ---------- results ----------
+  // Finished games at public tables are kept by the server and shown to everyone. Every other game
+  // (against the computer, or at a private table) is kept here, in this browser only.
+  // Stored as { v, list }, newest first. Anything already stored is read forgivingly and never
+  // thrown away for being unfamiliar, so a new version of the site (or going back to an older
+  // one) cannot wipe a player's history.
+  const MY_RESULTS = 200;
+  const validResult = (r) => !!r && typeof r === 'object' && typeof r.id === 'string' && !!GAMES[r.game] && typeof r.at === 'number'
+    && Array.isArray(r.players) && r.players.length > 0 && r.players.every((p) => p && typeof p.name === 'string' && typeof p.score === 'number');
+  const storedResults = () => { const raw = store.get('results', null); return raw && Array.isArray(raw.list) ? raw.list : []; };
+  const myResults = () => storedResults().filter(validResult);
+
+  function keepResult(view) {
+    const r = view.result;
+    if (!r || r.listed || view.you < 0 || app.kept === r.id || !validResult(r)) return;
+    app.kept = r.id;
+    const raw = store.get('results', null);
+    if (raw != null && !(raw && Array.isArray(raw.list))) store.set('results.old', raw); // not ours to delete
+    const list = storedResults(); // read again each time: another tab may have added a game
+    if (list.some((x) => x && x.id === r.id)) return;
+    list.unshift({
+      id: r.id, game: r.game, style: r.style || null, at: r.at, secs: r.secs == null ? null : r.secs, ms: r.ms == null ? null : r.ms,
+      unit: r.unit || 'Pts', low: !!r.low, players: r.players.map((p) => ({ name: p.name, score: p.score, won: !!p.won, bot: !!p.bot })),
+      you: view.you, where: view.hosted ? (view.public ? 'public' : 'private') : 'solo',
+    });
+    store.set('results', { v: 1, list: list.slice(0, MY_RESULTS) });
+  }
+
+  async function loadResults() {
+    if (!app.server) return;
+    const game = app.res.game;
+    try {
+      const res = await fetch('api/results' + (game === 'all' ? '' : '?game=' + game));
+      if (!res.ok) throw new Error('no results');
+      const data = await res.json();
+      if (game !== app.res.game) return; // the filter moved on while this was in the air
+      app.res.list = Array.isArray(data.results) ? data.results.filter(validResult) : [];
+      app.res.failed = false;
+    } catch (e) { app.res.failed = true; }
+    if (app.page === 'results' && !app.view) render();
+  }
+
   // ---------- connections ----------
 
   function onView(view) {
     const was = app.view;
+    view.at = performance.now(); // turn clocks arrive as "milliseconds left as of now"
+    // Announcements (the computer taking a seat, someone coming back) are shown once, as they happen.
+    const latest = (view.notices || []).reduce((n, x) => Math.max(n, x.seq), 0);
+    if (app.noticeSeq != null) for (const x of view.notices || []) if (x.seq > app.noticeSeq) toast(x.text, 'notice');
+    app.noticeSeq = latest;
     app.view = view; app.down = false;
+    keepResult(view);
     if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
     render();
   }
@@ -179,7 +234,7 @@
           if (closed) return;
           app.down = true; render();
           // EventSource retries dropped connections itself; a closed one means the table has gone.
-          if (es.readyState === 2) setTimeout(() => { if (!closed) conn.send({ type: 'join', name: app.name }).then(() => conn.open(), () => { toast('That Table Has Closed'); leave(); }); }, 1500);
+          if (es.readyState === 2) setTimeout(() => { if (!closed) conn.send({ type: 'join', name: app.name, key: seatKey() }).then(() => conn.open(), () => { toast('That Table Has Closed'); leave(); }); }, 1500);
         };
       },
       close() { closed = true; if (es) es.close(); },
@@ -187,11 +242,28 @@
     return conn;
   }
 
-  function toast(message) {
-    const el = h('div', { class: 'toast', role: 'alert' }, message);
-    document.body.append(el);
-    setTimeout(() => el.classList.add('gone'), 2600);
-    setTimeout(() => el.remove(), 3200);
+  // Toasts stack in one corner so several at once (two notices, say) do not sit on top of each other.
+  function toast(message, kind) {
+    let box = document.getElementById('toasts');
+    if (!box) { box = h('div', { id: 'toasts' }); document.body.append(box); }
+    const long = kind === 'notice';
+    const el = h('div', { class: 'toast ' + (kind || ''), role: 'alert' }, message);
+    box.append(el);
+    setTimeout(() => el.classList.add('gone'), long ? 4600 : 2600);
+    setTimeout(() => el.remove(), long ? 5200 : 3200);
+  }
+
+  // A secret kept by this browser. It, not the player's name, is what gets a seat back after the
+  // page is closed or the connection drops.
+  function seatKey() {
+    let key = store.get('key', null);
+    if (!key) {
+      const bytes = new Uint8Array(16);
+      (window.crypto || window.msCrypto).getRandomValues(bytes);
+      key = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      store.set('key', key);
+    }
+    return key;
   }
   const fail = (e) => toast(e.message || String(e));
 
@@ -206,11 +278,32 @@
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, old); else old();
   }
 
-  // Pass a result on: the phone's share sheet where there is one, otherwise the clipboard.
-  function share(text) {
-    const url = location.protocol.startsWith('http') ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '';
-    if (navigator.share && window.isSecureContext) navigator.share({ title: 'Card Table', text, url: url || undefined }).catch(() => {});
-    else copyText(`${text} ${url}`.trim(), 'Result Copied');
+  // Pass a result on. Opens our own panel of ways to share it.
+  function share(text) { app.ui.sharing = text; render(); }
+
+  function shareModal() {
+    const text = app.ui.sharing;
+    // A link is only worth sending from a public site: a home-network address goes nowhere for other people.
+    const url = location.protocol.startsWith('http') && !onLan() ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '';
+    const full = `${text} ${url}`.trim(), enc = encodeURIComponent;
+    const close = () => { app.ui.sharing = null; render(); };
+    const sheet = navigator.share && window.isSecureContext;
+    const out = (label, href) => h('a', { class: 'btn small', href, target: '_blank', rel: 'noopener noreferrer' }, label);
+    return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); } },
+      h('div', { class: 'box', role: 'dialog', 'aria-label': 'Share Your Result' },
+        h('h2', null, 'Share Your Result'),
+        h('p', { class: 'quote' }, full),
+        h('div', { class: 'cta' },
+          sheet ? button('Share…', () => navigator.share({ title: 'Dealers Left', text, url: url || undefined }).catch(() => {}), 'primary big') : null,
+          button('Copy Result', () => copyText(full, 'Result Copied'), sheet ? 'big' : 'primary big'),
+          url ? button('Copy Link', () => copyText(url, 'Link Copied'), 'big') : null),
+        h('div', { class: 'sharelinks' },
+          out('WhatsApp', `https://wa.me/?text=${enc(full)}`),
+          url ? out('Telegram', `https://t.me/share/url?url=${enc(url)}&text=${enc(text)}`) : null,
+          out('X', `https://twitter.com/intent/tweet?text=${enc(full)}`),
+          url ? out('Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`) : null,
+          h('a', { class: 'btn small', href: `mailto:?subject=${enc('Dealers Left')}&body=${enc(full)}` }, 'Email')),
+        h('div', { class: 'cta' }, button('Close', close, 'big'))));
   }
   const send = (action) => app.conn.send(action).catch(fail);
 
@@ -231,16 +324,18 @@
     const game = /^\/(\w+)(\/new)?$/.exec(hash);
     app.joinCode = null;
     if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; }
+    else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
     else app.page = 'home';
   }
   // The address of the page we are on (the game list has none).
-  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new' }[app.page] || location.pathname + location.search);
+  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results' }[app.page] || location.pathname + location.search);
   function nav(page, gameId) {
     app.page = page; app.ask = null;
     if (gameId) { app.gameId = gameId; saveSetup(); }
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
+    if (page === 'results') loadResults();
     render();
   }
 
@@ -280,7 +375,7 @@
     saveSetup();
     const conn = netConn(code);
     try {
-      await conn.send({ type: 'join', name: myName() });
+      await conn.send({ type: 'join', name: myName(), key: seatKey() });
       app.conn = conn; app.joinCode = null;
       history.replaceState(null, '', '#' + code);
       conn.open();
@@ -288,7 +383,10 @@
   }
 
   function leave() {
+    // Tell the table we are going, so the seat is dealt with now instead of after a wait.
+    if (app.conn && !app.conn.local && app.view) app.conn.send({ type: 'leave' }).catch(() => {});
     if (app.conn) app.conn.close();
+    app.noticeSeq = null;
     if (app.view && GAMES[app.view.gameId]) app.gameId = app.view.gameId;
     app.conn = null; app.view = null; app.down = false; app.seen = null;
     app.ui = { sel: [], drawer: false };
@@ -338,7 +436,7 @@
   function brand() {
     return h('div', { class: 'brand' },
       h('div', { class: 'logo', 'aria-hidden': 'true' }, UI.cardEl('AS', 'l1'), UI.cardEl('KH', 'l2')),
-      h('div', null, h('h1', null, 'Card Table'), h('p', null, 'Choose a Game')));
+      h('div', null, h('h1', null, 'Dealers Left'), h('p', null, 'Choose a Game')));
   }
 
   function roomList(rooms, emptyText) {
@@ -385,6 +483,7 @@
           open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
+      h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
       h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking.', tipLink()));
   }
 
@@ -404,7 +503,59 @@
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
-        codeJoin()));
+        codeJoin()),
+      h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
+  }
+
+  // ---------- the Results page ----------
+
+  function agoText(at) {
+    const mins = Math.floor((Date.now() - at) / 60000);
+    if (mins < 1) return 'Just Now';
+    if (mins < 60) return `${mins} Min Ago`;
+    if (mins < 60 * 24) return `${plural(Math.floor(mins / 60), 'Hour')} Ago`;
+    if (mins < 60 * 24 * 7) return `${plural(Math.floor(mins / 1440), 'Day')} Ago`;
+    return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function resultRow(r, mine) {
+    const alone = r.players.length === 1;
+    // Winners first, then by score (the lowest first in games where low wins).
+    const order = r.players.map((p, i) => Object.assign({ i }, p)).sort((a, b) => (b.won - a.won) || (r.low ? a.score - b.score : b.score - a.score));
+    const took = r.secs ? (r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`) : null;
+    const where = !mine ? null : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table' : alone ? 'Against the Clock' : 'Against the Computer';
+    return h('li', { class: 'result' },
+      h('div', { class: 'rhead' },
+        h('b', null, variantName(r.game, { style: r.style || 'custom' })),
+        h('small', null, [agoText(r.at), took, where].filter(Boolean).join(' · '))),
+      alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
+        : h('ol', { class: 'rplayers' }, order.map((p) =>
+          h('li', { class: p.won ? 'won' : '' },
+            h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('i', null, 'Computer') : null, p.won ? h('i', { class: 'rwon' }, 'Won') : null),
+            h('span', { class: 'rscore' }, `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
+  }
+
+  function resultsScreen() {
+    const R = app.res;
+    const tab = app.server ? R.tab || 'public' : 'mine', mine = tab === 'mine';
+    const all = mine ? myResults() : R.list;
+    const shown = all && (R.game === 'all' ? all : all.filter((r) => r.game === R.game));
+    const which = R.game === 'all' ? '' : GAMES[R.game].name + ' ';
+    const filter = { label: 'Game', choices: [['all', 'All Games']].concat(GAME_LIST.map((g) => [g.id, g.name])) };
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        h('div', { class: 'title' }, 'Results')),
+      h('div', { class: 'sheet' },
+        app.server ? field({ label: 'Show', choices: [['public', 'Public Games'], ['mine', 'Your Games']] }, tab, (v) => { R.tab = v; render(); }) : null,
+        field(filter, R.game, (v) => { R.game = v; R.list = null; loadResults(); render(); }),
+        h('p', { class: 'hint' }, mine ? 'Your games against the computer and at private tables. Kept in this browser only: nobody else can see them.'
+          : 'Finished games at public tables with two or more players. Games at private tables are never listed.')),
+      h('div', { class: 'sheet' },
+        !shown ? h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…')
+          : !shown.length ? h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`)
+            : h('ul', { class: 'results' }, shown.map((r) => resultRow(r, mine)))),
+      mine && all.length ? h('div', { class: 'more' }, button('Clear Your Results', () => { app.ui.clearing = true; render(); }, 'small')) : null);
   }
 
   // Step three, only for a new game: its rules, then play the computer or host a table.
@@ -476,7 +627,9 @@
           h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
           button('Copy Link', () => copyText(url, 'Link Copied'), 'small')),
         h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
-        v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null),
+        v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
+        h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more players finishes, the names and scores are shown to everyone on the Results page.'
+          : 'Private: results are kept only in the browsers of the people who played.')),
       h('div', { class: 'sheet' },
         h('h2', null, 'Seats'),
         h('ul', { class: 'seats' }, v.seats.map((s, i) =>
@@ -500,7 +653,11 @@
             h('button', { type: 'button', class: g.id === v.gameId ? 'on' : '', onclick: () => configure({ gameId: g.id, options: app.opts[g.id] }) }, h('b', null, g.name), h('small', null, g.blurb)))),
           optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false),
           GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
-        ] : h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))));
+        ] : h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
+      h('div', { class: 'sheet' },
+        h('h2', null, 'If a Player Leaves or Goes Quiet'),
+        v.host ? tableFields(v).map((f) => field(f, v[f.key], (value) => configure({ [f.key]: value })))
+          : h('dl', { class: 'rules' }, tableSummary(v).map(([k, val]) => [h('dt', null, k), h('dd', null, val)]))));
   }
 
   function render() {
@@ -511,10 +668,11 @@
         act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
         newGame: () => { leave(); playLocal(); },
         title: (v) => variantName(v.gameId, v.options),
-        rules: (v) => rulesSummary(v.gameId, v.options),
+        rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();
+    else if (app.page === 'results') screen = resultsScreen();
     else if (app.page === 'new') screen = newGameScreen();
     else if (app.page === 'game') screen = gameScreen();
     else screen = homeScreen();
@@ -522,11 +680,24 @@
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
         h('div', { class: 'box', role: 'dialog', 'aria-label': 'Leave This Game?' },
           h('h2', null, 'Leave This Game?'),
-          h('p', null, app.conn.local ? 'The game in progress will be lost.' : 'The computer covers your seat while you are away. Rejoin with the same name to take it back.'),
+          h('p', null, app.conn.local ? 'The game in progress will be lost.'
+            : app.view.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
+              : 'The game waits for you. Open the table again in this browser to take your seat back.'),
           h('div', { class: 'cta' },
             button('Leave', leave, 'danger big'),
             button('Keep Playing', () => { app.ui.leaving = false; render(); }, 'primary big')))));
     }
+    if (app.ui.clearing && !app.view) {
+      const close = () => { app.ui.clearing = false; render(); };
+      screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); } },
+        h('div', { class: 'box', role: 'dialog', 'aria-label': 'Clear Your Results?' },
+          h('h2', null, 'Clear Your Results?'),
+          h('p', null, 'This removes the results kept in this browser. It cannot be undone. Public results are not affected.'),
+          h('div', { class: 'cta' },
+            button('Clear', () => { store.set('results', { v: 1, list: [] }); close(); }, 'danger big'),
+            button('Keep Them', close, 'primary big')))));
+    }
+    if (app.ui.sharing && app.view) screen.append(shareModal());
     const asking = app.ask && !app.view;
     if (asking) screen.append(nameModal());
     if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
@@ -545,6 +716,16 @@
     UI.measure();
     let timer = null;
     window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { UI.measure(); render(); }, 80); });
+    // While the host is waiting in the lobby, any sign of life keeps the table theirs (and listed).
+    let lastStir = 0;
+    const stir = () => {
+      const v = app.view;
+      if (!v || v.started || !v.host || !app.conn || app.conn.local || Date.now() - lastStir < 60000) return;
+      lastStir = Date.now();
+      app.conn.send({ type: 'here' }).catch(() => {});
+    };
+    window.addEventListener('pointerdown', stir);
+    window.addEventListener('keydown', stir);
     // Back and forward move between the game list, a game's page and an invitation.
     window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; route(); render(); } });
     route();

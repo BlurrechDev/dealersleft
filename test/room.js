@@ -1,0 +1,253 @@
+// What a shared table does when players leave or go quiet. Every waiting time is shrunk a
+// thousandfold (timeScale), so a one-minute turn limit is 60 milliseconds here.
+'use strict';
+const assert = require('assert');
+const { Room } = require('../engine/room.js');
+const poker = require('../engine/poker.js');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const table = (gameId, extra) => new Room(Object.assign({ gameId, hosted: true, timeScale: 0.001, speed: 0.001, quick: true }, extra));
+const join = (room, pid, name) => room.handle(pid, { type: 'join', name, key: 'key-of-' + name.toLowerCase() });
+const texts = (room) => room.notices.map((n) => n.text);
+const seatView = (room, i) => room.viewFor('nobody').seats[i];
+
+// Play the listed players' turns for them (as a person at the table would) until the test says stop.
+async function drive(room, pids, until, limit = 4000) {
+  const t0 = Date.now();
+  while (!until()) {
+    if (Date.now() - t0 > limit) return false;
+    for (const pid of pids) {
+      const seat = room.seatOf(pid);
+      if (room.state && seat >= 0 && !['handOver', 'gameOver'].includes(room.state.phase) && !room.state.auto && room.game.pending(room.state).includes(seat)) {
+        room.handle(pid, { type: 'game', action: room.game.bot(room.state, seat) });
+      }
+    }
+    await sleep(2);
+  }
+  return true;
+}
+
+async function main() {
+  // ---------- leaving the lobby ----------
+  {
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    assert.strictEqual(r.hostPid, 'p1');
+    r.handle('p1', { type: 'leave' });
+    assert.strictEqual(r.seats[0].kind, 'empty', 'the seat is free at once');
+    assert.strictEqual(r.hostPid, 'p2', 'the table passes to someone who is here');
+    assert(texts(r).includes('Bob Is Now the Host'));
+    r.handle('p2', { type: 'leave' });
+    assert(r.closed, 'a table everyone has left is closed');
+    assert.throws(() => join(r, 'p3', 'Cy'), /closed/);
+  }
+  { // closing the page in the lobby: the seat is kept for a moment, then freed
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.setConnected('p2', false);
+    assert.strictEqual(r.seats[1].kind, 'human', 'a refresh does not lose the seat');
+    await sleep(120);
+    assert.strictEqual(r.seats[1].kind, 'empty');
+    assert(!r.members.has('p2'));
+  }
+  { // the same browser coming back within that moment keeps the seat; a stranger using the name does not get it
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.setConnected('p2', false);
+    r.handle('p9', { type: 'join', name: 'Bob', key: 'somebody-elses-key' });
+    assert.strictEqual(r.seatOf('p9'), 2, 'same name, different browser: a seat of their own');
+    join(r, 'p2b', 'Bob');
+    assert.strictEqual(r.seatOf('p2b'), 1, 'same browser: the old seat');
+    await sleep(120);
+    assert.strictEqual(r.seats[1].kind, 'human');
+  }
+  { // starting drops anyone who is not here
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.setConnected('p2', false);
+    r.handle('p1', { type: 'start' });
+    assert.strictEqual(r.seats[1].kind, 'bot');
+    assert.strictEqual(r.seats.filter((s) => s.kind === 'human').length, 1);
+  }
+  console.log('room     ok  leaving the lobby: seat freed, host passes, table closes, seat kept by browser key');
+
+  // ---------- leaving mid-game, replacement on ----------
+  {
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'start' });
+    r.handle('p2', { type: 'leave' });
+    assert.strictEqual(seatView(r, 1).status, 'covered');
+    assert(texts(r).includes('The Computer Is Playing for Bob'), 'everyone is told');
+    assert(r.state.log.includes('The Computer Is Playing for Bob'), 'and it is in the log');
+    assert(await drive(r, ['p1'], () => r.state.phase === 'handOver'), 'the hand is played out with the computer in the empty chair');
+    r.handle('p8', { type: 'join', name: 'Bob', key: 'not-bobs-key-at-all' });
+    assert.strictEqual(r.seatOf('p8'), -1, 'the name alone does not take the seat');
+    join(r, 'p2again', 'Bob');
+    assert.strictEqual(r.seatOf('p2again'), 1, 'the browser that held it does');
+    assert.strictEqual(seatView(r, 1).status, 'here');
+    assert(texts(r).includes('Bob Is Back'));
+  }
+  { // a dropped connection is waited for, then covered
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'start' });
+    r.setConnected('p2', false);
+    assert.strictEqual(seatView(r, 1).status, 'here', 'not at once');
+    await sleep(120);
+    assert.strictEqual(seatView(r, 1).status, 'covered');
+    r.setConnected('p2', true);
+    assert.strictEqual(seatView(r, 1).status, 'here');
+  }
+  { // the host leaving mid-game hands the table on
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'start' });
+    r.handle('p1', { type: 'leave' });
+    assert.strictEqual(r.hostPid, 'p2');
+    r.handle('p2', { type: 'leave' });
+    assert(r.closed, 'nobody left: the table closes rather than the computer playing itself');
+  }
+  console.log('room     ok  leaving mid-game with replacement on: computer takes over, notices, return');
+
+  // ---------- replacement off ----------
+  {
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', cover: false });
+    r.handle('p1', { type: 'start' });
+    r.handle('p2', { type: 'leave' });
+    assert.strictEqual(seatView(r, 1).status, 'away');
+    assert(texts(r).includes('Bob Has Left: The Game Is Waiting for Them'));
+    assert(!(await drive(r, ['p1'], () => r.state.phase === 'handOver', 150)), 'the game waits');
+    assert(r.game.pending(r.state).includes(1));
+    assert.throws(() => r.handle('p1', { type: 'remove', seat: 0 }), 'a player who is here cannot be replaced');
+    join(r, 'p5', 'Watcher');
+    assert.throws(() => r.handle('p5', { type: 'remove', seat: 1 }), /host/);
+    r.handle('p1', { type: 'remove', seat: 1 });
+    assert.strictEqual(r.seats[1].kind, 'bot');
+    assert(seatView(r, 1).took);
+    assert(await drive(r, ['p1'], () => r.state.phase === 'handOver'), 'and then goes on');
+  }
+  console.log('room     ok  replacement off: the game waits, the host can hand the seat to the computer');
+
+  // ---------- turn time limit ----------
+  {
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', turnLimit: 30, onTimeout: 'play' });
+    r.handle('p1', { type: 'start' });
+    const v = r.viewFor('p1');
+    assert(v.clock[0] > 0 && v.clock[0] <= 30 && v.clock[1] > 0, 'both players are on the clock: ' + JSON.stringify(v.clock));
+    await sleep(60);
+    assert(texts(r).some((t) => t.startsWith('Time Ran Out: The Computer Played for')), 'a move is made for a quiet player');
+    assert.strictEqual(seatView(r, 0).status, 'here', 'and they stay in');
+    // Bob plays on; Ann never does.
+    assert(await drive(r, ['p2'], () => seatView(r, 0).idle), 'three in a row counts as leaving');
+    assert.strictEqual(seatView(r, 0).status, 'covered');
+    assert(texts(r).includes('Ann Ran Out of Time: The Computer Is Playing for Them'));
+    assert.strictEqual(seatView(r, 1).status, 'here', 'the player who kept playing is untouched');
+    // Nobody presses Deal Next Hand.
+    assert(await drive(r, ['p2'], () => r.state.handNo >= 2, 8000), 'the next hand dealt itself (hand ' + r.state.handNo + ')');
+    assert(texts(r).filter((t) => /Ann Ran Out/.test(t)).length === 1, 'said once, not every turn');
+    r.handle('p1', { type: 'back' });
+    assert.strictEqual(seatView(r, 0).status, 'here', "I'm Back");
+    assert.strictEqual(seatView(r, 0).idle, false);
+  }
+  { // everybody asleep: the computer finishes the hand, then the table stops rather than dealing for ever
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', turnLimit: 30, onTimeout: 'leave' });
+    r.handle('p1', { type: 'start' });
+    assert(await drive(r, [], () => r.state.phase === 'handOver', 8000));
+    await sleep(150);
+    assert.strictEqual(r.state.handNo, 1);
+    assert.strictEqual(r.viewFor('p1').nextIn, null);
+    r.handle('p1', { type: 'back' });
+    assert(r.viewFor('p1').nextIn > 0, 'someone waking starts the countdown to the next hand');
+  }
+  { // "Treat as Left", with replacement off: one time-out and the game waits for them
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', turnLimit: 30, onTimeout: 'leave', cover: false });
+    r.handle('p1', { type: 'start' });
+    await sleep(80);
+    assert.strictEqual(seatView(r, 1).status, 'away');
+    assert(!texts(r).some((t) => t.startsWith('Time Ran Out: The Computer Played')), 'nothing is played for them');
+    assert(texts(r).some((t) => /Ran Out of Time: The Game Is Waiting for Them/.test(t)));
+    r.handle('p2', { type: 'back' });
+    assert.strictEqual(seatView(r, 1).status, 'here');
+  }
+  { // a player who plays in time is never touched, and the clock restarts for each turn
+    const r = table('hearts');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', turnLimit: 120 });
+    r.handle('p1', { type: 'start' });
+    assert(await drive(r, ['p1', 'p2'], () => r.state.phase === 'handOver'));
+    assert(!texts(r).some((t) => /Ran Out/.test(t)), 'no time-outs: ' + texts(r));
+  }
+  { // poker: the move made for a quiet player never puts chips in
+    const s = poker.create(poker.defaults, ['Ann', 'Bob', 'Cy']);
+    for (let i = 0; i < 40 && s.phase !== 'gameOver'; i++) {
+      if (s.auto) { poker.advance(s); continue; }
+      if (s.phase === 'handOver') { poker.next(s); continue; }
+      const seat = poker.pending(s)[0], move = poker.idleMove(s, seat);
+      assert(['check', 'fold'].includes(move.type));
+      poker.act(s, seat, move);
+    }
+    const r = table('poker');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', turnLimit: 30 });
+    r.handle('p1', { type: 'start' });
+    await sleep(120);
+    assert(texts(r).some((t) => t.startsWith('Time Ran Out')));
+  }
+  { // no clocks in a game without turns, nor against the computer on your own
+    const r = table('pickup', { options: { players: 2 } });
+    join(r, 'p1', 'Ann');
+    r.handle('p1', { type: 'configure', turnLimit: 30 });
+    r.handle('p1', { type: 'start' });
+    await sleep(60);
+    assert.deepStrictEqual(r.viewFor('p1').clock, {});
+    await sleep(700);
+    assert.strictEqual(r.state, null, 'a finished game goes back to the lobby when left alone');
+    const solo = new Room({ gameId: 'hearts', timeScale: 0.001 });
+    solo.handle('me', { type: 'join', name: 'Me' });
+    solo.handle('me', { type: 'configure', turnLimit: 30 });
+    solo.handle('me', { type: 'start' });
+    await sleep(80);
+    assert.deepStrictEqual(solo.viewFor('me').clock, {});
+    assert.strictEqual(solo.notices.length, 0);
+    clearTimeout(solo.timer);
+  }
+  { // the default limit follows public or private until the host picks one
+    const r = table('hearts', { isPublic: true });
+    join(r, 'p1', 'Ann');
+    assert.strictEqual(r.turnLimit, 60);
+    r.handle('p1', { type: 'configure', public: false });
+    assert.strictEqual(r.turnLimit, 0);
+    r.handle('p1', { type: 'configure', turnLimit: 30 });
+    r.handle('p1', { type: 'configure', public: true });
+    assert.strictEqual(r.turnLimit, 30);
+  }
+  console.log('room     ok  turn limits: play for them, three strikes, treat as left, poker folds, next hand deals itself');
+
+  // ---------- a host who has wandered off in the lobby ----------
+  {
+    const r = table('hearts', { isPublic: true });
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    await sleep(700);
+    assert.strictEqual(r.hostPid, 'p2', 'the table passes on');
+    const alone = table('hearts', { isPublic: true });
+    join(alone, 'p1', 'Ann');
+    await sleep(700);
+    assert(alone.summary().idle, 'with nobody to pass it to, it stops being listed');
+    alone.handle('p1', { type: 'here' });
+    assert(!alone.summary().idle, 'until the host stirs');
+    alone.close(); r.close();
+  }
+  console.log('room     ok  idle host: table passes on, or is unlisted');
+  console.log('all good');
+}
+
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

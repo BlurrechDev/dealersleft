@@ -11,7 +11,14 @@
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
   const GAMES = { poker, hearts, bridge, pickup };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
-  const GRACE = 12000; // how long a dropped player is waited for before a bot covers their turns
+  // Waiting times, in milliseconds.
+  const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
+  const LOBBY_GRACE = 20000;     // in the lobby, a closed page keeps its seat this long (so a refresh survives)
+  const NEXT_HAND = 20000;       // with a turn limit on, the next hand deals itself after this long
+  const GAME_OVER = 5 * 60000;   // a finished game returns to the lobby after this long
+  const HOST_IDLE = 10 * 60000;  // a host who does nothing in the lobby for this long hands the table on
+  const STRIKES = 3;             // turns played for a quiet player before they are treated as having left
+  const TURN_LIMITS = [0, 30, 60, 120]; // seconds; 0 is no limit
 
   const MAX_MEMBERS = 40; // players and watchers at one table
 
@@ -30,29 +37,76 @@
     return RUDE.test(plain) ? '' : s;
   }
 
+  // What each game's final state says about how it ended. low: the lowest score wins.
+  const FINAL = {
+    poker: (s) => ({ scores: s.players.map((p) => p.chips), winners: [s.winner], unit: 'Chips' }),
+    hearts: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
+    // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
+    bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
+    pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null }),
+  };
+
+  // The record of a finished game: who played, what they scored, who won. Small and plain, since
+  // it is kept (on the server's disk for public tables, in the browser for private ones) and has
+  // to stay readable by later versions of this code.
+  function finalResult(gameId, s, seats) {
+    const f = FINAL[gameId](s), won = f.winners || [];
+    return {
+      v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+      game: gameId, style: (s.opts && s.opts.style) || null, at: Date.now(),
+      unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms,
+      players: s.names.map((name, i) => ({ name, score: Number(f.scores[i]) || 0, won: won.includes(i), bot: !seats[i] || seats[i].kind !== 'human' })),
+    };
+  }
+
   class Room {
-    constructor({ code, gameId, options, onUpdate, speed, isPublic, quick }) {
+    constructor({ code, gameId, options, onUpdate, onResult, speed, isPublic, quick, hosted, timeScale }) {
       this.code = code || 'LOCAL';
+      this.hosted = !!hosted;   // a shared table on a server, as opposed to one player against the computer
       this.public = !!isPublic; // public tables are listed for anyone to join; private ones need the link
       this.gameId = GAMES[gameId] ? gameId : 'hearts';
       this.options = options || {};
       this.onUpdate = onUpdate || function () {};
+      this.onResult = onResult || function () {}; // called once with the record of each finished game
+      this.result = null; this.startedAt = null;
       this.speed = speed == null ? 1 : speed;
+      this.scale = timeScale || 1; // shrinks every waiting time (tests run a minute in a few milliseconds)
       this.quick = !!quick; // computer players move at once instead of pausing to "think"
-      this.members = new Map(); // pid -> { name, connected, lostAt }
-      this.seats = [];
+      // What happens when someone leaves or goes quiet: the host sets these in the lobby.
+      this.cover = true;        // Computer Replacement: the computer plays for a player who has gone
+      this.turnLimit = this.hosted && this.public ? 60 : 0; // seconds a player has for a turn; 0 is no limit
+      this.limitChosen = false; // until the host picks a limit it follows public (1 minute) or private (off)
+      this.onTimeout = 'play';  // 'play': one move is made for them; 'leave': they are treated as having left
+      this.members = new Map(); // pid -> { name, connected, lostAt, gone, idle, key }
+      this.seats = [];          // { kind: 'human' | 'bot' | 'empty', name, pid, key, strikes, status }
       this.hostPid = null;
+      this.hostSeen = Date.now();
+      this.hostIdle = false;
       this.state = null;
       this.timer = null;
-      this.hands = {}; // per-seat timers for games without turns, where every bot moves on its own clock
+      this.hands = {};  // per-seat timers for games without turns, where every bot moves on its own clock
+      this.clock = {};  // seat -> the time by which that player must move
+      this.afk = null;  // the timer for the next thing that happens because somebody did nothing
+      this.nextAt = null; this.overAt = null;
+      this.notices = []; this.noticeSeq = 0; // short announcements shown to everyone at the table
+      this.closed = false;
       this.touched = Date.now();
       this.resize();
     }
 
     get game() { return GAMES[this.gameId]; }
+    wait(ms) { return ms * this.scale; }
     seatOf(pid) { return this.seats.findIndex((s) => s.kind === 'human' && s.pid === pid); }
     isConnected(pid) { const m = this.members.get(pid); return !!m && m.connected; }
-    isAway(pid) { const m = this.members.get(pid); return !m || (!m.connected && Date.now() - m.lostAt >= GRACE); }
+    isPresent(pid) { const m = this.members.get(pid); return !!m && m.connected && !m.gone; }
+    // Gone for the purposes of the game: left, timed out, or disconnected for longer than the grace period.
+    isAway(pid) { const m = this.members.get(pid); return !m || m.gone || (!m.connected && Date.now() - m.lostAt >= this.wait(GRACE)); }
+
+    notice(text) {
+      this.notices.push({ seq: ++this.noticeSeq, text });
+      if (this.notices.length > 8) this.notices.shift();
+      if (this.state && Array.isArray(this.state.log)) this.state.log.push(text);
+    }
 
     // Fit the seat list to the current game, keeping everyone who is already sitting.
     resize() {
@@ -62,52 +116,118 @@
       this.seats = keep;
     }
 
+    // The table always belongs to someone who is actually here.
+    passHost() {
+      if (this.isPresent(this.hostPid)) return;
+      const here = [...this.members.keys()].filter((id) => this.isPresent(id));
+      const next = here.find((id) => this.seatOf(id) >= 0) || here[0];
+      if (!next) return;
+      this.hostPid = next; this.hostSeen = Date.now(); this.hostIdle = false;
+      this.notice(`${this.members.get(next).name} Is Now the Host`);
+    }
+
+    // Out of the lobby (or a watcher going): the seat is free again at once.
+    dropMember(pid) {
+      const seat = this.seatOf(pid);
+      if (seat >= 0 && !this.state) this.seats[seat] = { kind: 'empty' };
+      this.members.delete(pid);
+      this.passHost();
+    }
+
+    // A shared table with nobody left at it is finished.
+    closeIfEmpty() {
+      if (!this.hosted || [...this.members.values()].some((m) => !m.gone)) return false;
+      this.close();
+      return true;
+    }
+    close() {
+      this.closed = true;
+      clearTimeout(this.timer); clearTimeout(this.afk);
+      for (const i in this.hands) clearTimeout(this.hands[i]);
+      this.timer = this.afk = null; this.hands = {}; this.state = null;
+      this.onUpdate(this);
+    }
+
     setConnected(pid, on) {
       const m = this.members.get(pid);
       if (!m || m.connected === on) return;
       m.connected = on; m.lostAt = Date.now();
       if (!on) {
-        setTimeout(() => {
-          if (this.isAway(this.hostPid)) { // hand the table to someone who is still here
-            for (const [id, mem] of this.members) if (mem.connected) { this.hostPid = id; break; }
+        const t = setTimeout(() => {
+          if (this.closed) return;
+          const cur = this.members.get(pid);
+          if (cur && !cur.connected && !this.state && Date.now() - cur.lostAt >= this.wait(LOBBY_GRACE)) {
+            this.dropMember(pid); // the page was closed in the lobby and has not come back
+            if (this.closeIfEmpty()) return;
           }
+          this.passHost();
           this.changed();
-        }, GRACE + 50);
+        }, this.wait(this.state ? GRACE : LOBBY_GRACE) + 50);
+        if (t.unref) t.unref();
       }
       this.changed();
     }
 
     handle(pid, a) {
+      if (this.closed) throw new Error('That table has closed');
       this.touched = Date.now();
       const isHost = pid === this.hostPid;
+      if (isHost) { this.hostSeen = Date.now(); this.hostIdle = false; }
       const hostOnly = () => { if (!isHost) throw new Error('Only the host can do that'); };
       const lobbyOnly = () => { if (this.state) throw new Error('The game has already started'); };
       switch (a && a.type) {
         case 'join': {
           const name = cleanName(a.name) || 'Player';
+          // A secret kept by the player's browser: it, not the name, is what gets a seat back.
+          const key = typeof a.key === 'string' && /^[\w-]{8,64}$/.test(a.key) ? a.key : null;
           let m = this.members.get(pid);
           if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This table is full');
-          if (!m) { m = { name, connected: true, lostAt: 0 }; this.members.set(pid, m); } else m.name = name;
-          if (!this.hostPid) this.hostPid = pid;
+          if (!m) { m = { name, connected: true, lostAt: 0, key }; this.members.set(pid, m); } else { m.name = name; if (key) m.key = key; }
+          m.gone = false; m.idle = false;
+          if (!this.members.has(this.hostPid)) this.hostPid = pid;
           let seat = this.seatOf(pid);
+          if (seat < 0 && key) {
+            // The same browser coming back (a new tab, or the page reopened) takes its own seat back.
+            seat = this.seats.findIndex((s) => s.kind === 'human' && s.key === key && !this.isPresent(s.pid));
+            if (seat >= 0) {
+              const old = this.seats[seat].pid;
+              this.seats[seat].pid = pid;
+              if (this.hostPid === old) this.hostPid = pid;
+              this.members.delete(old);
+            }
+          }
           if (seat < 0 && !this.state) {
             seat = this.seats.findIndex((s) => s.kind === 'empty');
-            if (seat >= 0) this.seats[seat] = { kind: 'human', pid, name };
-          } else if (seat < 0) {
-            // Mid-game, a returning player takes back the seat that carries their name.
-            seat = this.seats.findIndex((s) => s.kind === 'human' && s.name.toLowerCase() === name.toLowerCase() && !this.isConnected(s.pid));
-            if (seat >= 0) this.seats[seat].pid = pid;
-          } else if (!this.state) {
-            this.seats[seat].name = name;
-          }
+            if (seat >= 0) this.seats[seat] = { kind: 'human', pid, name, key };
+          } else if (seat >= 0 && !this.state) this.seats[seat].name = name;
+          if (seat >= 0) this.seats[seat].strikes = 0;
           break;
         }
+        case 'leave': { // pressed back, as opposed to the connection dropping
+          const m = this.members.get(pid);
+          if (!m) return;
+          if (!this.state || this.seatOf(pid) < 0) this.dropMember(pid);
+          else { m.gone = true; m.idle = false; this.passHost(); }
+          if (this.closeIfEmpty()) return;
+          break;
+        }
+        case 'back': { // "I'm Back", after the clock ran out on a player who is still at the table
+          const m = this.members.get(pid), seat = this.seatOf(pid);
+          if (m) { m.gone = false; m.idle = false; }
+          if (seat >= 0) this.seats[seat].strikes = 0;
+          break;
+        }
+        case 'here': break; // the host's page saying its owner is still about
         case 'configure':
           hostOnly(); lobbyOnly();
           if (GAMES[a.gameId]) this.gameId = a.gameId;
           if (a.options && typeof a.options === 'object') this.options = a.options;
           if (typeof a.public === 'boolean') this.public = a.public;
           if (typeof a.quick === 'boolean') this.quick = a.quick;
+          if (typeof a.cover === 'boolean') this.cover = a.cover;
+          if (TURN_LIMITS.includes(a.turnLimit)) { this.turnLimit = a.turnLimit; this.limitChosen = true; }
+          else if (!this.limitChosen) this.turnLimit = this.hosted && this.public ? 60 : 0;
+          if (a.onTimeout === 'play' || a.onTimeout === 'leave') this.onTimeout = a.onTimeout;
           this.resize();
           break;
         case 'addBot': {
@@ -124,17 +244,21 @@
           if (i >= 0) this.seats[i] = { kind: 'empty' };
           break;
         }
+        case 'remove': { // the host gives an absent player's seat to the computer for the rest of the game
+          hostOnly();
+          const s = this.seats[a.seat];
+          if (!this.state || !s || s.kind !== 'human' || s.pid === pid || !this.isAway(s.pid)) throw new Error('Only a player who has gone can be replaced');
+          this.seats[a.seat] = { kind: 'bot', name: s.name, took: true };
+          this.notice(`The Computer Has Taken ${s.name}'s Seat for the Rest of the Game`);
+          break;
+        }
         case 'start': hostOnly(); lobbyOnly(); this.start(); break;
         case 'again':
           hostOnly();
           if (!this.state || this.state.phase !== 'gameOver') throw new Error('The game is still going');
           this.start();
           break;
-        case 'lobby':
-          hostOnly();
-          clearTimeout(this.timer); this.timer = null;
-          this.state = null; this.resize();
-          break;
+        case 'lobby': hostOnly(); this.toLobby(); break;
         case 'next':
           if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only players can deal the next hand');
           if (this.state && this.state.phase === 'handOver') this.game.next(this.state);
@@ -147,6 +271,8 @@
             throw new Error('It is not your turn');
           }
           this.game.act(this.state, seat, a.action || {});
+          this.seats[seat].strikes = 0;
+          delete this.clock[seat]; // a fresh allowance if it is still (or again) their turn
           break;
         }
         default: throw new Error('Unknown request');
@@ -159,8 +285,28 @@
       return BOT_NAMES.find((n) => !used.includes(n)) || 'Bot ' + (used.length + 1);
     }
 
+    toLobby() {
+      clearTimeout(this.timer); this.timer = null;
+      this.state = null; this.clock = {};
+      // Seats the computer took over mid-game are free again, and so are those of players who went.
+      this.seats.forEach((s, i) => {
+        if (s.took || (s.kind === 'human' && this.hosted && !this.isPresent(s.pid))) {
+          if (s.kind === 'human') this.members.delete(s.pid);
+          this.seats[i] = { kind: 'empty' };
+        }
+      });
+      this.passHost();
+      this.resize();
+    }
+
     start() {
       clearTimeout(this.timer); this.timer = null;
+      this.clock = {};
+      // Anyone who is not actually here when the game starts loses the seat.
+      this.seats.forEach((s, i) => {
+        if (s.took) this.seats[i] = { kind: 'bot', name: this.botName() };
+        else if (s.kind === 'human' && this.hosted && !this.isPresent(s.pid)) { this.members.delete(s.pid); this.seats[i] = { kind: 'empty' }; }
+      });
       let seats = this.seats;
       if (this.gameId === 'poker') {
         seats = seats.filter((s) => s.kind !== 'empty');
@@ -176,13 +322,16 @@
         const key = s.name.toLowerCase();
         seen[key] = (seen[key] || 0) + 1;
         if (seen[key] > 1) s.name = `${s.name} ${seen[key]}`;
+        s.strikes = 0; s.status = 'here';
       }
       this.state = this.game.create(this.options, this.seats.map((s) => s.name));
+      this.startedAt = Date.now(); this.result = null;
     }
 
+    // Does the computer move for this seat? Its own seats always; a player's only with replacement on.
     botControls(seat) {
       const s = this.seats[seat];
-      return !!s && (s.kind === 'bot' || (s.kind === 'human' && this.isAway(s.pid)));
+      return !!s && (s.kind === 'bot' || (s.kind === 'human' && this.cover && this.isAway(s.pid)));
     }
 
     // Schedule whatever should happen next without a human: a timed step, or a bot's move.
@@ -220,39 +369,141 @@
       }, delay);
     }
 
-    changed() { this.tick(); this.onUpdate(this); }
+    // Keep track of who is here, who the computer is playing for, and whose clock is running.
+    sync() {
+      const now = Date.now(), s = this.state, g = this.game;
+      for (const seat of this.seats) {
+        if (seat.kind !== 'human') continue;
+        const m = this.members.get(seat.pid);
+        const status = !s || !this.isAway(seat.pid) ? 'here' : this.cover ? 'covered' : 'away';
+        if (status === (seat.status || 'here')) continue;
+        seat.status = status;
+        if (!s) continue;
+        const idle = m && m.idle; // still at the table, but the clock ran out on them
+        if (status === 'covered') this.notice(idle ? `${seat.name} Ran Out of Time: The Computer Is Playing for Them` : `The Computer Is Playing for ${seat.name}`);
+        else if (status === 'away') this.notice(idle ? `${seat.name} Ran Out of Time: The Game Is Waiting for Them` : `${seat.name} Has Left: The Game Is Waiting for Them`);
+        else this.notice(`${seat.name} Is Back`);
+      }
+      // A turn clock runs for each player the game is waiting on. It stops while cards are being
+      // dealt or a trick is cleared, between hands, and in games without turns.
+      const live = this.hosted && s && !s.auto && s.phase !== 'handOver' && s.phase !== 'gameOver';
+      const pend = live && this.turnLimit && !g.realtime ? g.pending(s) : [];
+      this.seats.forEach((seat, i) => {
+        const ticking = pend.includes(i) && seat.kind === 'human' && !this.isAway(seat.pid);
+        if (!ticking) delete this.clock[i];
+        else if (!this.clock[i]) this.clock[i] = now + this.wait(this.turnLimit * 1000);
+      });
+      // The next hand deals itself only while somebody is actually playing: a table of sleepers stops here.
+      const awake = this.seats.some((seat) => seat.kind === 'human' && !this.isAway(seat.pid));
+      this.nextAt = this.hosted && s && s.phase === 'handOver' && this.turnLimit && awake ? this.nextAt || now + this.wait(NEXT_HAND) : null;
+      this.overAt = this.hosted && s && s.phase === 'gameOver' ? this.overAt || now + this.wait(GAME_OVER) : null;
+
+      clearTimeout(this.afk); this.afk = null;
+      const due = Object.values(this.clock);
+      if (this.nextAt) due.push(this.nextAt);
+      if (this.overAt) due.push(this.overAt);
+      if (this.hosted && !s && !this.hostIdle) due.push(this.hostSeen + this.wait(HOST_IDLE));
+      if (!due.length) return;
+      this.afk = setTimeout(() => { this.afk = null; this.expire(); }, Math.max(0, Math.min(...due) - now) + 5);
+      if (this.afk.unref) this.afk.unref();
+    }
+
+    // Somebody's time is up.
+    expire() {
+      if (this.closed) return;
+      const now = Date.now(), s = this.state, g = this.game;
+      if (s) {
+        for (const key of Object.keys(this.clock)) {
+          const i = Number(key), seat = this.seats[i];
+          if (this.clock[i] > now) continue;
+          delete this.clock[i];
+          if (!seat || seat.kind !== 'human' || !g.pending(s).includes(i)) continue;
+          seat.strikes = (seat.strikes || 0) + 1;
+          if (this.onTimeout === 'leave' || seat.strikes >= STRIKES) {
+            // From here it is handled exactly as if they had left; "I'm Back" undoes it.
+            const m = this.members.get(seat.pid);
+            if (m) { m.gone = true; m.idle = true; }
+          } else {
+            try {
+              g.act(s, i, g.idleMove ? g.idleMove(s, i) : g.bot(s, i));
+              this.notice(`Time Ran Out: The Computer Played for ${seat.name}`);
+            } catch (e) { console.error('timed move failed', e); }
+          }
+        }
+        if (this.nextAt && this.nextAt <= now && s.phase === 'handOver') g.next(s);
+        if (this.overAt && this.overAt <= now && s.phase === 'gameOver') this.toLobby();
+      } else if (this.hosted && !this.hostIdle && now >= this.hostSeen + this.wait(HOST_IDLE)) {
+        // The host has done nothing in the lobby for a long while: someone else who is here takes over.
+        const next = [...this.members.keys()].find((id) => id !== this.hostPid && this.isPresent(id));
+        if (next) { this.hostPid = next; this.hostSeen = now; this.notice(`${this.members.get(next).name} Is Now the Host`); }
+        else this.hostIdle = true; // nobody to hand it to: the table stops being listed until the host stirs
+      }
+      this.changed();
+    }
+
+    changed() {
+      if (this.closed) return;
+      this.sync();
+      this.tick();
+      this.record();
+      this.onUpdate(this);
+    }
+
+    // A game has just finished: make its record, once. Public tables with at least two people at
+    // them are listed for everyone (the server keeps those); every other game is the players' own.
+    record() {
+      const s = this.state;
+      if (!s || s.phase !== 'gameOver') { this.result = null; return; }
+      if (this.result) return;
+      try {
+        const r = finalResult(this.gameId, s, this.seats);
+        r.secs = this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null;
+        r.listed = this.hosted && this.public && this.seats.filter((x) => x.kind === 'human').length >= 2;
+        this.result = r;
+        this.onResult(r, this);
+      } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }
+    }
 
     // One line for the list of open tables.
     summary() {
       const host = this.members.get(this.hostPid);
       let here = 0;
-      for (const m of this.members.values()) if (m.connected) here++;
+      for (const m of this.members.values()) if (m.connected && !m.gone) here++;
       return {
         code: this.code, gameId: this.gameId, style: this.options.style || null,
-        host: host ? host.name : null, here,
+        host: host ? host.name : null, here, idle: this.hostIdle,
         players: this.seats.filter((s) => s.kind === 'human').length,
         seats: this.seats.length, started: !!this.state,
       };
     }
 
     viewFor(pid) {
-      const seat = this.seatOf(pid);
+      const seat = this.seatOf(pid), now = Date.now();
       const host = this.members.get(this.hostPid);
       let watchers = 0;
-      for (const [id, m] of this.members) if (m.connected && this.seatOf(id) < 0) watchers++;
+      for (const [id, m] of this.members) if (m.connected && !m.gone && this.seatOf(id) < 0) watchers++;
+      const clock = {};
+      for (const i in this.clock) clock[i] = Math.max(0, this.clock[i] - now); // milliseconds left, as of now
       return {
-        code: this.code, gameId: this.gameId, public: this.public, quick: this.quick,
+        code: this.code, gameId: this.gameId, public: this.public, quick: this.quick, hosted: this.hosted,
+        cover: this.cover, turnLimit: this.turnLimit, onTimeout: this.onTimeout,
         options: this.game.normalise ? this.game.normalise(this.options) : Object.assign({}, this.game.defaults, this.options),
         host: pid === this.hostPid, hostName: host ? host.name : null, you: seat, watchers,
         seats: this.seats.map((s) => ({
           kind: s.kind, name: s.name || null, host: s.kind === 'human' && s.pid === this.hostPid,
           connected: s.kind !== 'human' || this.isConnected(s.pid),
+          // 'covered': the computer is playing for them; 'away': the game is waiting for them
+          status: s.kind === 'human' ? s.status || 'here' : null,
+          idle: s.kind === 'human' && !!(this.members.get(s.pid) || {}).idle,
+          took: !!s.took, // a computer player that took over from someone who went
         })),
-        started: !!this.state,
+        notices: this.notices.slice(-6),
+        clock, nextIn: this.nextAt ? Math.max(0, this.nextAt - now) : null,
+        started: !!this.state, result: this.result,
         game: this.state ? this.game.view(this.state, seat) : null,
       };
     }
   }
 
-  return { Room, GAMES, cleanName };
+  return { Room, GAMES, cleanName, TURN_LIMITS, finalResult };
 });

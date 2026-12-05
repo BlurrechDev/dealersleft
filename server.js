@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Card Table server: serves the page and hosts shared tables. No dependencies.
+// Dealers Left server: serves the page and hosts shared tables. No dependencies.
 //   node server.js            then open the printed address; share the LAN one with other players.
 // Updates go out over Server-Sent Events, moves come in as small JSON POSTs.
 //
@@ -11,13 +11,16 @@
 //   CODE_LENGTH     letters in a table code, 4 to 8 (6)
 //   MAX_ROOMS       tables open at once (2000)
 //   RATE_LIMIT=off  switch the per-address limits off
+//   DATA_DIR        where finished public games are kept (./data, or the folder systemd provides).
+//                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { Room } = require('./engine/room.js');
+const { Room, GAMES } = require('./engine/room.js');
+const { Results } = require('./results.js');
 
 const PORT = Number(process.env.PORT) || 8377;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -29,6 +32,8 @@ const PUBLIC_URL = /^https?:\/\/[\w.:\-\[\]]+$/.test(process.env.PUBLIC_URL || '
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const TIP_URL = /^https:\/\/[^\s"'<>]+$/.test(process.env.TIP_URL || '') ? process.env.TIP_URL : '';
 const LIMITS_ON = process.env.RATE_LIMIT !== 'off';
+// STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
+const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(?:index\.html|favicon\.svg|og\.png|robots\.txt|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
 const SECURE = {
@@ -38,6 +43,7 @@ const SECURE = {
 };
 
 const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), created, used }
+const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
 
 // ---------- per-address limits ----------
 // Nothing here needs an account, so the only handle on a misbehaving client is its address.
@@ -112,7 +118,14 @@ function newCode() {
   }
 }
 
+// A table that has closed (everyone left): end its streams and forget it.
+function drop(entry) {
+  for (const set of entry.streams.values()) for (const res of set) res.end();
+  rooms.delete(entry.room.code);
+}
+
 function push(entry) {
+  if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
     if (!set.size) continue;
     const data = `data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`;
@@ -163,10 +176,16 @@ async function api(req, res, url) {
     for (const { room } of rooms.values()) {
       if (!room.public) continue;
       const sum = room.summary();
-      if (sum.here) list.push(sum);
+      if (sum.here && !sum.idle) list.push(sum);
     }
     list.sort((a, b) => a.started - b.started);
     return send(res, 200, { rooms: list.slice(0, 50) });
+  }
+
+  if (url.pathname === '/api/results') { // finished games at public tables, newest first
+    if (!allow('page', addr)) return slowDown(res);
+    const game = url.searchParams.get('game');
+    return send(res, 200, { results: results.latest(GAMES[game] ? game : null, 60) });
   }
 
   if (url.pathname === '/api/create' && req.method === 'POST') {
@@ -174,7 +193,8 @@ async function api(req, res, url) {
     const body = await readJson(req);
     if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'Too many tables are open right now' });
     const entry = { streams: new Map(), created: Date.now(), used: false };
-    entry.room = new Room({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick === true, onUpdate: () => push(entry) });
+    entry.room = new Room({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick === true, hosted: true, onUpdate: () => push(entry),
+      onResult: (r) => { if (r.listed) results.add(r); } });
     rooms.set(entry.room.code, entry);
     return send(res, 200, { code: entry.room.code });
   }
@@ -277,16 +297,22 @@ setInterval(() => {
   for (const [code, entry] of rooms) {
     const watched = [...entry.streams.values()].some((set) => set.size);
     const stale = entry.used ? now - entry.room.touched > IDLE_MS : now - entry.created > UNUSED_MS;
-    if (!watched && stale) { clearTimeout(entry.room.timer); entry.room.state = null; rooms.delete(code); }
+    if (!watched && stale) { entry.room.onUpdate = function () {}; entry.room.close(); rooms.delete(code); }
   }
   for (const [key, b] of buckets) if (now - b.at > 10 * 60 * 1000) buckets.delete(key);
+  results.flush(); // anything that could not be written earlier (a full disk, say)
 }, 60 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
   const port = server.address().port;
-  console.log('\n  Card Table is running\n');
+  console.log('\n  Dealers Left is running\n');
   console.log(`  This computer:   http://localhost:${port}`);
+  console.log(`  Results kept in: ${results.saving ? results.file : 'memory only (nowhere to save them)'}`);
   if (PUBLIC_URL) console.log(`  Public address:  ${PUBLIC_URL}`);
   else if (HOST !== '127.0.0.1' && HOST !== 'localhost') for (const a of lanAddresses()) console.log(`  On your network: http://${a}:${port}`);
   console.log('\n  Host a table in the browser, then share its link with the other players.\n');
 });
+
+// Being stopped for a redeployment: results are already on disk, so there is nothing to save.
+// Open tables live in memory and end here; their players are told the table has closed.
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { results.flush(); process.exit(0); });

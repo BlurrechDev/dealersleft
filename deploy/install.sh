@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Sets up Card Table on a fresh Ubuntu machine: Node, Caddy, a service user, the service itself.
+# Sets up Dealers Left on a fresh Ubuntu machine: Node, Caddy, a service user, the service itself.
 # Not yet run against a real server. Read it before running it.
 #
-#   sudo ./install.sh example.com https://github.com/you/cardtable.git
+#   sudo ./install.sh example.com https://github.com/you/dealersleft.git
 #
 # Run it again to update: it pulls the latest code and restarts the service
-# (a restart closes the tables in play, so pick a quiet moment).
+# (a restart closes the tables in play, so pick a quiet moment). Recorded results are kept in
+# /var/lib/dealersleft, which an update does not touch.
 set -euo pipefail
 
 DOMAIN="${1:?usage: install.sh <domain> <git url>}"
 REPO="${2:?usage: install.sh <domain> <git url>}"
-APP=/home/cardtable/app
+APP=/home/dealersleft/app
 
 apt-get update
 apt-get install -y nodejs caddy git unattended-upgrades
@@ -21,23 +22,24 @@ if [ "$major" -lt 18 ]; then
   exit 1
 fi
 
-id cardtable >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin cardtable
+id dealersleft >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin dealersleft
 if [ -d "$APP/.git" ]; then
-  sudo -u cardtable git -C "$APP" pull --ff-only
+  sudo -u dealersleft git -C "$APP" pull --ff-only
 else
-  sudo -u cardtable git clone "$REPO" "$APP"
+  sudo -u dealersleft git clone "$REPO" "$APP"
 fi
 
-if [ ! -f /etc/cardtable.env ]; then
-  sed "s#https://example.com#https://$DOMAIN#" "$APP/deploy/cardtable.env.example" > /etc/cardtable.env
+if [ ! -f /etc/dealersleft.env ]; then
+  sed "s#https://example.com#https://$DOMAIN#" "$APP/deploy/dealersleft.env.example" > /etc/dealersleft.env
 fi
-cp "$APP/deploy/cardtable.service" /etc/systemd/system/cardtable.service
+cp "$APP/deploy/dealersleft.service" /etc/systemd/system/dealersleft.service
 sed "s/example\.com/$DOMAIN/g" "$APP/deploy/Caddyfile" > /etc/caddy/Caddyfile
 
 systemctl daemon-reload
-systemctl enable cardtable
-systemctl restart cardtable
+systemctl enable dealersleft
+systemctl restart dealersleft
 systemctl reload caddy
 
-echo "Done. Card Table should answer at https://$DOMAIN once the DNS record points here."
-echo "Settings are in /etc/cardtable.env (set TIP_URL there to show the Buy Me a Coffee link)."
+echo "Done. Dealers Left should answer at https://$DOMAIN once the DNS record points here."
+echo "Settings are in /etc/dealersleft.env (set TIP_URL there to show the Buy Me a Coffee link)."
+echo "Recorded results are in /var/lib/dealersleft/results.jsonl. Copy that file somewhere safe now and then."

@@ -7,7 +7,7 @@ const { cleanName } = require('../engine/room.js');
 
 function start(port, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), HOST: '127.0.0.1' }, env) });
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), HOST: '127.0.0.1', DATA_DIR: require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-')) }, env) });
     child.stdout.on('data', (d) => { if (String(d).includes('is running')) resolve(child); });
     child.stderr.on('data', (d) => process.stderr.write(d));
     child.on('exit', (code) => reject(new Error('server exited ' + code)));

@@ -1,0 +1,83 @@
+variable "domain" {
+  description = "The site's domain, without www, e.g. example.com."
+  type        = string
+
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.domain))
+    error_message = "Give the bare domain in lower case, e.g. example.com."
+  }
+}
+
+variable "repo_url" {
+  description = "Where the instance clones the app from. It must be readable without a password (a public repository)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^https://[A-Za-z0-9._~/-]+$", var.repo_url))
+    error_message = "Give an https clone address, e.g. https://github.com/you/dealersleft.git."
+  }
+}
+
+variable "region" {
+  description = "AWS region. eu-west-2 is London."
+  type        = string
+  default     = "eu-west-2"
+}
+
+variable "bundle_id" {
+  description = "Lightsail plan. nano_3_0 is the smallest with a public IPv4 address. List them with: aws lightsail get-bundles"
+  type        = string
+  default     = "nano_3_0"
+}
+
+variable "blueprint_id" {
+  description = "Operating system image. Check the id with: aws lightsail get-blueprints"
+  type        = string
+  default     = "ubuntu_24_04"
+}
+
+variable "manage_dns" {
+  description = "Create the DNS records in Route 53. Set to false to point the domain at the address yourself."
+  type        = bool
+  default     = true
+}
+
+variable "create_zone" {
+  description = "Create the Route 53 hosted zone. Set to false if it already exists (a domain registered through Route 53 gets one automatically)."
+  type        = bool
+  default     = true
+}
+
+variable "ssh_cidrs" {
+  description = "Addresses allowed to reach SSH (port 22), e.g. [\"203.0.113.4/32\"]. Empty keeps the port closed to everyone."
+  type        = list(string)
+  default     = []
+}
+
+variable "key_pair_name" {
+  description = "Lightsail key pair for SSH. Leave unset to use the account's default key for the region."
+  type        = string
+  default     = null
+}
+
+variable "tip_url" {
+  description = "The Buy Me a Coffee link shown in the footer of the game list. Empty keeps the link hidden."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.tip_url == "" || can(regex("^https://[A-Za-z0-9._~/?=&%-]+$", var.tip_url))
+    error_message = "Give an https address, or leave it empty."
+  }
+}
+
+variable "daily_snapshot_time" {
+  description = "Hour of the day (UTC, as HH:00) for an automatic daily snapshot of the instance, which backs up the recorded results. Empty for none. Snapshot storage is charged for."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.daily_snapshot_time == "" || can(regex("^([01][0-9]|2[0-3]):00$", var.daily_snapshot_time))
+    error_message = "Use HH:00 in 24-hour time, for example 04:00, or leave it empty."
+  }
+}

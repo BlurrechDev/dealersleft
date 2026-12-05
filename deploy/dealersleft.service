@@ -1,0 +1,24 @@
+# /etc/systemd/system/dealersleft.service
+[Unit]
+Description=Dealers Left
+After=network.target
+
+[Service]
+User=dealersleft
+WorkingDirectory=/home/dealersleft/app
+EnvironmentFile=/etc/dealersleft.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+# Finished public games are kept in /var/lib/dealersleft: outside the code folder, so updating the
+# code never touches them. systemd creates the folder, and it is the only place the service can write.
+StateDirectory=dealersleft
+StateDirectoryMode=0750
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,6 @@
 # Roadmap
 
-Things to do before, and after, putting Card Table on the public internet.
+Things to do before, and after, putting Dealers Left on the public internet.
 
 ## Before launch
 
@@ -8,7 +8,8 @@ Things to do before, and after, putting Card Table on the public internet.
       game list, but stays hidden until the server is given `TIP_URL`. To do: open an account with
       the tipping service and set `TIP_URL` to its page. It links out rather than embedding the
       service's script, so the site stays free of third-party code and tracking.
-- [ ] Choose and register the domain (see the shortlist below; none are registered).
+- [ ] Register the domain. The site is now called **Dealers Left** and the chosen domain is
+      `dealersleft.com` (not yet registered; to be bought through Route 53).
 - [ ] Deploy: create the instance and run `deploy/install.sh` ([DEPLOY.md](DEPLOY.md)). The files
       are written but have not been run against a real server.
 - [x] Per-address rate limiting, guess-proofing of table codes, name filtering, public wording in
@@ -16,24 +17,121 @@ Things to do before, and after, putting Card Table on the public internet.
 - [x] A social preview image and description (`og.png`, Open Graph tags), so a shared link shows a
       card and a title rather than a bare address. Check it with a link-preview tester once the site
       is live at its real address.
-- [ ] **Sharing options for results.** Today only 52 Pickup has a Share Result button (the phone's
-      share sheet, or a copy to the clipboard). Extend it: a share button on every game's Game Over
-      panel, a result line worth passing on for each game (a shot moon, a made slam, a big pot),
-      explicit choices beside the share sheet (Copy Text, Copy Link, and direct links for the common
-      messaging and social apps), and a link that lands the recipient on that game's page.
+- [x] **Sharing options for results.** Every game has a Share Result button when its final result
+      is shown (and on a shot moon or a made slam), opening our own panel: the phone's share sheet
+      where there is one, Copy Result, Copy Link, and plain links to WhatsApp, Telegram, X, Facebook
+      and email. On a public site the message carries a link to that game's page.
+- [x] **Recorded results.** A Results page (linked from the game list and each game's page) with
+      two lists. Public Games: finished games at public tables with two or more people, kept by
+      the server in one file outside the code folder, so updates, restarts and crashes do not lose
+      them ([DEPLOY.md](DEPLOY.md), "Recorded results and redeploying"). Your Games: games against
+      the computer and at private tables, kept only in the player's own browser. Tested in
+      `test/results.js`, including stopping and restarting the real server; checked in a browser
+      with 52 Pickup only.
+- [x] **Players who leave or go quiet.** Built: see "Leaving and going quiet" below for how it
+      behaves and what has and has not been checked.
 - [ ] Try it on real phones (iOS Safari and Android Chrome), especially the 52 Pickup scramble.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
 
+## Leaving and going quiet
+
+The aim: one player closing the page, or wandering off with it open, must not spoil the game for
+the rest. This is built. The rules are in `engine/room.js` and tested in `test/room.js` (every
+waiting time shrunk a thousandfold); the lobby options, notices, seat labels, countdown, I'm Back
+and the host's replace button were checked in a browser at a Hearts table with two players. Not
+yet tried: Poker and Bridge tables in a browser, real phones, and more than two people at once.
+
+**Room options the host sets, for any game**
+
+| Option | Choices | Default |
+| --- | --- | --- |
+| Computer Replacement | On, Off | On |
+| Turn Time Limit | Off, 30 Seconds, 1 Minute, 2 Minutes | 1 Minute at public tables, Off at private ones |
+| When Time Runs Out | Play for Them, Treat as Left | Play for Them |
+
+**Leaving**
+
+- In the lobby, pressing back frees the seat at once and the host's role passes on at once. Closing
+  the page does the same after a short wait (about 20 seconds), so a refresh does not lose the seat.
+  A table everyone has left is closed.
+- Starting the game drops anyone who is not connected: their seat goes to the computer
+  (replacement on) or is removed (off).
+- Mid-game, a player who disconnects is waited for briefly, as now. Then, with replacement **on**,
+  the computer plays their seat until they return. With replacement **off**, the game waits and the
+  table says who for; the host gets a "Let the Computer Play for (Name)" button, which hands the
+  seat to the computer for the rest of the game.
+- A table where everyone has left mid-game is closed, rather than the computer playing itself.
+
+**Going quiet (still connected, not playing)**
+
+- With a turn time limit, a player sees their own countdown throughout their turn; everyone else
+  sees it on that seat for the last ten seconds, when it also turns red and the player's phone
+  vibrates (where it can).
+- **Play for Them:** one move is made on their behalf and they stay in. Poker: check if possible,
+  otherwise fold. Hearts and Bridge: the card, pass or call the computer would choose (a pass in a
+  bridge auction). After three in a row they are treated as having left, so a sleeper cannot slow
+  every round.
+- **Treat as Left:** the first time-out is handled exactly like leaving, above.
+- A player the clock ran out on sees "The Computer Is Playing for You" (or that the game is waiting
+  for them) and an I'm Back button, which puts them straight back in.
+- With a turn limit on, the button between hands (Deal Next Hand) presses itself after 20 seconds,
+  as long as somebody at the table is still playing. A finished game returns to the lobby after
+  five minutes.
+- A lobby whose host has done nothing for ten minutes passes the host's role to the next connected
+  player; a public table in that state stops being listed.
+- 52 Pickup has no turns: a quiet player simply picks nothing up, and only leaving matters.
+
+**Making it obvious**
+
+- A notice to everyone when it starts ("The Computer Is Playing for Ann") and when it ends ("Ann Is
+  Back"), and a line in the log.
+- The seat is labelled for as long as it lasts ("Computer for Ann"), in a different colour, not
+  just a mark beside the name.
+- A seat the host has handed over keeps the label for the rest of the game.
+
+**Differences from the first plan, and what is left**
+
+- Poker: the host's replace button hands the seat to the computer, which then plays that player's
+  chips, as in every other game. (The first plan was to fold them and sit them out; decided on
+  5 December 2026 to keep it the same everywhere.)
+- [ ] A returning player has only the log to see what was played for them; there is no summary.
+- [ ] The turn clock is the same length for every decision. Bridge bidding and a big poker bet may
+      deserve longer than following suit.
+- A seat is taken back by a key kept in the browser, never by typing the same name, so it cannot
+  be taken back from a different device or after clearing the browser's storage.
+- The server decides every time-out; the browser only draws the countdown. The clock does not run
+  while cards are being dealt or a trick is being cleared, or between hands.
+
 ## Later
 
 - [ ] More games. Each one is an engine in `engine/`, an entry in the room's game list, a rules
       schema in `js/app.js` and a table drawing in `js/ui.js`; the game list page grows by one card.
+- [ ] **Tripoley.** The three-part game: Hearts stakes on the layout, then a poker hand, then
+      Michigan rummy, played for chips over a number of deals.
+- [ ] **Shed** (the shedding game with three face-down and three face-up cards). It needs a
+      preset of the owner's own house rules. **Ask for the full rules before starting the build**;
+      the owner has asked to be prompted. What has been given so far:
+      - 2 neutralises (resets the pile).
+      - 3 copies the card beneath it.
+      - 8 makes the next player miss a go.
+      - Jack changes the direction of play.
+      - 10 burns the pile.
+      - Four of a kind burns the pile.
+      - You must play if you can.
+      - "etc.": there are more. Things to ask about: what can be played on what (7 and other
+        special ranks), whether a burn gives another turn, picking up the pile, the swap before
+        the first turn, who starts, playing several cards of a rank at once, the face-down
+        endgame, and finishing on a special card.
+- [ ] Tables in play do not survive a restart of the server (they live in memory), so a
+      redeployment ends them. Saving and restoring them would let the site be updated at any hour.
 - [ ] 52 Pickup: face-down cards worth a mystery amount, a daily fixed scatter everyone can race on.
-- [ ] Remember a returning player's seat by more than their name.
 
 ## Domain shortlist
+
+`dealersleft.com` was chosen from this list on 5 December 2026, and the site renamed from its
+working name, Card Table, to Dealers Left. The rest is kept for reference.
 
 No registration record was found for these on 5 December 2026 (RDAP, or whois for country codes).
 That is not a guarantee they can be bought, prices were not checked, and no trademark search was done.
@@ -41,7 +139,7 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | Name | Notes |
 | --- | --- |
 | `yourlead.uk`, `yourlead.games`, `yourlead.club` | from the "Your Lead" prompt; `.com`, `.co.uk` and `.app` are taken |
-| `cardtable.uk`, `cardtable.org.uk` | the working name; `.com`, `.co.uk`, `.net`, `.org`, `.io`, `.co`, `.app`, `.games`, `.club`, `.fun`, `.live`, `.online`, `.xyz` and `.party` are taken |
+| `cardtable.uk`, `cardtable.org.uk` | the old working name; `.com`, `.co.uk`, `.net`, `.org`, `.io`, `.co`, `.app`, `.games`, `.club`, `.fun`, `.live`, `.online`, `.xyz` and `.party` are taken |
 | `cardtable.gg`, `cardtable.me`, `cardtable.cc`, `cardtable.lol`, `cardtable.cards`, `cardtable.game` | the working name on other endings |
 | `thecardtable.uk`, `thecardtable.games`, `playcardtable.co.uk` | variants; `thecardtable.com`, `playcardtable.com`, `mycardtable.com`, `ourcardtable.com` and `cardtableclub.com` are taken |
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
