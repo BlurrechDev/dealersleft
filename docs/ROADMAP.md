@@ -4,10 +4,10 @@ Things to do before, and after, putting Dealers Left on the public internet.
 
 ## Before launch
 
-- [ ] **Buy Me a Coffee link: switch it on.** The link is written and sits in the footer of the
-      game list, but stays hidden until the server is given `TIP_URL`. To do: open an account with
-      the tipping service and set `TIP_URL` to its page. It links out rather than embedding the
-      service's script, so the site stays free of third-party code and tracking.
+- [ ] **Buy Me a Coffee link.** The tipping page exists (`https://buymeacoffee.com/blurrech`). The
+      link sits in the footer of the game list and shows once the server is given it as `TIP_URL`,
+      which the deployment does. It links out rather than embedding the service's script, so the
+      site stays free of third-party code and tracking. Tick this once it is seen on the live site.
 - [ ] Register the domain. The site is now called **Dealers Left** and the chosen domain is
       `dealersleft.com` (not yet registered; to be bought through Route 53).
 - [ ] Deploy: create the instance and run `deploy/install.sh` ([DEPLOY.md](DEPLOY.md)). The files
