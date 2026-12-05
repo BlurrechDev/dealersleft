@@ -5,12 +5,19 @@ locals {
   name = "dealersleft"
 }
 
+# Your own SSH public key, if you gave one (see ssh_public_key_path).
+resource "aws_lightsail_key_pair" "owner" {
+  count      = var.ssh_public_key_path == "" ? 0 : 1
+  name       = "${local.name}-owner"
+  public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
+}
+
 resource "aws_lightsail_instance" "app" {
   name              = local.name
   availability_zone = "${var.region}a"
   blueprint_id      = var.blueprint_id
   bundle_id         = var.bundle_id
-  key_pair_name     = var.key_pair_name
+  key_pair_name     = var.ssh_public_key_path == "" ? var.key_pair_name : aws_lightsail_key_pair.owner[0].name
 
   # IPv4 only: one address to point the domain at, and one firewall to reason about.
   ip_address_type = "ipv4"
@@ -38,7 +45,7 @@ resource "aws_lightsail_instance" "app" {
   # change user_data, and Terraform would destroy the instance and build a new, empty one.
   # After the first start, change those settings on the instance itself (/etc/dealersleft.env).
   lifecycle {
-    ignore_changes = [user_data]
+    ignore_changes = [user_data, key_pair_name]
   }
 }
 

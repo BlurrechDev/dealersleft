@@ -81,3 +81,9 @@ variable "daily_snapshot_time" {
     error_message = "Use HH:00 in 24-hour time, for example 04:00, or leave it empty."
   }
 }
+
+variable "ssh_public_key_path" {
+  description = "Path to your own SSH public key (for example ~/.ssh/id_ed25519.pub). If set, it is added to the instance so you can connect from the addresses in ssh_cidrs. Only the public half is read."
+  type        = string
+  default     = ""
+}
