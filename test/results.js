@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { Room, GAMES, finalResult } = require('../engine/room.js');
-const { Results } = require('../results.js');
+const { Results, Daily } = require('../results.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dealersleft-results-'));
@@ -259,6 +259,127 @@ async function main() {
     try { assert(child.out.includes(path.join(state, 'results.jsonl'))); } finally { await stop(child); }
   }
   console.log('results  ok  server: public game listed, private and solo not, kept across restart, kill and damage');
+  // ---------- the Daily Scatter board ----------
+  {
+    const dir = tmp(), today = GAMES.pickup.today();
+    const run = (who, name, ms, extra) => Object.assign({ day: today, who, name, ms, at: Date.now(), id: who + ms }, extra);
+    let D = new Daily({ dir });
+    assert.deepStrictEqual(D.add(run('a', 'Ann', 30000)), { best: 30000, improved: true, rank: 1, count: 1 });
+    assert.deepStrictEqual(D.add(run('b', 'Bob', 20000)), { best: 20000, improved: true, rank: 1, count: 2 });
+    assert.deepStrictEqual(D.add(run('a', 'Ann', 40000)), { best: 30000, improved: false, rank: 2, count: 2 }, 'a slower go changes nothing');
+    assert.deepStrictEqual(D.add(run('a', 'Annie', 15000)), { best: 15000, improved: true, rank: 1, count: 2 }, 'a faster one replaces it');
+    assert.strictEqual(D.add(run('c', 'Cy', 5999)), null, 'too fast to be hands');
+    assert.strictEqual(D.add(run('c', 'Cy', 20000, { day: '2020-01-01' })), null, 'a day long gone');
+    assert.strictEqual(D.add(run('c', '', 20000)), null);
+    let top = D.top(today, 50);
+    assert.deepStrictEqual([top.count, top.top.map((e) => [e.name, e.ms])], [2, [['Annie', 15000], ['Bob', 20000]]]);
+    assert(!JSON.stringify(top).includes('"who"'), 'the board does not say whose browser a line came from');
+    assert.deepStrictEqual(D.top('2020-01-01', 50).top, []);
+    // Restarted: the bests are still there. A torn line and old days are dropped, and the file is tidied.
+    fs.appendFileSync(D.file, JSON.stringify({ v: 1, day: '2020-01-01', who: 'z', name: 'Zed', ms: 9000, at: 1, id: 'z' }) + '\n{"day":"' + today + '","who":"q","na');
+    D = new Daily({ dir });
+    assert.deepStrictEqual(D.top(today, 50).top.map((e) => e.name), ['Annie', 'Bob']);
+    assert.strictEqual(fs.readFileSync(D.file, 'utf8').trim().split('\n').length, 2, 'one line for each player\'s best');
+    assert.deepStrictEqual(D.add(run('b', 'Bob', 10000)).rank, 1);
+    assert.deepStrictEqual(new Daily({ dir }).top(today, 1).top[0].name, 'Bob');
+    // Nowhere to write: it still works, in memory.
+    const mem = new Daily({ dir: path.join(dir, 'missing', 'deeper'), saving: false });
+    assert.strictEqual(mem.add(run('a', 'Ann', 30000)).rank, 1);
+
+    // Which runs count: one person, at a table on the server, start to finish.
+    const got = [];
+    const table = (opts, hosted) => new Room({ gameId: 'pickup', options: Object.assign({ players: 1, daily: true }, opts), hosted, speed: 0.001, timeScale: 0.001, onResult: (r) => got.push(r) });
+    const clear = async (room, pid, helpAt) => {
+      await sleep(30);
+      for (let i = 0; room.state && room.state.phase !== 'gameOver'; i++) {
+        assert(i < 5000, 'the scatter was not cleared');
+        const loose = room.state.cards.find((c) => c.owner == null);
+        // The computer picks one up for them (as it does for a player whose connection has gone).
+        if (room.state.left === helpAt) { helpAt = -1; room.playFor(0, room.game.bot(room.state, 0)); continue; }
+        if (room.state.phase === 'play' && loose) room.handle(pid, { type: 'game', action: { type: 'grab', card: loose.card } });
+        else await sleep(2);
+      }
+    };
+    let r = table({}, true);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); r.handle('p1', { type: 'start' });
+    await clear(r, 'p1');
+    assert(got[0].daily && got[0].day === today && got[0].ms > 0 && !got[0].listed, 'a daily run at a server table counts');
+    r = table({}, false);
+    r.handle('p1', { type: 'join', name: 'Ann' }); r.handle('p1', { type: 'start' });
+    await clear(r, 'p1');
+    assert(!got[1].daily, 'one played in the browser alone does not');
+    r = table({ daily: false }, true);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); r.handle('p1', { type: 'start' });
+    await clear(r, 'p1');
+    assert(!got[2].daily, 'nor an ordinary go against the clock');
+    r = table({}, true);
+    r.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); r.handle('p1', { type: 'start' });
+    await clear(r, 'p1', 20);
+    assert(got[3] && !got[3].daily, 'nor one the computer helped with');
+  }
+  console.log('daily    ok  board: best per player, ranks, too-fast and old runs refused, restart; which runs count');
+
+  // ---------- the board on the real server ----------
+  {
+    const dir = tmp(), U = 'http://127.0.0.1:18381';
+    const post = (p, body) => fetch(U + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const board = async (q) => (await fetch(U + '/api/daily' + (q || ''))).json();
+    const cards = []; for (const r of 'A23456789TJQK') for (const s of 'SHDC') cards.push(r + s);
+    // A browser at the table: it holds the event stream open and remembers the latest view.
+    const watch = (code, pid) => {
+      const w = { view: null, ctl: new AbortController() };
+      fetch(`${U}/api/events?room=${code}&pid=${pid}`, { signal: w.ctl.signal }).then(async (res) => {
+        assert.strictEqual(res.status, 200);
+        let buf = '';
+        for await (const chunk of res.body) {
+          buf += Buffer.from(chunk).toString();
+          for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
+            const m = /^data: (.*)$/m.exec(buf.slice(0, i));
+            if (m) w.view = JSON.parse(m[1]);
+          }
+        }
+      }).catch(() => {});
+      return w;
+    };
+    // One person clears today's scatter at a table of their own, taking at least `ms`.
+    const go = async ([code, pid, w], ms, first) => {
+      await post('/api/action', { room: code, pid, action: { type: first ? 'start' : 'again' } });
+      await sleep(2600);
+      const t0 = Date.now();
+      for (const c of cards.slice(0, 51)) await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: c } } });
+      await sleep(Math.max(0, ms - (Date.now() - t0)));
+      await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: cards[51] } } });
+      for (let i = 0; !(w.view && w.view.result && w.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no result arrived'); await sleep(20); }
+      return w.view.result;
+    };
+    const seat = async (name, key) => {
+      const { code } = await post('/api/create', { gameId: 'pickup', options: { players: 1, rounds: 1, daily: true } });
+      const pid = 'pid-daily-' + name.toLowerCase();
+      await post('/api/action', { room: code, pid, action: { type: 'join', name, key } });
+      return [code, pid, watch(code, pid)];
+    };
+    let child = await start(18381, { DATA_DIR: dir });
+    try {
+      const empty = await board();
+      assert.deepStrictEqual([empty.day, empty.today, empty.count, empty.top], [GAMES.pickup.today(), GAMES.pickup.today(), 0, []]);
+      const [ann, bob] = [await seat('Ann', 'key-ann-daily'), await seat('Bob', 'key-bob-daily')];
+      const [quick, slow] = await Promise.all([go(ann, 0, true), go(bob, 6600, true)]);
+      assert(quick.daily && quick.board === null, 'a time no hands could manage is not put on the board');
+      assert.deepStrictEqual([slow.board.rank, slow.board.count, slow.board.improved], [1, 1, true]);
+      const again = await go(ann, 6100, false);
+      assert.deepStrictEqual([again.board.rank, again.board.count], [1, 2], 'playing again at the same table counts too');
+      const b = await board();
+      assert.deepStrictEqual(b.top.map((e) => e.name), ['Ann', 'Bob']);
+      assert(b.top[0].ms >= 6000 && b.top[0].ms < b.top[1].ms, 'timed by the server');
+      assert(!JSON.stringify(b).includes('key-') && !('who' in b.top[0]), 'nothing private goes out with it');
+      assert.deepStrictEqual((await board('?day=2020-01-01')).top, []);
+      assert.deepStrictEqual((await (await fetch(U + '/api/results')).json()).results, [], 'and the runs are not in the list of public games');
+      ann[2].ctl.abort(); bob[2].ctl.abort();
+    } finally { await stop(child); }
+    child = await start(18381, { DATA_DIR: dir });
+    try { assert.deepStrictEqual((await board()).top.map((e) => e.name), ['Ann', 'Bob'], 'the board is still there after a restart'); } finally { await stop(child); }
+  }
+  console.log('daily    ok  server: runs timed by the server, best kept, board listed, kept across a restart');
   console.log('all good');
 }
 

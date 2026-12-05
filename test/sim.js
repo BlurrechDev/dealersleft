@@ -7,6 +7,7 @@ const hearts = require('../engine/hearts.js');
 const bridge = require('../engine/bridge.js');
 const pickup = require('../engine/pickup.js');
 const tripoley = require('../engine/tripoley.js');
+const shed = require('../engine/shed.js');
 const { Room } = require('../engine/room.js');
 
 const GAMES = Number(process.argv[2]) || 60;
@@ -346,6 +347,198 @@ function run(game, s, check) {
     assert.deepStrictEqual(T.idleMove(s, s.turn), { type: 'check' });
   }
   console.log(`tripoley ok  ${deals} deals: chips and cards always add up, leads follow the rules`);
+}
+
+// An all-in that nobody can match in full: the unmatched part goes back, and the log says so.
+{
+  let found = 0;
+  for (let seed = 1; seed <= 400 && found < 5; seed++) {
+    const s = poker.create({ players: 3, chips: 500, sb: 25 }, names(3), C.seeded(seed));
+    for (let guard = 0; s.phase !== 'gameOver' && guard < 4000; guard++) {
+      if (s.phase === 'handOver') {
+        const back = s.result.pots.filter((p) => p.returned);
+        if (back.length) {
+          found++;
+          assert(s.log.some((l) => l === `${s.names[back[0].winners[0]]} Gets ${back[0].amount} Back: Nobody Could Match the Bet`), 'the returned bet is announced');
+          assert.strictEqual(s.players.reduce((a, p) => a + p.chips, 0), 1500, 'and no chip is lost');
+        }
+        poker.next(s); continue;
+      }
+      if (s.auto) { poker.advance(s); continue; }
+      const seat = poker.pending(s)[0];
+      // Shove now and then, so stacks of different sizes meet.
+      const L = poker.view(s, seat).actions;
+      poker.act(s, seat, L && L.canRaise && guard % 7 === 0 ? { type: 'raise', amount: L.maxTo } : poker.bot(s, seat));
+    }
+  }
+  assert(found >= 5, `unmatched all-ins turned up: ${found}`);
+  console.log(`poker    ok  an unmatched all-in bet goes back and is announced (${found} cases)`);
+}
+
+// ---------- shed ----------
+{
+  const S = shed;
+  // A table set by hand: seat 0 to play, with the given hand and pile.
+  const table = (opts, hand, pile, n) => {
+    const s = S.create(Object.assign({ players: n || 3, swap: false }, opts), names(n || 3), C.seeded(7));
+    s.turn = 0; s.dir = 1; s.pile = pile.slice(); s.stock = [];
+    s.hands = s.names.map((_, i) => (i === 0 ? hand.slice() : ['4C', '5C', '6C'].map((c) => c[0] + 'CDHS'[i])));
+    s.up = s.names.map(() => []); s.down = s.names.map((_, i) => ['9C', '9D', '9H', '9S'].slice(i, i + 1));
+    return s;
+  };
+  const play = (s, ...cards) => S.act(s, s.turn, { type: 'play', cards });
+  let s;
+
+  // Equal or higher; a 2 and a 10 go on anything; a 2 lets anything follow.
+  s = table({}, ['5S', 'KS', '2S', 'TS'], ['9C']);
+  assert.throws(() => play(s, '5S'), /too low/);
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /can play/, 'a player who can play has to');
+  play(s, '2S'); assert.strictEqual(s.turn, 1); assert(S.canPlay(s, '4D'), 'anything follows a 2');
+  s = table({}, ['TS', '4S'], ['AC', 'KC']);
+  play(s, 'TS');
+  assert.deepStrictEqual([s.pile.length, s.burnt, s.turn], [0, 3, 0], 'a 10 burns the pile and the same player goes again');
+  s = table({ burnAgain: false }, ['TS', '4S'], ['AC']);
+  play(s, 'TS'); assert.strictEqual(s.turn, 1);
+
+  // Four of a kind burns, whoever laid them.
+  s = table({}, ['9S', '9H', 'KD'], ['4C', '9C', '9D']);
+  play(s, '9S', '9H'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0]);
+  assert.throws(() => play(table({}, ['9S', 'KH'], ['4C']), '9S', 'KH'), /same rank/);
+
+  // House rules. 8: the next player misses a go, one for each 8.
+  s = table({}, ['8S', '8H', 'KD'], ['4C'], 4);
+  play(s, '8S'); assert.strictEqual(s.turn, 2);
+  s = table({}, ['8S', '8H', 'KD'], ['4C'], 4);
+  play(s, '8S', '8H'); assert.strictEqual(s.turn, 3);
+  s = table({ stack: false }, ['8S', '8H', 'KD'], ['4C'], 4);
+  play(s, '8S', '8H'); assert.strictEqual(s.turn, 2);
+  s = table({}, ['8S', 'KD'], ['4C'], 2);
+  play(s, '8S'); assert.strictEqual(s.turn, 0, 'with two players an 8 is another go');
+  // Jack: play changes direction; two together change it back.
+  s = table({}, ['JS', 'JH', 'KD'], ['4C'], 4);
+  play(s, 'JS'); assert.deepStrictEqual([s.dir, s.turn], [-1, 3]);
+  s = table({}, ['JS', 'JH', 'KD'], ['4C'], 4);
+  play(s, 'JS', 'JH'); assert.deepStrictEqual([s.dir, s.turn], [1, 1]);
+  s = table({}, ['JS', 'KD'], ['4C'], 2);
+  play(s, 'JS'); assert.strictEqual(s.turn, 1, 'with two players a Jack is just a Jack');
+  // 7: the next player goes lower.
+  s = table({}, ['7S', 'KD'], ['4C']);
+  play(s, '7S');
+  assert(S.canPlay(s, '6D') && S.canPlay(s, '7D') && !S.canPlay(s, '8D') && S.canPlay(s, 'TD') && S.canPlay(s, '2D') && S.canPlay(s, '3D'));
+  // 3: copies the card beneath, and what it does.
+  s = table({}, ['3S', 'KD'], ['4C', '8C'], 4);
+  play(s, '3S'); assert.strictEqual(s.turn, 2, 'a 3 on an 8 is miss a go');
+  assert(!S.canPlay(s, '7D') && S.canPlay(s, '8D'));
+  s = table({}, ['3S', 'KD'], ['4C', 'JC'], 4);
+  play(s, '3S'); assert.strictEqual(s.turn, 3, 'a 3 on a Jack changes direction');
+  s = table({}, ['3S', 'KD'], ['4C', '7C']);
+  play(s, '3S'); assert(!S.canPlay(s, '9D') && S.canPlay(s, '5D'), 'a 3 on a 7 still asks for lower');
+  s = table({ three: 'value' }, ['3S', 'KD'], ['4C', '8C'], 4);
+  play(s, '3S'); assert.strictEqual(s.turn, 1, 'copying the card only: nobody misses a go');
+  assert(!S.canPlay(s, '7D'));
+  s = table({ three: 'value' }, ['3S', 'KD'], ['4C', '7C']);
+  play(s, '3S'); assert(S.canPlay(s, '9D') && !S.canPlay(s, '5D'));
+  s = table({}, ['3S', 'KD'], []);
+  play(s, '3S'); assert(S.canPlay(s, '4D'), 'a 3 on an empty pile asks for nothing');
+  // 3s and four of a kind.
+  s = table({}, ['3S', 'KD'], ['9C', '9D', '9H']);
+  play(s, '3S'); assert.strictEqual(s.pile.length, 4, 'a 3 is not the fourth 9');
+  s = table({}, ['9S', 'KD'], ['9C', '9D', '3H', '9H']);
+  play(s, '9S'); assert.strictEqual(s.pile.length, 0, 'but it does not break up four real 9s');
+  s = table({ threeBurn: true }, ['3S', 'KD'], ['9C', '9D', '9H']);
+  play(s, '3S'); assert.strictEqual(s.pile.length, 0);
+  s = table({}, ['3S', '3D', 'KD'], ['9C', '3C', '3H']);
+  play(s, '3S', '3D'); assert.strictEqual(s.pile.length, 0, 'four 3s burn');
+  // Standard rules: none of those cards do anything, and the pile may be picked up by choice.
+  s = table({ style: 'standard' }, ['8S', 'JS', '7S', '3S'], ['4C'], 4);
+  play(s, '8S'); assert.strictEqual(s.turn, 1);
+  assert.throws(() => S.act(table({ style: 'standard' }, ['3S', 'KD'], ['4C']), 0, { type: 'play', cards: ['3S'] }), /too low/);
+  s = table({ style: 'standard' }, ['KS', 'AS'], ['4C', '5C']);
+  assert(S.view(s, 0).my.mayTake);
+  S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0].length, s.turn], [4, 1]);
+  s = table({ style: 'standard' }, ['KS', 'AS'], []);
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /nothing to pick up/);
+  s = table({ mustPlay: false }, [], ['4C']); s.up[0] = ['5S', '9H'];
+  S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0], s.up[0].length], [['4C'], 2], 'picking up by choice takes the pile alone');
+
+  // Picking up, and the turn passing on.
+  s = table({}, ['5S', '6S'], ['4C', 'KC']);
+  S.act(s, 0, { type: 'pickup' });
+  assert.deepStrictEqual([s.hands[0].length, s.pile.length, s.turn], [4, 0, 1]);
+  // The hand is topped up to three from the stock.
+  s = table({}, ['5S', '5H', '6S'], ['4C']); s.stock = ['AC', 'AD', 'AH'];
+  play(s, '5S', '5H'); assert.deepStrictEqual([s.hands[0].length, s.stock.length], [3, 1]);
+  // Face-up cards: played once the hand is gone; stuck, the cards tried come up with the pile.
+  s = table({}, [], ['KC']); s.up[0] = ['5S', '5H', '6S'];
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /Choose a card/);
+  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S', '6S'] }), /same rank/);
+  S.act(s, 0, { type: 'pickup', cards: ['5S', '5H'] });
+  assert.deepStrictEqual([s.hands[0].sort(), s.up[0], s.turn], [['5H', '5S', 'KC'], ['6S'], 1]);
+  s = table({ takeUp: false }, [], ['KC']); s.up[0] = ['5S', '5H', '6S'];
+  S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0], s.up[0].length], [['KC'], 3]);
+  s = table({}, [], ['6C']); s.up[0] = ['5S', '9H'];
+  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S'] }), /can play/);
+  // Face-down cards: turned over unseen; one that will not go comes up with the pile.
+  s = table({}, [], ['KC']); s.down[0] = ['5S', 'AS'];
+  assert.throws(() => S.act(s, 0, { type: 'play', cards: ['AS'] }), /face-down/);
+  S.act(s, 0, { type: 'flip', i: 0 });
+  assert.deepStrictEqual([s.hands[0].sort(), s.down[0], s.turn], [['5S', 'KC'], ['AS'], 1]);
+  s = table({}, [], ['KC']); s.down[0] = ['5S', 'AS'];
+  S.act(s, 0, { type: 'flip', i: 1 });
+  assert.deepStrictEqual([s.pile, s.down[0], s.turn], [['KC', 'AS'], ['5S'], 1]);
+  assert.strictEqual(S.view(s, 1).down[0], 1, 'face-down cards are only ever counted');
+  assert(!JSON.stringify(S.view(s, 1)).includes('5S'), 'and never sent');
+  // Going out on any card, and the last player left is the Shed.
+  s = table({}, ['TS'], ['KC'], 2); s.down[0] = [];
+  play(s, 'TS');
+  assert.deepStrictEqual([s.phase, s.out, s.shed, s.winners], ['gameOver', [0], 1, [0]]);
+  assert.deepStrictEqual(S.view(s, 0).left.down, s.down[1], 'at the end the Shed\'s face-down cards are turned up for everyone');
+  assert.strictEqual(S.view(table({}, ['4S'], []), 1).left, null, 'and not before');
+  s = table({}, ['8S'], ['4C'], 3); s.down[0] = [];
+  play(s, '8S');
+  assert.deepStrictEqual([s.out, s.turn], [[0], 2], 'an 8 played as a last card still makes the next player miss a go');
+
+  // Before play: swapping, then the player on the dealer's left starts (or the lowest card).
+  s = S.create({ players: 3 }, names(3), C.seeded(3));
+  assert.deepStrictEqual([s.phase, S.pending(s)], ['swap', [0, 1, 2]]);
+  const [h, u] = [s.hands[0][0], s.up[0][1]];
+  S.act(s, 0, { type: 'swap', hand: h, up: u });
+  assert(s.hands[0].includes(u) && s.up[0].includes(h));
+  for (const i of [0, 1, 2]) S.act(s, i, i ? S.bot(s, i) : { type: 'ready' });
+  assert.deepStrictEqual([s.phase, s.turn], ['play', (s.dealer + 1) % 3]);
+  s = S.create({ players: 3, style: 'standard', swap: false }, names(3), C.seeded(3));
+  const low = (seat) => Math.min(99, ...s.hands[seat].concat(s.up[seat]).filter((c) => !'2T'.includes(c[0])).map((c) => C.rv(c)));
+  assert(low(s.turn) <= Math.min(low(0), low(1), low(2)), 'the lowest card starts');
+  s = S.create({ players: 3, style: 'standard' }, names(3), C.seeded(5));
+  s.up = [['KC', 'KD', 'KH'], ['QC', '4D', 'QH'], ['JC', 'JD', 'JH']]; s.hands = [['3C', 'AC', 'AD'], ['9C', '9D', '9H'], ['8C', '8D', '8H']];
+  for (const i of [0, 1, 2]) S.act(s, i, { type: 'ready' });
+  assert.strictEqual(s.turn, 0, 'a 3 in a hand comes before a 4 showing');
+
+  // Whole games between computer players: no card is made or lost, every move is legal, and
+  // everyone but the Shed gets out.
+  let games = 0, turns = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const n = 2 + (seed % 4);
+    const opts = seed % 3 === 0 ? { style: 'standard' } : seed % 3 === 1 ? {} : { three: 'value', stack: false, burnAgain: false, threeBurn: true, first: 'lowest', takeUp: false };
+    s = S.create(Object.assign({ players: n }, opts), names(n), C.seeded(seed));
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 20000, 'the game ends');
+      const held = s.hands.concat(s.up, s.down).reduce((a, x) => a + x.length, 0);
+      assert.strictEqual(held + s.stock.length + s.pile.length + s.burnt, 52, 'every card is somewhere');
+      const seat = S.pending(s)[0];
+      if (s.phase === 'play') {
+        assert(!s.out.includes(seat), 'a player who is out is not asked to play');
+        assert(s.hands[seat].length >= 3 || !s.stock.length, 'hands are topped up while the stock lasts');
+      }
+      S.act(s, seat, S.bot(s, seat));
+      JSON.stringify(S.view(s, seat));
+      turns++;
+    }
+    assert.strictEqual(s.out.length, n - 1);
+    assert(!s.out.includes(s.shed) && S.source(s, s.shed), 'the Shed is the one still holding cards');
+    games++;
+  }
+  console.log(`shed     ok  ${games} games, ${turns} turns: the power cards, burns, picking up and the three stages`);
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.

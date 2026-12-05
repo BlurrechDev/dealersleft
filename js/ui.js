@@ -99,7 +99,7 @@
   const signed = (x) => (x > 0 ? '+' + x : x < 0 ? '−' + -x : '0');
   function handEl(cards, opts) {
     opts = opts || {};
-    const sorted = C.sortHand(cards.slice(), opts.order);
+    const sorted = opts.asIs ? cards.slice() : C.sortHand(cards.slice(), opts.order);
     const n = sorted.length;
     const avail = Math.min(sizes.w, 980) - 20;
     const step = n > 1 ? Math.min(n > 6 ? sizes.cw * 0.6 : sizes.cw + 8, (avail - sizes.cw) / (n - 1)) : sizes.cw;
@@ -473,8 +473,9 @@
           raiseBtn),
       ];
     } else if (res) {
-      const lines = res.pots.filter((p) => !p.returned).map((p) => {
+      const lines = res.pots.map((p) => {
         const who = p.winners.map(T.name).join(' and ');
+        if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
         const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
         return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
       });
@@ -548,6 +549,14 @@
       if (ms && (!old || ms < old)) localStorage.setItem('ct.daily', JSON.stringify({ day, ms }));
       return old;
     } catch (e) { return 0; }
+  }
+  // The day's fastest clears of the Daily Scatter. mineId marks this browser's own line.
+  function boardEl(d, mineId, limit) {
+    return h('ol', { class: 'dboard' }, d.top.slice(0, limit).map((e, i) =>
+      h('li', { class: e.id === mineId ? 'me' : '' },
+        h('span', { class: 'bn' }, i + 1),
+        h('span', { class: 'bname' }, e.name, e.id === mineId ? h('i', null, 'You') : null),
+        h('span', { class: 'bt' }, (e.ms / 1000).toFixed(1) + ' Seconds'))));
   }
   // '2026-12-05' as '5 Dec 2026'.
   function dayText(day) {
@@ -645,12 +654,14 @@
       let headline, line;
       if (solo) {
         // Looked up once for each throw: the page is redrawn many times while the result shows.
-        if (over && ui.pkBestFor !== g.deal) { ui.pkBestFor = g.deal; ui.pkBest = g.day ? dailyBest(g.day, g.ms) : bestTime(g.ms); }
+        // A run the server would not put on the board is not kept as a best here either.
+        const refused = over && g.day && v.hosted && v.result && v.result.daily && !v.result.board;
+        if (over && ui.pkBestFor !== g.deal) { ui.pkBestFor = g.deal; ui.pkBest = g.day ? dailyBest(g.day, refused ? 0 : g.ms) : bestTime(g.ms); }
         const old = over ? ui.pkBest : 0;
         headline = g.day ? `Daily Scatter, ${dayText(g.day)}` : 'All Picked Up';
         line = [`52 Cards in ${secs(g.ms)} Seconds`, h('br'),
           h('span', { class: 'gold' }, g.day
-            ? (!old ? 'Your First Go at Today\u2019s Scatter' : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
+            ? (refused ? '' : !old ? 'Your First Go at Today\u2019s Scatter' : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
             : (!old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`))];
       } else if (over) {
         headline = 'Game Over';
@@ -666,12 +677,24 @@
         value: amount(many ? g.scores[i] : g.round[i]),
         win: over ? g.winners.includes(i) : g.round[i] === lead,
       })).sort((a, b) => b.n - a.n);
-      out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), solo ? null : standings(T, rows));
+      // A Daily Scatter cleared at the server: where it leaves this player on the day's board.
+      let board = null;
+      const res = v.result;
+      if (over && solo && g.day && v.hosted && res && res.daily) {
+        const b = res.board, d = ctx.daily && ctx.daily(), listed = d && d.day === g.day && d.count ? d : null;
+        board = [
+          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${secs(b.best)} Seconds`}` : 'Too Fast to Count for the Board'),
+          listed ? boardEl(listed, ctx.dailyMine(), 8) : null,
+        ];
+      } else if (over && solo && g.day && !v.hosted) board = h('p', { class: 'dimtx' }, 'Played on This Device Only: No Board to Join Here');
+      out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), board, solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
       const tell = !over ? null : solo && g.day ? `Daily Scatter, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds. It is the same scatter for everyone today. Beat that.`
         : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
+      // A table of one for the day's scatter has no lobby worth going back to.
+      if (solo && g.day && out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
     }
     return out;
   }
@@ -795,7 +818,163 @@
     return out;
   }
 
-  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI };
+  // ---------- shed ----------
+
+  const RANK_NAME = { T: '10', J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
+  const rankName = (r) => RANK_NAME[r] || r;
+
+  // A player's cards on the table: face-down ones, with the face-up ones lying on top of them.
+  // opts: legal, selected, onUp (tap a face-up card), onDown (tap a face-down one), cls
+  function shedTable(up, down, opts) {
+    opts = opts || {};
+    const el = h('div', { class: 'stable ' + (opts.cls || '') });
+    for (let i = 0; i < Math.max(up.length, down); i++) {
+      const c = up[i];
+      const ok = c ? opts.onUp && (!opts.legal || opts.legal.includes(c)) : !!opts.onDown;
+      const ce = cardEl(c || null, 'mini ' + (ok ? 'ok ' : c && opts.onUp ? 'dim ' : '') + (c && opts.selected && opts.selected.includes(c) ? 'sel' : ''));
+      if (ok) ce.addEventListener('click', () => (c ? opts.onUp(c) : opts.onDown(i)));
+      el.append(h('div', { class: 'sslot' }, c && i < down ? h('div', { class: 'card back mini under' }) : null, ce));
+    }
+    return el;
+  }
+
+  // A big hand (a picked-up pile) is laid out in rows, so every card can still be read and tapped.
+  function shedHand(cards, opts) {
+    const avail = Math.min(sizes.w, 980) - 20;
+    const perRow = Math.max(6, Math.floor((avail - sizes.cw) / (sizes.cw * 0.34)) + 1);
+    const rows = Math.ceil(cards.length / perRow) || 1, each = Math.ceil(cards.length / rows);
+    if (rows === 1) return handEl(cards, opts);
+    return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), opts)));
+  }
+
+  // The end of the game: what the Shed was left holding, and their face-down cards (fixed since the
+  // deal, and unseen by anyone) turned over one at a time. The timing is kept from the first draw,
+  // so a redraw part-way through carries on the turn-over where it was.
+  function shedLeft(T) {
+    const { g, v, ctx } = T, left = g.left;
+    if (!left) return null;
+    const key = g.shed + ':' + left.down.join('');
+    if (!ctx.ui.shedLeft || ctx.ui.shedLeft.key !== key) ctx.ui.shedLeft = { key, at: Date.now() };
+    const gone = (Date.now() - ctx.ui.shedLeft.at) / 1000;
+    const seen = left.hand.concat(left.up), whose = g.shed === v.you ? 'Your' : 'Their';
+    return h('div', { class: 'sleft' },
+      seen.length ? h('div', { class: 'sgroup' }, h('span', null, 'Left Holding'), h('div', { class: 'scards' }, seen.map((c) => cardEl(c, 'mini')))) : null,
+      left.down.length ? h('div', { class: 'sgroup under' }, h('span', null, `${whose} Face-Down Cards`),
+        h('div', { class: 'scards' }, left.down.map((c, i) =>
+          h('div', { class: 'sflip', style: { '--d': (0.9 + i * 0.8 - gone).toFixed(2) + 's' } }, cardEl(null, 'mini'), cardEl(c, 'mini'))))) : null);
+  }
+
+  function shedUI(T) {
+    const { g, v, me, seated, ctx, n } = T;
+    const out = { felt: [], plates: {}, info: [g.stock ? `Stock: ${g.stock}` : 'Stock Gone', g.burnt ? `Burned: ${g.burnt}` : null], prompt: '', controls: null, hand: null, panel: null };
+    const over = g.phase === 'gameOver', swapping = g.phase === 'swap';
+    const place = (i) => g.out.indexOf(i) + 1;
+    const my = seated ? g.my : null;
+    const sel = ctx.ui.sel;
+
+    for (let i = 0; i < n; i++) {
+      out.plates[i] = {
+        sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed' : plural(g.counts[i], 'Card') + ' in Hand',
+        badges: i === g.dealer ? [{ t: 'D', title: 'Dealer' }] : [],
+        extra: [shedTable(g.up[i], g.down[i])],
+        cls: (g.turn === i ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : ''),
+      };
+    }
+
+    // What the next card has to be.
+    const top = g.top;
+    const need = !top || top.rank === '2' ? 'Anything Goes' : g.lower ? '7 or Lower' : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
+    const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
+    const heap = burned || g.pile.slice(-5);
+    if (!over) {
+      out.felt.push(h('div', { class: 'spile' },
+        h('div', { class: 'srow' },
+          h('div', { class: 'sstock', title: 'Stock' }, g.stock ? [cardEl(null, 'mini'), String(g.stock)] : null),
+          h('div', { class: 'sheap' + (burned ? ' burnt' : '') },
+            heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' })),
+          h('div', { class: 'sside' },
+            g.opts.jack && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
+            g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
+        swapping ? null : h('div', { class: 'sneed' }, burned ? 'Burned' : need),
+        g.log.length && !swapping ? h('div', { class: 'slast' }, rich(g.log[g.log.length - 1])) : null));
+    }
+
+    const go = (cards) => { ctx.ui.sel = []; ctx.act({ type: 'play', cards }); };
+    // Tap to choose; cards of one rank can be chosen together. With a mouse, a card with no twin is played at once.
+    const pick = (pool, direct) => (card) => {
+      const cur = sel.filter((c) => pool.includes(c));
+      if (direct && !isTouch() && pool.filter((c) => c[0] === card[0]).length === 1) return go([card]);
+      ctx.ui.sel = cur.includes(card) ? cur.filter((c) => c !== card) : cur.length && cur[0][0] === card[0] ? cur.concat(card) : [card];
+      ctx.rerender();
+    };
+    const chosen = (pool) => sel.filter((c) => pool.includes(c));
+    const texts = (cards) => cards.map((c) => [' ', cardText(c)]);
+    let handOpts = { asIs: true }, tableOpts = { cls: 'me' };
+    const hand = seated ? g.hand : [], ups = seated ? g.up[me] : [];
+
+    if (swapping) {
+      if (seated && !g.ready[me]) {
+        out.prompt = 'Swap Cards Between Your Hand and Your Face-Up Cards';
+        const swap = (card, inHand) => {
+          const other = sel[0];
+          if (other && hand.includes(other) !== inHand) { ctx.ui.sel = []; return ctx.act({ type: 'swap', hand: inHand ? card : other, up: inHand ? other : card }); }
+          ctx.ui.sel = other === card ? [] : [card];
+          ctx.rerender();
+        };
+        handOpts = { asIs: true, selected: sel, onTap: (c) => swap(c, true) };
+        tableOpts = { cls: 'me', selected: sel, onUp: (c) => swap(c, false) };
+        out.controls = [button('Ready', () => { ctx.ui.sel = []; ctx.act({ type: 'ready' }); }, 'primary')];
+      } else out.prompt = 'Waiting for the Others to Choose Their Cards';
+    } else if (over) {
+      const order = g.out.concat(g.shed);
+      out.panel = h('div', { class: 'panel' },
+        h('h2', null, 'Game Over'),
+        h('p', { class: 'gold' }, `${T.name(g.shed)} ${g.shed === v.you ? 'Are' : 'Is'} the Shed`),
+        shedLeft(T),
+        standings(T, order.map((i, k) => ({ label: T.name(i), value: i === g.shed ? 'The Shed' : ordinal(k + 1) + ' Out', win: k === 0 }))));
+      out.prompt = 'Game Over';
+      const tell = !seated ? null : g.shed === me ? `I was the Shed: the last of ${n} left holding cards.`
+        : place(me) === 1 ? `I was first out at Shed, against ${n - 1} other${n > 2 ? 's' : ''}.` : `I came ${ordinal(place(me))} of ${n} at Shed.`;
+      out.controls = endControls(T, '', tell);
+    } else if (my) {
+      const pickUp = (cards) => button(`Pick Up ${plural(g.pileCount + (cards ? cards.length : 0), 'Card')}`, () => { ctx.ui.sel = []; ctx.act({ type: 'pickup', cards }); }, 'primary', cards && !cards.length);
+      if (my.from === 'down') {
+        out.prompt = 'Your Turn: Turn Over One of Your Face-Down Cards';
+        tableOpts = { cls: 'me', onDown: (i) => ctx.act({ type: 'flip', i }) };
+      } else {
+        const pool = my.from === 'hand' ? hand : ups;
+        const got = chosen(pool).filter((c) => !my.can.length || my.can.includes(c));
+        const where = my.from === 'up' ? ' From Your Face-Up Cards' : '';
+        let opts;
+        if (my.can.length) {
+          out.prompt = `Your Turn: ${need}${where}`;
+          opts = { legal: my.can, selected: got, on: pick(pool, true) };
+          out.controls = [button(got.length ? ['Play', texts(got)] : 'Choose a Card to Play', () => go(got), 'primary playbtn', !got.length),
+            my.mayTake ? button(`Pick Up ${plural(g.pileCount, 'Card')}`, () => { ctx.ui.sel = []; ctx.act({ type: 'pickup' }); }) : null];
+        } else if (my.take) {
+          out.prompt = 'None of Your Face-Up Cards Will Go: Choose Which to Take Up';
+          opts = { selected: got, on: pick(pool, false) };
+          out.controls = [pickUp(got)];
+        } else {
+          out.prompt = `You Cannot Play${where}: Pick Up the Pile`;
+          opts = { legal: [], selected: [], on: null };
+          out.controls = [pickUp()];
+        }
+        if (my.from === 'hand') handOpts = { asIs: true, legal: opts.legal, selected: opts.selected, onTap: opts.on };
+        else tableOpts = { cls: 'me', legal: opts.legal, selected: opts.selected, onUp: opts.on };
+      }
+    } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}: ${need}`;
+
+    if (seated) {
+      if (!over) out.felt.push(shedTable(ups, g.down[me], tableOpts));
+      if (hand.length) out.hand = shedHand(hand, handOpts);
+      out.mine = place(me) ? ordinal(place(me)) + ' Out' : hand.length ? plural(hand.length, 'Card') + ' in Hand'
+        : ups.length ? 'Playing Your Face-Up Cards' : g.down[me] ? 'Playing Your Face-Down Cards' : '';
+    }
+    return out;
+  }
+
+  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI };
 
   // ---------- the table screen ----------
 
@@ -835,7 +1014,7 @@
       until: (seat) => (v.clock && v.clock[seat] != null ? v.at + v.clock[seat] : null), // when that seat's turn clock runs out
       isNew: (key) => { keys.add(key); return !prev.has(key); },
     };
-    if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
+    if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || [], (g.game === 'shed' && seated && g.up[me]) || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
     const out = GAME_UI[g.game](T);
     ctx.seen = keys;
     // Touch screens: a lifted card gets an explicit Play button.
@@ -891,5 +1070,5 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, SYM };
 })();

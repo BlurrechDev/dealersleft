@@ -1,6 +1,6 @@
 # Dealers Left
 
-Poker, Hearts, Bridge, Tripoley and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Tripoley, Shed and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -47,7 +47,7 @@ an update does not end anyone's game: the pages reconnect by themselves.
 
 **Results.** The Results page lists finished games. Games at public tables with two or more
 people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` points) and shown to
-everyone; they survive restarts and updates. Every other game, against the computer or at a
+everyone; they survive restarts and updates. So do the Daily Scatter boards (`data/daily.jsonl`). Every other game, against the computer or at a
 private table, is kept only in the browser of each person who played.
 
 ## The games
@@ -116,6 +116,37 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
 
 A reminder of all this is in the table's menu under How to Play.
 
+### Shed
+
+Get rid of every card; the last player left holding any is the Shed. Two to five players.
+
+- **The cards.** Everyone has three face-down cards, three face-up cards on top of them, and a
+  hand of three, topped up from the stock after each turn while it lasts.
+- **A turn.** Play a card equal to or higher than the one on top of the pile, or several of one
+  rank together. If you can play you must; if you cannot, you pick up the whole pile.
+- **Always.** A 2 goes on anything and anything follows it. A 10 goes on anything and burns the
+  pile (it is out of the game), and so does four of a kind on top of the pile.
+- **The end of your cards.** With the stock and your hand gone you play your face-up cards, then
+  your face-down ones, turned over unseen: one that will not go comes into your hand with the pile.
+
+**House Rules** is a preset of these, each of which is also a setting of its own:
+
+- A 3 goes on anything and copies the card beneath it, and what that card does. It never breaks
+  up four of a kind, and does not count as one of the four.
+- After a 7 the next player plays a 7 or lower. An 8 makes the next player miss a go. A Jack
+  changes the direction of play. Several 8s or Jacks together each count.
+- After a burn the same player goes again.
+- Before play everyone may swap cards between hand and face-up cards. The dealer's left starts.
+- Stuck on your face-up cards, you take up the pile and the face-up cards you tried.
+
+**Standard** is the game as it is most often written up online (Wikipedia and Pagat agree on it):
+none of the 3, 7, 8 and Jack rules, the lowest card starts (a 3 showing face up, failing that a 3
+in a hand, then 4s and so on), you may pick the pile up even when you could play, and stuck on
+your face-up cards you take the pile alone.
+
+When the game ends the Shed's cards are shown to everyone, and the face-down ones, fixed since the
+deal and never seen, are turned over one at a time.
+
 ### 52 Pickup
 
 The joke game: the deck is thrown across the table and everyone grabs what they can. There are no
@@ -130,9 +161,15 @@ decides who got there first.
   place of their own, shown to everyone as they are picked up. Most are worth extra (up to +5), two
   are worth nothing and two cost points (−2, −3); seven times those when cards score their value.
 - **Daily Scatter:** one fixed scatter a day, the same cards in the same places for everyone
-  (the day changes at midnight GMT). It is played alone against the clock from the 52 Pickup page;
-  the best time of the day is kept on the device and the result can be shared. There is no shared
-  leaderboard: times are measured in each player's own browser, so one could not be trusted.
+  (the day changes at midnight GMT). It is played alone against the clock from the 52 Pickup page,
+  and the result can be shared.
+- **The day's board:** where there is a server, the Daily Scatter is played at a table of one on
+  it, so the server does the timing, and each player's best time of the day goes on a board
+  anyone can see, with the name they gave. A second go at the same table only counts if it is
+  faster. A clear in under six seconds is taken for a script and left off. The times are honest
+  about the clock but not proof against a determined cheat: a program can still play through the
+  server at just over the limit. Boards are kept for three weeks (`data/daily.jsonl`). Opened
+  without a server, the scatter is played in the browser and only that device keeps the time.
 
 The result can be shared from the Game Over panel (the phone's share sheet where there is one,
 otherwise it is copied).
@@ -144,7 +181,7 @@ index.html      the page
 css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, pickup and the room, shared by browser and server
+engine/         cards, poker, hearts, bridge, tripoley, shed, pickup and the room, shared by browser and server
 results.js      the file of finished public games (Node only)
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
                 per-address limits, security headers, tables saved across restarts

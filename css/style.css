@@ -476,6 +476,56 @@ input[type=text] {
 
 /* ---------- small screens ---------- */
 
+/* Shed: the stock and the pile in the middle, each player's table cards by their name */
+.spile { position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%); z-index: 2; width: 74%; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.srow { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.sstock, .sside { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: var(--mw); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sdir { font-size: 22px; line-height: 1; color: var(--gold); }
+.sheap { display: flex; align-items: center; min-height: calc(var(--tw) * 1.4); }
+.sheap .card { --w: var(--tw); }
+.sheap .card + .card { margin-left: calc(var(--tw) * -.7); }
+.sheap .card.enter { animation: trin .22s ease-out both; }
+.sheap.burnt .card { opacity: .38; filter: grayscale(.7); }
+.sneed { padding: 2px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgba(0, 0, 0, .3); color: var(--gold); }
+.slast { font-size: 12px; color: var(--muted); text-align: center; }
+.stable { display: flex; justify-content: center; gap: 3px; padding-top: 4px; }
+.plate .stable { --mw: 26px; }
+.sslot { position: relative; }
+.sslot .under { position: absolute; left: 0; top: -4px; }
+.sslot .card:not(.under) { position: relative; z-index: 1; transition: transform .12s ease-out; }
+.stable.me { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 3; gap: 7px; --mw: calc(var(--cw) * .62); }
+.stable .card.ok { cursor: pointer; box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
+.stable .card.dim { filter: brightness(.6); }
+.stable .card.sel { transform: translateY(-9px); box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .5); }
+.hands .hand { min-height: 0; padding-bottom: 0; }
+.hands .hand + .hand { padding-top: 0; margin-top: calc(var(--cw) * -.62); }
+.hands .hand:last-child { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+
+/* The Daily Scatter board */
+.bhead { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 0 4px; font-size: 15px; }
+.bhead small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.dboard { list-style: none; margin: 6px 0 10px; padding: 0; text-align: left; }
+.dboard li { display: flex; align-items: baseline; gap: 10px; padding: 5px 2px; border-top: 1px solid rgba(255, 255, 255, .08); font-variant-numeric: tabular-nums; }
+.dboard li:first-child { border-top: 0; }
+.dboard .bn { flex: none; width: 1.6em; text-align: right; color: var(--muted); }
+.dboard .bname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dboard .bname i { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 7px; padding: 0 6px; border-radius: 8px; background: var(--gold); color: #1d1608; }
+.dboard .bt { flex: none; color: var(--muted); }
+.dboard li.me, .dboard li.me .bt { color: var(--gold); font-weight: 700; }
+
+/* Shed, at the end: what the Shed was left with, the face-down cards turning over one by one */
+.sleft { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 12px; }
+.sgroup { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.sgroup.under { color: var(--gold); }
+.scards { display: flex; flex-wrap: wrap; gap: 4px; }
+.sleft .card.mini { --w: max(30px, calc(var(--mw) * .86)); }
+.sflip { position: relative; width: max(30px, calc(var(--mw) * .86)); height: calc(max(30px, calc(var(--mw) * .86)) * 1.4); perspective: 500px; }
+.sflip .card { position: absolute; left: 0; top: 0; }
+.sflip .card.back { animation: sflipout .28s ease-in var(--d) both; }
+.sflip .card:not(.back) { animation: sflipin .32s ease-out calc(var(--d) + .28s) both; box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0, 0, 0, .5); }
+@keyframes sflipout { from { transform: rotateY(0); } to { transform: rotateY(90deg); } }
+@keyframes sflipin { from { transform: rotateY(-90deg) scale(1.25); } to { transform: rotateY(0) scale(1); } }
+
 @media (max-width: 640px) {
   .pbox { min-width: 70px; max-width: 92px; padding: 3px 7px 4px; }
   .pname { font-size: 12px; }
@@ -502,6 +552,8 @@ input[type=text] {
   .pcard.ghost { display: none; }
   .tcard.collect, .tcard.enter.collect { animation: collect .01s linear 1s forwards; }
   .hand .card, .drawer { transition: none; }
+  .sflip .card.back { display: none; }
+  .sflip .card:not(.back) { animation: none; }
 }
 
 /* ---------- results ---------- */

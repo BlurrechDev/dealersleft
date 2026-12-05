@@ -335,7 +335,8 @@
       for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); odd--; }
       const returned = pot.eligible.length === 1 && pots.length > 1 && idx > 0;
       result.pots.push({ amount: pot.amount, winners, returned });
-      if (returned) return;
+      // A bet nobody could match is not won: it goes back, and the table is told so.
+      if (returned) return log(s, `${s.names[winners[0]]} Gets ${pot.amount} Back: Nobody Could Match the Bet`);
       const who = winners.map((i) => s.names[i]).join(' and ');
       const how = showdown && pot.eligible.length > 1 ? ` With ${describe(score[winners[0]], s.short)}` : '';
       log(s, `${who} ${winners.length > 1 ? 'Split' : 'Wins'} ${pot.amount}${how}`);

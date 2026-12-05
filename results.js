@@ -128,4 +128,105 @@ class Results {
   }
 }
 
-module.exports = { Results, clean };
+// The Daily Scatter board: each player's best time on each day's scatter, kept for a few weeks.
+//
+// One file, daily.jsonl, one line per time that beat that player's own best for the day. Like the
+// results file it is only ever added to, a damaged line is skipped, and it is tidied (down to the
+// bests still within the days kept) by writing a new file and swapping it in whole.
+//
+// A player is told apart by `who`: a short hash of the secret their browser keeps for its seat, so
+// the same browser improves its own line instead of adding another. Only the hash is stored.
+const DAY = /^\d{4}-\d\d-\d\d$/;
+class Daily {
+  constructor({ dir, days, saving, log }) {
+    this.file = path.join(dir, 'daily.jsonl');
+    this.days = days || 21;
+    this.saving = saving !== false;
+    this.log = log || ((m) => console.error(m));
+    this.byDay = new Map(); // day -> Map(who -> { name, ms, at, id })
+    this.load();
+  }
+
+  cutoff() { return new Date(Date.now() - this.days * 86400000).toISOString().slice(0, 10); }
+
+  static entry(r) {
+    if (!r || typeof r !== 'object' || !DAY.test(r.day)) return null;
+    const who = text(r.who, 40), name = text(r.name, 40), ms = num(r.ms), at = num(r.at), id = text(r.id, 40);
+    if (!who || !name || ms == null || at == null || !(ms >= Daily.MIN_MS && ms <= Daily.MAX_MS)) return null;
+    return { day: r.day, who, name, ms: Math.round(ms), at, id };
+  }
+
+  // Keep it if it is that player's best for the day. Returns whether it was.
+  keep(e) {
+    let day = this.byDay.get(e.day);
+    if (!day) this.byDay.set(e.day, day = new Map());
+    const old = day.get(e.who);
+    if (old && old.ms <= e.ms) return false;
+    day.set(e.who, { name: e.name, ms: e.ms, at: e.at, id: e.id });
+    return true;
+  }
+
+  load() {
+    if (!this.saving) return;
+    let raw = '';
+    try { if (fs.existsSync(this.file)) raw = fs.readFileSync(this.file, 'utf8'); } catch (e) { this.log(`Daily board: could not read ${this.file} (${e.code || e.message})`); return; }
+    const cutoff = this.cutoff();
+    let lines = 0;
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      lines++;
+      let e;
+      try { e = Daily.entry(JSON.parse(line)); } catch (x) { continue; }
+      if (e && e.day >= cutoff) this.keep(e);
+    }
+    let bests = 0;
+    for (const day of this.byDay.values()) bests += day.size;
+    if (lines > bests || (raw && !raw.endsWith('\n'))) this.rewrite();
+  }
+
+  rewrite() {
+    const lines = [];
+    for (const [day, map] of this.byDay) for (const [who, e] of map) lines.push(JSON.stringify(Object.assign({ v: 1, day, who }, e)));
+    const tmp = this.file + '.tmp';
+    try {
+      const fd = fs.openSync(tmp, 'w');
+      try { fs.writeSync(fd, lines.length ? lines.join('\n') + '\n' : ''); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      fs.renameSync(tmp, this.file);
+    } catch (e) {
+      this.log(`Daily board: could not tidy ${this.file} (${e.code || e.message}); it is left as it was`);
+      try { fs.unlinkSync(tmp); } catch (e2) { /* nothing to remove */ }
+    }
+  }
+
+  // A finished run. Returns where it leaves that player on the day's board, or null if the run
+  // does not count (a time no pair of hands could manage, or a day long gone).
+  add(run) {
+    const e = Daily.entry(run);
+    if (!e || e.day < this.cutoff()) return null;
+    const better = this.keep(e);
+    if (better && this.saving) {
+      try { fs.appendFileSync(this.file, JSON.stringify(Object.assign({ v: 1 }, e)) + '\n'); } catch (x) {
+        if (!this.failed) this.log(`Daily board: could not write to ${this.file} (${x.code || x.message})`);
+        this.failed = true;
+      }
+    }
+    for (const day of [...this.byDay.keys()]) if (day < this.cutoff()) this.byDay.delete(day);
+    const best = this.byDay.get(e.day).get(e.who).ms;
+    return { best, improved: better, rank: 1 + this.sorted(e.day).findIndex((x) => x.who === e.who), count: this.byDay.get(e.day).size };
+  }
+
+  sorted(day) {
+    const map = this.byDay.get(day);
+    return map ? [...map].map(([who, e]) => Object.assign({ who }, e)).sort((a, b) => a.ms - b.ms || a.at - b.at) : [];
+  }
+
+  // The day's fastest, without anything that says whose browser a line came from.
+  top(day, limit) {
+    const all = this.sorted(day);
+    return { day, count: all.length, top: all.slice(0, limit).map((e) => ({ name: e.name, ms: e.ms, at: e.at, id: e.id })) };
+  }
+}
+Daily.MIN_MS = 6000;         // 52 cards in under six seconds is a script, not a person
+Daily.MAX_MS = 30 * 60000;
+
+module.exports = { Results, Daily, clean };

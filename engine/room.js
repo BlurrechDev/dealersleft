@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup, tripoley };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -47,6 +47,8 @@
     // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
     bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
     tripoley: (s) => ({ scores: s.chips, winners: s.winners, unit: 'Chips' }),
+    // Shed is scored by the order players went out: 1 for first out, the Shed last.
+    shed: (s) => ({ scores: s.names.map((_, i) => (s.out.indexOf(i) + 1) || s.n), winners: s.winners, unit: 'Place', low: true }),
     pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
   };
 
@@ -339,7 +341,7 @@
         const key = s.name.toLowerCase();
         seen[key] = (seen[key] || 0) + 1;
         if (seen[key] > 1) s.name = `${s.name} ${seen[key]}`;
-        s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway;
+        s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway; delete s.helped;
       }
       this.state = this.game.create(this.options, this.seats.map((s) => s.name));
       this.startedAt = Date.now(); this.result = null;
@@ -356,6 +358,7 @@
     playFor(i, move) {
       const g = this.game, s = this.state, seat = this.seats[i];
       let line = null;
+      if (seat.kind === 'human') seat.helped = true; // this game is no longer all their own work
       if (seat.kind === 'human' && g.say) { try { line = g.say(s, i, move); } catch (e) { line = null; } }
       const hand = line && g.handName ? g.handName(s) : null;
       g.act(s, i, move);
@@ -494,6 +497,10 @@
         const r = finalResult(this.gameId, s, this.seats);
         r.secs = this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null;
         r.listed = this.hosted && this.public && this.seats.filter((x) => x.kind === 'human').length >= 2;
+        // A Daily Scatter run counts for the day's board when it was played here, on the server's
+        // clock, by one person from the first card to the last.
+        const one = this.seats[0];
+        r.daily = !!(this.hosted && this.gameId === 'pickup' && s.opts.daily && s.n === 1 && s.day && s.ms > 0 && one && one.kind === 'human' && !one.helped);
         this.result = r;
         this.onResult(r, this);
       } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }

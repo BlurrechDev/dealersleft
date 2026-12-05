@@ -128,28 +128,37 @@ tried: real phones, and more than two people at once.
       with a fixed bet; cards that must be played in the rummy are played automatically, so the
       only rummy decision is which suit to start; after the last deal the layout is shared out
       evenly rather than played off.
-- [ ] **Shed** (the shedding game with three face-down and three face-up cards). It needs a
-      preset of the owner's own house rules. **Ask for the full rules before starting the build**;
-      the owner has asked to be prompted. What has been given so far:
-      - 2 neutralises (resets the pile).
-      - 3 copies the card beneath it.
-      - 8 makes the next player miss a go.
-      - Jack changes the direction of play.
-      - 10 burns the pile.
-      - Four of a kind burns the pile.
-      - You must play if you can.
-      - "etc.": there are more. Things to ask about: what can be played on what (7 and other
-        special ranks), whether a burn gives another turn, picking up the pile, the swap before
-        the first turn, who starts, playing several cards of a rank at once, the face-down
-        endgame, and finishing on a special card.
+- [x] **Shed** (the shedding game with three face-down and three face-up cards), for two to five
+      players. Built with the owner's rules as the "House Rules" preset, each one also a setting
+      of its own so a table can mix them, plus a "Standard" preset: the game as Wikipedia and
+      Pagat both give it (no other power cards, lowest card starts, picking up allowed even
+      when you could play). At the end the Shed's cards are shown and their face-down cards
+      turned over one by one. The House Rules, as
+      answered on 5 Dec 2026:
+      - Always: equal or higher; a 2 goes on anything and anything follows it; a 10 goes on
+        anything and burns the pile; four of a kind burns the pile; you must play if you can;
+        any card can be your last; turns only, nobody jumps in.
+      - 3 goes on anything and copies the card beneath, and what that card does (a 3 on an 8 is
+        miss a go). It never breaks up four of a kind, but does not count as one of the four.
+      - 7: the next player plays a 7 or lower. 8: the next player misses a go. Jack: play
+        changes direction (with two players it does nothing extra).
+      - Several 8s or Jacks together each count. After a burn the same player goes again.
+      - Before play everyone may swap hand and face-up cards; the dealer's left plays first.
+      - Stuck on your face-up cards: you take the pile and the face-up cards you tried (several
+        of one rank can be tried together).
+      - Play goes on until one player is left: the Shed.
+      Checked in a browser against the computer at desktop and phone widths, and at a shared
+      table with a second person. Not tried on real phones.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.
-- [ ] A shared leaderboard for the Daily Scatter. Not built on purpose: the run happens in the
-      player's own browser, so a time sent to the server could be made up. It would need the run
-      played through the server, and a decision that solo names and times are shown publicly.
-- [ ] Poker: at an all-in showdown the table now leaves an unmatched bet out of the pot it shows;
-      worth a look at whether the returned chips should be announced.
+- [x] The Daily Scatter board. With a server the scatter is played at a table of one on it, the
+      server times it, and each player's best of the day is listed for everyone with the name
+      they gave (`/api/daily`, `daily.jsonl`, three weeks kept). Told apart by a hash of the
+      browser's seat key. Under six seconds is refused. Known limit: a program can still play
+      through the server just above that, so it is honest timing, not cheat-proof.
+- [x] Poker: an unmatched all-in bet is left out of the pot shown, and when it goes back the
+      table says so ("Ann Gets 300 Back") in the result line and the log.
 
 ## Domain shortlist
 

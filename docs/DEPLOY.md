@@ -81,6 +81,9 @@ Finished games at public tables (two or more people) are written to one file,
 `/var/lib/dealersleft/results.jsonl`, one game per line. Private games are never sent to the server
 for keeping: each player's browser keeps its own.
 
+The Daily Scatter boards (each player's name and best time for a day, kept three weeks) are in
+`daily.jsonl` in the same folder, and are looked after the same way.
+
 - **Updating the code or restarting** does not touch the file. It is outside the code folder, and
   each result is written to disk the moment the game ends, so there is nothing unsaved to lose
   when the service stops.

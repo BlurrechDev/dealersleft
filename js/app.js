@@ -12,6 +12,7 @@
     { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
     { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['KD', 'AC'] },
     { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
+    { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S'] },
     { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', '3C'] },
   ];
 
@@ -50,6 +51,22 @@
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
       { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']] },
+    ],
+    shed: [
+      { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
+        hint: 'Always: a 2 goes on anything and anything follows it, a 10 burns the pile, and four of a kind burns the pile. Standard is the game as most often written up online.' },
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills.' },
+      { key: 'three', label: 'Threes', choices: [['power', 'Copy the Card Beneath and What It Does'], ['value', 'Copy the Card Beneath Only'], ['none', 'Ordinary']] },
+      { key: 'seven', label: 'Sevens', choices: [[true, 'Next Player Goes 7 or Lower'], [false, 'Ordinary']] },
+      { key: 'eight', label: 'Eights', choices: [[true, 'Next Player Misses a Go'], [false, 'Ordinary']] },
+      { key: 'jack', label: 'Jacks', choices: [[true, 'Change Direction'], [false, 'Ordinary']] },
+      { key: 'stack', label: 'Several Eights or Jacks Together', choices: [[true, 'Each One Counts'], [false, 'Count Once']], when: (o) => o.eight || o.jack },
+      { key: 'burnAgain', label: 'After a Burn', choices: [[true, 'Same Player Goes Again'], [false, 'Next Player']] },
+      { key: 'threeBurn', label: 'Threes in Four of a Kind', choices: [[false, 'Do Not Count'], [true, 'Count as the Card Copied']], when: (o) => o.three !== 'none' },
+      { key: 'swap', label: 'Swapping Before Play', choices: [[true, 'On'], [false, 'Off']] },
+      { key: 'first', label: 'First to Play', choices: [['left', "Dealer's Left"], ['lowest', 'Lowest Card']] },
+      { key: 'takeUp', label: 'Stuck on Face-Up Cards', choices: [[true, 'Take the Pile and the Cards Tried'], [false, 'Take the Pile Only']] },
+      { key: 'mustPlay', label: 'Picking Up the Pile', choices: [[true, 'Only When You Cannot Play'], [false, 'Whenever You Like']] },
     ],
     pickup: [
       { key: 'scoring', label: 'Scoring', choices: [['one', '1 Point a Card'], ['rank', 'Card Value: Ace 1 up to King 13']] },
@@ -110,6 +127,12 @@
 
   // A few lines on how a less familiar game goes, shown with the rules at the table.
   const HOW_TO = {
+    shed: [
+      'Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
+      'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
+      'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s and Jacks do at this table.',
+      'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
+    ],
     tripoley: [
       'Every deal, each player puts one chip on each of the nine stakes. The whole deck is dealt, with one spare hand nobody plays. The dealer may swap their hand for the spare, unseen.',
       'Hearts: whoever holds the A♥, K♥, Q♥, J♥ or 10♥ takes that stake. K♥ and Q♥ together take a second one, and the 8, 9 and 10 of one suit take another. A stake nobody wins stays and grows.',
@@ -123,6 +146,8 @@
   const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
   const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : String(value); };
 
+  const placeText = (k) => k + (['th', 'st', 'nd', 'rd'][k % 100 > 10 && k % 100 < 14 ? 0 : k % 10] || 'th');
+
   function rulesSummary(gameId, opts) {
     return fieldsFor(gameId, opts).map((f) => [f.label, choiceText(f, opts[f.key])]);
   }
@@ -133,6 +158,7 @@
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : 'Contract Bridge';
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
+    if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
     return GAMES[gameId].name;
   }
 
@@ -210,6 +236,13 @@
     app.noticeSeq = latest;
     app.view = view; app.down = false;
     keepResult(view);
+    // A Daily Scatter run has just finished at the server: note which line of the board is ours, and fetch the board.
+    const res = view.result;
+    if (res && res.daily && app.dailyFor !== res.id) {
+      app.dailyFor = res.id;
+      if (res.board && res.board.improved) store.set('dailyMine', { day: res.day, id: res.id });
+      loadDaily();
+    }
     if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
     render();
   }
@@ -351,7 +384,7 @@
   function myName() { return (app.name || '').trim() || 'Player'; }
 
   // The name is only asked for when it matters: on hosting or joining a shared table.
-  function askName(title, cta, then) { app.ask = { title, cta, then }; render(); }
+  function askName(title, cta, then, note) { app.ask = { title, cta, then, note }; render(); }
 
   const CODE = /^[A-Za-z]{4,8}$/; // table codes are six letters; the server can be set to use 4 to 8
 
@@ -360,7 +393,7 @@
     const hash = location.hash.slice(1);
     const game = /^\/(\w+)(\/new)?$/.exec(hash);
     app.joinCode = null;
-    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; }
+    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (game[1] === 'pickup') loadDaily(); }
     else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about') app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
@@ -374,11 +407,41 @@
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
+    if (page === 'game' && app.gameId === 'pickup') loadDaily();
     render();
   }
 
   // The day's fixed scatter: alone against the clock, the same cards in the same places for everyone.
-  const playDaily = () => startLocal({ scoring: 'one', players: 1, rounds: 1, daily: true });
+  // With a server it is played at a table of one there, so the server times it and the result can
+  // go on the day's board. Without one it is played here and only this device knows the time.
+  function playDaily() {
+    const opts = { scoring: 'one', players: 1, rounds: 1, daily: true };
+    app.gameId = 'pickup';
+    if (!app.server) return startLocal(opts);
+    askName('Today\u2019s Scatter', 'Play', async () => {
+      if (app.busy) return;
+      app.busy = true;
+      try {
+        const { code } = await post('api/create', { gameId: 'pickup', options: opts, public: false });
+        await enterTable(code);
+        if (app.conn) await app.conn.send({ type: 'start' });
+      } catch (e) { fail(e); }
+      app.busy = false;
+    }, 'Your name and time go on today\u2019s board, where anyone can see them.');
+  }
+
+  // The day's board, as the server last gave it: { day, today, count, top: [{ name, ms, at, id }] }.
+  async function loadDaily() {
+    if (!app.server) return;
+    try {
+      const data = await (await fetch('api/daily')).json();
+      if (!data || !Array.isArray(data.top)) return;
+      app.daily = data;
+      if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
+    } catch (e) { /* server away: keep what we had */ }
+  }
+  // Which line of the board is this browser's: the run that set its best time today.
+  const dailyMine = () => { const m = store.get('dailyMine', null); return m && typeof m.id === 'string' ? m : null; };
   const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
 
   async function startLocal(opts) {
@@ -549,9 +612,10 @@
         list(
           [h('b', null, 'Your name at a table. '), 'The name you type is shown to the other people at that table, and to anyone looking at the list of open public tables. Use any name you like.'],
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
+          [h('b', null, 'The Daily Scatter board. '), 'When you clear the day\u2019s 52 Pickup scatter, the name you gave and your best time that day are shown to everyone on the board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
-        h('p', null, 'Games at private tables and against the computer are never listed, and their results are not kept by the server.')),
+        h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
       sheet('What Your Browser Keeps',
         h('p', null, 'Kept on your own device, and sent nowhere except as needed to play:'),
         list('The name you last used and the rules you last chose.', 'Your results against the computer and at private tables (the Results page can clear them).', 'Your best 52 Pickup times.', 'A random key that lets you take your seat back if your connection drops.'),
@@ -586,11 +650,16 @@
   function dailySheet() {
     const kept = store.get('daily', null), day = new Date().toISOString().slice(0, 10);
     const best = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
+    const d = app.server && app.daily && app.daily.day === day ? app.daily : null, mine = dailyMine();
     return h('div', { class: 'sheet' },
       h('h2', null, 'Daily Scatter'),
       h('p', { class: 'hint lead' }, 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.'),
       best ? h('p', { class: 'hint' }, `Your best today is ${(best / 1000).toFixed(1)} seconds.`) : null,
-      h('div', { class: 'cta' }, button(best ? 'Play Today\u2019s Scatter Again' : 'Play Today\u2019s Scatter', playDaily, 'primary big')));
+      h('div', { class: 'cta' }, button(best ? 'Play Today\u2019s Scatter Again' : 'Play Today\u2019s Scatter', playDaily, 'primary big')),
+      !app.server ? null : [
+        h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', d && d.count ? h('small', null, `${d.count} Player${d.count === 1 ? '' : 's'}`) : null),
+        d && d.count ? UI.boardEl(d, mine && mine.id, 10) : h('p', { class: 'hint' }, d ? 'Nobody has cleared today\u2019s scatter yet. Be the first.' : 'Loading the board\u2026'),
+      ]);
   }
 
   // ---------- the Results page ----------
@@ -619,7 +688,7 @@
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
             h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('i', null, 'Computer') : null, p.won ? h('i', { class: 'rwon' }, 'Won') : null),
-            h('span', { class: 'rscore' }, `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
+            h('span', { class: 'rscore' }, r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out') : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
   }
 
   function resultsScreen() {
@@ -689,6 +758,7 @@
       h('form', { class: 'box', role: 'dialog', 'aria-label': app.ask.title, onsubmit: done },
         h('h2', null, app.ask.title),
         nameField(),
+        app.ask.note ? h('p', { class: 'hint' }, app.ask.note) : null,
         h('div', { class: 'cta' },
           h('button', { class: 'btn primary big', type: 'submit' }, app.ask.cta),
           button('Cancel', () => { app.ask = null; render(); }, 'big'))));
@@ -758,6 +828,7 @@
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
         howTo: (v) => HOW_TO[v.gameId] || null,
+        daily: () => app.daily || null, dailyMine: () => { const m = dailyMine(); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();

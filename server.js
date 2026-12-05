@@ -11,7 +11,7 @@
 //   CODE_LENGTH     letters in a table code, 4 to 8 (6)
 //   MAX_ROOMS       tables open at once (2000)
 //   RATE_LIMIT=off  switch the per-address limits off
-//   DATA_DIR        where finished public games are kept (./data, or the folder systemd provides),
+//   DATA_DIR        where finished public games and the Daily Scatter boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
@@ -21,7 +21,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { Room, GAMES } = require('./engine/room.js');
-const { Results } = require('./results.js');
+const { Results, Daily } = require('./results.js');
 
 const PORT = Number(process.env.PORT) || 8377;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -45,6 +45,7 @@ const SECURE = {
 
 const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), created, used }
 const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
+const daily = new Daily({ dir: DATA_DIR, saving: results.saving }); // the Daily Scatter board
 
 // ---------- per-address limits ----------
 // Nothing here needs an account, so the only handle on a misbehaving client is its address.
@@ -132,7 +133,19 @@ function addRoom(room, entry) {
   rooms.set(room.code, entry);
   return entry;
 }
-const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult: (r) => { if (r.listed) results.add(r); } });
+// A short, one-way mark for a browser's seat key: enough to tell players apart on the daily board
+// without keeping the key itself.
+const whoIs = (seat) => (seat.key ? crypto.createHash('sha256').update('daily:' + seat.key).digest('hex').slice(0, 20) : 'name:' + seat.name.toLowerCase());
+function onResult(r, room) {
+  if (r.listed) results.add(r);
+  // A Daily Scatter run played here from start to finish goes on the day's board, and the player
+  // is told where it leaves them.
+  if (r.daily && room && room.seats[0]) {
+    const p = r.players[0];
+    r.board = daily.add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
+  }
+}
+const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult });
 
 function saveTables() {
   if (!results.saving) return false; // nowhere to write (the start-up message has already said so)
@@ -243,6 +256,12 @@ async function api(req, res, url) {
     if (!allow('page', addr)) return slowDown(res);
     const game = url.searchParams.get('game');
     return send(res, 200, { results: results.latest(GAMES[game] ? game : null, 60) });
+  }
+
+  if (url.pathname === '/api/daily') { // the Daily Scatter board: each player's best time for a day's scatter
+    if (!allow('page', addr)) return slowDown(res);
+    const today = GAMES.pickup.today(), day = url.searchParams.get('day');
+    return send(res, 200, Object.assign({ today }, daily.top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
   }
 
   if (url.pathname === '/api/create' && req.method === 'POST') {
