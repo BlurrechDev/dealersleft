@@ -13,13 +13,13 @@
     { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
     { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
     { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['AS', 'KH', 'QD', 'JC'] }, // a card of each suit
-    { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
     { id: 'rummy', name: 'Rummy', blurb: 'Sets and Runs. First Out of Cards Wins the Hand.', cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'] }, // a run of four and a set of three
-    { id: 'kalooki', name: 'Kalooki', blurb: 'Two Packs, Two Jokers and a First Meld of 40', cards: ['QS', 'XX', 'AS'] }, // a Joker standing in for the King
     { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S', '3H'] },   // three, as in a Shed hand: the cards that do the most
-    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'] }, // a deck on the floor
     { id: 'blackjack', name: 'Blackjack', blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.', cards: ['AS', 'JC'] }, // an Ace and a black Jack
     { id: 'solitaire', name: 'Solitaire', blurb: 'Klondike Alone, or a Race on the Same Deal', cards: ['KS', 'QH', 'JC', 'TD'] }, // built down in alternating colours
+    { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
+    { id: 'kalooki', name: 'Kalooki', blurb: 'Two Packs, Two Jokers and a First Meld of 40', cards: ['QS', 'XX', 'AS'] }, // a Joker standing in for the King
+    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'] }, // a deck on the floor
   ];
 
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
@@ -768,7 +768,7 @@
 
   // The list of open tables is only asked for while somebody can see it: not at a table, and not
   // from a tab left open in the background.
-  const ROOMS_EVERY = 15000;
+  const ROOMS_EVERY = 10000;
   let roomsAt = 0;
   async function refreshRooms() {
     if (!app.server || app.view || document.hidden) return;
@@ -790,16 +790,32 @@
   // minute, so the list of games can say how many people are playing. With it goes a random mark
   // made afresh each time the page loads and kept nowhere: it lets the server count this page
   // once, and says nothing about who is playing.
+  //
+  // A game in a tab that has gone to the background still counts for a few minutes (its player has
+  // looked away, not stopped). A phone stops a tab the moment another is shown, timers and all, so
+  // nothing can be said from there: the page says "away" once as it is hidden, the server counts it
+  // for those few minutes, and the page speaks again when it is looked at.
   let soloEvery = 30000, soloAt = 0, soloGame = null;
   const soloMark = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-  function soloBeat() {
-    if (!app.server) return;
-    const game = app.view && app.view.started && app.conn && app.conn.local && !document.hidden ? app.view.gameId : null;
-    if (game ? (game === soloGame && Date.now() - soloAt < soloEvery) : !soloGame) return;
+  function soloSay(game, away) {
     soloAt = Date.now(); soloGame = game;
+    const body = JSON.stringify(away ? { id: soloMark, game, away: true } : { id: soloMark, game });
     try {
-      fetch('api/solo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: soloMark, game }), keepalive: true }).catch(() => {});
+      // (A beacon is the request a browser promises to finish for a page on its way out.)
+      if (away && navigator.sendBeacon && navigator.sendBeacon('api/solo', new Blob([body], { type: 'application/json' }))) return;
+      fetch('api/solo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
     } catch (e) { /* not worth a word to the player */ }
+  }
+  function soloBeat() {
+    if (!app.server || document.hidden) return;
+    const game = app.view && app.view.started && app.conn && app.conn.local ? app.view.gameId : null;
+    if (game ? (game === soloGame && Date.now() - soloAt < soloEvery) : !soloGame) return;
+    soloSay(game, false);
+  }
+  function soloSeen() {
+    if (!app.server) return;
+    if (!document.hidden) { soloAt = 0; return soloBeat(); }
+    if (soloGame) soloSay(soloGame, true);
   }
 
   // ---------- screens ----------
@@ -821,7 +837,7 @@
 
   function brand() {
     // The logo is the heading: its drawing carries the name for screen readers.
-    return h('div', { class: 'brand' }, h('h1', { innerHTML: logoMarkup() }));
+    return h('div', { class: 'brand' }, h('h1', { innerHTML: logoMarkup() }), h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'));
   }
 
   function roomList(rooms, emptyText) {
@@ -894,9 +910,8 @@
             alone ? h('span', { class: 'solocount' }, `${alone.toLocaleString()} Playing Solo`) : null) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
-      h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
-      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no nonsense. ',
-        h('a', { href: '#/about', onclick: (e) => { e.preventDefault(); nav('about'); } }, 'About and Privacy'), tipLine()));
+      h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); }), button('About and Privacy', () => nav('about'))),
+      tipLine() ? h('p', { class: 'foot' }, tipLine()) : null);
   }
 
   // What the site is, and exactly what it does and does not keep.
@@ -907,7 +922,7 @@
     const list = (...items) => h('ul', null, items.map((x) => h('li', null, x)));
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        UI.backButton('All Games', () => nav('home')),
         h('div', { class: 'title' }, 'About and Privacy')),
       sheet("About Dealer's Left",
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
@@ -921,7 +936,7 @@
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
           [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
-          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen, your browser tells the server which game it is every half minute, so the list of games can show how many people are playing. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping.'],
+          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen your browser tells the server which game it is every half minute, and once more as you switch away from it, so the list of games can show how many people are playing. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping, or a few minutes after you switch away.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
         h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
       sheet('What Your Browser Keeps',
@@ -940,7 +955,7 @@
     const kept = resumeSheet(); // a game of Solitaire left unfinished on this device
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        UI.backButton('All Games', () => nav('home')),
         h('div', { class: 'title' }, game.name),
         h('div', { class: 'info' }), shareButton()),
       kept,
@@ -1100,7 +1115,7 @@
     }
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
+        UI.backButton('All Games', () => nav('home')),
         h('div', { class: 'title' }, 'Results')),
       h('div', { class: 'rfilter' },
         app.server ? pick('Show', 'rtabs', [['public', 'Public Games'], ['mine', 'Your Games']], tab, (v) => { R.tab = v; render(); }) : null,
@@ -1125,7 +1140,7 @@
     const playLabel = solo ? 'Deal the Cards' : app.gameId === 'solitaire' ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': app.server ? `Back to ${game.name}` : 'All Games', onclick: () => nav(app.server ? 'game' : 'home') }, '‹'),
+        UI.backButton(app.server ? `Back to ${game.name}` : 'All Games', () => nav(app.server ? 'game' : 'home')),
         h('div', { class: 'title' }, `New ${game.name} Game`)),
       kept,
       h('div', { class: 'sheet' },
@@ -1181,7 +1196,7 @@
     const startShort = v.host && threeOk && v.seats.length === 4 && seated === 3;
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'Leave Table', onclick: leave }, '‹'),
+        UI.backButton('Leave Table', leave),
         h('div', { class: 'title' }, `Table ${v.code}`),
         h('div', { class: 'info' }, h('span', null, v.public ? 'Public' : 'Private'))),
       h('div', { class: 'sheet' },
@@ -1363,10 +1378,10 @@
       if (!app.server) return;
       refreshRooms();
       setInterval(refreshRooms, ROOMS_EVERY);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - roomsAt > 5000) refreshRooms(); });
-      // Playing the computer: say so now and then, and say when it stops (the page hidden, or left).
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - roomsAt > 1500) refreshRooms(); });
+      // Playing the computer: say so now and then, say when the page is hidden, and say when it is left.
       setInterval(soloBeat, 5000);
-      document.addEventListener('visibilitychange', soloBeat);
+      document.addEventListener('visibilitychange', soloSeen);
       window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; try { navigator.sendBeacon('api/solo', new Blob([JSON.stringify({ id: soloMark, game: null })], { type: 'application/json' })); } catch (e) { /* it is forgotten in a minute anyway */ } } });
     };
     const sure = await findServer();

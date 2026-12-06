@@ -265,6 +265,16 @@
 
   // The mark for passing something on: an arrow rising out of a tray. Drawn here, as the page's
   // policy allows no pictures from elsewhere and no markup written as text.
+  // The way back, at the left of every top bar: an arrow drawn the same on every phone (the
+  // character it replaces came out small and off-centre in some fonts).
+  function backButton(label, onclick) {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', 'M14.5 5 7.5 12l7 7');
+    svg.append(path);
+    return h('button', { class: 'icon back', type: 'button', 'aria-label': label, title: label, onclick }, svg);
+  }
+
   function shareIcon() {
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
     svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
@@ -2194,7 +2204,7 @@
 
     return h('div', { class: 'screen table game-' + g.game },
       h('header', { class: 'bar' },
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'Leave Table', onclick: ctx.leave }, '‹'),
+        backButton('Leave Table', ctx.leave),
         h('div', { class: 'title' }, ctx.title(v)),
         h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
         ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
@@ -2202,5 +2212,5 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, localDay, dailyTimes, shareIcon, sheetEl, sheetToggle, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM };
 })();

@@ -265,6 +265,10 @@ function push(entry) {
   if (!entry.room) return; // still being restored
   if (entry.room.public || entry.listed) listStale = true; // (a table just made private has to come off the list too)
   entry.listed = entry.room.public;
+  // A table with one person at it and a game going is somebody playing alone (see soloCounts):
+  // when one starts or stops being that, the counts in the list have changed.
+  const alone = !!entry.room.state && entry.room.seats.filter((x) => x.kind === 'human').length === 1;
+  if (alone !== !!entry.alone) { entry.alone = alone; listStale = true; }
   if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
     if (!set.size) continue;
@@ -289,29 +293,33 @@ const send = (res, status, body) => sendText(res, status, JSON.stringify(body));
 // memory, never written down, and counted for the list of games.
 const SOLO_EVERY = 30000;   // how often a page says it is still playing (told to the page)
 const SOLO_TTL = 75000;     // a mark not heard from for this long has stopped
+const SOLO_AWAY = Number(process.env.SOLO_AWAY_MS) || 5 * 60000; // but a game whose page has gone to the background is counted this long: a phone shows one tab at a time and stops the rest, so the game there is never in front while the list of games is being looked at
 const SOLO_MAX = 50000;     // marks held at once
-const solo = new Map();     // mark -> { game, at }, the longest unheard-from first
-function soloBeat(mark, game) {
+const solo = new Map();     // mark -> { game, until }
+// away: the page is going to the background and will not be heard from until it is looked at again.
+function soloBeat(mark, game, away) {
   const was = solo.get(mark);
   solo.delete(mark);
   if ((was ? was.game : null) !== game) listStale = true; // the counts in the list of tables have changed
   if (!game) return;
-  const now = Date.now();
-  for (const [m, x] of solo) { if (now - x.at < SOLO_TTL && solo.size < SOLO_MAX) break; solo.delete(m); }
-  solo.set(mark, { game, at: now });
+  if (solo.size >= SOLO_MAX) solo.delete(solo.keys().next().value);
+  solo.set(mark, { game, until: Date.now() + (away ? SOLO_AWAY : SOLO_TTL) });
 }
 // How many people are playing each game with nobody but the computer: those pages, and tables
 // here with one person at them (a Daily Scatter or Daily Solitaire run, or a table hosted and
-// started alone).
+// started alone). Such a table is counted while its player's page is connected, and for a few
+// minutes after the connection closes if the game is not over (a phone that has been turned to
+// another tab closes it); a player who leaves the table closes it, and it is not counted at all.
 function soloCounts() {
   const now = Date.now(), counts = {};
   for (const [m, x] of solo) {
-    if (now - x.at >= SOLO_TTL) { solo.delete(m); continue; }
+    if (now >= x.until) { solo.delete(m); continue; }
     counts[x.game] = (counts[x.game] || 0) + 1;
   }
   for (const entry of rooms.values()) {
     const room = entry.room;
-    if (!room.state || !entry.open || room.seats.filter((x) => x.kind === 'human').length !== 1) continue;
+    if (!room.state || room.seats.filter((x) => x.kind === 'human').length !== 1) continue;
+    if (!entry.open && (!entry.shut || now - entry.shut >= SOLO_AWAY || room.state.phase === 'gameOver')) continue;
     counts[room.gameId] = (counts[room.gameId] || 0) + 1;
   }
   return counts;
@@ -396,7 +404,7 @@ async function api(req, res, url) {
     const body = (await readJson(req)) || {};
     if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{12,40}$/.test(body.id)) return send(res, 400, { error: 'Bad mark' });
     if (body.game != null && !(typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(GAMES, body.game))) return send(res, 400, { error: 'No such game' });
-    soloBeat(body.id, body.game || null);
+    soloBeat(body.id, body.game || null, body.away === true);
     return send(res, 200, { ok: true });
   }
 
@@ -435,7 +443,7 @@ async function api(req, res, url) {
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
     }, SECURE));
     entry.used = true; entry.open++; streamsOpen++;
-    if (entry.room.public) listStale = true;
+    if (entry.room.public || entry.alone) listStale = true;
     streamCount.set(addr, (streamCount.get(addr) || 0) + 1);
     res.write('retry: 1500\n\n');
     if (!entry.streams.has(pid)) entry.streams.set(pid, new Set());
@@ -446,8 +454,8 @@ async function api(req, res, url) {
     const ping = setInterval(() => feed(res, ': ping\n\n'), 15000);
     req.on('close', () => {
       clearInterval(ping);
-      entry.open--; streamsOpen--; entry.quiet = Date.now();
-      if (entry.room.public) listStale = true;
+      entry.open--; streamsOpen--; entry.quiet = entry.shut = Date.now();
+      if (entry.room.public || entry.alone) listStale = true;
       const left = (streamCount.get(addr) || 1) - 1;
       if (left > 0) streamCount.set(addr, left); else streamCount.delete(addr);
       set.delete(res);

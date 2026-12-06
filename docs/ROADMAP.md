@@ -82,6 +82,16 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       further changes, and goes if they are undone. It also shows over the table if the game
       starts before it is read. Tried with a second player over the API; `test/room.js` covers
       the refusal at a public table and the change at a private one.
+- [x] **Counted on a phone too, and a tidier front page, 6 December 2026.** A phone shows one
+      tab at a time and stops the rest, so a game there was never counted while its player
+      looked at the list of games. Now a game against the computer says "away" once as its tab
+      is hidden and is counted for five minutes more, and a daily run's table is counted for
+      five minutes after its connection closes with the game unfinished; the count also
+      appears within a second and the list is asked for every ten seconds. On the front page
+      the line "Traditional card games. No accounts, no nonsense." sits under the logo, About
+      and Privacy is a button beside Results, and Tripoley, Kalooki and 52 Pickup are the last
+      three games. Every top bar has a drawn back arrow and its title in the same type as the
+      buttons. Tested in `test/server.js` and in Chrome; not yet on a real phone.
 - [x] **Previous days can be played again, 6 December 2026.** Each daily game lists the days
       before today back to its first, with this device's best time on each; a day played again
       is timed but stays off that day's board. And a test now pins the deal and scatter of

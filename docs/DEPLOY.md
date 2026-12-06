@@ -212,7 +212,7 @@ The scripts that measured it are in `test/load/`; `npm run load` runs them all a
 - **Play is cheap.** 2,000 scatters being cleared at once (4,900 grabs a second) took a third of
   one processor core, with new visitors still served in a few milliseconds. The day's board costs
   the same to read however long it is, and a finished run is ranked by counting, not sorting.
-- **Idle pages are quiet.** The list of open tables is asked for every 15 seconds, only by pages
+- **Idle pages are quiet.** The list of open tables is asked for every 10 seconds, only by pages
   that are showing it and only while they are visible, and is worked out once for everybody.
 - **A page that stops reading is cut off.** An event stream more than 1 MB behind is closed; the
   page reconnects and is sent the table afresh.

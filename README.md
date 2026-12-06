@@ -61,9 +61,15 @@ how many people are playing it against the computer ("3 Playing Solo"), so the p
 look empty when nobody happens to be at a public table. A game against the computer is played in
 the browser, so the page tells the server while one is on screen: `POST /api/solo` every half
 minute with the game and a random mark made when the page loaded and kept nowhere. The server
-holds the marks in memory only, forgets one not heard from for 75 seconds (or at once when the
-page says it has stopped), and adds the tables it hosts that have one person at them. The counts
-come with the list of open tables (`/api/rooms`).
+holds the marks in memory only and forgets one not heard from for 75 seconds (or at once when
+the page says it has stopped). A phone shows one tab at a time and stops the others, so the game
+is never in front while the list of games is being looked at: as its tab is hidden the page says
+so once (`away`), and the server counts it for five minutes more. To these the server adds the
+tables it hosts that have one person at them, which is how a Daily Scatter or Daily Solitaire run
+is counted, for as long as the player's page is connected and for five minutes after the
+connection closes with the game unfinished. The counts come with the list of open tables (`/api/rooms`), which a
+page showing the game list asks for every ten seconds; a player starting or stopping is in the
+list within a second.
 
 **The score sheet.** Games scored a hand at a time (Hearts, Rummy, Kalooki, Bridge, Tripoley,
 Blackjack and 52 Pickup over several throws) keep a sheet: a line for each hand, deal or throw

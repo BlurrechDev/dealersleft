@@ -42,7 +42,7 @@ async function main() {
 
   // ---------- a home-network server ----------
   const A = 'http://127.0.0.1:18377';
-  let child = await start(18377, { TIP_URL: '', PUBLIC_URL: '', TRUST_PROXY: '' });
+  let child = await start(18377, { TIP_URL: '', PUBLIC_URL: '', TRUST_PROXY: '', SOLO_AWAY_MS: '2000' });
   try {
     const post = (p, body, headers) => fetch(A + p, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify(body) });
     let res = await fetch(A + '/');
@@ -155,7 +155,44 @@ async function main() {
       assert.strictEqual((await post('/api/action', { room: alone, pid: me, action: { type: 'start' } })).status, 200);
       await post('/api/solo', { id: marks[2], game: 'rummy' });
       assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, rummy: 1, shed: 1, solitaire: 1 });
+      // A phone turned to another tab stops the page and closes its connection: the player has
+      // looked away, not stopped, and is counted a few minutes more (two seconds, in this test).
       await feed.cancel();
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, rummy: 1, shed: 1, solitaire: 1 }, 'a table whose page has gone quiet is still counted');
+      await wait(2000);
+      await post('/api/solo', { id: marks[2], game: null });
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, shed: 1 }, 'but only for a while');
+      // The day's games are played at a table of one here, so they are counted the same way:
+      // today's Daily Scatter, today's Daily Solitaire, and a previous day played again.
+      const first = 'testplayer0003', runs = [];
+      for (const [gameId, options] of [['pickup', { players: 1, rounds: 1, daily: true }], ['solitaire', { players: 1, daily: true }], ['pickup', { players: 1, rounds: 1, daily: true, day: '2026-12-05', past: true }]]) {
+        const made = (await (await post('/api/create', { gameId, options })).json()).code;
+        await post('/api/action', { room: made, pid: first, action: { type: 'join', name: 'Bea' } });
+        const stream = await fetch(`${A}/api/events?room=${made}&pid=${first}`), read = stream.body.getReader();
+        await read.read();
+        assert.strictEqual((await post('/api/action', { room: made, pid: first, action: { type: 'start' } })).status, 200);
+        runs.push(read);
+      }
+      await post('/api/solo', { id: marks[2], game: null });
+      await soloNow();
+      // A table starting (or its player going) is seen in the list within a second, not at the list's next five-second turn.
+      const late = (await (await post('/api/create', { gameId: 'solitaire', options: { players: 1, daily: true } })).json()).code;
+      await post('/api/action', { room: late, pid: 'testplayer0004', action: { type: 'join', name: 'Cal' } });
+      const held = await fetch(`${A}/api/events?room=${late}&pid=testplayer0004`), hold = held.body.getReader();
+      await hold.read();
+      await post('/api/action', { room: late, pid: 'testplayer0004', action: { type: 'start' } });
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, shed: 1, pickup: 2, solitaire: 2 }, 'the daily games count as playing alone, as soon as they start');
+      await post('/api/action', { room: late, pid: 'testplayer0004', action: { type: 'leave' } });
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, shed: 1, pickup: 2, solitaire: 1 }, 'and stop counting as soon as the player leaves the table');
+      await hold.cancel();
+      // A game against the computer in a tab going to the background says so once ("away") and is
+      // counted for the same while, with no more heard from it.
+      assert.strictEqual((await post('/api/solo', { id: marks[2], game: 'rummy', away: true })).status, 200);
+      for (const read of runs) await read.cancel();
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, shed: 1, rummy: 1, pickup: 2, solitaire: 1 }, 'pages in the background are still counted');
+      await wait(2000);
+      await post('/api/solo', { id: marks[1], game: null });
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1 }, 'for a while: the page that is still saying so every half minute is the one left');
       for (const m of marks) await post('/api/solo', { id: m, game: null });
       list = await soloNow();
       assert.deepStrictEqual(list.solo, {}, 'everybody stopped, and the table with nobody watching it is not counted: ' + JSON.stringify(list.solo));
@@ -173,7 +210,7 @@ async function main() {
     assert.strictEqual(guesses[0], 404);
     assert.strictEqual(guesses[25], 429, 'guessing table codes is cut off: ' + guesses);
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'x' } })).status, 429);
-    console.log('server   ok  home network: files, headers, table codes, name filter, players against the computer, limits');
+    console.log('server   ok  home network: files, headers, table codes, name filter, players against the computer and at the daily games, limits');
   } finally { child.kill(); }
 
   // ---------- a public server behind a proxy ----------
