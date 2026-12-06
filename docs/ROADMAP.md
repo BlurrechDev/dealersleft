@@ -180,16 +180,15 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       fifteen scripts into one.
 - [ ] Delete the unused Lightsail key pair in the first AWS account (the one no longer used).
       It needs that account signed in: `aws login --profile dealersleft`.
-- [ ] **Make the GitHub repository private.** Three things rely on it being public and have to
-      change first, or the site breaks:
+- [ ] **Make the GitHub repository private.** Three things relied on it being public; the first
+      still has to change beforehand, or the site breaks:
       - The server fetches its code from GitHub with no credentials (`deploy/install.sh` clones
         and pulls the HTTPS address, and so does `terraform/bootstrap.sh.tftpl` on a new
         instance). It needs a read-only deploy key on the server and an SSH address;
         `repo_url` in `terraform/variables.tf` only accepts `https://` today.
-      - The About page says "The code is open" and links to the repository (`SOURCE_URL` in
-        `js/app.js`). That line goes.
-      - The Privacy section sends anyone who wants their name taken off a public result to the
-        repository's issues page. They need another way to ask (an email address, say).
+      - Done 6 December 2026: the About page no longer says "The code is open" or links to the
+        repository, and its "Removing a Public Result" section (which sent people to the
+        repository's issues page) is gone, at the owner's choice, with no other way to ask.
       Copies already cloned or forked while it was public stay where they are.
 - [x] **Shared tables did not open on the live site** (found and fixed on the first day). Caddy's
       `encode gzip` compressed the event stream and held it back, so "Host a Table" made the table

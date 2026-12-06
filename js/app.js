@@ -918,9 +918,7 @@
   }
 
   // What the site is, and exactly what it does and does not keep.
-  const SOURCE_URL = 'https://github.com/BlurrechDev/dealersleft';
   function aboutScreen() {
-    const out = (label, href) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
     const sheet = (title, ...body) => h('div', { class: 'sheet prose' }, h('h2', null, title), body);
     const list = (...items) => h('ul', null, items.map((x) => h('li', null, x)));
     return h('div', { class: 'screen home lobby' },
@@ -929,7 +927,6 @@
         h('div', { class: 'title' }, 'About and Privacy')),
       sheet("About Dealer's Left",
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
-        h('p', null, 'The code is open: ', out("Dealer's Left on GitHub", SOURCE_URL), '.'),
         app.server && app.server.tip ? [h('p', null, "I make Dealer's Left in my spare time on my own dime. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation."), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
       sheet('What the Site Does Not Do',
         list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
@@ -945,9 +942,7 @@
       sheet('What Your Browser Keeps',
         h('p', null, 'Kept on your own device, and sent nowhere except as needed to play:'),
         list('The name you last used and the rules you last chose.', 'Your results against the computer and at private tables (the Results page can clear them).', 'Your best 52 Pickup times.', 'A random key that lets you take your seat back if your connection drops.'),
-        h('p', null, 'Clearing this site’s data in your browser removes all of it.')),
-      sheet('Removing a Public Result',
-        h('p', null, 'If a public result shows a name you want removed, ask on ', out('the project’s GitHub page', SOURCE_URL + '/issues'), ' and say which game and when.')));
+        h('p', null, 'Clearing this site’s data in your browser removes all of it.')));
   }
 
   // Step two, for one game: sit down at an open table, or set up a new one.
