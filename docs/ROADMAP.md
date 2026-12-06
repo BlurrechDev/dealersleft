@@ -44,7 +44,7 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       `dnssec_publish`, both off: [terraform/README.md](../deploy/terraform/README.md) says what
       each does and how to back out. Not turned on: it needs a KMS key at about a dollar a month,
       and once published it is slow to undo.
-- [x] **Page speed, 6 December 2026** (in the code; live at the next deployment). Measured on the
+- [x] **Page speed, 6 December 2026** (live, commit b6c9259). Measured on the
       live site: 136 KB over the wire for the whole page, no layout shift, no long tasks, text
       contrast and tap sizes pass. What an audit marks down was that every file was asked about
       again on every visit. The page now names each file by its fingerprint
@@ -180,7 +180,7 @@ tried: real phones, and more than two people at once.
       only rummy decision is which suit to start; after the last deal the layout is shared out
       evenly rather than played off.
 - [x] **Blackjack and Solitaire.** Built 6 Dec 2026 (`engine/blackjack.js`, `engine/solitaire.js`),
-      not yet deployed. Blackjack: one to five players against a computer dealer over a set number
+      live the same day. Blackjack: one to five players against a computer dealer over a set number
       of hands, with Double, one Split to a hand, optional Surrender, and settings for the decks,
       soft 17 and what a blackjack pays; the score is chips ahead of the stake. Solitaire is
       Klondike, turning one card or three, played by tapping (a card goes where it can; with two
@@ -193,7 +193,7 @@ tried: real phones, and more than two people at once.
       can be dragged as well as tapped (pointer events, so mouse and touch alike; tried with a
       mouse and with made-up pointer events in a desktop browser, not yet with a finger on a
       real phone). The link-preview picture (`deploy/og.svg`, `og.png`) names all ten games.
-- [x] Phone fixes, 6 Dec 2026, not yet deployed: the turn clock stays inside a name plate (on
+- [x] Phone fixes, 6 Dec 2026, live the same day: the turn clock stays inside a name plate (on
       its own line on a phone); tiles and buttons take their hover colour only where there is a
       pointer that hovers, and a pressed colour on touch; in Shed the other players' cards are as
       large as the screen allows (36 to 44px wide for two or three players on a phone, 28 to 36
@@ -215,7 +215,7 @@ tried: real phones, and more than two people at once.
       cannot host is played on the device; per-address allowances fit an office behind one
       address; the day's board and the table list are cheap however busy it gets; `/api/status`
       shows how the server is doing. Measured before and after: see "A sudden crowd" in
-      [DEPLOY.md](DEPLOY.md). Not yet measured behind Caddy on a real instance. The instance is
+      [DEPLOY.md](DEPLOY.md). Since measured behind Caddy on the live instance (`test/load/live.js`). The instance is
       to be the 1 GB plan (`micro_3_0`: checked with `aws lightsail get-bundles`, 1 GB, 2 vCPUs,
       US$7 a month). The scripts that did the measuring are kept in `test/load/` and run with
       `npm run load`.
@@ -234,7 +234,10 @@ tried: real phones, and more than two people at once.
       where it was 678 KB. LEFT was first spaced wide under DEALERS; since 6 December it is
       closed up to the same spacing and set in a little from the left edge (owner's choice
       from three), in `js/logo.js` and the preview picture alike. The same day the name gained its
-      apostrophe, Dealer's Left, in the logo and wherever the site says it. The domain, the
+      apostrophe, Dealer's Left, in the logo and wherever the site says it. And its alignment:
+      on a phone the logo sits in the middle of the page (it sat at the left with a gap beside
+      it; owner's choice from four), and on wider screens it starts exactly where the first
+      tile starts. The domain, the
       repository and the service keep `dealersleft`.
 - [x] **The list of games, five across.** Ten tiles sit 5 and 5 on a desktop (the page is 860
       wide there). Where the count does not divide into even rows, the short last row is

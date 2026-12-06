@@ -81,9 +81,12 @@ input[type=text] {
 .home { max-width: 680px; margin: 0 auto; padding: 20px 14px calc(28px + env(safe-area-inset-bottom)); min-height: 100vh; min-height: 100dvh; }
 .home.wide { max-width: 860px; } /* the list of games: room for five across (HOME_WIDTH in app.js) */
 .home.lobby { padding-top: 0; }
-.brand { margin: 6px 4px 18px; }
+/* The logo. On a phone it sits in the middle of the page; on anything wider it starts where the first
+   tile starts (the pull to the left takes up the sliver of empty margin in the drawing). */
+.brand { margin: 6px 0 18px; }
 .brand h1 { line-height: 0; }
-.brand svg { display: block; height: clamp(62px, 19vw, 92px); width: auto; max-width: 100%; }
+.brand svg { display: block; height: clamp(62px, 19vw, 92px); width: auto; max-width: 100%; margin: 0 auto; }
+@media (min-width: 520px) { .brand svg { margin: 0 0 0 -2.5px; } }
 /* The pair of cards on each game's tile. */
 .logo { position: relative; width: 74px; height: 70px; flex: none; }
 .logo .card { --w: 44px; position: absolute; top: 4px; }
