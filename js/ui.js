@@ -363,7 +363,7 @@
       return T.seated || v.host ? [button(nextLabel, () => ctx.send({ type: 'next' }), 'primary'), share] : null;
     }
     return [
-      v.host ? button('Play Again', () => ctx.send({ type: 'again' }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
+      v.host ? button('Play Again', () => ctx.send({ type: 'again', day: localDay() }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
       v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
       share,
       // When a game is over, and only where the site has been given a tip page.
@@ -787,15 +787,34 @@
     } catch (e) { return 0; }
   }
 
-  // The fastest clear of one day's scatter on this device (or, kept under `key`, of the day's Solitaire).
-  function dailyBest(day, ms, key) {
+  // Today's date where the player is, as 2026-12-06: the day a daily game belongs to.
+  function localDay() {
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
+  // This device's best time on each day's scatter (or, kept under `key`, each day's Solitaire):
+  // { '2026-12-06': ms }, a year and a bit of days. Before previous days could be played again
+  // only the latest day's best was kept, as { day, ms }: that one is still read.
+  function dailyTimes(key) {
     key = 'ct.' + (key || 'daily');
+    let map = {};
     try {
-      const kept = JSON.parse(localStorage.getItem(key) || 'null');
-      const old = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
-      if (ms && (!old || ms < old)) localStorage.setItem(key, JSON.stringify({ day, ms }));
-      return old;
-    } catch (e) { return 0; }
+      const kept = JSON.parse(localStorage.getItem(key + 'Days') || 'null'), was = JSON.parse(localStorage.getItem(key) || 'null');
+      if (kept && typeof kept === 'object' && !Array.isArray(kept)) map = kept;
+      if (was && typeof was.day === 'string' && was.ms > 0 && !(map[was.day] > 0 && map[was.day] <= was.ms)) map[was.day] = was.ms;
+    } catch (e) { /* private mode: nothing kept */ }
+    return map;
+  }
+  // The fastest so far on one day's game here, and, given a new time that beats it, that time kept.
+  function dailyBest(day, ms, key) {
+    const map = dailyTimes(key), old = map[day] > 0 ? map[day] : 0;
+    if (ms && (!old || ms < old)) {
+      map[day] = ms;
+      const days = Object.keys(map).sort();
+      for (const d of days.slice(0, Math.max(0, days.length - 400))) delete map[d];
+      try { localStorage.setItem('ct.' + (key || 'daily') + 'Days', JSON.stringify(map)); } catch (e) { /* private mode */ }
+    }
+    return old;
   }
   // A Daily Solitaire time, to the tenth of a second: 3:41.2.
   const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
@@ -911,7 +930,8 @@
         headline = g.day ? `Daily Scatter, ${dayText(g.day)}` : 'All Picked Up';
         line = [`52 Cards in ${secs(g.ms)} Seconds`, h('br'),
           h('span', { class: 'gold' }, g.day
-            ? (refused ? '' : !old ? 'Your First Go at Today\u2019s Scatter' : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
+            ? (refused ? '' : g.past ? (!old ? 'Your First Go at This Scatter' : g.ms < old ? `Your Best on This One! Was ${secs(old)} Seconds` : `Your Best on This One Is ${secs(old)} Seconds`)
+              : !old ? 'Your First Go at Today\u2019s Scatter' : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
             : (!old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`))];
       } else if (over) {
         headline = 'Game Over';
@@ -936,10 +956,14 @@
           h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${secs(b.best)} Seconds`}` : 'Too Fast to Count for the Board'),
           listed ? boardEl(listed, ctx.dailyMine(), 8) : null,
         ];
+      } else if (over && solo && g.day && g.past) {
+        // A previous day's scatter, played again: off the board, but shown beside it.
+        const d = ctx.daily && ctx.daily(), listed = d && d.day === g.day && d.count ? d : null;
+        board = [h('p', { class: 'dimtx' }, 'A Previous Day Played Again: It Stays Off the Board'), listed ? [h('h3', { class: 'bhead' }, 'That Day\u2019s Fastest'), boardEl(listed, null, 8)] : null];
       } else if (over && solo && g.day && !v.hosted) board = h('p', { class: 'dimtx' }, 'Played on This Device Only: No Board to Join Here');
       out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), board, solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
-      const tell = !over ? null : solo && g.day ? `Daily Scatter, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds. It is the same scatter for everyone today. Beat that.`
+      const tell = !over ? null : solo && g.day ? `Daily Scatter, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds. ${g.past ? 'Anyone can play that day\u2019s scatter again.' : 'It is the same scatter for everyone today.'} Beat that.`
         : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
@@ -1892,16 +1916,21 @@
           h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${dayTime(b.best)}`}` : 'Too Fast to Count for the Board'),
           listed ? boardEl(listed, ctx.dailyMine('solitaire'), 8, 'solitaire') : null,
         ];
+      } else if (g.won && g.past) {
+        // A previous day's deal, played again: off the board, but shown beside it.
+        const d = ctx.daily && ctx.daily('solitaire'), listed = d && d.day === g.day && d.count ? d : null;
+        board = [h('p', { class: 'dimtx' }, 'A Previous Day Played Again: It Stays Off the Board'), listed ? [h('h3', { class: 'bhead' }, 'That Day\u2019s Fastest'), boardEl(listed, null, 8, 'solitaire')] : null];
       } else if (g.won && v.hosted) board = h('p', { class: 'dimtx' }, 'The Computer Played Part of This One: It Stays Off the Board');
       else if (g.won) board = h('p', { class: 'dimtx' }, 'Played on This Device Only: No Board to Join Here');
       out.prompt = g.won ? 'Solved' : 'Game Over';
       out.panel = h('div', { class: 'panel' }, h('h2', null, `Daily Solitaire, ${dayText(g.day)}`),
         h('p', null, g.won
           ? [`All 52 Cards Home in ${dayTime(g.ms)} and ${plural(g.moves, 'Move')}`, h('br'),
-            h('span', { class: 'gold' }, refused ? '' : !old ? 'Your First Time on Today\u2019s Deal' : g.ms < old ? `Your Best Today! Was ${dayTime(old)}` : `Your Best Today Is ${dayTime(old)}`)]
+            h('span', { class: 'gold' }, refused ? '' : g.past ? (!old ? 'Your First Time on This Deal' : g.ms < old ? `Your Best on This One! Was ${dayTime(old)}` : `Your Best on This One Is ${dayTime(old)}`)
+              : !old ? 'Your First Time on Today\u2019s Deal' : g.ms < old ? `Your Best Today! Was ${dayTime(old)}` : `Your Best Today Is ${dayTime(old)}`)]
           : [`${g.home} of 52 Cards Home`, h('br'), h('span', { class: 'gold' }, 'It Can Be Solved: Have Another Go')]),
         board);
-      out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves. It is the same deal for everyone today. Beat that.` : null);
+      out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day\u2019s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
       // A table of one for the day's deal has no lobby worth going back to.
       if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
     } else if (over) {
@@ -2173,5 +2202,5 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, shareIcon, sheetEl, sheetToggle, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, localDay, dailyTimes, shareIcon, sheetEl, sheetToggle, SYM };
 })();

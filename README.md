@@ -310,8 +310,9 @@ fills an empty column.
 - **Computer players** in a race play at a steady human pace, do not all make the same choices,
   and give up after a trip through the stock that changes nothing. Once nobody is left playing
   for themselves they finish quickly. A shared Solitaire table always has at least two seats.
-- **Daily Solitaire:** one deal a day, the same cards for everyone (the day changes at midnight
-  GMT), played alone against the clock from the Solitaire page: turning one card, as often as
+- **Daily Solitaire:** one deal a day, the same cards for everyone on that date (the day changes
+  at midnight where the player is: see the Daily Scatter below), played alone against the clock
+  from the Solitaire page: turning one card, as often as
   you like. The day's deal can always be solved. It is made from the date: shuffles are tried
   one after another until the computer player, which never looks ahead, gets one out, so a
   person can too. The result can be shared.
@@ -338,9 +339,26 @@ decides who got there first.
 - **Mystery Cards** (two or more players): ten cards land face down and score a hidden amount in
   place of their own, shown to everyone as they are picked up. Most are worth extra (up to +5), two
   are worth nothing and two cost points (−2, −3); seven times those when cards score their value.
-- **Daily Scatter:** one fixed scatter a day, the same cards in the same places for everyone
-  (the day changes at midnight GMT). It is played alone against the clock from the 52 Pickup page,
-  and the result can be shared.
+- **Daily Scatter:** one fixed scatter a day, the same cards in the same places for everyone.
+  It is played alone against the clock from the 52 Pickup page, and the result can be shared.
+- **Which day it is:** the date where the player is, so the new day's game arrives at their own
+  midnight and 6 December's is the same cards for everyone, whenever their 6 December falls. The
+  page gives its date when it asks for the game (and again for Play Again); the server believes
+  it as far as it could be true (clocks run from 12 hours behind Greenwich to 14 ahead, so a
+  date outside that span is today nowhere) and otherwise uses the date in Greenwich (`dayFor` in
+  `engine/cards.js`). The board shown is the one for the player's date
+  (`/api/daily?day=2026-12-06`). A day's board therefore takes times for about two days, as the
+  date passes round the world.
+- **Previous days:** under the day's board each daily game lists the days before today, back to
+  its first (the Scatter's was 5 December 2026, the Solitaire's 6 December: `since` in each
+  engine), and any can be played again. It is that day's own cards, timed, and the best time on
+  each day is kept on the device (shown in the list), but a day played again does not go on
+  that day's board: the board is for those who played on the day. A day to come is never dealt.
+- **The days' games are pinned.** They are made from the date by the code, so a restart or a new
+  version changes nothing, unless the version changes the code that makes them (the shuffle,
+  the numbers drawn from a date, the computer's Solitaire, the scatter's layout). `test/sim.js`
+  holds a mark for the deal and the scatter of several known days and fails if any of them
+  comes out differently.
 - **The day's board:** where there is a server, the Daily Scatter is played at a table of one on
   it, so the server does the timing, and each player's best time of the day goes on a board
   anyone can see, with the name they gave. A second go at the same table only counts if it is

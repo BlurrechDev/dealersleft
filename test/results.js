@@ -426,7 +426,42 @@ async function main() {
     r = deal(true); await play(r, solve, true);
     assert(got[7] && got[7].ms > 0 && !got[7].daily, 'nor one the computer helped with');
   }
-  console.log('daily    ok  board: best per player, ranks, too-fast and old runs refused, restart; which runs count; a second board for the Daily Solitaire');
+  // A previous day's game can be played again, back to the first one: timed, and the day's own
+  // cards, but not for that day's board. Never a day to come, nor one before the game began.
+  {
+    const P = GAMES.pickup, first = P.since, kept = [];
+    const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString().slice(0, 10);
+    assert.deepStrictEqual([first, GAMES.solitaire.since], ['2026-12-05', '2026-12-06'], 'the days the two daily games began');
+    const again = new Room({ gameId: 'pickup', options: { players: 1, daily: true, day: first }, hosted: true, speed: 0.001, timeScale: 0.001, onResult: (x) => kept.push(x) });
+    again.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); again.handle('p1', { type: 'start' });
+    assert.deepStrictEqual([again.state.day, again.state.past, again.viewFor('p1').game.past], [first, true, true], 'the first day\'s scatter, marked as played again');
+    const lay = (s) => s.cards.map((c) => [c.card, c.x, c.y].join(':')).join(' ');
+    const laid = lay(again.state);
+    await sleep(30);
+    for (let i = 0; again.state.phase !== 'gameOver'; i++) {
+      assert(i < 5000, 'the scatter was not cleared');
+      const loose = again.state.cards.find((c) => c.owner == null);
+      if (again.state.phase === 'play' && loose) again.handle('p1', { type: 'game', action: { type: 'grab', card: loose.card } }); else await sleep(2);
+    }
+    assert(kept.length === 1 && !kept[0].daily && kept[0].day === first && kept[0].ms > 0, 'timed, and known by its day, but not a run for the board');
+    again.handle('p1', { type: 'again', day: at(0) });
+    assert.deepStrictEqual([again.state.day, again.state.past, lay(again.state)], [first, true, laid], 'played again, it is still that day\'s scatter');
+    // Today's game asked for as one played again (it is yesterday where the player is, but still today somewhere).
+    const asked = P.create({ players: 1, daily: true, day: at(0), past: true }, ['A']);
+    assert.deepStrictEqual([asked.day, asked.past], [at(0), true]);
+    const day = (d, game) => { const s = (game || P).create({ players: 1, daily: true, day: d }, ['A']); return [s.day, s.past]; };
+    assert.deepStrictEqual(day('2026-12-04'), [at(0), false], 'no day before the first');
+    assert.deepStrictEqual(day('2026-12-05', GAMES.solitaire), [at(0), false], 'and the Solitaire began a day later');
+    assert.deepStrictEqual(day(at(48)), [at(0), false], 'no day to come');
+    assert.deepStrictEqual(day('2026-12-32'), [at(0), false], 'and no day that is not one');
+    assert.deepStrictEqual(day(at(0)), [at(0), false], 'today is today');
+    if (at(-48) >= GAMES.solitaire.since) assert.deepStrictEqual(day(at(-48), GAMES.solitaire), [at(-48), true], 'the day before yesterday\'s deal');
+    const C2 = require('../engine/cards.js'), then = Date.UTC(2027, 2, 10, 15);
+    assert.deepStrictEqual(['2027-01-31', '2027-02-29', '2027-03-08', '2027-03-10', '2027-03-11', '2027-03-12', '2026-12-05'].map((d) => C2.dayFor(d, then, '2026-12-06')),
+      ['2027-01-31', '2027-03-10', '2027-03-08', '2027-03-10', '2027-03-11', '2027-03-10', '2027-03-10'], 'any real day from the first to today, wherever today is');
+    assert.deepStrictEqual(['2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11'].map((d) => C2.pastDay(d, then)), [true, true, false, false], 'a day is past once it is over everywhere');
+  }
+  console.log('daily    ok  board: best per player, ranks, too-fast and old runs refused, restart; which runs count; a second board for the Daily Solitaire; previous days played again, off the board');
 
   // ---------- the board on the real server ----------
   {
@@ -499,12 +534,39 @@ async function main() {
       assert.strictEqual((await board('?game=solitaire')).count, 0);
       assert.strictEqual((await board()).count, 2, 'and the scatter\'s board is as it was');
       cy.ctl.abort();
+      // The day is the date where the player is: the page gives it, the table deals that day's
+      // deal, and that day's board can be asked for. Played again after midnight there, it is the
+      // new day's. A date that is today nowhere gets Greenwich's.
+      {
+        const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString().slice(0, 10);
+        const other = at(14) !== at(0) ? at(14) : at(-12), pid = 'pid-daily-far';
+        const far = await post('/api/create', { gameId: 'solitaire', options: { players: 1, daily: true, day: other } });
+        await post('/api/action', { room: far.code, pid, action: { type: 'join', name: 'Di', key: 'key-di-daily' } });
+        const di = watch(far.code, pid);
+        await post('/api/action', { room: far.code, pid, action: { type: 'start' } });
+        for (let i = 0; !(di.view && di.view.game); i++) { assert(i < 200, 'no deal arrived'); await sleep(20); }
+        assert.strictEqual(di.view.game.day, other, 'dealt the day where the player is');
+        assert.deepStrictEqual([(await board('?game=solitaire&day=' + other)).day, (await board('?day=' + other)).day], [other, other], 'and that day\'s board is the one given');
+        await post('/api/action', { room: far.code, pid, action: { type: 'game', action: { type: 'giveUp' } } });
+        for (let i = 0; di.view.game.phase !== 'gameOver'; i++) { assert(i < 200, 'the deal was not given up'); await sleep(20); }
+        await post('/api/action', { room: far.code, pid, action: { type: 'again', day: at(0) } });
+        for (let i = 0; di.view.game.phase === 'gameOver'; i++) { assert(i < 200, 'no new deal arrived'); await sleep(20); }
+        assert.strictEqual(di.view.game.day, at(0), 'played again on a new day, it is the new day\'s deal');
+        di.ctl.abort();
+        const never = await post('/api/create', { gameId: 'solitaire', options: { players: 1, daily: true, day: '2020-01-01' } });
+        await post('/api/action', { room: never.code, pid, action: { type: 'join', name: 'Di', key: 'key-di-daily' } });
+        const no = watch(never.code, pid);
+        await post('/api/action', { room: never.code, pid, action: { type: 'start' } });
+        for (let i = 0; !(no.view && no.view.game); i++) { assert(i < 200, 'no deal arrived'); await sleep(20); }
+        assert.strictEqual(no.view.game.day, at(0), 'a date that is today nowhere gets the date in Greenwich');
+        no.ctl.abort();
+      }
       ann[2].ctl.abort(); bob[2].ctl.abort();
     } finally { await stop(child); }
     child = await start(18381, { DATA_DIR: dir });
     try { assert.deepStrictEqual((await board()).top.map((e) => e.name), ['Ann', 'Bob'], 'the board is still there after a restart'); } finally { await stop(child); }
   }
-  console.log('daily    ok  server: runs timed by the server, best kept, board listed, kept across a restart; the Daily Solitaire dealt and timed there, with its own board');
+  console.log('daily    ok  server: runs timed by the server, best kept, board listed, kept across a restart; the Daily Solitaire dealt and timed there, with its own board; the day is the player\'s own date');
   console.log('all good');
 }
 

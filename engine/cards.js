@@ -69,5 +69,24 @@
   const lowest = (cards) => cards.reduce((a, b) => (rv(b) < rv(a) ? b : a));
   const highest = (cards) => cards.reduce((a, b) => (rv(b) > rv(a) ? b : a));
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest };
+  // The day a daily game belongs to, as 2026-12-06: the date where the player is, so that the new
+  // one arrives at their own midnight. The page says what the date is there, and it is believed
+  // as far as it could be true: clocks around the world run from twelve hours behind Greenwich to
+  // fourteen ahead, so a date outside that span is not today anywhere. Then, or with no date
+  // given, it is the date in Greenwich.
+  //
+  // A previous day's game can be asked for again, back to the day the game began (`since`): never
+  // a day that has not come yet anywhere.
+  const DAY = /^\d{4}-\d\d-\d\d$/;
+  const dayAt = (now, hours) => new Date((now == null ? Date.now() : now) + hours * 3600000).toISOString().slice(0, 10);
+  const realDay = (day) => { try { return new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) === day; } catch (e) { return false; } };
+  function dayFor(asked, now, since) {
+    if (typeof asked !== 'string' || !DAY.test(asked) || asked > dayAt(now, 14)) return dayAt(now, 0);
+    if (asked >= dayAt(now, -12)) return asked;
+    return since && asked >= since && realDay(asked) ? asked : dayAt(now, 0);
+  }
+  // Is this day over everywhere? A game of such a day is one played again, after the day.
+  const pastDay = (day, now) => typeof day === 'string' && day < dayAt(now, -12);
+
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest, dayFor, pastDay };
 });

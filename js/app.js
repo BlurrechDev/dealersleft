@@ -175,6 +175,7 @@
     res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false }, // the Results page (open: results whose score sheet is showing)
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
+    past: { open: null, shown: 14 }, // the list of previous days on a daily game's page: whose is open, and how many days of it
     conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
@@ -364,10 +365,11 @@
     keepResult(view);
     // A Daily Scatter or Daily Solitaire run has just finished at the server: note which line of the board is ours, and fetch the board.
     const res = view.result;
-    if (res && res.daily && DAILY[res.game] && app.dailyFor !== res.id) {
+    // (A previous day played again is not on its board, but is shown beside it.)
+    if (res && DAILY[res.game] && res.day && (res.daily || (view.game && view.game.past)) && app.dailyFor !== res.id) {
       app.dailyFor = res.id;
-      if (res.board && res.board.improved) store.set(DAILY[res.game].mine, { day: res.day, id: res.id });
-      loadDaily(res.game);
+      if (res.daily && res.board && res.board.improved) store.set(DAILY[res.game].mine, { day: res.day, id: res.id });
+      loadDaily(res.game, res.day);
     }
     if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
     render();
@@ -616,11 +618,14 @@
   // The day's game: with a server it is played at a table of one there, so the server times it and
   // the result can go on the day's board. Without one it is played here and only this device
   // knows the time.
-  function playDaily(id) {
-    const D = DAILY[id], opts = D.opts;
+  function playDaily(id, day) {
+    // The day is the date where the player is, so the new one arrives at their own midnight. A
+    // previous day picked from the list is played again: timed, but off that day's board.
+    const past = !!day && day < UI.localDay();
+    const D = DAILY[id], opts = Object.assign({}, D.opts, past ? { day, past: true } : { day: UI.localDay() });
     app.gameId = id;
     if (!app.server) return startLocal(opts);
-    askName(D.today, 'Play', async () => {
+    askName(past ? `${D.name}, ${dayText(day)}` : D.today, 'Play', async () => {
       if (app.busy) return;
       app.busy = true;
       let code = null;
@@ -637,18 +642,18 @@
         }
       } catch (e) { fail(e); }
       app.busy = false;
-    }, 'Your name and time go on today\u2019s board, where anyone can see them.');
+    }, past ? 'A previous day, played again: your time is kept on this device and does not go on that day\u2019s board.' : 'Your name and time go on today\u2019s board, where anyone can see them.');
   }
 
   // A day's board, as the server last gave it: { day, today, count, top: [{ name, ms, at, id }] }.
-  async function loadDaily(id) {
+  async function loadDaily(id, day) {
     if (!app.server || !DAILY[id]) return;
     try {
-      const data = await (await fetch(id === 'pickup' ? 'api/daily' : 'api/daily?game=' + id)).json();
+      const data = await (await fetch(`api/daily?day=${/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : UI.localDay()}${id === 'pickup' ? '' : '&game=' + id}`)).json();
       if (!data || !Array.isArray(data.top)) return;
       app.boards[id] = data;
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
-    } catch (e) { /* server away: keep what we had */ }
+    } catch (e) { app.boardAsked = null; /* server away: keep what we had */ }
   }
   // Which line of a board is this browser's: the run that set its best time today.
   const dailyMine = (id) => { const m = store.get(DAILY[id].mine, null); return m && typeof m.id === 'string' ? m : null; };
@@ -963,10 +968,18 @@
   }
 
   const dayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const weekdayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
   function dailySheet(id) {
-    const D = DAILY[id], kept = store.get(D.best, null), day = new Date().toISOString().slice(0, 10);
-    const best = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
+    const D = DAILY[id], times = UI.dailyTimes(D.best), day = UI.localDay();
+    const best = times[day] > 0 ? times[day] : 0;
+    // The days before today, back to the first one, newest first: any can be played again.
+    const before = [], since = GAMES[id].since, back = (n) => new Date(Date.parse(day + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+    for (let n = 1; n <= 3660 && back(n) >= since; n++) before.push(back(n));
+    const open = app.past.open === id, shown = before.slice(0, open ? app.past.shown : 0);
+    // The board in hand may be another day's (a previous day just played again, or midnight has
+    // passed with the page open): today's is asked for, once.
+    if (app.server && app.boards[id] && app.boards[id].day !== day && app.boardAsked !== id + day) { app.boardAsked = id + day; loadDaily(id); }
     const d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null, mine = dailyMine(id);
     return h('div', { class: 'sheet' },
       h('h2', null, D.name),
@@ -976,6 +989,16 @@
       !app.server ? null : [
         h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', d && d.count ? h('small', null, `${d.count} Player${d.count === 1 ? '' : 's'}`) : null),
         d && d.count ? UI.boardEl(d, mine && mine.id, 10, id) : h('p', { class: 'hint' }, d ? D.none : 'Loading the board\u2026'),
+      ],
+      !before.length ? null : [
+        h('h3', { class: 'bhead' }, 'Previous Days', h('small', null, plural(before.length, 'Day'))),
+        open ? null : h('div', { class: 'more' }, button('Show Previous Days', () => { app.past = { open: id, shown: 14 }; render(); }, 'small')),
+        open ? h('p', { class: 'hint' }, 'Any earlier day can be played again. Your best time on each is kept on this device; it does not go on that day\u2019s board.') : null,
+        open ? h('ul', { class: 'pdays' }, shown.map((past) => h('li', null,
+          h('button', { type: 'button', class: 'pday', onclick: () => playDaily(id, past) },
+            h('span', { class: 'pdate' }, weekdayText(past)),
+            times[past] > 0 ? h('span', { class: 'ptime' }, id === 'pickup' ? `${(times[past] / 1000).toFixed(1)} Seconds` : UI.dayTime(times[past])) : h('span', { class: 'pnone' }, 'Not Played'))))) : null,
+        open && shown.length < before.length ? h('div', { class: 'more' }, button('Show Earlier Days', () => { app.past.shown += 28; render(); }, 'small')) : null,
       ]);
   }
 

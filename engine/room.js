@@ -50,17 +50,91 @@
 
   // Names are free text shown to strangers at public tables, so keep them short, printable and civil:
   // letters, digits, emoji and a little punctuation only (which also leaves no room for a web address),
-  // and a name built on one of a few strong words is dropped for the default.
+  // and a name built on a slur or one of a few strong words is dropped for the default.
   let PRINTABLE;
   try { PRINTABLE = new RegExp("[^\\p{L}\\p{N}\\p{Extended_Pictographic} '_!-]", 'gu'); } catch (e) { PRINTABLE = /[^A-Za-z0-9 '_!-]/g; }
-  const RUDE = /fuck|shit|cunt|nigg|fagg|retard|rapist|nazi|hitler|kike|wank|twat|bitch|whore|slut|pussy|penis|vagina|porn|paedo/;
-  const LOOKALIKE = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '!': 'i' };
+
+  // The check reads a name the way a person would, not the way it is typed. Before looking for a
+  // word it undoes the usual dodges: accents ("nïgger"), letters from other alphabets and symbols
+  // that look like ours, digits for letters ("n1gg3r"), letters said twice or ten times, spaces
+  // and dots between the letters, and a star in place of a letter ("f*ck").
+  //
+  // PART: found anywhere in the name. WHOLE: only as a word of the name, or as the whole name with
+  // its spaces taken out, because it sits inside innocent ones (Montenegro, raccoon, Pakistan).
+  // WORD: only as a word of the name (Hancock, grape, and "Ana L" is not "anal").
+  // INNOCENT: words that hold one of the PART words and are let through when they stand alone.
+  const PART = ('fuck phuck shit cunt nigg nlgg nygg nibba niglet nignog kneegrow ngger fagg retard rapist nazi hitler kike wank twat bitch btch biatch '
+    + 'whore slut pussy penis vagina porno pornhub pornstar paedo pedophil pedofil chink gook wetback beaner towelhead raghead jigaboo golliwog '
+    + 'tranny trannie shemale spastic mongoloid kaffir redskin chingchong zipperhead asshol arsehol dickhead cocksuck blowjob handjob dildo jizz '
+    + 'cumshot bukkake molest incest siegheil sieghail holocaust whitepower killyourself hangyourself').split(' ');
+  const WHOLE = ('nig nigs niga nigas nigah niger nigers nigr nggr negro negros negroes coon coons spic spics spick paki pakis wog wogs gypo gyppo '
+    + 'pikey pikeys jap japs injun squaw homo homos fag fags lesbo tard spaz').split(' ');
+  const WORD = 'nonce pedo pedos rape rapey cock cocks cum tits anal anus porn fck fuk fuc fuq fux fcuk fking fuking phuk kys'.split(' ');
+  const STARRED = 'fuck shit cunt nigg fagg bitch whore slut twat wank'.split(' '); // also caught with a star for the letters in the middle
+  const INNOCENT = new Set(('therapist therapists trappist scunthorpe nazir nazira nazim nazima nazia nazish nazif nazifa nazik nazih benazir ignazio '
+    + 'ignazia ashkenazi ashkenazim kikelomo swank swanky penistone pussycat dildora harshit harshita akshit akshita rakshit rakshita lakshit '
+    + 'lakshita darshit darshita dishita nishita rishit rishita ishita ashita kshitij shital yoshito toshito shittu yamashita kinoshita morishita '
+    + 'matsushita miyashita takeshita iwashita shiite shiites shiitake shitake').split(' '));
+  const stretch = (w) => w.replace(/[a-z]/g, '$&+'); // each letter as often as you like: "fuuuck"
+  const starred = (w) => {
+    const out = [];
+    for (let i = 1; i < w.length - 1; i++) for (let j = i; j < w.length - 1; j++) out.push(stretch(w.slice(0, i)) + '\\*+' + stretch(w.slice(j + 1)));
+    return out;
+  };
+  // (One word needs care: it is in "sweetwater", "nightwatch" and "Matt Watson".)
+  const RUDE_PART = new RegExp(PART.map((w) => (w === 'twat' ? 't+w+a+t(?!t*(?:e+r|c+h|s+o+n|t+s|k+i+n))' : stretch(w))).concat(...STARRED.map(starred)).join('|'));
+  const RUDE_WHOLE = new RegExp('^(?:' + WHOLE.map(stretch).join('|') + '|kkk|n\\*{2,}g*(?:e?r|a|ah)s?)$');
+  const RUDE_WORD = new RegExp('^(?:' + WORD.map(stretch).join('|') + ')$');
+  // Wishing harm on a kind of people, whichever way round it is put.
+  const PEOPLE = '(?:jew|black|gay|muslim|islam|arab|asian|white|wom[ae]n|trans|mexican|indian|african|chinese|lesbian|queer|christian|hindu|sikh)';
+  const HATE = new RegExp('(?:kill|gas|hate|burn|hang|lynch|rape|deathto)(?:the|all|every)?' + PEOPLE + '|' + PEOPLE + 's?(?:killer|hater|basher|slayer)');
+  // What looks like one of our letters: other alphabets, small capitals, lettered emoji, symbols.
+  const ALIKE = {}, SYMBOL = {};
+  for (const [to, from] of [['a', 'аαᴀ\u{1F170}'], ['b', 'вβʙ\u{1F171}'], ['c', 'сϲᴄ'], ['d', 'ԁᴅđ'], ['e', 'еεᴇ'], ['f', 'ꜰ'], ['g', 'ɢ'], ['h', 'нһʜ'],
+    ['i', 'іιıɪ'], ['j', 'јᴊ'], ['k', 'кκᴋ'], ['l', 'ӏʟł'], ['m', 'мᴍ'], ['n', 'ɴηпи'], ['o', 'оοᴏ\u{1F17E}ø'], ['p', 'рρᴘ\u{1F17F}'], ['q', 'ǫ'], ['r', 'гяʀ'],
+    ['s', 'ѕꜱ'], ['t', 'тτᴛ'], ['u', 'υᴜцµ'], ['v', 'νᴠ'], ['w', 'ᴡшω'], ['x', 'хχ'], ['y', 'уγʏ'], ['z', 'ᴢ']]) for (const ch of from) ALIKE[ch] = to;
+  for (const [ch, to] of Object.entries({ 0: 'o', 2: 'z', 3: 'e', 4: 'a', 5: 's', 6: 'g', 7: 't', 8: 'b', 9: 'g', '@': 'a', $: 's', '!': 'i', '+': 't', '€': 'e' })) SYMBOL[ch] = to;
+
+  // The name spelt out in plain letters, three ways: a 1 read as an i, a 1 read as an l, and the
+  // digits read as digits. Words are kept apart by a space; a star stands for a missing letter.
+  function spellings(raw) {
+    let s = raw;
+    if (s.normalize) s = s.normalize('NFKD').replace(/[̀-ͯ]/g, '');
+    s = s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[A-Za-z]+/g, (w) => (INNOCENT.has(w.toLowerCase()) ? ' ' : w)).toLowerCase();
+    const chars = Array.from(s), stands = (c) => c === '1' || SYMBOL[c] !== undefined;
+    // Digits and symbols after the last letter are read as letters only when there is just one of
+    // them: "naz1" is a word, but "Josh17" is Josh and a number, not something ending in "it".
+    let last = -1;
+    chars.forEach((c, i) => { if ((c >= 'a' && c <= 'z') || ALIKE[c]) last = i; });
+    const tail = chars.slice(last + 1).filter(stands).length;
+    const spell = (one, digits) => chars.map((c, i) => {
+      if (c >= 'a' && c <= 'z') return c;
+      if (ALIKE[c]) return ALIKE[c];
+      if (stands(c)) return (i > last && tail > 1) || (!digits && c >= '0' && c <= '9') ? ' ' : c === '1' ? one : SYMBOL[c];
+      if (c === '*' || c === '#') return '*';
+      return /[\s_'-]/.test(c) ? ' ' : '';
+    }).join('');
+    return [spell('i', true), spell('l', true), spell('', false)];
+  }
+  function rude(raw) {
+    if (/14\D{0,2}88/.test(raw)) return true; // a number that is a slogan
+    const bare = (w) => w.replace(/^x+|x+$/g, ''); // "xXnameXx"
+    for (const spelt of spellings(raw)) {
+      const words = spelt.split(' ').filter(Boolean), all = words.join('');
+      // Letters spaced out are read as one word ("f u c k", "sh it"), but two proper words side by
+      // side are not run together: "Josh Itch" and "Glenn Iggy" are what they say.
+      const run = words.reduce((sofar, w, i) => sofar + (i && w.length >= 4 && words[i - 1].length >= 4 ? '|' : '') + w, '');
+      if (RUDE_PART.test(run) || HATE.test(all) || RUDE_WHOLE.test(bare(all))) return true;
+      for (const w of words) if (RUDE_WHOLE.test(bare(w)) || RUDE_WORD.test(bare(w))) return true;
+    }
+    return false;
+  }
   function cleanName(name) {
-    let s = String(name || '');
+    let s = String(name || '').slice(0, 200);
     if (s.normalize) s = s.normalize('NFKC');
-    s = Array.from(s.replace(PRINTABLE, ' ').replace(/\s+/g, ' ').trim()).slice(0, 16).join('').trim();
-    const plain = s.toLowerCase().replace(/[013457!]/g, (c) => LOOKALIKE[c]).replace(/[^a-z]/g, '');
-    return RUDE.test(plain) ? '' : s;
+    const shown = Array.from(s.replace(PRINTABLE, ' ').replace(/\s+/g, ' ').trim()).slice(0, 16).join('').trim();
+    // As typed (where a star is still a star) and as it would be shown (where one has become a gap).
+    return rude(s) || rude(shown) ? '' : shown;
   }
 
   // What each game's final state says about how it ended. low: the lowest score wins.
@@ -339,6 +413,9 @@
         case 'again':
           hostOnly();
           if (!this.state || this.state.phase !== 'gameOver') throw new Error('The game is still going');
+          // A daily game played again after the player's midnight is the new day's (but a previous
+          // day's game, picked out to play again, stays that day's).
+          if (this.options && this.options.daily && !this.state.past && typeof a.day === 'string' && a.day.length <= 10) this.options = Object.assign({}, this.options, { day: a.day });
           this.start();
           break;
         case 'lobby': hostOnly(); this.toLobby(); break;
@@ -627,9 +704,10 @@
         r.rounds = rounds.length >= 2 && rounds.length <= SHEET_MAX ? rounds.map((x) => x.slice()) : null;
         // A Daily Scatter or Daily Solitaire run counts for the day's board when it was played
         // here, on the server's clock, by one person from the first card to the last (and, for
-        // Solitaire, came out: only then is there a time).
+        // Solitaire, came out: only then is there a time). A previous day's game played again
+        // does not: the board is for those who played on the day.
         const one = this.seats[0];
-        r.daily = !!(this.hosted && (this.gameId === 'pickup' || this.gameId === 'solitaire') && s.opts.daily && s.n === 1 && s.day && r.ms > 0 && one && one.kind === 'human' && !one.helped);
+        r.daily = !!(this.hosted && (this.gameId === 'pickup' || this.gameId === 'solitaire') && s.opts.daily && s.n === 1 && s.day && !s.past && r.ms > 0 && one && one.kind === 'human' && !one.helped);
         this.result = r;
         this.onResult(r, this);
       } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }

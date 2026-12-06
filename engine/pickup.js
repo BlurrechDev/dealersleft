@@ -23,6 +23,8 @@
     if (!PACE[o.pace]) o.pace = 'normal';
     o.mystery = o.mystery === true && o.players > 1; // alone it is a race against the clock, not for points
     o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
+    if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
+    if (!(o.daily && o.past === true)) delete o.past;           // a previous day's scatter, played again: it stays off that day's board
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -34,8 +36,9 @@
   const worth = (opts, c) => (c.down ? c.worth : value(opts, c.card));
   const round1 = (x) => Math.round(x * 10) / 10;
 
-  // The day a daily scatter belongs to (by the clock in Greenwich, so it is the same everywhere).
-  const today = () => new Date().toISOString().slice(0, 10);
+  // The day a daily scatter belongs to when the page has not said: the date in Greenwich.
+  const today = () => C.dayFor();
+  const DAILY_SINCE = '2026-12-05'; // the first Daily Scatter: previous days can be played again back to here
   function hash(text) { // a number from a string, to seed the day's scatter
     let x = 2166136261;
     for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
@@ -73,8 +76,9 @@
     const s = {
       game: 'pickup', opts, names: names.slice(), n: names.length, rng: rng || Math.random,
       roundNo: 1, scores: names.map(() => 0), seq: 0, log: [], winners: null,
-      day: opts.daily ? today() : null,
+      day: opts.daily ? C.dayFor(opts.day, null, DAILY_SINCE) : null,
     };
+    s.past = !!s.day && (opts.past === true || C.pastDay(s.day));
     scatter(s);
     return s;
   }
@@ -155,7 +159,7 @@
     for (const c of mine) if (c.down) bonus[c.card] = c.worth;
     return {
       game: 'pickup', phase: s.phase, deal: s.deal, roundNo: s.roundNo, rounds: s.opts.rounds, scoring: s.opts.scoring,
-      mystery: s.opts.mystery, day: s.day,
+      mystery: s.opts.mystery, day: s.day, past: !!s.past,
       cards: s.cards.filter((c) => c.owner == null).map((c) => {
         const o = { card: c.card, i: c.i, x: c.x, y: c.y, r: c.r, mx: c.mx, my: c.my };
         if (c.down) o.down = true;
@@ -170,6 +174,6 @@
 
   return {
     id: 'pickup', name: '52 Pickup', realtime: true, defaults, normalise, seats, create, act, advance, next, pending, view, bot, botDelay,
-    value, total, today, MYSTERY, THROW_MS,
+    value, total, today, since: DAILY_SINCE, MYSTERY, THROW_MS,
   };
 });

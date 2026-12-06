@@ -690,6 +690,12 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dboard .bname i { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 7px; padding: 0 6px; border-radius: 8px; background: var(--gold); color: #1d1608; }
 .dboard .bt { flex: none; color: var(--muted); }
 .dboard li.me, .dboard li.me .bt { color: var(--gold); font-weight: 700; }
+.pdays { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 6px; }
+.pday { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, .04); color: inherit; font: inherit; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pday:hover, .pday:focus-visible { border-color: var(--gold); }
+.pday .pdate { font-weight: 600; }
+.pday .ptime { color: var(--gold); font-weight: 700; }
+.pday .pnone { color: var(--muted); font-size: 13px; }
 
 /* Shed, at the end: what the Shed was left with, the face-down cards turning over one by one */
 .sleft { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 12px; }

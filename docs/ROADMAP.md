@@ -82,6 +82,23 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       further changes, and goes if they are undone. It also shows over the table if the game
       starts before it is read. Tried with a second player over the API; `test/room.js` covers
       the refusal at a public table and the change at a private one.
+- [x] **Previous days can be played again, 6 December 2026.** Each daily game lists the days
+      before today back to its first, with this device's best time on each; a day played again
+      is timed but stays off that day's board. And a test now pins the deal and scatter of
+      known days, so a change to the code that makes them cannot slip through.
+- [x] **The daily games go by the player's own date, 6 December 2026.** The Daily Solitaire
+      and the Daily Scatter changed at midnight in Greenwich: seven in the evening in New York,
+      eleven in the morning in Sydney, one in the morning in a British summer. Now the page
+      says what the date is where it is, the server deals that day's game if the date could be
+      true somewhere on Earth, and the board shown is that date's.
+- [x] **A stronger name filter, 6 December 2026.** Names built on a slur or a strong word were
+      already replaced by "Player", but only when typed plainly. The check (`cleanName` in
+      `engine/room.js`) now reads a name the way a person would: accents, look-alike letters
+      from other alphabets, digits and symbols for letters, stretched spellings, spaced-out
+      letters and a star for a letter are all undone first, and the list is longer (racial and
+      other slurs, slogans). Words that sit inside innocent names are matched only as whole
+      words, and a short list of real names is let through (Scunthorpe, Nazir, Ishita). No list
+      catches everything: the way to remove a name that gets through is in DEPLOY.md.
 - [x] **Who is playing, and a drop-down for the game, 6 December 2026.** Each game's tile says
       how many people are playing it against the computer as well as how many tables are open,
       so a hundred people playing alone no longer look like nobody. The page says so to the

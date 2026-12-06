@@ -23,6 +23,20 @@ async function main() {
   assert(!/[./:]/.test(cleanName('go to www.spam.com/now')), 'no room for a web address');
   assert.strictEqual(cleanName('sh1thead'), '', 'look-alike digits do not get a rude name through');
   assert.strictEqual(cleanName('Dick'), 'Dick', 'ordinary names survive');
+  // A name built on a slur or a strong word is dropped, however it is dressed up...
+  for (const bad of ['nigger', 'Nigga', 'n1gg3r', 'N I G G E R', 'n.i.g.g.e.r', 'niiiggggger', 'nïggér', 'nіgger' /* a Cyrillic i */, 'ɴɪɢɢᴇʀ', 'ｎｉｇｇｅｒ', '𝓷𝓲𝓰𝓰𝓮𝓻', 'ⓝⓘⓖⓖⓐ',
+    'n*gger', 'n**ga', 'n****r', 'ni🅱🅱a', 'xXnigaXx', 'niga99', 'ni99er', 'nlgger', 'ni gger', 'nig ger', 'n i g a', 'sand nigger', 'kneegrow', 'negro',
+    'f*ck', 'f**k', 'fu ck', 'fuuuuck', 'fck', 'sh!t', '5h1t', 'sh17head', 'b1tch', 'c0ck', 'c*nt', 'c u n t', 'wh0re', '$lut', 'f@ggot', 'fag', 'f4g', 'twat', 'twats', 'big twat',
+    'TheRapist', 'the rapist', 'naz1', 'h1tl3r', 'k1k3', 'sp1c', 'p4k1', 'c00n', 'chink', 'tranny', 'retard', 'pedo', 'nonce', 'rape', 'kkk', 'KYS',
+    'Bob1488', '14/88', 'gas the jews', 'kill jews', 'ihatewomen', 'gaybasher']) assert.strictEqual(cleanName(bad), '', 'dropped: ' + bad);
+  // ...and the names of real people and places that happen to hold one are not.
+  for (const good of ['Nigel', 'Nigella', 'Nigeria', 'Hancock', 'Peacock', 'Cockburn', 'Montenegro', 'Raccoon', 'Pakistan', 'Japan', 'Spice', 'Grape', 'Homer', 'Analyst', 'Cumbria',
+    'Titus', 'Fukuda', 'Essex', 'Scunthorpe', 'Therapist', 'Trappist', 'Rapper', 'Nazir', 'Benazir', 'Ignazio', 'Ashkenazi', 'Ishita', 'Harshit123', 'Yamashita', 'Shiitake', 'Siriporn',
+    'Kikelomo', 'Dildora', 'Swanky', 'Sweetwater', 'Nightwatch', 'Matt Watson', 'Kat Watts', 'Josh17', 'Ash17', 'Trish 17', 'Josh Itch', 'Glenn Iggy', 'Anna L', 'Ana L', 'Fu K',
+    'Knight', 'Bigger', 'Ginger', 'Trigger', 'Jungkook', 'Bassett', 'Никита', '田中', 'J.F.K.', 'A.J. Smith', 'C#Dev', 'Hi!!', 'Player 2', 'xXSlayerXx', 'Bob1975', 'Agent47',
+    'M1ke', 'L33t', 'Sp4rky', 'Sh1rley', 'Björk', 'Łukasz', 'Søren', 'Αλέξης', 'Игорь', 'Ash-Tray', 'Reggie', 'Maggie', 'Ziggy', 'Negroni', 'Jagger']) {
+    assert.notStrictEqual(cleanName(good), '', 'kept: ' + good);
+  }
   assert.strictEqual(Array.from(cleanName('a'.repeat(40))).length, 16);
   console.log('names    ok');
 

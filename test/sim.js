@@ -1413,11 +1413,33 @@ function run(game, s, check) {
     assert.notStrictEqual(lay(S.create({}, ['C'], C.seeded(1))), lay(a), 'an ordinary deal is not the daily one');
     assert.deepStrictEqual(S.shared({ daily: true, players: 1 }), { daily: true, players: 1 }, 'the day\'s deal keeps its table of one');
     assert.strictEqual(S.shared({ players: 1 }).players, 2);
+    // The day is the date where the player is: the page says what it is there, and is believed as
+    // far as it could be true (clocks run from 12 hours behind Greenwich to 14 ahead).
+    {
+      const late = Date.UTC(2026, 11, 6, 23, 30), early = Date.UTC(2026, 11, 6, 9, 0);
+      assert.strictEqual(C.dayFor(undefined, late), '2026-12-06', 'with nothing said, the date in Greenwich');
+      assert.strictEqual(C.dayFor('2026-12-07', late), '2026-12-07', 'half past eleven at night in Greenwich is already tomorrow in Sydney');
+      assert.strictEqual(C.dayFor('2026-12-05', late), '2026-12-06', 'and by then nowhere is still on yesterday');
+      assert.strictEqual(C.dayFor('2026-12-08', late), '2026-12-06', 'nor on the day after tomorrow');
+      assert.strictEqual(C.dayFor('2026-12-05', early), '2026-12-05', 'nine in the morning in Greenwich is still yesterday in Hawaii');
+      assert.strictEqual(C.dayFor('2026-12-07', early), '2026-12-06', 'and nowhere is on tomorrow yet');
+      for (const odd of ['rubbish', '2026-12-6', '2026-12-06T00:00', 20261206, null, {}]) assert.strictEqual(C.dayFor(odd, late), '2026-12-06', 'a date that is not one: ' + odd);
+      const at = (hours) => new Date(Date.now() + hours * 3600000).toISOString().slice(0, 10);
+      const other = at(14) !== at(0) ? at(14) : at(-12); // a date that is today somewhere, but not in Greenwich
+      const there = S.create({ daily: true, day: other }, ['A']), here = S.create({ daily: true }, ['A']);
+      assert.deepStrictEqual([there.day, here.day], [other, S.today()]);
+      assert.notStrictEqual(lay(there), lay(here), 'the deal of the day where the player is');
+      assert.strictEqual(lay(S.create({ daily: true, day: other }, ['B'])), lay(there), 'the same for everyone on that date');
+      assert.strictEqual(S.create({ daily: true, day: '2020-01-01' }, ['A']).day, S.today(), 'a day that is today nowhere is not dealt');
+      assert.deepStrictEqual([S.create({ day: other }, ['A']).day, S.create({ day: other }, ['A']).opts.day], [null, undefined], 'a date means nothing to an ordinary deal');
+      const scatter = pickup.create({ players: 1, daily: true, day: other }, ['A']);
+      assert.deepStrictEqual([scatter.day, pickup.create({ players: 1, daily: true, day: 'x' }, ['A']).day, pickup.create({ players: 1, day: other }, ['A']).day], [other, pickup.today(), null], 'and the same for the scatter');
+    }
     // Every day's deal is a whole pack, differs from the last, and comes out: the computer gets
     // it out within a few goes, playing by the rules like anyone else.
     const RealDate = Date;
     const on = (day, f) => {
-      global.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(day + 'T12:00:00Z'); } };
+      global.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(day + 'T12:00:00Z'); } static now() { return RealDate.parse(day + 'T12:00:00Z'); } };
       try { return f(); } finally { global.Date = RealDate; }
     };
     const out = (day) => {
@@ -1438,6 +1460,23 @@ function run(game, s, check) {
     // The computer's game is the same game twice when its choices are made from the same seed.
     const line = (seed) => { const x = S.create({ daily: true }, ['A']), chance = C.seeded(seed), moves = []; for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); } return JSON.stringify(moves); };
     assert.strictEqual(line(7), line(7));
+    // The days' games are pinned. They are made from the date by this code, so a change to the
+    // shuffle, the numbers drawn from a date, the computer's Solitaire or the way a scatter is
+    // laid out would quietly give people different cards on the same day, part-way through it,
+    // and make a previous day played again a different game from the one on its board. If this
+    // fails, the change has altered the daily games: put it right, or (knowing every day's game
+    // changes, past ones too) work the marks out again.
+    {
+      const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+      const deals = { '2026-12-06': '12ae5776132cf493', '2026-12-07': 'b0bb43579df9ee71', '2026-12-25': '5c260ebdbd8eeec7', '2027-01-01': 'f74028713a470ac7', '2027-06-15': '6499ede4d2830b3d', '2028-02-29': 'c60047b3ead85f27' };
+      for (const day of Object.keys(deals)) assert.strictEqual(mark(S.dailyDeck(day)), deals[day], `the Daily Solitaire for ${day} is no longer the deal it was`);
+      assert.strictEqual(S.dailyDeck('2026-12-06').slice(0, 8).join(' '), '5H KS 5C 8D QD 4S JH AD');
+      // A scatter is where each card lies, to the thousandth (finer than that is the arithmetic of the machine).
+      const laid = (day) => pickup.create({ players: 1, daily: true, day }, ['A']).cards.map((c) => [c.card, c.i, Math.round(c.x * 1000), Math.round(c.y * 1000), Math.round(c.r * 1000)]);
+      const scatters = { '2026-12-05': 'c2345b47c6f63e87', '2026-12-06': 'a4558dde23913d86' };
+      for (const day of Object.keys(scatters)) assert.strictEqual(mark(laid(day)), scatters[day], `the Daily Scatter for ${day} is no longer laid out as it was`);
+    }
+    console.log('daily    ok  pinned: known days still give the deal and the scatter they always did');
     console.log(`solitaire ok  daily deal: the same for everyone, new each day, always one that comes out (the computer needed ${days.map((d) => d.go).join(', ')} goes)`);
   }
 }

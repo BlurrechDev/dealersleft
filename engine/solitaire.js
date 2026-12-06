@@ -28,6 +28,8 @@
     o.passes = [0, 1, 3].includes(o.passes) ? o.passes : 0; // times through the stock; 0 is as often as you like
     o.daily = o.daily === true; // the day's deal: one player, and the same rules for everyone
     if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; }
+    if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
+    if (!(o.daily && o.past === true)) delete o.past;           // a previous day's deal, played again: it stays off that day's board
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -54,13 +56,13 @@
 
   function create(opts, names, rng) {
     opts = normalise(opts);
-    const n = opts.players, day = opts.daily ? today() : null;
+    const n = opts.players, day = opts.daily ? C.dayFor(opts.day, null, DAILY_SINCE) : null;
     const deck = day ? dailyDeck(day) : C.shuffle(C.deck(), rng || Math.random);
     return {
       game: 'solitaire', opts, names: names.slice(0, n), n,
       boards: Array.from({ length: n }, () => board(deck)), // the same deal for everyone
       // Alone, the clock starts with the first move; a race starts with the deal.
-      t0: n > 1 ? Date.now() : null, ms: null, day,
+      t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
       deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
     };
   }
@@ -301,8 +303,9 @@
     return { type: 'draw' };
   }
 
-  // The day a daily deal belongs to (by the clock in Greenwich, so it is the same everywhere).
-  const today = () => new Date().toISOString().slice(0, 10);
+  // The day a daily deal belongs to when the page has not said: the date in Greenwich.
+  const today = () => C.dayFor();
+  const DAILY_SINCE = '2026-12-06'; // the first Daily Solitaire: previous days can be played again back to here
   function hash(text) { // a number from a string, to seed the day's shuffle
     let x = 2166136261;
     for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
@@ -352,7 +355,7 @@
     const b = s.boards[seat] || null;
     const v = {
       game: 'solitaire', phase: s.phase, deal: s.deal, n: s.n, draw: s.opts.draw, passLimit: s.opts.passes,
-      t0: s.t0, ms: s.ms, day: s.day || null, opts: s.opts, winners: s.winners, log: s.log,
+      t0: s.t0, ms: s.ms, day: s.day || null, past: !!s.past, opts: s.opts, winners: s.winners, log: s.log,
       race: s.boards.map((x) => ({ home: homeCount(x), found: SUITS.map((suit) => x.found[suit].length), down: faceDown(x), moves: x.moves, out: x.out, ms: x.ms, at: x.homeAt || 0 })),
       tab: null,
     };
@@ -369,6 +372,6 @@
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, dailyDeck,
+    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck,
   };
 });
