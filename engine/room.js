@@ -148,7 +148,7 @@
     }
     close() {
       this.closed = true;
-      clearTimeout(this.timer); clearTimeout(this.afk);
+      clearTimeout(this.timer); clearTimeout(this.afk); clearTimeout(this.windowTimer);
       for (const i in this.hands) clearTimeout(this.hands[i]);
       this.timer = this.afk = null; this.hands = {}; this.state = null;
       this.onUpdate(this);
@@ -479,9 +479,29 @@
       this.changed();
     }
 
+    // A window the game has opened for a set time (in Shed, the ten seconds in which a missed go may
+    // be challenged). It runs alongside the players' own moves, and its length is the same whatever
+    // the speed of the computer players.
+    watch() {
+      const g = this.game, s = this.state;
+      const w = s && g.timed ? g.timed(s) : null;
+      if (this.windowTimer && (!w || w.id !== this.windowId)) { clearTimeout(this.windowTimer); this.windowTimer = null; }
+      if (!w) { this.windowId = null; this.windowAt = null; return; }
+      if (this.windowTimer) return;
+      this.windowId = w.id; this.windowAt = Date.now() + this.wait(w.ms);
+      this.windowTimer = setTimeout(() => {
+        this.windowTimer = null;
+        const now = this.state === s ? g.timed(s) : null;
+        if (now && now.id === w.id) g.timeUp(s);
+        this.changed();
+      }, this.wait(w.ms));
+      if (this.windowTimer.unref) this.windowTimer.unref();
+    }
+
     changed() {
       if (this.closed) return;
       this.sync();
+      this.watch();
       this.tick();
       this.record();
       this.onUpdate(this);
@@ -584,6 +604,7 @@
         })),
         notices: this.notices.slice(-6),
         clock, nextIn: this.nextAt ? Math.max(0, this.nextAt - now) : null,
+        windowIn: this.windowAt && this.windowTimer ? Math.max(0, this.windowAt - now) : null,
         started: !!this.state, result: this.result,
         // For a player who is back: what the computer played for them, newest last.
         missed: mine && mine.wasAway && (mine.status || 'here') === 'here' && mine.missed && this.state

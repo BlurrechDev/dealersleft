@@ -35,9 +35,15 @@
       { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', "Dealer's Left Leads Any Card"]] },
       { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['anytime', 'At Any Time']] },
       { key: 'safeFirstTrick', label: 'First Trick', choices: [[true, 'No Penalty Cards'], [false, 'Anything Goes']] },
-      { key: 'passMode', label: 'Passing', choices: [['rotate4', 'Left, Right, Across, Hold'], ['rotate3', 'Left, Right, Across'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['across', 'Always Across'], ['none', 'No Passing']] },
+      { key: 'passMode', label: 'Passing', when: (o) => o.players !== 3,
+        choices: [['rotate4', 'Left, Right, Across, Hold'], ['rotate3h', 'Left, Right, Hold'], ['rotate3', 'Left, Right, Across'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['across', 'Always Across'], ['none', 'No Passing']],
+        hint: 'The direction changes each hand, in the order shown. Hold means a hand with no passing.' },
+      // With three players nobody sits across the table.
+      { key: 'passMode', label: 'Passing', when: (o) => o.players === 3,
+        choices: [['rotate4', 'Left, Right, Hold'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['none', 'No Passing']],
+        hint: 'The direction changes each hand, in the order shown. Hold means a hand with no passing.' },
       { key: 'passCount', label: 'Cards Passed', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
-      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13'], [true, 'Q♠ 13, K♠ 10, A♠ 7']] },
+      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13 Only'], [true, 'Q♠ 13, K♠ 10, A♠ 7']] },
       { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
       { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points']] },
     ],
@@ -54,6 +60,8 @@
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
       { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']] },
+      { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
+        hint: 'A blind side bet. Before the cards are dealt the dealer may put a chip on one of four corners, one for each Ace, and the others may match it. A bettor dealt that Ace takes everything on its corner; otherwise the chips stay.' },
     ],
     shed: [
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
@@ -62,10 +70,13 @@
       { key: 'three', label: 'Threes', choices: [['power', 'Copy the Card Beneath and What It Does'], ['value', 'Copy the Card Beneath Only'], ['none', 'Ordinary']] },
       { key: 'seven', label: 'Sevens', choices: [[true, 'Next Player Goes 7 or Lower'], [false, 'Ordinary']] },
       { key: 'eight', label: 'Eights', choices: [[true, 'Next Player Misses a Go'], [false, 'Ordinary']] },
+      { key: 'challenge', label: 'Challenging a Missed Go', choices: [[true, 'Ten Seconds to Answer With an 8'], [false, 'No Challenge']], when: (o) => o.eight,
+        hint: 'A player made to miss a go has ten seconds to play an 8 of their own, or a 3 where 3s copy what a card does. The miss then passes on to the next player, who may challenge it in turn.' },
       { key: 'jack', label: 'Jacks', choices: [[true, 'Change Direction'], [false, 'Ordinary']] },
       { key: 'stack', label: 'Several Eights or Jacks Together', choices: [[true, 'Each One Counts'], [false, 'Count Once']], when: (o) => o.eight || o.jack },
       { key: 'burnAgain', label: 'After a Burn', choices: [[true, 'Same Player Goes Again'], [false, 'Next Player']] },
-      { key: 'threeBurn', label: 'Threes in Four of a Kind', choices: [[false, 'Do Not Count'], [true, 'Count as the Card Copied']], when: (o) => o.three !== 'none' },
+      { key: 'threeBurn', label: 'Threes in Four of a Kind', choices: [[false, 'Break It Up'], [true, 'Count as the Card Copied']], when: (o) => o.three !== 'none',
+        hint: 'Break It Up: the pile only burns for four of the same card played one straight after another, with no 3 before, after or between them counting.' },
       { key: 'swap', label: 'Swapping Before Play', choices: [[true, 'On'], [false, 'Off']] },
       { key: 'first', label: 'First to Play', choices: [['left', "Dealer's Left"], ['lowest', 'Lowest Card']] },
       { key: 'takeUp', label: 'Stuck on Face-Up Cards', choices: [[true, 'Take the Pile and the Cards Tried'], [false, 'Take the Pile Only']] },
@@ -97,10 +108,20 @@
   };
 
   const saved = store.get('opts', {});
+  // Once, for rules saved before the Queen of Spades became the only spade penalty by default:
+  // a Custom set of Hearts rules made from the old British preset drops the K♠ and A♠ penalties.
+  if (store.get('optsV', 0) < 2) {
+    if (saved.hearts && saved.hearts.spades === true) { saved.hearts.spades = false; store.set('opts', saved); }
+    store.set('optsV', 2);
+  }
   const app = {
     name: store.get('name', ''),
     gameId: GAMES[store.get('game')] ? store.get('game') : 'hearts',
-    opts: Object.fromEntries(Object.keys(GAMES).map((id) => [id, Object.assign({}, GAMES[id].defaults, saved[id])])),
+    // A saved preset is taken afresh from the game, so a preset that changes reaches everyone using it.
+    opts: Object.fromEntries(Object.keys(GAMES).map((id) => {
+      const mine = saved[id] || {}, preset = GAMES[id].PRESETS && GAMES[id].PRESETS[mine.style];
+      return [id, Object.assign({}, GAMES[id].defaults, mine, preset || null)];
+    })),
     bots: store.get('bots', 4),
     quick: store.get('quick', false),
     page: 'home', // 'home' (choose a game), 'game' (join a table or start one), 'new' (rules for a new game) or 'results'
@@ -109,6 +130,8 @@
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
     conn: null, view: null, server: null, rooms: [], joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
+    // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
+    prefs: { highFirst: store.get('highFirst', false) === true, sound: store.get('sound', true) !== false },
   };
 
   // ---------- options ----------
@@ -118,10 +141,14 @@
   function applyOption(gameId, opts, key, value) {
     const next = Object.assign({}, opts, { [key]: value });
     const presets = GAMES[gameId].PRESETS;
+    // Three-player Hearts has no passing across: the pattern chosen becomes the same one without it.
+    const fit = (o) => { if (gameId === 'hearts' && o.players === 3 && CT.hearts.THREE_PASS[o.passMode]) o.passMode = CT.hearts.THREE_PASS[o.passMode]; return o; };
     if (!presets) return next;
-    if (key === 'style') return presets[value] ? Object.assign(next, presets[value]) : next;
+    if (key === 'style') return fit(presets[value] ? Object.assign(next, presets[value]) : next);
     const keys = Object.keys(Object.values(presets)[0]);
-    if (keys.includes(key)) {
+    const was = next.passMode;
+    fit(next);
+    if (keys.includes(key) || next.passMode !== was) {
       const match = Object.keys(presets).find((name) => keys.every((k) => presets[name][k] === next[k]));
       next.style = match || 'custom';
     }
@@ -142,6 +169,7 @@
       'Poker: one round of betting on the best five cards in each hand. The best hand still in takes the Pot and the bets.',
       'Rummy: the poker winner starts a suit with their lowest card of it, and whoever holds the next card up plays it, until the ace or a card in the spare hand stops the run. The last to play starts again in a suit of the other colour. First out of cards takes the Kitty, and a chip from each player for every card they still hold.',
       'After the last deal anything left on the layout is shared out. Most chips wins.',
+      'Corner Aces, where the table plays them: before the cards are dealt the dealer may put one chip on one of the four corners, and each other player may match with a chip of their own. Once the dealer has kept or swapped, a bettor holding that Ace takes everything on its corner. If nobody who bet holds it, the chips stay for a later deal.',
     ],
   };
 
@@ -351,30 +379,41 @@
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(ok, old); else old();
   }
 
-  // Pass a result on. Opens our own panel of ways to share it.
-  function share(text) { app.ui.sharing = text; render(); }
+  // Pass a result (or a table's link) on. A phone or tablet gets its own share sheet, the one every
+  // other app uses; anywhere else, or if the sheet cannot be had, our own panel of ways to share.
+  // Browsers only offer the sheet to a page served over HTTPS, so a table on a home network gets the panel.
+  const hasSheet = () => !!navigator.share && window.isSecureContext;
+  const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // A link is only worth sending with a result from a public site: a home-network address goes nowhere for other people.
+  const siteLink = () => (location.protocol.startsWith('http') && !onLan() ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '');
+  const toSheet = (item) => navigator.share({ title: 'Dealers Left', text: item.text, url: item.url || undefined });
+  function share(text, more) {
+    const item = Object.assign({ text, url: siteLink(), heading: 'Share Your Result', what: 'Result' }, more);
+    const panel = () => { app.ui.sharing = item; render(); };
+    if (hasSheet() && onPhone()) toSheet(item).catch((e) => { if (!e || e.name !== 'AbortError') panel(); });
+    else panel();
+  }
+  const shareLink = (url, text) => share(text, { url, heading: 'Share the Table Link', what: 'Invitation', link: true });
 
   function shareModal() {
-    const text = app.ui.sharing;
-    // A link is only worth sending from a public site: a home-network address goes nowhere for other people.
-    const url = location.protocol.startsWith('http') && !onLan() ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '';
+    const item = app.ui.sharing, { text, url } = item;
     const full = `${text} ${url}`.trim(), enc = encodeURIComponent;
     const close = () => { app.ui.sharing = null; render(); };
-    const sheet = navigator.share && window.isSecureContext;
+    const sheet = hasSheet();
     const out = (label, href) => h('a', { class: 'btn small', href, target: '_blank', rel: 'noopener noreferrer' }, label);
     return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); } },
-      h('div', { class: 'box', role: 'dialog', 'aria-label': 'Share Your Result' },
-        h('h2', null, 'Share Your Result'),
+      h('div', { class: 'box', role: 'dialog', 'aria-label': item.heading },
+        h('h2', null, item.heading),
         h('p', { class: 'quote' }, full),
         h('div', { class: 'cta' },
-          sheet ? button('Share…', () => navigator.share({ title: 'Dealers Left', text, url: url || undefined }).catch(() => {}), 'primary big') : null,
-          button('Copy Result', () => copyText(full, 'Result Copied'), sheet ? 'big' : 'primary big'),
+          sheet ? button('Share…', () => toSheet(item).catch(() => {}), 'primary big') : null,
+          button(`Copy ${item.what}`, () => copyText(full, `${item.what} Copied`), sheet ? 'big' : 'primary big'),
           url ? button('Copy Link', () => copyText(url, 'Link Copied'), 'big') : null),
         h('div', { class: 'sharelinks' },
           out('WhatsApp', `https://wa.me/?text=${enc(full)}`),
           url ? out('Telegram', `https://t.me/share/url?url=${enc(url)}&text=${enc(text)}`) : null,
-          out('X', `https://twitter.com/intent/tweet?text=${enc(full)}`),
-          url ? out('Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`) : null,
+          item.link ? h('a', { class: 'btn small', href: `sms:?&body=${enc(full)}` }, 'Text Message') : out('X', `https://twitter.com/intent/tweet?text=${enc(full)}`),
+          url && !item.link ? out('Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`) : null,
           h('a', { class: 'btn small', href: `mailto:?subject=${enc('Dealers Left')}&body=${enc(full)}` }, 'Email')),
         h('div', { class: 'cta' }, button('Close', close, 'big'))));
   }
@@ -562,13 +601,22 @@
     return h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Buy Me a Coffee');
   }
 
+  // The box a table code is typed into. A code is not a word: no correcting, completing, suggesting
+  // or spell-checking, and nothing for a password manager to offer.
+  function codeBox() {
+    const box = h('input', { name: 'code', type: 'text', maxLength: 8, placeholder: 'Table Code', 'aria-label': 'Table Code' });
+    const off = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'characters', spellcheck: 'false', inputmode: 'text', enterkeyhint: 'go', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other' };
+    for (const k in off) box.setAttribute(k, off[k]);
+    return box;
+  }
+
   // Joining a private table by its code: offered on the game list and on every game's page.
   function codeJoin() {
     if (!app.server) return null;
     return h('form', { class: 'codejoin', onsubmit: (e) => { e.preventDefault(); joinTable(e.target.elements.code.value); } },
       h('span', { class: 'flabel' }, 'Have a Table Code?'),
       h('div', { class: 'row' },
-        h('input', { name: 'code', type: 'text', maxLength: 8, placeholder: 'Table Code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': 'Table Code' }),
+        codeBox(),
         h('button', { class: 'btn', type: 'submit' }, 'Join Table')));
   }
 
@@ -786,7 +834,8 @@
         h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}'s Table`),
         h('div', { class: 'share' },
           h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
-          button('Copy Link', () => copyText(url, 'Link Copied'), 'small')),
+          button('Copy Link', () => copyText(url, 'Link Copied'), 'small'),
+          button('Share Link', () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealers Left (code ${v.code}):`), 'small')),
         h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
         h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more players finishes, the names and scores are shown to everyone on the Results page.'
@@ -828,6 +877,7 @@
         ui: app.ui, local: app.conn.local, get seen() { return app.seen; }, set seen(v) { app.seen = v; },
         act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
         newGame: () => { leave(); playLocal(); },
+        prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
         howTo: (v) => HOW_TO[v.gameId] || null,

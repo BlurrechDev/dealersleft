@@ -291,6 +291,45 @@ async function main() {
   }
   console.log('room     ok  turn limits: play for them, three strikes, treat as left, poker folds, next hand deals itself');
 
+  // ---------- a window the game opens for a set time ----------
+  { // Shed: a missed go may be challenged for ten seconds, and the table does the timing
+    const r = table('shed', { timeScale: 0.02 }); // ten seconds pass in 200 milliseconds
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', gameId: 'shed', options: { players: 2, swap: false } });
+    r.handle('p1', { type: 'start' });
+    const s = r.state;
+    const set = (mine, theirs) => { s.grace = null; s.turn = 0; s.pile = ['4C']; s.hands[0] = mine; s.hands[1] = theirs; r.changed(); };
+    set(['8S', 'KD', 'KH'], ['5C', '6C', '7C']);
+    r.handle('p1', { type: 'game', action: { type: 'play', cards: ['8S'] } });
+    assert(s.grace && s.turn === null);
+    let v = r.viewFor('p2');
+    assert(v.windowIn > 100 && v.windowIn <= 200, 'everyone is told how long is left: ' + v.windowIn);
+    assert.deepStrictEqual(v.game.challenge.can, []);
+    assert.throws(() => r.handle('p1', { type: 'game', action: { type: 'play', cards: ['KD'] } }), /not your turn/);
+    await sleep(100);
+    assert(s.grace, 'the window is still open');
+    await sleep(180);
+    assert(!s.grace && s.turn === 0, 'time ran out: the miss stands and play goes on');
+    assert.strictEqual(r.viewFor('p2').windowIn, null);
+
+    // Answered in time: the next window gets its own ten seconds, and the old timer leaves it alone.
+    set(['8H', 'KD', 'KH'], ['8C', '6C', '7C']);
+    r.handle('p1', { type: 'game', action: { type: 'play', cards: ['8H'] } });
+    await sleep(120);
+    r.handle('p2', { type: 'game', action: { type: 'play', cards: ['8C'] } });
+    assert.deepStrictEqual(r.game.pending(s), [0], 'the miss comes back to Ann');
+    await sleep(120); // the first window would have closed by now
+    v = r.viewFor('p1');
+    assert(s.grace && v.windowIn > 20 && v.windowIn <= 100, 'a fresh window: ' + v.windowIn);
+    r.handle('p1', { type: 'game', action: { type: 'pass' } });
+    assert(!s.grace && s.turn === 1);
+    assert.strictEqual(r.viewFor('p1').windowIn, null);
+    await sleep(250);
+    assert.strictEqual(s.turn, 1, 'no stale timer moves the game on');
+    r.close();
+  }
+  console.log('room     ok  timed window: Shed\'s ten seconds to challenge a missed go');
+
   // ---------- a host who has wandered off in the lobby ----------
   {
     const r = table('hearts', { isPublic: true });

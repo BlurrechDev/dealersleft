@@ -9,14 +9,18 @@
 
   const PRESETS = {
     american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true },
-    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: true, moon: false },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false },
   };
   const PASS_MODES = {
     rotate4: ['left', 'right', 'across', 'hold'],
+    rotate3h: ['left', 'right', 'hold'],
     rotate3: ['left', 'right', 'across'],
     rotate2: ['left', 'right'],
     left: ['left'], right: ['right'], across: ['across'], none: ['hold'],
   };
+  // With three players nobody sits across, so a pattern that passes across becomes the same
+  // pattern without it.
+  const THREE_PASS = { rotate3h: 'rotate4', rotate3: 'rotate2', across: 'none' };
   const defaults = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS.american);
 
   function normalise(opts) {
@@ -25,6 +29,7 @@
     o.players = o.players === 3 ? 3 : 4;
     o.passCount = Math.max(1, Math.min(4, Math.floor(o.passCount) || 3));
     if (!PASS_MODES[o.passMode]) o.passMode = 'rotate4';
+    if (o.players === 3 && THREE_PASS[o.passMode]) o.passMode = THREE_PASS[o.passMode];
     o.target = Math.max(10, Math.floor(o.target) || 100);
     return o;
   }
@@ -299,7 +304,7 @@
   const handName = (s) => 'Hand ' + s.handNo;
 
   return {
-    id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 4, defaults, PRESETS, PASS_MODES, normalise,
+    id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 4, defaults, PRESETS, PASS_MODES, THREE_PASS, normalise,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, say, handName,
   };
 });

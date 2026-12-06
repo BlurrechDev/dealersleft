@@ -17,9 +17,11 @@
   const PRESETS = {
     // 3 copies the card beneath and what it does, 7 makes the next player go lower, 8 is miss a go,
     // a Jack changes direction, and a player stuck on their face-up cards takes the ones they tried.
-    house: { three: 'power', seven: true, eight: true, jack: true, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'left', takeUp: true, mustPlay: true },
-    standard: { three: 'none', seven: false, eight: false, jack: false, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'lowest', takeUp: false, mustPlay: false },
+    // A player made to miss a go has ten seconds to challenge it with an 8 (or a copying 3) of their own.
+    house: { three: 'power', seven: true, eight: true, challenge: true, jack: true, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'left', takeUp: true, mustPlay: true },
+    standard: { three: 'none', seven: false, eight: false, challenge: false, jack: false, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'lowest', takeUp: false, mustPlay: false },
   };
+  const GRACE = 10000; // how long a missed go may be challenged, in milliseconds
   const BASE = { style: 'house', players: 4 };
   const defaults = Object.assign({}, BASE, PRESETS.house);
 
@@ -29,8 +31,9 @@
     o.players = Math.max(2, Math.min(5, Math.round(Number(o.players)) || BASE.players));
     if (!['power', 'value', 'none'].includes(o.three)) o.three = 'power';
     if (!['left', 'lowest'].includes(o.first)) o.first = 'left';
-    for (const k of ['seven', 'eight', 'jack', 'stack', 'burnAgain', 'threeBurn', 'swap', 'takeUp', 'mustPlay']) o[k] = o[k] === true;
+    for (const k of ['seven', 'eight', 'challenge', 'jack', 'stack', 'burnAgain', 'threeBurn', 'swap', 'takeUp', 'mustPlay']) o[k] = o[k] === true;
     if (o.three === 'none') o.threeBurn = false;
+    if (!o.eight) o.challenge = false;
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -55,7 +58,7 @@
       hands: names.map(() => deck.splice(0, 3)),
       stock: deck, pile: [], burnt: 0,
       ready: names.map(() => !opts.swap), out: [], shed: null, winners: null,
-      last: null, turn: null, log: [],
+      last: null, turn: null, grace: null, graceNo: 0, log: [],
     };
     if (opts.swap) { s.phase = 'swap'; log(s, 'Swap Cards Between Your Hand and Your Face-Up Cards'); } else begin(s);
     return s;
@@ -104,22 +107,21 @@
     return goLower(s) ? val(card[0]) <= 7 : val(card[0]) >= val(t.rank);
   }
 
-  // Four of a kind on top of the pile. A copying 3 never breaks up a run of four; whether it
-  // counts as one of the four is an option. Four 3s together always burn.
+  // Four of a kind on top of the pile: four of the same card lying strictly one after another, so
+  // a 3 among them, copying or not, breaks them up. (Four 3s in a row are four of a kind.) The
+  // option `threeBurn` instead lets a copying 3 stand in as one of the four.
   function fourOnTop(s) {
     const p = s.pile;
     if (p.length < 4) return false;
     if (p.slice(-4).every((c) => c[0] === p[p.length - 1][0])) return true;
-    if (!copies(s)) return false;
-    let rank = null, count = 0, threes = 0, loose = 0;
+    if (!copies(s) || !s.opts.threeBurn) return false;
+    let rank = null, count = 0;
     for (let i = p.length - 1; i >= 0; i--) {
       const r = p[i][0];
-      if (r === '3') { loose++; continue; }
-      if (rank == null) rank = r;
-      if (r !== rank) break;
-      count++; threes += loose; loose = 0;
+      if (r !== '3') { if (rank == null) rank = r; if (r !== rank) break; }
+      count++;
     }
-    return count + (s.opts.threeBurn ? threes : 0) >= 4;
+    return rank != null && count >= 4;
   }
 
   // Where a player's next card comes from.
@@ -157,22 +159,58 @@
     log(s, `${s.names[s.shed]} Is the Shed`);
   }
 
-  function takePile(s, seat, extra) {
-    const took = s.pile.length + extra.length;
+  // The pile comes up into a hand, with any cards that were tried on it. What was tried, and the
+  // card that could not be beaten, stay on show at that seat until its next move.
+  function takePile(s, seat, extra, src) {
+    const took = s.pile.length + extra.length, top = s.pile.length ? s.pile[s.pile.length - 1] : null;
     s.hands[seat].push(...s.pile, ...extra);
     s.pile = [];
+    s.pickNo = (s.pickNo || 0) + 1;
+    s.last = { seat, took, tried: extra, from: src, top };
+    s.picked = { no: s.pickNo, seat, took, tried: extra, from: src, top };
     return took;
   }
 
+  // ---------- challenging a missed go ----------
+  // With the option on, an 8 does not take effect at once. The players it would make miss a go get
+  // ten seconds (timed by the table, see `timed`) in which any one of them may play an 8 of their
+  // own, or a 3 that copies what the 8 does. Play then carries on from the challenger as if the
+  // card had been played in turn, so the miss passes on to whoever follows them, who may challenge
+  // in turn. While the window is open it is nobody's turn.
+
+  // The cards a player could challenge with, from wherever their next card comes from.
+  function challengeCards(s, seat) {
+    const src = source(s, seat);
+    if (src !== 'hand' && src !== 'up') return [];
+    return from(s, seat, src).filter((c) => c[0] === '8' || (c[0] === '3' && s.opts.three === 'power'));
+  }
+  function openGrace(s, by, missed, next) {
+    // Cards on the table are no secret: a player down to those with nothing to answer with is not waited for.
+    const waived = missed.filter((i) => source(s, i) !== 'hand' && !challengeCards(s, i).length);
+    if (waived.length === missed.length) return;
+    s.graceNo = (s.graceNo || 0) + 1;
+    s.grace = { id: s.graceNo, by, missed, waived, next };
+    s.turn = null;
+  }
+  function closeGrace(s) {
+    if (!s.grace) return;
+    s.turn = s.grace.next; s.grace = null;
+  }
+  const waiting = (s) => (s.grace ? s.grace.missed.filter((i) => !s.grace.waived.includes(i)) : []);
+  // A window the table must time: its id changes with every new one.
+  const timed = (s) => (s.phase === 'play' && s.grace ? { id: s.grace.id, ms: GRACE } : null);
+  const timeUp = (s) => closeGrace(s);
+
   // Cards have just gone on the pile: burn it, or apply what the card does, and move the turn on.
-  function resolve(s, seat, cards, src) {
+  function resolve(s, seat, cards, src, challenge) {
     const o = s.opts, rank = cards[0][0], k = cards.length;
     while (s.hands[seat].length < 3 && s.stock.length) s.hands[seat].push(s.stock.pop());
     let power = rank;
     if (rank === '3' && copies(s)) { const t = topOf(s); power = o.three === 'power' && t ? t.rank : null; }
     const burn = rank === 'T' || fourOnTop(s);
-    const last = s.last = { seat, cards, from: src, burn, passed: [], reversed: false };
-    const what = `${s.names[seat]} Played ${labels(cards)}${src === 'down' ? ', Unseen' : ''}`;
+    const last = s.last = { seat, cards, from: src, burn, passed: [], reversed: false, challenge: !!challenge };
+    if (s.picked && s.picked.seat === seat) s.picked = null;
+    const what = challenge ? `${s.names[seat]} Challenges With ${labels(cards)}` : `${s.names[seat]} Played ${labels(cards)}${src === 'down' ? ', Unseen' : ''}`;
     if (burn) { s.burnt += s.pile.length; s.pile = []; }
     goOut(s, seat);
     if (s.phase === 'gameOver') return;
@@ -185,10 +223,13 @@
     const skips = power === '8' && o.eight ? times : 0;
     const to = onFrom(s, seat, 1 + skips);
     s.turn = to.seat; last.passed = to.passed;
-    const missed = to.passed.filter((x, i, a) => a.indexOf(x) === i && x !== seat).map((x) => s.names[x]);
+    // Whoever really loses a turn: passed over, and neither the player nor whoever plays next.
+    const lose = to.passed.filter((x, i, a) => a.indexOf(x) === i && x !== seat && x !== to.seat);
+    const missed = lose.map((x) => s.names[x]);
     log(s, what + (last.reversed ? ': Play Changes Direction'
       : missed.length ? `: ${missed.join(' and ')} Miss${missed.length === 1 ? 'es' : ''} a Go`
         : skips && to.seat === seat ? ': Plays Again' : ''));
+    if (o.challenge && lose.length) openGrace(s, seat, lose, to.seat);
   }
 
   function sameRank(cards) { return cards.every((c) => c[0] === cards[0][0]); }
@@ -220,6 +261,22 @@
       if (s.ready.every(Boolean)) begin(s);
       return;
     }
+    if (s.phase === 'play' && s.grace) { // a missed go may be challenged, or let go
+      const gr = s.grace;
+      if (!waiting(s).includes(seat)) throw new Error('It is not your turn');
+      if (a.type === 'pass') {
+        gr.waived.push(seat);
+        if (!waiting(s).length) closeGrace(s);
+        return;
+      }
+      const with3 = s.opts.three === 'power', ok = challengeCards(s, seat);
+      if (a.type !== 'play' || !ok.length) throw new Error(`Play an 8${with3 ? ' or a 3' : ''} to challenge, or miss your go`);
+      const src = source(s, seat), pool = from(s, seat, src), cards = chosen(a.cards, pool);
+      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only an 8${with3 ? ' or a 3' : ''} can challenge a missed go`);
+      s.grace = null;
+      drop(pool, cards); s.pile.push(...cards);
+      return resolve(s, seat, cards, src, true);
+    }
     if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
     const src = source(s, seat), can = playable(s, seat);
     if (a.type === 'play') {
@@ -236,8 +293,7 @@
       // Stuck on the face-up cards, the ones tried come up with the pile. Picking up by choice takes the pile alone.
       let extra = [];
       if (src === 'up' && s.opts.takeUp && !can.length) { extra = chosen(a.cards, s.up[seat]); drop(s.up[seat], extra); }
-      const took = takePile(s, seat, extra);
-      s.last = { seat, took, tried: extra, from: src };
+      const took = takePile(s, seat, extra, src);
       log(s, `${s.names[seat]} ${extra.length ? `Tried ${labels(extra)} and ` : ''}Picked Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
       return;
@@ -248,8 +304,7 @@
       if (!(i >= 0 && i < s.down[seat].length)) throw new Error('Choose a face-down card');
       const card = s.down[seat].splice(i, 1)[0];
       if (canPlay(s, card)) { s.pile.push(card); return resolve(s, seat, [card], 'down'); }
-      const took = takePile(s, seat, [card]);
-      s.last = { seat, took, tried: [card], from: 'down' };
+      const took = takePile(s, seat, [card], 'down');
       log(s, `${s.names[seat]} Turned Over ${C.label(card)} and Picked Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
       return;
@@ -261,6 +316,7 @@
   function next() {}
   function pending(s) {
     if (s.phase === 'swap') return s.names.map((_, i) => i).filter((i) => !s.ready[i]);
+    if (s.phase === 'play' && s.grace) return waiting(s);
     return s.phase === 'play' && s.turn != null ? [s.turn] : [];
   }
 
@@ -275,6 +331,13 @@
     if (s.phase === 'swap') {
       const all = s.hands[seat].concat(s.up[seat]).sort((a, b) => keep(s, b) - keep(s, a));
       return { type: 'ready', up: all.slice(0, 3) };
+    }
+    if (s.grace) {
+      // Made to miss a go: an 8 is best spent passing it on. A 3 is worth more, so it is mostly kept.
+      const ok = challengeCards(s, seat), eights = ok.filter((c) => c[0] === '8');
+      if (eights.length) return { type: 'play', cards: eights };
+      if (ok.length && (from(s, seat, source(s, seat)).length <= 2 || Math.random() < 0.25)) return { type: 'play', cards: [ok[0]] };
+      return { type: 'pass' };
     }
     const src = source(s, seat);
     if (src === 'down') return { type: 'flip', i: Math.floor(Math.random() * s.down[seat].length) };
@@ -292,13 +355,14 @@
   }
 
   // The move made for a player whose time has run out. Playing is compulsory, so the computer's
-  // choice stands in; before play starts their cards are left as dealt.
-  function idleMove(s, seat) { return s.phase === 'swap' ? { type: 'ready' } : bot(s, seat); }
+  // choice stands in; before play starts their cards are left as dealt, and a missed go is not challenged.
+  function idleMove(s, seat) { return s.phase === 'swap' ? { type: 'ready' } : s.grace ? { type: 'pass' } : bot(s, seat); }
 
   // A move in a few words, for telling a returning player what was played in their name.
   function say(s, seat, a) {
     if (a.type === 'ready') return a.up ? 'Chose Your Face-Up Cards' : 'Kept Your Cards as Dealt';
-    if (a.type === 'play') return 'Played ' + labels(a.cards);
+    if (a.type === 'pass') return 'Missed a Go';
+    if (a.type === 'play') return (s.grace ? 'Challenged a Missed Go With ' : 'Played ') + labels(a.cards);
     if (a.type === 'pickup') return `Picked Up the Pile (${cardsText(s.pile.length + (a.cards ? a.cards.length : 0))})`;
     if (a.type === 'flip') {
       const card = s.down[seat][a.i];
@@ -321,7 +385,10 @@
       counts: s.hands.map((h) => h.length), up: s.up, down: s.down.map((d) => d.length),
       stock: s.stock.length, pile: s.pile.slice(-8), pileCount: s.pile.length, burnt: s.burnt,
       top: t ? { rank: t.rank, direct: t.direct } : null, lower: goLower(s),
-      ready: s.ready, out: s.out, shed: s.shed, last: s.last,
+      ready: s.ready, out: s.out, shed: s.shed, last: s.last, picked: s.picked || null,
+      // A missed go that may still be challenged: who made it, who misses, and who has yet to answer.
+      grace: s.grace ? { id: s.grace.id, by: s.grace.by, missed: s.grace.missed, waiting: waiting(s) } : null,
+      challenge: mine && waiting(s).includes(seat) ? { can: challengeCards(s, seat), from: source(s, seat) } : null,
       my: myTurn ? { from: src, can: playable(s, seat), take: src === 'up' && s.opts.takeUp, mayTake: !s.opts.mustPlay && src !== 'down' && s.pile.length > 0 } : null,
       // The game is over: the Shed's cards are turned up for all to see, the face-down ones included.
       left: s.phase === 'gameOver' && s.shed != null ? { hand: byRank(s.hands[s.shed]), up: s.up[s.shed], down: s.down[s.shed] } : null,
@@ -331,7 +398,7 @@
 
   return {
     id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: 5, defaults, PRESETS, normalise,
-    seats, create, act, advance, next, pending, view, bot, idleMove, say,
-    canPlay, topOf, fourOnTop, source, playable,
+    seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE,
+    canPlay, topOf, fourOnTop, source, playable, challengeCards,
   };
 });

@@ -106,7 +106,18 @@ function run(game, s, check) {
     { style: 'british', firstLead: 'twoClubs', heartsLead: 'broken', passMode: 'rotate3', passCount: 4, moon: true },
     { style: 'american', passMode: 'across', passCount: 1, safeFirstTrick: false, spades: true, players: 3 },
     { style: 'american', passMode: 'rotate2', passCount: 2, target: 50 },
+    { style: 'american', passMode: 'rotate3h', target: 50 },
+    { style: 'british', spades: true },
   ];
+  // The Queen of Spades is the only spade penalty unless a table asks for more.
+  assert.strictEqual(hearts.PRESETS.american.spades, false); assert.strictEqual(hearts.PRESETS.british.spades, false);
+  assert.strictEqual(hearts.normalise({ style: 'british' }).spades, false);
+  // Left, Right, Hold is a pattern of its own, and with three players nothing passes across.
+  assert.deepStrictEqual(hearts.PASS_MODES.rotate3h, ['left', 'right', 'hold']);
+  assert.strictEqual(hearts.normalise({ players: 3, passMode: 'across' }).passMode, 'none');
+  assert.strictEqual(hearts.normalise({ players: 3, passMode: 'rotate3' }).passMode, 'rotate2');
+  assert.strictEqual(hearts.normalise({ players: 3, passMode: 'rotate3h' }).passMode, 'rotate4');
+  assert.strictEqual(hearts.normalise({ players: 4, passMode: 'rotate3h' }).passMode, 'rotate3h');
   let handsPlayed = 0;
   combos.forEach((opts, ci) => {
     for (let g = 0; g < Math.ceil(GAMES / 4); g++) {
@@ -351,15 +362,24 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let deals = 0, stopped = 0, shared = 0;
+  let deals = 0, stopped = 0, shared = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
-    const s = T.create({ players: n, deals: 4 }, names(n), C.seeded(seed));
+    const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0 }, names(n), C.seeded(seed));
+    assert.strictEqual(T.view(s, 0).corners === null, seed % 2 !== 0, 'the corners are only on the table when the setting is on');
     for (let guard = 0; s.phase !== 'gameOver'; guard++) {
       assert(guard < 5000, 'the game ends');
-      const onTable = Object.values(s.layout).reduce((a, x) => a + x, 0) + (s.phase === 'bet' ? s.bet.total : 0);
+      const onTable = Object.values(s.layout).reduce((a, x) => a + x, 0) + Object.values(s.corners).reduce((a, x) => a + x, 0) + (s.phase === 'bet' ? s.bet.total : 0);
       assert.strictEqual(s.chips.reduce((a, x) => a + x, 0) + onTable, start, 'no chip is made or lost');
-      assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, 52, 'nor any card');
+      // The corners are bet on before any card is dealt.
+      assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, s.phase === 'corner' ? 0 : 52, 'nor any card');
+      if (s.phase === 'corner') assert(s.opts.corners && T.view(s, T.pending(s)[0]).hand.length === 0, 'a corner bet is blind');
+      if (s.phase === 'hearts' && s.corner && s.corner.suit && !s.corner.counted) {
+        s.corner.counted = true; cornerBets++;
+        const holder = s.hands.findIndex((h) => h.includes('A' + s.corner.suit));
+        if (s.corner.in.includes(holder)) { cornerWins++; assert.strictEqual(s.corner.won.seat, holder); assert.strictEqual(s.corners[s.corner.suit], 0); }
+        else { cornerStays++; assert.strictEqual(s.corner.won.seat, null); assert(s.corners[s.corner.suit] >= s.corner.in.length); }
+      }
       if (s.phase === 'handOver') { deals++; T.next(s); continue; }
       const seat = T.pending(s)[0];
       if (seat == null) { assert(s.auto > 0, 'something is always due: ' + s.phase); if (s.stopped) stopped++; T.advance(s); continue; }
@@ -380,16 +400,77 @@ function run(game, s, check) {
       T.act(s, seat, move);
     }
     deals++;
-    assert(Object.values(s.layout).every((x) => x === 0), 'the layout is cleared at the end');
+    assert(Object.values(s.layout).every((x) => x === 0) && Object.values(s.corners).every((x) => x === 0), 'the layout and the corners are cleared at the end');
     assert.strictEqual(s.chips.reduce((a, x) => a + x, 0), start);
     assert(s.winners.length >= 1 && s.winners.every((i) => s.chips[i] === Math.max(...s.chips)));
     if (s.result.shared) shared++;
   }
   assert(stopped > 100 && shared > 0);
+  assert(cornerBets > 40 && cornerWins > 5 && cornerStays > 5, `corner bets ${cornerBets}, won ${cornerWins}, left ${cornerStays}`);
+
+  // The corner Aces: bet blind before the deal, in turn from the dealer; a bettor dealt the Ace takes the corner.
+  {
+    const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
+    const d = s.dealer, at = (k) => (d + k) % 4, before = s.chips.slice();
+    assert.strictEqual(s.phase, 'corner'); assert.deepStrictEqual(T.pending(s), [d]);
+    assert.deepStrictEqual(T.idleMove(s, d), { type: 'corner', suit: null }, 'a quiet dealer makes no bet');
+    assert.throws(() => T.act(s, at(1), { type: 'corner', match: true }), 'only the dealer opens a corner');
+    assert.throws(() => T.act(s, d, { type: 'swap', take: false }), 'nothing else can be done yet');
+    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'X' }));
+    s.corners.S = 3; s.chips[0] -= 3; // chips left on the corner by earlier deals
+    T.act(s, d, { type: 'corner', suit: 'S' });
+    assert.deepStrictEqual(T.pending(s), [at(1)]);
+    assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'corner', match: false }, 'nor does a quiet player match');
+    assert.strictEqual(T.say(s, at(1), { type: 'corner', match: true }), 'Matched the Corner Bet');
+    T.act(s, at(1), { type: 'corner', match: true });
+    T.act(s, at(2), { type: 'corner', match: false });
+    assert.strictEqual(s.phase, 'corner', 'everyone is asked');
+    T.act(s, at(3), { type: 'corner', match: false });
+    assert.strictEqual(s.phase, 'swap'); assert.strictEqual(s.corners.S, 5);
+    assert.deepStrictEqual(s.corner.in, [d, at(1)]);
+    // Put the Ace with a player who did not bet: the chips stay.
+    const place = (seat) => {
+      const all = s.hands.flat().concat(s.spare).filter((c) => c !== 'AS');
+      const hands = [0, 1, 2, 3].map((i) => all.slice(i * 10, i * 10 + 10));
+      s.spare = all.slice(40);
+      if (seat === 'spare') s.spare.push('AS'); else hands[seat].push('AS');
+      s.hands = hands;
+    };
+    place(at(2));
+    T.act(s, d, { type: 'swap', take: false });
+    assert.deepStrictEqual(s.corner.won, { seat: null, amount: 5 }); assert.strictEqual(s.corners.S, 5);
+    assert(s.log.includes('Nobody Who Bet Holds the A♠: 5 Chips Stay on the Corner'));
+    assert.strictEqual(T.view(s, at(3)).corner.suit, 'S');
+  }
+  for (const where of ['dealer', 'matcher', 'spare']) {
+    const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(11));
+    const d = s.dealer, m = (d + 1) % 4;
+    T.act(s, d, { type: 'corner', suit: 'D' });
+    T.act(s, m, { type: 'corner', match: true });
+    T.act(s, (d + 2) % 4, { type: 'corner', match: false }); T.act(s, (d + 3) % 4, { type: 'corner', match: false });
+    const all = s.hands.flat().concat(s.spare).filter((c) => c !== 'AD');
+    s.hands = [0, 1, 2, 3].map((i) => all.slice(i * 10, i * 10 + 10)); s.spare = all.slice(40);
+    // A dealer who swaps for the spare hand plays that hand, so its Ace counts for them.
+    if (where === 'matcher') s.hands[m].push('AD'); else s.spare.push('AD');
+    const before = s.chips.slice();
+    T.act(s, d, { type: 'swap', take: where === 'dealer' });
+    const winner = where === 'dealer' ? d : where === 'matcher' ? m : null;
+    assert.strictEqual(s.corner.won.seat, winner, where);
+    assert.strictEqual(s.corners.D, winner == null ? 2 : 0);
+    if (winner != null) assert(s.chips[winner] - before[winner] >= 2);
+  }
+  {
+    // The dealer may leave the corners alone, and then nobody is asked.
+    const s = T.create({ players: 3, deals: 4, corners: true }, names(3), C.seeded(4));
+    T.act(s, s.dealer, { type: 'corner', suit: null });
+    assert.strictEqual(s.phase, 'swap'); assert.strictEqual(s.corner.suit, null);
+    assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length, 52);
+  }
 
   // The hearts stakes: the holder is paid, an unwon stake stays, and a quiet dealer keeps their hand.
   {
     const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(5));
+    assert.strictEqual(s.phase, 'swap', 'with the corners off the deal starts as it always did');
     const all = s.hands.flat().concat(s.spare).filter((c) => !['KH', 'QH', 'AH', '8S', '9S', 'TS'].includes(c));
     s.hands = [['KH', 'QH'].concat(all.slice(0, 11)), ['8S', '9S', 'TS'].concat(all.slice(11, 21)), all.slice(21, 34)];
     s.spare = ['AH'].concat(all.slice(34));
@@ -408,7 +489,7 @@ function run(game, s, check) {
     assert.strictEqual(s.phase, 'bet');
     assert.deepStrictEqual(T.idleMove(s, s.turn), { type: 'check' });
   }
-  console.log(`tripoley ok  ${deals} deals: chips and cards always add up, leads follow the rules`);
+  console.log(`tripoley ok  ${deals} deals: chips and cards always add up, leads follow the rules, ${cornerBets} corner bets (${cornerWins} won)`);
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.
@@ -442,7 +523,7 @@ function run(game, s, check) {
   const S = shed;
   // A table set by hand: seat 0 to play, with the given hand and pile.
   const table = (opts, hand, pile, n) => {
-    const s = S.create(Object.assign({ players: n || 3, swap: false }, opts), names(n || 3), C.seeded(7));
+    const s = S.create(Object.assign({ players: n || 3, swap: false, challenge: false }, opts), names(n || 3), C.seeded(7));
     s.turn = 0; s.dir = 1; s.pile = pile.slice(); s.stock = [];
     s.hands = s.names.map((_, i) => (i === 0 ? hand.slice() : ['4C', '5C', '6C'].map((c) => c[0] + 'CDHS'[i])));
     s.up = s.names.map(() => []); s.down = s.names.map((_, i) => ['9C', '9D', '9H', '9S'].slice(i, i + 1));
@@ -506,9 +587,17 @@ function run(game, s, check) {
   s = table({}, ['3S', 'KD'], ['9C', '9D', '9H']);
   play(s, '3S'); assert.strictEqual(s.pile.length, 4, 'a 3 is not the fourth 9');
   s = table({}, ['9S', 'KD'], ['9C', '9D', '3H', '9H']);
-  play(s, '9S'); assert.strictEqual(s.pile.length, 0, 'but it does not break up four real 9s');
+  play(s, '9S'); assert.strictEqual(s.pile.length, 5, 'and a 3 in the middle breaks up four 9s: a burn needs four in a row');
+  s = table({}, ['9S', '9H', 'KD'], ['9C', '9D', '3H']);
+  play(s, '9S', '9H'); assert.strictEqual(s.pile.length, 5, 'however the four are laid');
+  s = table({}, ['9S', 'KD'], ['3H', '9C', '9D', '9H']);
+  play(s, '9S'); assert.strictEqual(s.pile.length, 0, 'four 9s in a row burn, whatever lies under them');
   s = table({ threeBurn: true }, ['3S', 'KD'], ['9C', '9D', '9H']);
-  play(s, '3S'); assert.strictEqual(s.pile.length, 0);
+  play(s, '3S'); assert.strictEqual(s.pile.length, 0, 'the other setting: a 3 counts as the card it copies');
+  s = table({ threeBurn: true }, ['9S', 'KD'], ['KC', '9C', '3D', '9H']);
+  play(s, '9S'); assert.strictEqual(s.pile.length, 0);
+  s = table({ threeBurn: true }, ['9S', 'KD'], ['KC', '9C', '3D']);
+  play(s, '9S'); assert.strictEqual(s.pile.length, 4, 'three is not four');
   s = table({}, ['3S', '3D', 'KD'], ['9C', '3C', '3H']);
   play(s, '3S', '3D'); assert.strictEqual(s.pile.length, 0, 'four 3s burn');
   // Standard rules: none of those cards do anything, and the pile may be picked up by choice.
@@ -576,9 +665,85 @@ function run(game, s, check) {
   for (const i of [0, 1, 2]) S.act(s, i, { type: 'ready' });
   assert.strictEqual(s.turn, 0, 'a 3 in a hand comes before a 4 showing');
 
+  // Challenging a missed go (on in House Rules): the players an 8 skips get a window in which one
+  // of them may play an 8, or a 3 that copies it, and pass the miss on.
+  assert.strictEqual(S.normalise({}).challenge, true, 'on in House Rules');
+  assert.strictEqual(S.normalise({ style: 'standard' }).challenge, false);
+  assert.strictEqual(S.normalise({ eight: false }).challenge, false, 'nothing to challenge when 8s are ordinary');
+  const ch = (opts, hand, n) => table(Object.assign({ challenge: true }, opts), hand, ['4C'], n || 4);
+  s = ch({}, ['8S', 'KD', 'KH']);
+  play(s, '8S');
+  assert.deepStrictEqual([s.turn, S.pending(s), s.grace.missed, s.grace.next], [null, [1], [1], 2], 'nobody plays while the miss can be challenged');
+  assert.deepStrictEqual(S.timed(s), { id: 1, ms: 10000 }, 'ten seconds, timed by the table');
+  assert.deepStrictEqual(S.view(s, 1).challenge, { can: [], from: 'hand' });
+  assert.strictEqual(S.view(s, 2).challenge, null); assert.deepStrictEqual(S.view(s, 2).grace.waiting, [1]);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['4H'] }), /not your turn/, 'the next player waits');
+  assert.throws(() => S.act(s, 0, { type: 'pass' }), /not your turn/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /challenge/, 'nothing to challenge with');
+  assert.deepStrictEqual(S.idleMove(s, 1), { type: 'pass' });
+  S.act(s, 1, { type: 'pass' });
+  assert.deepStrictEqual([s.turn, s.grace, S.timed(s)], [2, null, null], 'let go: the miss stands');
+  s = ch({}, ['8S', 'KD', 'KH']); play(s, '8S'); S.timeUp(s);
+  assert.deepStrictEqual([s.turn, s.grace], [2, null], 'time up: the miss stands');
+
+  s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = ['8D', '5D', '3D'];
+  play(s, '8S');
+  assert.deepStrictEqual(S.view(s, 1).challenge.can, ['8D', '3D']);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['5D'] }), /Only an 8 or a 3/);
+  S.act(s, 1, { type: 'play', cards: ['8D'] });
+  assert.deepStrictEqual(s.pile.slice(-2), ['8S', '8D']);
+  assert(/Bob Challenges With 8♦: .* Misses a Go/.test(s.log[s.log.length - 1]), s.log[s.log.length - 1]);
+  assert.deepStrictEqual([s.turn, S.pending(s), s.grace.next, S.timed(s).id], [null, [2], 3, 2], 'the miss passes to the next player, who may challenge in turn');
+  assert.strictEqual(s.last.challenge, true);
+  S.act(s, 2, { type: 'pass' }); assert.strictEqual(s.turn, 3);
+
+  s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = ['3D', '5D', '6D'];
+  play(s, '8S'); S.act(s, 1, { type: 'play', cards: ['3D'] });
+  assert.deepStrictEqual([s.pile.slice(-2), S.pending(s)], [['8S', '3D'], [2]], 'a 3 copies the 8 and what it does');
+  s = ch({ three: 'value' }, ['8S', 'KD', 'KH']); s.hands[1] = ['3D', '5D', '6D'];
+  play(s, '8S');
+  assert.deepStrictEqual(S.view(s, 1).challenge.can, [], 'a 3 that copies the value only does not challenge');
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['3D'] }), /Play an 8 to challenge/);
+
+  // Two 8s skip two players, and either may challenge; play carries on from the challenger.
+  s = ch({}, ['8S', '8H', 'KD']); s.hands[2] = ['8D', '5H', '6H'];
+  play(s, '8S', '8H');
+  assert.deepStrictEqual([S.pending(s), s.grace.next], [[1, 2], 3]);
+  S.act(s, 1, { type: 'pass' }); assert.deepStrictEqual(S.pending(s), [2], 'one letting it go does not close it for the other');
+  S.act(s, 2, { type: 'play', cards: ['8D'] });
+  assert.deepStrictEqual([S.pending(s), s.grace.next], [[3], 0]);
+  S.timeUp(s); assert.strictEqual(s.turn, 0);
+
+  // With two players the 8 is another go, unless the other player turns it round.
+  s = ch({}, ['8S', 'KD', 'KH'], 2); s.hands[1] = ['8D', '5D', '6D'];
+  play(s, '8S'); assert.deepStrictEqual(S.pending(s), [1]);
+  S.act(s, 1, { type: 'play', cards: ['8D'] });
+  assert.deepStrictEqual([S.pending(s), s.grace.next], [[0], 1]);
+  S.act(s, 0, { type: 'pass' }); assert.strictEqual(s.turn, 1);
+
+  // A fourth 8 played as a challenge burns the pile, and the challenger goes again.
+  s = ch({}, ['8S', '8H', '8C', 'KD']); s.hands[1] = ['8D', '5D', '6D'];
+  play(s, '8S', '8H', '8C');
+  assert.deepStrictEqual(S.pending(s), [1, 2, 3]);
+  S.act(s, 1, { type: 'play', cards: ['8D'] });
+  assert.deepStrictEqual([s.pile.length, s.turn, s.grace], [0, 1, null]);
+
+  // Face-up cards are no secret: a player down to those with no 8 or 3 showing is not waited for.
+  s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = []; s.up[1] = ['5D', '6D'];
+  play(s, '8S'); assert.deepStrictEqual([s.turn, s.grace], [2, null]);
+  s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = []; s.up[1] = ['8D', '6D'];
+  play(s, '8S'); assert.deepStrictEqual(S.view(s, 1).challenge, { can: ['8D'], from: 'up' });
+  S.act(s, 1, { type: 'play', cards: ['8D'] }); assert.deepStrictEqual(s.up[1], ['6D']);
+  // A challenge can be a player's last card.
+  s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = ['8D']; s.down[1] = [];
+  play(s, '8S'); S.act(s, 1, { type: 'play', cards: ['8D'] });
+  assert.deepStrictEqual(s.out, [1]);
+  // Off: the 8 takes effect at once.
+  s = ch({ challenge: false }, ['8S', 'KD', 'KH']); play(s, '8S'); assert.deepStrictEqual([s.turn, s.grace], [2, null]);
+
   // Whole games between computer players: no card is made or lost, every move is legal, and
   // everyone but the Shed gets out.
-  let games = 0, turns = 0;
+  let games = 0, turns = 0, windows = 0;
   for (let seed = 1; seed <= 200; seed++) {
     const n = 2 + (seed % 4);
     const opts = seed % 3 === 0 ? { style: 'standard' } : seed % 3 === 1 ? {} : { three: 'value', stack: false, burnAgain: false, threeBurn: true, first: 'lowest', takeUp: false };
@@ -592,6 +757,11 @@ function run(game, s, check) {
         assert(!s.out.includes(seat), 'a player who is out is not asked to play');
         assert(s.hands[seat].length >= 3 || !s.stock.length, 'hands are topped up while the stock lasts');
       }
+      if (s.grace) {
+        windows++;
+        assert(s.turn === null && S.pending(s).every((i) => s.grace.missed.includes(i) && i !== s.grace.by));
+        if ((seed + guard) % 3 === 0) { S.timeUp(s); assert(!s.grace && s.turn != null); continue; } // nobody answered in time
+      } else if (s.phase === 'play') assert(s.turn === seat);
       S.act(s, seat, S.bot(s, seat));
       JSON.stringify(S.view(s, seat));
       turns++;
@@ -600,7 +770,9 @@ function run(game, s, check) {
     assert(!s.out.includes(s.shed) && S.source(s, s.shed), 'the Shed is the one still holding cards');
     games++;
   }
+  assert(windows > 100, 'missed goes were challenged, let go and timed out in the simulated games');
   console.log(`shed     ok  ${games} games, ${turns} turns: the power cards, burns, picking up and the three stages`);
+  console.log(`shed     ok  challenging a missed go: ${windows} windows in those games, and the rules for who may answer and with what`);
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.

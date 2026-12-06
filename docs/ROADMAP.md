@@ -139,7 +139,9 @@ tried: real phones, and more than two people at once.
         anything and burns the pile; four of a kind burns the pile; you must play if you can;
         any card can be your last; turns only, nobody jumps in.
       - 3 goes on anything and copies the card beneath, and what that card does (a 3 on an 8 is
-        miss a go). It never breaks up four of a kind, but does not count as one of the four.
+        miss a go). It is never one of a four of a kind and it breaks one up: a burn needs four
+        of the same card strictly in a row (the owner's ruling of 6 Dec 2026, replacing the
+        earlier one that a 3 among them did not stop the burn).
       - 7: the next player plays a 7 or lower. 8: the next player misses a go. Jack: play
         changes direction (with two players it does nothing extra).
       - Several 8s or Jacks together each count. After a burn the same player goes again.
@@ -149,9 +151,16 @@ tried: real phones, and more than two people at once.
       - Play goes on until one player is left: the Shed.
       Checked in a browser against the computer at desktop and phone widths, and at a shared
       table with a second person. Not tried on real phones.
-      Three details the owner did not rule on at first and confirmed on 5 Dec 2026: a 3 lying
-      among four real cards of one rank does not stop them burning; two 8s with three players
+      Details the owner did not rule on at first and confirmed on 5 Dec 2026: two 8s with three players
       come back round to the player; face-up cards cannot be added to the last cards from a hand.
+      Added 6 Dec 2026 at the owner's request, as a setting that is on in House Rules: a missed
+      go can be challenged. The skipped players get ten seconds in which one may play an 8 or
+      a 3 of their own. The builder's reading of what the challenge does, open to correction:
+      play carries on from the challenger as if the card had been played in turn, so the miss
+      passes to whoever follows them, who may challenge in turn; the players skipped before the
+      challenger stay skipped. A skipped player can let it go early; a 3 only challenges where
+      3s copy what a card does. The server does the timing (`test/room.js`). Checked in a
+      browser against the computer (challenge, let go, time running out); not at a shared table.
 - [x] **Three-player Singapore Bridge, as the owner plays it** (6 Dec 2026). A fourth hand is
       dealt face down and stays out of play; each player in turn gets one chance to swap their
       whole hand for it before the bidding, and only one swap is allowed in a deal (both from the
@@ -162,8 +171,39 @@ tried: real phones, and more than two people at once.
       clock runs out keeps their hand. The redeal of a hand under four points (the "wash",
       which the owner does not play) is now a setting, off unless a table turns it on, for
       three and four players alike.
-      Tested in `test/sim.js`; one deal played against the computer in a browser (swap, bidding,
-      play, the face-down hand shown at the end). Not tried at a shared table or on a phone.
+      Tested in `test/sim.js`; played against the computer in a browser, and at a shared table
+      with a second person (a computer's swap and a person's swap announced to both, the partner
+      revealed, the face-down hand shown at the end). The owner confirmed these details on
+      6 Dec 2026. Not tried on a phone.
+- [x] **Table polish asked for by the owner on 6 Dec 2026.** Shed: a burn flares up; cards in
+      the hand that do something carry a word beneath them (Neutralise, Copy, Lower, Skip, Burn,
+      Reverse; not in a hand big enough to need several rows); with the hand gone, the face-up
+      or face-down cards to play are lit up and "Your Turn" sits where the hand was; after a
+      pick-up the cards tried (or the card that could not be beaten) are held up in the middle
+      and then stay beside that player until their next move. Every game: the dealer's marker
+      says "Dealer". Tripoley: the layout is drawn as the round board, the Pot in the middle
+      and the other eight stakes in a ring. All checked in a browser against the computer at
+      desktop width (the Tripoley board at phone width too); none on a real phone.
+- [x] **Tripoley corner Aces** (built 6 Dec 2026 to the owner's go-ahead; a setting, off by
+      default). Before the deal the dealer may put a chip on one of four corner Aces and the
+      others may match; a bettor dealt that Ace (after the dealer's keep or swap) takes the
+      corner, otherwise the chips stay; leftovers are shared out at the end. On a narrow screen
+      the corners sit in the corners of the table instead of the board. Checked against the
+      computer at desktop and phone width; not at a shared table, not on a real phone.
+- [x] **More asked for by the owner on 6 Dec 2026.** Tripoley shows which of its three games is
+      on (Hearts, Poker, Rummy) above the prompt. Hearts: a glass-breaking sound when hearts are
+      broken (made in the page, no audio file; checked that it is produced once and does not
+      clip, but not listened to), the Queen of Spades alone is the spade penalty in both presets
+      (K♠ and A♠ are a setting), a Left, Right, Hold passing pattern, and no Across patterns
+      offered with three players. Hands are ordered low to high, with a High to Low switch and
+      Sound on/off under Your Settings in the table menu. Sharing a result opens the phone's own
+      share sheet on iPhone and Android (HTTPS only, so not over a home network; untested on a
+      device), and the lobby has Share Link beside Copy Link. Lobby buttons wrap instead of
+      clipping, and the table code box has correction, completion and spell-checking off.
+      Later the same day: the cards passed to a Hearts player, ringed in blue for the first
+      trick, now carry a line saying so and who passed them (the owner's table could not tell
+      what the rings meant); and Hearts rules saved as Custom with the K♠ and A♠ penalties
+      (made from the old British preset) are reset once to the Queen of Spades alone.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.

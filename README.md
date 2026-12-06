@@ -75,11 +75,15 @@ money only.
 | Leading hearts | only once broken | at any time |
 | First trick | no penalty cards | anything goes |
 | Passing | left, right, across, hold | always right |
-| Spade penalties | Q♠ 13 | Q♠ 13, K♠ 10, A♠ 7 |
+| Spade penalties | Q♠ 13 | Q♠ 13 |
 | Shooting the moon | on | off |
 
-Every row is its own option, along with the number of cards passed (1–4), seven passing patterns,
-the target score, and three or four players (with three, one low card is set aside).
+Every row is its own option, along with the number of cards passed (1–4), eight passing patterns
+(Left, Right, Hold among them), the target score, and three or four players (with three, one low
+card is set aside, and nothing passes across: the patterns offered are the ones that make sense).
+The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
+fuller Black Maria count. When hearts are broken everyone at the table hears it (a glass-breaking
+sound made in the page; Sound can be turned off in the table's menu).
 
 ### Bridge
 
@@ -119,6 +123,14 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   Kitty, and a chip from each player for every card they still hold.
 - **The end.** After the last deal whatever is left on the layout is shared out evenly (a house
   simplification: at a real table it is often played off with a final poker hand). Most chips wins.
+- **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
+  Before the cards are dealt the dealer may put one chip on one corner, and each other player in
+  turn may match with a chip or not: a blind side bet. Once the dealer has kept or swapped, a
+  bettor holding that Ace takes everything on its corner, chips from earlier deals included; if
+  the Ace is with someone who did not bet, or in the spare hand, the chips stay. Whatever is left
+  on the corners at the end is shared out with the rest of the layout.
+
+The table shows which of the three games is being played (Hearts, Poker, Rummy) above the prompt.
 
 A reminder of all this is in the table's menu under How to Play.
 
@@ -137,10 +149,17 @@ Get rid of every card; the last player left holding any is the Shed. Two to five
 
 **House Rules** is a preset of these, each of which is also a setting of its own:
 
-- A 3 goes on anything and copies the card beneath it, and what that card does. It never breaks
-  up four of a kind, and does not count as one of the four.
+- A 3 goes on anything and copies the card beneath it, and what that card does. It is never
+  one of a four of a kind, and it breaks one up: the pile burns only for four of the same card
+  lying strictly one after another.
 - After a 7 the next player plays a 7 or lower. An 8 makes the next player miss a go. A Jack
   changes the direction of play. Several 8s or Jacks together each count.
+- A missed go can be challenged. The player (or players) an 8 skips have ten seconds in which
+  one of them may play an 8 of their own, or a 3, out of turn. Play then carries on from the
+  challenger, so the miss passes to the next player, who may challenge in turn. Nobody plays
+  while the ten seconds run; a skipped player can press Miss My Go to let it go sooner. A
+  player down to face-up cards with no 8 or 3 showing is not waited for, and against the
+  computer alone the wait is skipped when you hold neither.
 - After a burn the same player goes again.
 - Before play everyone may swap cards between hand and face-up cards. The dealer's left starts.
 - Stuck on your face-up cards, you take up the pile and the face-up cards you tried.
@@ -177,8 +196,13 @@ decides who got there first.
   server at just over the limit. Boards are kept for three weeks (`data/daily.jsonl`). Opened
   without a server, the scatter is played in the browser and only that device keeps the time.
 
-The result can be shared from the Game Over panel (the phone's share sheet where there is one,
-otherwise it is copied).
+The result can be shared from the Game Over panel. On a phone or tablet that opens the device's own
+share sheet; elsewhere, our own panel (copy, WhatsApp, Telegram, email and so on). A table's link is
+shared the same way from the lobby (**Share Link**). Browsers only offer the share sheet to pages
+served over HTTPS, so a table reached by a home-network address always gets the panel.
+
+**Your settings.** At the bottom of a table's menu: hands run low to high within each suit, or
+high to low if you prefer, and Sound on or off. Both are kept on the device.
 
 ## How it is put together
 
@@ -210,7 +234,8 @@ npm test        # hand rankings, scoring tables, a few thousand simulated hands,
 To add a game: write its engine, list it in `engine/room.js` and `index.html`, and give it a rules
 schema in `js/app.js` and a table drawing in `js/ui.js`. Optional extras an engine can supply:
 `idleMove` (the move made when a player's time runs out), `slow` (decisions that get twice the turn
-limit) and `say` with `handName` (a few words on a move, for the While You Were Away summary). A game without turns sets `realtime` and supplies
+limit), `say` with `handName` (a few words on a move, for the While You Were Away summary), and
+`timed` with `timeUp` (a window the table times while players may still move, as Shed's challenge does). A game without turns sets `realtime` and supplies
 `botDelay`, as 52 Pickup does.
 
 Add `?speed=0.2` to the address to make computer players move five times faster while testing.
