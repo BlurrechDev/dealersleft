@@ -137,7 +137,9 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
 - **Wording.** The lobby says "anyone with the link can join" when the site is not on a home network.
 - **Headers.** A content security policy that allows only the site's own files, no framing by other
   sites, no content-type sniffing.
-- **Link previews.** Open Graph tags and `og.png` (drawn from `deploy/og.svg`).
+- **Link previews.** Open Graph tags and `og.png`, drawn from `deploy/og.svg`: rendered at
+  1200 x 630 with headless Chrome (`--screenshot`), then reduced to 256 colours (`pngquant` does
+  it), which takes it from about 450 KB to about 100 KB with no visible change.
 - **No third parties.** No scripts, fonts, images or analytics from anywhere else.
 
 ## A sudden crowd
@@ -145,6 +147,7 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
 What happens if a link to the site lands on a busy front page. Measured on a development machine
 on 6 December 2026, talking to the server directly (no Caddy, no TLS, and a much faster processor
 than a small instance has), so the figures show the shape, not what the live site will do.
+The scripts that measured it are in `test/load/`; `npm run load` runs them all again.
 
 - **The files are served from memory.** Each is read once, compressed once (Brotli and gzip, as
   small as they go) and the same bytes handed to every visitor. A first visit is about 110 KB on

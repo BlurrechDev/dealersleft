@@ -279,6 +279,7 @@ test/room.js    a shared table when players leave or go quiet: replacement, turn
 test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage
 test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed
 test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
+test/load/      what a crowd does to the server: measurements, run with `npm run load` (see its README)
 ```
 
 The game engines are the single source of truth for the rules. A `Room` wraps one engine with seats,
@@ -287,6 +288,7 @@ tables, so both behave identically. The server only ever sends a player what tha
 
 ```bash
 npm test        # hand rankings, scoring tables, a few thousand simulated hands, then the server checks
+npm run load    # not a check: five minutes of measuring a throwaway server under a crowd (test/load/)
 ```
 
 To add a game: write its engine, list it in `engine/room.js` and `index.html`, and give it a rules

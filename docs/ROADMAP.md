@@ -4,14 +4,21 @@ Things to do before, and after, putting Dealers Left on the public internet.
 
 ## Before launch
 
-- [ ] **Buy Me a Coffee link.** The tipping page exists (`https://buymeacoffee.com/blurrech`). The
+- [x] **Buy Me a Coffee link.** The tipping page exists (`https://buymeacoffee.com/blurrech`). The
       link sits in the footer of the game list and shows once the server is given it as `TIP_URL`,
       which the deployment does. It links out rather than embedding the service's script, so the
-      site stays free of third-party code and tracking. Tick this once it is seen on the live site.
-- [ ] Register the domain. The site is now called **Dealers Left** and the chosen domain is
-      `dealersleft.com` (not yet registered; to be bought through Route 53).
-- [ ] Deploy: create the instance and run `deploy/install.sh` ([DEPLOY.md](DEPLOY.md)). The files
-      are written but have not been run against a real server.
+      site stays free of third-party code and tracking. Seen on the live site on 6 December 2026.
+- [x] Register the domain. The site is called **Dealers Left** and `dealersleft.com` was registered
+      through Route 53 on 6 December 2026, for a year with auto-renew on (it renews in December
+      2027). It sits in the new AWS account made for the launch, not the first one tried.
+- [ ] **Cancel AWS Business Support on the other account** (owner's job, in that account's
+      console under Support plans). It was the first account tried for the launch and is no
+      longer used for the site.
+- [x] Deploy: live at `https://dealersleft.com` since 6 December 2026, on a 1 GB Lightsail
+      instance in London made by Terraform ([DEPLOY.md](DEPLOY.md)). Checked on the day: the page
+      and its redirects, the certificate, `/api/status`, a table made over the API, files arriving
+      compressed through Caddy, the service, Caddy, the watchdog timer and the swap file. Still to
+      do there: measure the processor under load, and set an alarm in the Lightsail console.
 - [x] Per-address rate limiting, guess-proofing of table codes, name filtering, public wording in
       the lobby, security headers.
 - [x] A social preview image and description (`og.png`, Open Graph tags), so a shared link shows a
@@ -145,8 +152,9 @@ tried: real phones, and more than two people at once.
       address; the day's board and the table list are cheap however busy it gets; `/api/status`
       shows how the server is doing. Measured before and after: see "A sudden crowd" in
       [DEPLOY.md](DEPLOY.md). Not yet measured behind Caddy on a real instance. The instance is
-      to be the 1 GB plan (`micro_3_0`; the id is to be checked with `aws lightsail get-bundles`
-      before the first apply).
+      to be the 1 GB plan (`micro_3_0`: checked with `aws lightsail get-bundles`, 1 GB, 2 vCPUs,
+      US$7 a month). The scripts that did the measuring are kept in `test/load/` and run with
+      `npm run load`.
 - [x] **Computer Speed has three settings** (6 Dec 2026): Normal is a fifth slower than it was,
       Fast is the old Normal, Instant is unchanged.
 - [x] **Hands shown face down.** Every other player's hand is drawn as its cards, face down and
@@ -157,7 +165,8 @@ tried: real phones, and more than two people at once.
       engraved capitals. The letters are outlines, so it looks the same on every device. It lives in
       `js/logo.js` (drawn inline, there with the first paint); the script that drew it is in the
       history, `design/logo-build.js` at commit 474477b. The favicon is the same pack without the name, drawn bolder (four thick
-      cards, a heavier diamond) so it still reads at tab size. The link preview picture is unchanged.
+      cards, a heavier diamond) so it still reads at tab size. The link preview picture (`og.png`)
+      carries the logo too, lists all eight games, and is 102 KB where it was 678 KB.
 - [x] **One name per table.** Joining with a name somebody at the table already has is refused,
       and the player is asked for another; the same browser coming back is still let in, and a
       computer player in the lobby gives its name up to a person who wants it.
