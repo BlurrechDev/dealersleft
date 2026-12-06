@@ -232,7 +232,7 @@
       v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
       share,
       // When a game is over, and only where the site has been given a tip page.
-      ctx.tip && ctx.tip() ? h('a', { class: 'btn tipbtn', href: ctx.tip(), target: '_blank', rel: 'noopener noreferrer' }, 'Enjoyed the Game? Buy Me a Coffee') : null,
+      ctx.tip && ctx.tip() ? h('a', { class: 'btn tipbtn', href: ctx.tip(), target: '_blank', rel: 'noopener noreferrer' }, 'Good Game? Show Your Appreciation With a Coffee \u2615') : null,
     ];
   }
 

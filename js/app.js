@@ -602,7 +602,7 @@
   function tipLink(label) {
     const url = app.server && app.server.tip;
     if (!url || !/^https:\/\//.test(url)) return null;
-    return h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, label || 'Enjoying the Games? Buy Me a Coffee');
+    return h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, label || 'Enjoying the Games? Show Your Appreciation and Buy Me a Coffee \u2615');
   }
 
   // The box a table code is typed into. A code is not a word: no correcting, completing, suggesting
@@ -661,7 +661,7 @@
       sheet('About Dealers Left',
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
         h('p', null, 'The code is open: ', out('Dealers Left on GitHub', SOURCE_URL), '.'),
-        app.server && app.server.tip ? [h('p', null, 'I make Dealers Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to say thanks.'), tipLink('Buy Me a Coffee')] : null),
+        app.server && app.server.tip ? [h('p', null, 'I make Dealers Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to say thanks.'), tipLink('Show Your Appreciation: Buy Me a Coffee \u2615')] : null),
       sheet('What the Site Does Not Do',
         list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
       sheet('What the Server Keeps',

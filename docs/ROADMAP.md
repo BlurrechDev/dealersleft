@@ -214,9 +214,10 @@ tried: real phones, and more than two people at once.
       have it played out instead.
       The cards passed in Hearts are no longer ringed in blue: for the first trick a line
       above the hand reads "You Were Passed" with the cards as small icons and who passed them.
-      The tip link reads "Enjoying the Games? Buy Me a Coffee" in the footer, and also shows on
-      the About page (with a few words in the first person) and beside the Game Over buttons
-      ("Enjoyed the Game? Buy Me a Coffee"); all three stay hidden until TIP_URL is set.
+      The tip link reads "Enjoying the Games? Show Your Appreciation and Buy Me a Coffee" in
+      the footer, and also shows on the About page (with a few words in the first person) and
+      beside the Game Over buttons ("Good Game? Show Your Appreciation With a Coffee"); all
+      three stay hidden until TIP_URL is set.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.
