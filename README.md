@@ -1,6 +1,6 @@
 # Dealers Left
 
-Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -229,6 +229,60 @@ It is Rummy with these differences:
 Left out for now: stakes and buying back in, the rule that only two cards may be added to one
 end of a run in a turn, and having to call when down to three cards or fewer.
 
+### Blackjack
+
+Everyone plays their own hand against the dealer, who is always the computer. One to five players
+(the computer takes any seat nobody fills), over 5, 10, 20 or 40 hands.
+
+- **Betting.** 10 to 500 a hand from a starting stake of 500, 1,000 or 2,000. A player who cannot
+  cover the smallest bet is staked again, and the new stake counts against them.
+- **Playing.** Hit, Stand, Double (the bet doubled for exactly one more card) or Split a pair
+  into two hands with a bet on each. A hand is split once only, and split Aces get one card each.
+  A 21 made on a split hand is not a blackjack.
+- **The dealer** turns over the hidden card when everyone has played and draws to 17. A blackjack
+  pays 3 to 2; a dealer's blackjack ends the hand before anyone plays.
+- **The end.** After the last hand, whoever is furthest ahead of what they were staked wins. The
+  results list shows each player as so many chips ahead or behind.
+
+Settings: the number of decks (1, 2, 4 or 6; the shoe is shuffled again when it runs low),
+whether the dealer stands or hits on a soft 17, a blackjack paying 3 to 2 or 6 to 5, doubling on
+any first two cards or only on 9, 10 or 11, and Surrender (half the bet back on the first two
+cards).
+
+Left out for now: insurance and even money, splitting a hand more than once, and side bets.
+
+### Solitaire
+
+Klondike, alone or as a race for two to four. The four suits are built up from the Ace on the
+foundations; on the seven columns cards are built down in alternating colours, and only a King
+fills an empty column.
+
+- **Moving.** Tap a card and it goes where it can: home to a foundation first, otherwise to the
+  one column that will take it. With more than one place to go, the places light up and the
+  next tap chooses. A face-up run moves together. Cards are not dragged.
+- **The stock** turns one card at a time or three, and can be gone through without limit, three
+  times, or once.
+- **Undo** takes back one move at a time (the last 400). **Finish** appears when every card is
+  face up and the stock is used up, and plays out the rest.
+- **One player.** The result is the time taken when the game comes out, or the number of cards
+  got home when it is given up. A game for one is kept on the device as it is played
+  (`ct.solitaire.save` in the browser's storage): leave it, or close the page, and the Solitaire
+  page offers **Resume Your Game** with the cards, the moves that can be taken back and the time
+  played as they were. Time away is not counted. A new game for one takes its place once a move
+  is made in it; finishing or giving up clears it.
+- **A race** (two to four players, against the computer or at a shared table). Everyone is dealt
+  the same cards and plays their own at their own pace; nobody takes turns. A row of bars along
+  the top shows how many cards each player has home, and who has stopped. Nothing of anyone
+  else's layout is sent to a player, since it would give away the deal; somebody watching sees
+  the bars only.
+- **Winning a race.** The first to get all 52 cards home wins. If nobody does, the most cards
+  home wins, and level on cards, whoever reached that number first. The race ends as soon as that
+  is settled: when everyone has stopped, or when the one player still going is already ahead of
+  all who have. A player who gives up keeps their count and watches the rest.
+- **Computer players** in a race play at a steady human pace, do not all make the same choices,
+  and give up after a trip through the stock that changes nothing. Once nobody is left playing
+  for themselves they finish quickly. A shared Solitaire table always has at least two seats.
+
 ### 52 Pickup
 
 The joke game: the deck is thrown across the table and everyone grabs what they can. There are no
@@ -268,7 +322,8 @@ index.html      the page
 css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki), pickup and the room,
+engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki), blackjack, solitaire,
+                pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
@@ -296,7 +351,8 @@ schema in `js/app.js` and a table drawing in `js/ui.js`. Optional extras an engi
 `idleMove` (the move made when a player's time runs out), `slow` (decisions that get twice the turn
 limit), `say` with `handName` (a few words on a move, for the While You Were Away summary), and
 `timed` with `timeUp` (a window the table times while players may still move, as Shed's challenge does). A game without turns sets `realtime` and supplies
-`botDelay`, as 52 Pickup does.
+`botDelay`, as 52 Pickup and a Solitaire race do. `shared` adjusts the rules for a table other people can join (Solitaire is
+then at least two players), and `Room.resume(state)` carries on a game kept on the player's own device.
 
 Add `?speed=0.2` to the address to make computer players move five times faster while testing.
 

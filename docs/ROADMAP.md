@@ -140,6 +140,24 @@ tried: real phones, and more than two people at once.
       with a fixed bet; cards that must be played in the rummy are played automatically, so the
       only rummy decision is which suit to start; after the last deal the layout is shared out
       evenly rather than played off.
+- [x] **Blackjack and Solitaire.** Built 6 Dec 2026 (`engine/blackjack.js`, `engine/solitaire.js`),
+      not yet deployed. Blackjack: one to five players against a computer dealer over a set number
+      of hands, with Double, one Split to a hand, optional Surrender, and settings for the decks,
+      soft 17 and what a blackjack pays; the score is chips ahead of the stake. Solitaire is
+      Klondike, turning one card or three, played by tapping (a card goes where it can; with two
+      places to go they light up), with Undo and Finish. For one player the game is kept on the
+      device as it is played and can be resumed; for two to four it is a race on the same deal,
+      each on their own cards, with a bar for each player's cards home (first to finish wins,
+      else the most cards home, else whoever got there first). Tested in `test/sim.js` (rule checks with rigged
+      shoes and deals, undo round trips, whole games by the computer) and played in a browser at
+      desktop and phone sizes. Left out: insurance, splitting twice, dragging cards. The
+      link-preview picture (`deploy/og.svg`, `og.png`) still names the first eight games.
+- [x] Phone fixes, 6 Dec 2026, not yet deployed: the turn clock stays inside a name plate (on
+      its own line on a phone); tiles and buttons take their hover colour only where there is a
+      pointer that hovers, and a pressed colour on touch; in Shed the other players' cards are as
+      large as the screen allows (36 to 44px wide for two or three players on a phone, 28 to 36
+      for four or five; they were 26), with the pile moved down to make room; the line under the
+      logo on the front page is gone.
 - [x] **Rummy and Kalooki.** Built 6 Dec 2026 as one engine (`engine/rummy.js`; `engine/kalooki.js`
       is the same engine with the other rules). Rummy is the basic game as Pagat gives it; Kalooki
       is the British game from Pagat's "Kalookie in Britain". Tested in `test/sim.js` (rule checks

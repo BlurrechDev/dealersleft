@@ -40,10 +40,14 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
   background: rgba(255, 255, 255, .08); border: 1px solid var(--line); color: var(--ink);
   font-weight: 600; white-space: nowrap;
 }
-.btn:hover:not(:disabled) { background: rgba(255, 255, 255, .15); }
+/* Hover colours are for pointers that can hover. On a touch screen a hover sticks after a tap and lights up
+   under a finger that is only scrolling, so there the same colour shows while the thing is pressed. */
+@media (hover: hover) { .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .15); } }
+.btn:active:not(:disabled) { background: rgba(255, 255, 255, .15); }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.primary { background: var(--gold); border-color: var(--gold); color: #1d1608; }
-.btn.primary:hover:not(:disabled) { background: #f0c874; }
+@media (hover: hover) { .btn.primary:hover:not(:disabled) { background: #f0c874; } }
+.btn.primary:active:not(:disabled) { background: #f0c874; }
 .btn.primary .ctext { color: inherit; }
 .btn.danger { background: rgba(217, 83, 79, .2); border-color: rgba(217, 83, 79, .7); }
 .btn.big { min-height: 50px; font-size: 16px; }
@@ -52,7 +56,8 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
   width: 40px; height: 40px; flex: none; border: 0; border-radius: 10px; background: none;
   font-size: 24px; line-height: 1; cursor: pointer;
 }
-.icon:hover { background: rgba(255, 255, 255, .1); }
+@media (hover: hover) { .icon:hover { background: rgba(255, 255, 255, .1); } }
+.icon:active { background: rgba(255, 255, 255, .1); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 input[type=text] {
@@ -78,8 +83,6 @@ input[type=text] {
 .brand { margin: 6px 4px 18px; }
 .brand h1 { line-height: 0; }
 .brand svg { display: block; height: clamp(62px, 19vw, 92px); width: auto; max-width: 100%; }
-/* The line under the logo starts where its lettering does (the lettering begins 41.9% of the way across). */
-.brand p { margin: 6px 0 0; color: var(--muted); padding-left: calc(clamp(62px, 19vw, 92px) * 1.607); }
 /* The pair of cards on each game's tile. */
 .logo { position: relative; width: 74px; height: 70px; flex: none; }
 .logo .card { --w: 44px; position: absolute; top: 4px; }
@@ -91,7 +94,8 @@ input[type=text] {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer;
   min-height: 176px; padding: 14px 14px 16px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--line);
 }
-.gamecard:hover { border-color: var(--gold); background: #153d2f; }
+@media (hover: hover) { .gamecard:hover { border-color: var(--gold); background: #153d2f; } }
+.gamecard:active { border-color: var(--gold); background: #153d2f; }
 .gamecard .logo { margin-bottom: 8px; }
 /* Shed: a hand of exactly three, fanned */
 .gamecard.g-shed .l1, .gamecard.g-kalooki .l1 { left: 0; transform: rotate(-15deg); }
@@ -148,7 +152,8 @@ input[type=text] {
 .hint.lead { margin: -6px 0 12px; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
 .tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
-.tip:hover { border-color: var(--gold); }
+@media (hover: hover) { .tip:hover { border-color: var(--gold); } }
+.tip:active { border-color: var(--gold); }
 a.tip { color: var(--gold); font-weight: 600; }
 .btn.tipbtn { text-decoration: none; color: var(--gold); white-space: nowrap; font-size: clamp(11.5px, 3.45vw, 14px); padding-left: 12px; padding-right: 12px; }
 .tip { white-space: nowrap; font-size: clamp(12px, 3.6vw, 14px); }
@@ -233,12 +238,17 @@ a.tip { color: var(--gold); font-weight: 600; }
 .ring { position: absolute; inset: 7% 5%; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .055); pointer-events: none; }
 
 .plate { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 3; }
+.plate.hung { transform: translateX(-50%); } /* placed by its top edge, not its middle */
 .pbox {
-  position: relative; min-width: 82px; max-width: 124px; padding: 4px 10px 5px; border-radius: 11px; text-align: center;
+  position: relative; min-width: 82px; max-width: 172px; padding: 4px 10px 5px; border-radius: 11px; text-align: center;
   background: rgba(5, 22, 16, .8); border: 1px solid var(--line);
 }
-.pname { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.psub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pname { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 104px; margin: 0 auto; }
+/* The line under the name and its turn clock each stay in one piece; the clock moves to a second line
+   when the two do not fit side by side, so nothing runs out of the box. */
+.psub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.psub .pst { display: inline-block; white-space: nowrap; }
+.psub .tclock { white-space: nowrap; }
 .plus { color: var(--red); }
 .off { color: var(--red); }
 .plate.turn .pbox, .dlabel.turn { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 20px rgba(228, 184, 92, .55); }
@@ -577,6 +587,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 
 /* Shed: the stock and the pile in the middle, each player's table cards by their name */
 .spile { position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%); z-index: 2; width: 74%; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.spile.placed { transform: translateX(-50%); } /* moved down to make room above it: the table says where its top goes */
 .srow { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .sstock, .sside { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: var(--mw); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sdir { font-size: 22px; line-height: 1; color: var(--gold); }
@@ -679,8 +690,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 @keyframes sflipin { from { transform: rotateY(-90deg) scale(1.25); } to { transform: rotateY(0) scale(1); } }
 
 @media (max-width: 640px) {
-  .pbox { min-width: 70px; max-width: 92px; padding: 3px 7px 4px; }
-  .pname { font-size: 12px; }
+  .pbox { min-width: 70px; max-width: 108px; padding: 3px 7px 4px; }
+  .pname { font-size: 12px; max-width: 78px; }
+  /* No room beside the line on a phone: the clock always takes a line of its own, so the plate stays narrow. */
+  .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
   .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; }
@@ -757,7 +770,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .hand.rhand { padding-top: 22px; }
 .hand .card.fresh { box-shadow: 0 0 0 2px rgba(228, 184, 92, .8), 0 1px 3px rgba(0, 0, 0, .4); }
 .rsort { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.rsort:hover { color: var(--gold); border-color: var(--gold); }
+@media (hover: hover) { .rsort:hover { color: var(--gold); border-color: var(--gold); } }
+.rsort:active { color: var(--gold); border-color: var(--gold); }
 .rscores td { vertical-align: top; }
 .rleft { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0 2px; max-width: 250px; }
 .rleft .pen { margin-left: 0; }
@@ -790,3 +804,84 @@ a.tip { color: var(--gold); font-weight: 600; }
 .plate .stable.final { --mw: 40px; }
 /* The Shed's game-over panel sits a little higher, clear of the cards turned over below it. */
 .game-shed .panel { top: 41%; max-height: 80%; }
+
+/* Blackjack: the dealer in the middle of the felt, each player's hand under their name */
+.bjdealer { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.bjname { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.bjcards { display: flex; }
+.bjcards .card { --w: var(--tw); }
+.bjcards .card + .card { margin-left: 6px; }
+.bjcards.many .card + .card { margin-left: calc(var(--tw) * -.42); } /* a long draw closes up */
+.bjcards .card.enter { animation: trin .22s ease-out both; }
+.bjsays { min-height: 21px; }
+.bjt { font-size: 12.5px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: rgba(0, 0, 0, .3); color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bjt.bad { background: var(--red); color: #2a0b08; }
+/* The house rules, written on the felt as they are on a real table. */
+.bjrule { font-size: 11px; line-height: 1.5; letter-spacing: .05em; color: rgba(255, 255, 255, .34); text-align: center; white-space: nowrap; }
+.bjhands { display: flex; gap: 8px; align-items: flex-start; }
+@media (max-width: 640px) { .bjhands { flex-direction: column; align-items: center; gap: 5px; } } /* a split hand goes under the first, not off the side */
+.bjhand { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.bjhand.live .holes .card, .bjown.live .card { box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
+.bjhand.dead .holes, .bjown.dead .bjrow { opacity: .5; }
+.bjline { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.bjres { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.bjres.good { color: #9be79b; }
+.bjres.bad { color: #ff8a80; }
+.hand.bjmine { gap: 22px; align-items: flex-start; padding-top: 10px; min-height: calc(var(--cw) * 1.4 + 48px); }
+.bjown { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bjown.waiting { opacity: .55; }
+.bjrow { display: flex; }
+.btn.betbtn { min-width: 54px; font-variant-numeric: tabular-nums; }
+
+/* Solitaire: the whole felt is the board. Seven columns, with the stock, the waste and the four
+   foundations in a row above them. */
+.game-solitaire .ring { display: none; }
+.sol { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.sol .card { --w: var(--sw); }
+/* Rank and suit side by side, so both show on a card that is mostly covered. */
+.sol .card .idx { flex-direction: row; align-items: baseline; gap: 1px; left: 5%; }
+.sol .card .idx i { font-size: calc(var(--w) * .26); }
+.stop, .scols { display: flex; gap: var(--sg); width: calc(var(--sw) * 7 + var(--sg) * 6); margin: 0 auto; flex: none; }
+.stop { align-items: flex-start; }
+.sgap { flex: 1; }
+.spot { position: relative; display: flex; }
+.spot.stock.live, .sol .card[data-card], .scol.place .card.slot { cursor: pointer; }
+.scount { position: absolute; right: 3px; bottom: 3px; font-size: 11px; font-weight: 700; line-height: 16px; padding: 0 5px; border-radius: 8px; color: #fff; background: rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
+.sol .card.slot.again, .sol .card.slot.suit { display: flex; align-items: center; justify-content: center; font-size: calc(var(--sw) * .5); color: rgba(255, 255, 255, .22); }
+.sol .card.slot.again { color: rgba(255, 255, 255, .55); }
+.waste .card + .card { margin-left: calc(var(--sw) * -.72); }
+.scol { position: relative; width: var(--sw); flex: none; }
+.scol .card { position: absolute; left: 0; }
+.scol .card.slot { position: relative; }
+.sol .card.sel { box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .5); }
+.sol .card.ok, .scol.place .card.slot { box-shadow: 0 0 0 2px #7cc7ff, 0 0 14px rgba(124, 199, 255, .6); }
+.sol .card.enter { animation: solin .18s ease-out both; }
+@keyframes solin { from { transform: scale(.88); opacity: .4; } }
+/* A race: one bar for each player, filling as their cards go home. Nothing of anyone's layout is shown. */
+.srace { display: flex; gap: 6px; width: calc(var(--sw) * 7 + var(--sg) * 6); max-width: 100%; margin: 0 auto; flex: none; }
+.sr { flex: 1 1 0; min-width: 0; padding: 5px 8px 6px; border-radius: 9px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .08); }
+.sr.me { border-color: rgba(255, 255, 255, .34); }
+.srt { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 12.5px; line-height: 16px; }
+.srt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.srt span { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.srb { height: 6px; margin: 4px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; }
+.srb i { display: block; height: 100%; border-radius: 3px; background: #cfd8d2; transition: width .3s ease-out; }
+.sr.lead .srb i, .sr.won .srb i { background: var(--gold); }
+.sr.lead .srt span, .sr.won .srt span { color: var(--gold); }
+.sr.won { border-color: var(--gold); }
+.sr.quit { opacity: .62; }
+.srs { margin-top: 1px; font-size: 10px; line-height: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.sr.won .srs { color: var(--gold); }
+.sol.watching .srs { font-size: 12px; line-height: 16px; }
+.srace.many .sr { padding: 5px 6px 6px; }
+.srace.many .srt { font-size: 11.5px; }
+.sol.stopped .stop, .sol.stopped .scols { opacity: .55; }
+.sol.watching { justify-content: center; padding: 16px; --sw: 96px; --sg: 12px; }
+.sol.watching .srace { flex-direction: column; width: min(420px, 100%); gap: 10px; }
+.sol.watching .sr { flex: none; padding: 10px 12px 12px; }
+.sol.watching .srt { font-size: 15px; line-height: 20px; }
+.sol.watching .srb { height: 9px; border-radius: 5px; }
+.stimer { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .sol .card.enter, .bjcards .card.enter { animation: none; }
+}

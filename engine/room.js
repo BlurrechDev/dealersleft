@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./blackjack.js'), require('./solitaire.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.blackjack, root.CT.solitaire);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, blackjack, solitaire) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, blackjack, solitaire };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -75,6 +75,10 @@
     rummy: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: s.opts.scoring === 'penalty' }),
     kalooki: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
+    // Blackjack is scored by how far ahead of their stake each player finished (behind is below nought).
+    blackjack: (s) => ({ scores: s.names.map((_, i) => blackjack.net(s, i)), winners: s.winners, unit: 'Chips' }),
+    // Solitaire: the cards each player brought home, all 52 for one who got out; the time only for a game that came out.
+    solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null }; },
   };
 
   // The record of a finished game: who played, what they scored, who won. Small and plain, since
@@ -96,7 +100,7 @@
       this.hosted = !!hosted;   // a shared table on a server, as opposed to one player against the computer
       this.public = !!isPublic; // public tables are listed for anyone to join; private ones need the link
       this.gameId = GAMES[gameId] ? gameId : 'hearts';
-      this.options = cleanOptions(options);
+      this.options = this.fit(cleanOptions(options));
       this.onUpdate = onUpdate || function () {};
       this.onResult = onResult || function () {}; // called once with the record of each finished game
       this.result = null; this.startedAt = null;
@@ -126,6 +130,8 @@
     }
 
     get game() { return GAMES[this.gameId]; }
+    // A game can ask for different rules at a table shared with other people (Solitaire is then a race).
+    fit(options) { const g = this.game; return this.hosted && g.shared ? g.shared(options) : options; }
     wait(ms) { return ms * this.scale; }
     seatOf(pid) { return this.seats.findIndex((s) => s.kind === 'human' && s.pid === pid); }
     isConnected(pid) { const m = this.members.get(pid); return !!m && m.connected; }
@@ -280,7 +286,7 @@
         case 'configure':
           hostOnly(); lobbyOnly();
           if (GAMES[a.gameId]) this.gameId = a.gameId;
-          if (a.options && typeof a.options === 'object') this.options = cleanOptions(a.options);
+          this.options = this.fit(a.options && typeof a.options === 'object' ? cleanOptions(a.options) : this.options);
           if (typeof a.public === 'boolean') this.public = a.public;
           if (typeof a.quick === 'boolean' || a.quick === 'fast') this.quick = paceOf(a.quick);
           if (typeof a.cover === 'boolean') this.cover = a.cover;
@@ -427,7 +433,9 @@
       if (s.phase === 'handOver' || s.phase === 'gameOver') return;
       const pend = g.pending(s);
       if (g.realtime) {
-        // No turns: each computer player (or covered seat) keeps its own pace.
+        // No turns: each computer player (or covered seat) keeps its own pace. With nobody left
+        // playing for themselves, the computer gets on with it: there is only the result to wait for.
+        const hurry = pend.every((i) => this.botControls(i)) ? 0.2 : 1;
         for (const i of pend) {
           if (this.hands[i] || !this.botControls(i)) continue;
           this.hands[i] = setTimeout(() => {
@@ -435,7 +443,7 @@
             if (this.state !== s || !g.pending(s).includes(i) || !this.botControls(i)) return this.tick();
             try { this.playFor(i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; }
             this.changed();
-          }, g.botDelay(s, i) * this.speed);
+          }, g.botDelay(s, i) * this.speed * hurry);
         }
         return;
       }
@@ -580,6 +588,16 @@
         this.result = r;
         this.onResult(r, this);
       } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }
+    }
+
+    // Carry on a game kept from an earlier visit, in place of the one just dealt. Only for a game
+    // played alone on the player's own device, which is where such a game is kept.
+    resume(state) {
+      if (this.hosted || !this.state || !state || typeof state !== 'object' || state.game !== this.state.game || state.phase === 'gameOver') return false;
+      try { this.game.view(state, 0); if (!this.game.pending(state).length) return false; } catch (e) { return false; }
+      this.state = state;
+      this.changed();
+      return true;
     }
 
     // Everything needed to carry this table across a restart of the server, as plain data.

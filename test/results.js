@@ -73,6 +73,42 @@ async function main() {
     r = finalResult('kalooki', s, seats);
     assert(r.low && r.players.some((p) => p.score > 100) && r.players.every((p) => p.won === (p.score === Math.min(...r.players.map((q) => q.score)))), 'kalooki: the lowest score wins');
 
+    s = playOut('blackjack', { players: 3, hands: 5 }, ['A', 'B', 'C']);
+    r = finalResult('blackjack', s, seats);
+    const ahead = r.players.map((p) => p.score);
+    assert(r.unit === 'Chips' && !r.low && r.players.length === 3 && r.players.every((p) => p.won === (p.score === Math.max(...ahead))), 'blackjack: furthest ahead of their stake wins');
+    assert.deepStrictEqual(ahead, s.chips.map((c, i) => c - s.opts.chips * (1 + s.rebuys[i])), 'and the score is chips won or lost, new stakes counted against the player');
+    s = playOut('solitaire', {}, ['Solo']);
+    r = finalResult('solitaire', s, [{ kind: 'human' }]);
+    assert(r.unit === 'Cards' && r.players.length === 1 && r.players[0].score >= 0 && r.players[0].score <= 52, 'solitaire: the cards brought home');
+    assert(r.players[0].won === (r.players[0].score === 52) && (r.ms != null) === r.players[0].won, 'and a time only when it came out');
+    s = playOut('solitaire', { players: 3 }, ['A', 'B', 'C']);
+    r = finalResult('solitaire', s, seats);
+    assert(r.players.length === 3 && !r.low && r.players.every((p) => !p.won || p.score >= Math.max(...r.players.filter((q) => !q.won).map((q) => q.score), 0)), 'a solitaire race: nobody beaten has more cards home than a winner');
+    assert.strictEqual(new Room({ gameId: 'solitaire', options: { players: 1 }, hosted: true }).seats.length, 2, 'a shared solitaire table is a race, so it has two seats at least');
+    { const t = new Room({ gameId: 'hearts', hosted: true }); t.handle('p1', { type: 'join', name: 'Ann', key: 'k' }); t.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 1, draw: 3 } }); assert.deepStrictEqual([t.gameId, t.seats.length, t.options.draw], ['solitaire', 2, 3]); t.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 4 } }); assert.strictEqual(t.seats.length, 4); t.close(); }
+    assert.strictEqual(new Room({ gameId: 'solitaire', options: { players: 1 } }).seats.length, 1, 'on your own device it is a game for one');
+    {
+      // A game for one, kept and carried on later in a new room on the same device.
+      const play = (room, k) => { for (let i = 0; i < k && room.state.phase === 'play'; i++) room.handle('me', { type: 'game', action: room.game.bot(room.state, 0) }); };
+      const a = new Room({ gameId: 'solitaire', options: { players: 1 } }); a.handle('me', { type: 'join', name: 'Ann' }); a.handle('me', { type: 'start' });
+      play(a, 12);
+      const kept = JSON.parse(JSON.stringify(a.state)), seen = JSON.stringify(a.viewFor('me').game);
+      a.close();
+      const got = [];
+      const b = new Room({ gameId: 'solitaire', options: { players: 1 }, onResult: (x) => got.push(x) }); b.handle('me', { type: 'join', name: 'Ann' });
+      assert.strictEqual(b.resume(kept), false, 'there is nothing to carry on before a game is dealt');
+      b.handle('me', { type: 'start' });
+      assert.strictEqual(b.resume({ game: 'hearts' }), false); assert.strictEqual(b.resume({ game: 'solitaire', boards: 'x' }), false, 'rubbish is refused and the new deal stays');
+      assert.strictEqual(b.resume(kept), true);
+      assert.strictEqual(JSON.stringify(b.viewFor('me').game), seen, 'the game is exactly as it was left');
+      b.handle('me', { type: 'game', action: { type: 'undo' } }); // the moves made before can still be taken back
+      play(b, 5000);
+      assert(b.state.phase === 'gameOver' && got.length === 1, 'and is played to its end and recorded');
+      assert.strictEqual(new Room({ gameId: 'solitaire', hosted: true }).resume(kept), false, 'never at a shared table');
+      b.close();
+    }
+
     s = playOut('pickup', { players: 3 }, ['A', 'B', 'C']);
     r = finalResult('pickup', s, seats);
     assert.strictEqual(r.players.reduce((n, p) => n + p.score, 0), 52);

@@ -49,7 +49,7 @@ const stop = (child, sig) => new Promise((resolve) => { child.removeAllListeners
 
 async function main() {
   // ---------- a table saved and read back ----------
-  for (const [id, options, ticks] of [['hearts', {}, 60], ['poker', { chips: 5000, sb: 5 }, 3], ['bridge', { deals: 4 }, 60], ['bridge', { style: 'singapore', deals: 4 }, 60], ['bridge', { style: 'singapore', players: 3, deals: 4 }, 60], ['pickup', { players: 2, rounds: 3 }, 20], ['tripoley', { players: 4, deals: 4 }, 30], ['tripoley', { players: 4, deals: 4, corners: true }, 30], ['shed', { players: 4 }, 30], ['rummy', { players: 3 }, 30], ['kalooki', { players: 3 }, 30]]) {
+  for (const [id, options, ticks] of [['hearts', {}, 60], ['poker', { chips: 5000, sb: 5 }, 3], ['bridge', { deals: 4 }, 60], ['bridge', { style: 'singapore', deals: 4 }, 60], ['bridge', { style: 'singapore', players: 3, deals: 4 }, 60], ['pickup', { players: 2, rounds: 3 }, 20], ['tripoley', { players: 4, deals: 4 }, 30], ['tripoley', { players: 4, deals: 4, corners: true }, 30], ['shed', { players: 4 }, 30], ['rummy', { players: 3, target: 250 }, 30], ['kalooki', { players: 3 }, 30], ['blackjack', { players: 3, hands: 40 }, 10], ['solitaire', { players: 3 }, 6]]) {
     const r = table(id, options);
     r.handle('p1', { type: 'configure', turnLimit: 120, cover: true });
     r.handle('p1', { type: 'start' });

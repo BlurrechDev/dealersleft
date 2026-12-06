@@ -10,6 +10,8 @@ const tripoley = require('../engine/tripoley.js');
 const shed = require('../engine/shed.js');
 const rummy = require('../engine/rummy.js');
 const kalooki = require('../engine/kalooki.js');
+const blackjack = require('../engine/blackjack.js');
+const solitaire = require('../engine/solitaire.js');
 const { Room } = require('../engine/room.js');
 
 const GAMES = Number(process.argv[2]) || 60;
@@ -1066,6 +1068,336 @@ function run(game, s, check) {
   }
   console.log('rummy    ok  sets, runs and the ace; laying off; the card just taken; going out, doubling and both ways of scoring');
   console.log('kalooki  ok  Jokers and swapping them; the first meld of 40; taking cards back; penalties, the limit and the void hand');
+}
+
+// ---------- blackjack ----------
+{
+  const B = blackjack;
+  assert.deepStrictEqual(B.total(['AS', 'KD']), { total: 21, soft: true });
+  assert.deepStrictEqual(B.total(['AS', '9D', '5C']), { total: 15, soft: false });
+  assert.deepStrictEqual(B.total(['AS', 'AD']), { total: 12, soft: true });
+  assert.deepStrictEqual(B.total(['TS', '6D', '9C']), { total: 25, soft: false });
+
+  // One player, with the cards to come laid out in the order they will be dealt:
+  // player, dealer, player, dealer (the hidden card), then whatever is drawn.
+  const hand = (opts, bet, ...cards) => {
+    const s = B.create(Object.assign({ players: 1 }, opts), ['Ann'], C.seeded(1));
+    s.shoe = s.shoe.filter((c) => !cards.includes(c)).concat(cards.slice().reverse());
+    B.act(s, 0, { type: 'bet', amount: bet });
+    return s;
+  };
+  const finish = (s) => { while (s.auto) B.advance(s); return s; };
+  const go = (s, ...moves) => { for (const type of moves) B.act(s, 0, { type }); return finish(s); };
+
+  let s = finish(hand({}, 100, 'AS', '9H', 'KD', '7C'));
+  assert.strictEqual(s.phase, 'handOver');
+  assert.strictEqual(s.chips[0], 1150, 'a blackjack pays three to two');
+  assert.strictEqual(s.table[0][0].result, 'blackjack');
+  assert.strictEqual(s.dealer.cards.length, 2, 'the dealer does not draw against a blackjack alone');
+  assert.strictEqual(finish(hand({ pays: '6:5' }, 100, 'AS', '9H', 'KD', '7C')).chips[0], 1120, 'or six to five');
+
+  s = hand({}, 100, 'TS', 'AH', '9D', 'KC');
+  assert.strictEqual(s.phase, 'dealer', 'a dealer blackjack ends the hand before anyone plays');
+  assert.strictEqual(B.view(s, 0).dealer.cards[1], null, 'the hidden card stays hidden until it is turned');
+  assert.strictEqual(B.view(s, 0).dealer.total, 11);
+  assert.strictEqual(finish(s).chips[0], 900);
+  assert.strictEqual(finish(hand({}, 100, 'AS', 'AH', 'KD', 'KC')).chips[0], 1000, 'blackjack against blackjack is a push');
+
+  s = go(hand({}, 100, 'TS', '5H', '6D', '5C', 'TD'), 'hit');
+  assert(s.table[0][0].bust && s.chips[0] === 900);
+  assert.strictEqual(s.dealer.cards.length, 2, 'the dealer does not draw when everyone is bust');
+
+  s = go(hand({}, 100, '5S', 'TH', '6D', '7C', 'TD'), 'double');
+  assert.strictEqual(s.chips[0], 1200, 'a double wins twice the bet');
+  assert.strictEqual(s.table[0][0].cards.length, 3);
+  assert.throws(() => go(hand({ double: '9-11' }, 100, '5S', 'TH', '3D', '7C'), 'double'), /cannot double/);
+  s = hand({}, 100, '5S', 'TH', '6D', '7C', '2D');
+  B.act(s, 0, { type: 'hit' });
+  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/, 'only on the first two cards');
+
+  // A pair of eights split against a six: 18 and 18, and the dealer makes 21.
+  s = hand({}, 100, '8S', '6H', '8D', 'TC', 'TS', 'TD', '5C');
+  assert(B.view(s, 0).can.split);
+  B.act(s, 0, { type: 'split' });
+  assert.strictEqual(s.table[0].length, 2);
+  assert.deepStrictEqual(s.table[0][0].cards, ['8S', 'TS']);
+  assert(!B.view(s, 0).can.split, 'a pair is split once');
+  B.act(s, 0, { type: 'stand' });
+  assert.deepStrictEqual([s.turn, s.hi, s.table[0][1].cards.join()], [0, 1, '8D,TD'], 'the second hand gets its card when its turn comes');
+  B.act(s, 0, { type: 'stand' });
+  finish(s);
+  assert.strictEqual(s.chips[0], 800);
+  assert.deepStrictEqual(s.table[0].map((x) => x.result), ['lose', 'lose']);
+
+  // Split Aces get one card each, and 21 on them is not a blackjack.
+  s = hand({}, 100, 'AS', 'TH', 'AD', '7C', 'KS', '9D');
+  B.act(s, 0, { type: 'split' });
+  finish(s);
+  assert.strictEqual(s.phase, 'handOver');
+  assert.deepStrictEqual(s.table[0].map((x) => [x.cards.length, x.result]), [[2, 'win'], [2, 'win']]);
+  assert.strictEqual(s.chips[0], 1200, 'paid at evens');
+
+  assert.strictEqual(go(hand({ soft17: 'stand' }, 100, 'TS', 'AH', '8D', '6C', '5H'), 'stand').dealer.cards.length, 2, 'the dealer stands on a soft 17');
+  assert.strictEqual(go(hand({ soft17: 'hit' }, 100, 'TS', 'AH', '8D', '6C', 'TD'), 'stand').dealer.cards.length, 3, 'or hits it');
+  assert.strictEqual(go(hand({ surrender: true }, 100, 'TS', 'TH', '6D', '7C'), 'surrender').chips[0], 950);
+  assert.throws(() => go(hand({}, 100, 'TS', 'TH', '6D', '7C'), 'surrender'), /cannot surrender/);
+  assert.strictEqual(go(hand({}, 100, 'TS', 'TH', '8D', '8C'), 'stand').chips[0], 1000, 'equal totals push');
+
+  s = B.create({ players: 1 }, ['Ann'], C.seeded(2));
+  for (const amount of [5, 15, 510, 1.5, 'x']) assert.throws(() => B.act(s, 0, { type: 'bet', amount }), /Bets are/);
+  s.chips[0] = 40;
+  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 50 }), /that many chips/);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /bet first/);
+  B.act(s, 0, { type: 'bet', amount: 40 });
+  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 10 }), /not your turn|already down|bet first/);
+  // Out of chips: staked again for the next hand, and the new stake counts against them.
+  s = go(hand({}, 100, 'TS', 'TH', '6D', 'TC', '9D'), 'hit');
+  s.chips[0] = 0;
+  B.next(s);
+  assert.deepStrictEqual([s.chips[0], s.rebuys[0], B.net(s, 0)], [1000, 1, -1000]);
+
+  // Basic strategy, spot checks.
+  const all = { hit: true, stand: true, double: true, split: true, surrender: false };
+  const noSplit = Object.assign({}, all, { split: false });
+  assert.strictEqual(B.advise(['8S', '8D'], 'TH', all), 'split');
+  assert.strictEqual(B.advise(['TS', 'TD'], '6H', all), 'stand');
+  assert.strictEqual(B.advise(['5S', '6D'], '9H', noSplit), 'double');
+  assert.strictEqual(B.advise(['TS', '6D'], 'TH', noSplit), 'hit');
+  assert.strictEqual(B.advise(['TS', '6D'], '6H', noSplit), 'stand');
+  assert.strictEqual(B.advise(['AS', '7D'], '9H', noSplit), 'hit');
+  assert.strictEqual(B.advise(['AS', '7D'], '4H', noSplit), 'double');
+  assert.strictEqual(B.advise(['TS', '6D'], 'TH', Object.assign({}, noSplit, { surrender: true })), 'surrender');
+
+  let games = 0, hands = 0, staked = 0, won = 0;
+  for (let players = 1; players <= 5; players++) {
+    for (const o of [{}, { decks: 1, hands: 20 }, { soft17: 'hit', pays: '6:5', double: '9-11', surrender: true, hands: 40, chips: 500 }]) {
+      for (let k = 0; k < Math.max(2, GAMES / 10); k++) {
+        s = B.create(Object.assign({ players }, o), names(players), C.seeded(players * 1000 + k));
+        run(B, s, (st) => {
+          assert(st.chips.every((c) => c >= 0 && Number.isInteger(c)), `chips stay whole and never go below nought: ${st.chips}`);
+          if (st.phase === 'handOver' || st.phase === 'gameOver') {
+            hands++;
+            for (const seat of st.table) for (const x of seat) { staked += x.bet; won += x.won; assert(x.result, 'every hand is settled'); }
+            const d = B.total(st.dealer.cards).total;
+            assert(d >= 17 || !st.table.some((seat) => seat.some((x) => ['win', 'lose', 'push'].includes(x.result) && !(st.dealer.cards.length === 2 && d === 21))) || d > 21, `the dealer draws to 17: ${st.dealer.cards}`);
+          }
+          const v = B.view(st, 0);
+          if (v.dealer.hidden && v.dealer.cards.length) assert.strictEqual(v.dealer.cards[1], null);
+        });
+        assert.strictEqual(s.handNo, s.opts.hands);
+        const best = Math.max(...s.names.map((_, i) => B.net(s, i)));
+        assert.deepStrictEqual(s.winners, s.names.map((_, i) => i).filter((i) => B.net(s, i) === best));
+        games++;
+      }
+    }
+  }
+  console.log(`blackjack ok  naturals, the dealer's hidden card, doubling, splitting, surrender, soft 17, bets and buying in again`);
+  console.log(`blackjack ok  ${games} games, ${hands} hands; the computer players got back ${(100 + (100 * won) / staked).toFixed(1)}% of what they staked`);
+}
+
+// ---------- solitaire ----------
+{
+  const S = solitaire;
+  const cardsOf = (b) => [].concat(b.stock, b.waste, ...S.SUITS.map((x) => b.found[x]), ...b.tab.map((c) => c.down.concat(c.up)));
+  const whole = (s) => { for (const b of s.boards) { const all = cardsOf(b); assert.strictEqual(all.length, 52); assert.strictEqual(new Set(all).size, 52); } };
+  const shape = (b) => JSON.stringify([b.stock, b.waste, b.found, b.tab, b.passes]);
+
+  let s = S.create({}, ['Ann'], C.seeded(7)), b = s.boards[0];
+  whole(s);
+  assert.strictEqual(s.boards.length, 1);
+  assert.deepStrictEqual(b.tab.map((c) => [c.down.length, c.up.length]), [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]]);
+  assert.strictEqual(b.stock.length, 24);
+  assert.deepStrictEqual(S.view(s, 0).tab.map((c) => c.down), [0, 1, 2, 3, 4, 5, 6], 'face-down cards are only counted');
+  assert.strictEqual(s.t0, null, 'alone, the clock waits for the first move');
+
+  // A position laid out by hand, for every player at the table.
+  const lay = (opts, tab, extra) => {
+    const st = S.create(opts || {}, ['Ann', 'Bob', 'Cy', 'Di'], C.seeded(1));
+    for (const x of st.boards) {
+      x.tab = tab.map(([down, up]) => ({ down: down.slice(), up: up.slice() }));
+      while (x.tab.length < 7) x.tab.push({ down: [], up: [] });
+      x.found = { S: [], H: [], D: [], C: [] }; x.stock = []; x.waste = [];
+      Object.assign(x, JSON.parse(JSON.stringify(extra || {})));
+    }
+    return st;
+  };
+  const move = (st, from, to, count, seat) => S.act(st, seat || 0, { type: 'move', from, to, count: count || 1 });
+  s = lay({}, [[[], ['7S']], [[], ['6H']], [[], ['6C']], [['2D'], ['KH']], [[], []]]); b = s.boards[0];
+  assert.throws(() => move(s, 't2', 't0'), /cannot go there/, 'black does not go on black');
+  move(s, 't1', 't0');
+  assert.deepStrictEqual(b.tab[0].up, ['7S', '6H']);
+  assert.throws(() => move(s, 't2', 't4'), /cannot go there/, 'only a King fills an empty column');
+  move(s, 't3', 't4');
+  assert.deepStrictEqual([b.tab[4].up, b.tab[3].up, b.tab[3].down], [['KH'], ['2D'], []], 'the card left on top is turned over');
+  assert.throws(() => move(s, 't3', 'f'), /cannot go there/, 'a foundation starts with its Ace');
+  s = lay({}, [[[], ['AD']], [[], ['2D']], [[], ['2H']], [['9C'], ['8H', '7S', '6D']], [[], ['9S']], [[], ['3S']]]); b = s.boards[0];
+  move(s, 't0', 'f'); move(s, 't1', 'f');
+  assert.throws(() => move(s, 't2', 'f'), /cannot go there/, 'a foundation takes one suit');
+  assert.deepStrictEqual(S.view(s, 0).found.map((f) => f.n), [0, 0, 2, 0]);
+  assert.throws(() => move(s, 't3', 't4', 2), /cannot go there/);
+  const before = shape(b);
+  move(s, 't3', 't4', 3);
+  assert.deepStrictEqual([b.tab[4].up, b.tab[3].up], [['9S', '8H', '7S', '6D'], ['9C']]);
+  move(s, 'fD', 't5'); // a card may come back off a foundation
+  assert.deepStrictEqual(b.tab[5].up, ['3S', '2D']);
+  S.act(s, 0, { type: 'undo' }); S.act(s, 0, { type: 'undo' });
+  assert.strictEqual(shape(b), before, 'taking moves back puts everything where it was, face-down card included');
+
+  // The stock: one card or three at a time, and round again.
+  s = lay({ draw: 3 }, [], { stock: ['2C', '3C', '4C', '5C'] }); b = s.boards[0];
+  S.act(s, 0, { type: 'draw' });
+  assert.deepStrictEqual([b.stock, b.waste], [['2C'], ['5C', '4C', '3C']]);
+  S.act(s, 0, { type: 'draw' }); S.act(s, 0, { type: 'draw' });
+  assert.deepStrictEqual([b.stock, b.waste, b.passes], [['2C', '3C', '4C', '5C'], [], 2], 'the waste turned over is the stock again, in the same order');
+  for (let k = 0; k < 3; k++) S.act(s, 0, { type: 'undo' });
+  assert.deepStrictEqual([b.stock, b.waste, b.passes], [['2C', '3C', '4C', '5C'], [], 1]);
+  s = lay({ passes: 1 }, [], { stock: ['2C'] });
+  S.act(s, 0, { type: 'draw' });
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /last time through/);
+  assert(!S.view(s, 0).canDraw);
+
+  // Everything face up and nothing in the stock: the game finishes itself.
+  const run13 = (suit) => 'KQJT98765432A'.split('').map((r) => r + suit);
+  const solvable = [[[], run13('S')], [[], run13('H')], [[], run13('D')], [[], run13('C')]];
+  s = lay({}, solvable); b = s.boards[0];
+  assert(S.canFinish(b));
+  S.act(s, 0, { type: 'finish' });
+  assert.deepStrictEqual([s.phase, b.out, s.winners, b.moves, S.view(s, 0).won], ['gameOver', 'won', [0], 52, true]);
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/);
+  s = lay({}, solvable);
+  S.act(s, 0, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', []], 'alone, giving up ends the game with nobody the winner');
+
+  // Any run of moves can be taken back to the deal.
+  for (let k = 0; k < 20; k++) {
+    s = S.create({ draw: k % 2 ? 3 : 1 }, ['Ann'], C.seeded(100 + k)); b = s.boards[0];
+    const start = shape(b), rnd = C.seeded(k);
+    let made = 0;
+    for (let i = 0; i < 150 && s.phase === 'play'; i++) {
+      const sources = ['waste'].concat(b.tab.flatMap((col, c) => col.up.map((_, j) => ['t' + c, col.up.length - j])), S.SUITS.map((x) => 'f' + x));
+      const options = [{ type: 'draw' }];
+      for (const src of sources) {
+        const [from, count] = Array.isArray(src) ? src : [src, 1];
+        for (const to of S.targets(b, from, count)) options.push({ type: 'move', from, to, count });
+      }
+      const a = options[Math.floor(rnd() * options.length)];
+      try { S.act(s, 0, a); made++; } catch (e) { assert(/no cards left/.test(e.message), e.message); }
+      whole(s);
+    }
+    if (s.phase === 'play') {
+      for (let i = 0; i < made; i++) S.act(s, 0, { type: 'undo' });
+      assert.strictEqual(shape(b), start);
+      assert.throws(() => S.act(s, 0, { type: 'undo' }), /nothing to take back/);
+    }
+  }
+
+  const tally = {};
+  for (const draw of [1, 3]) {
+    let wins = 0, home = 0;
+    const deals = Math.max(40, GAMES * 2);
+    for (let k = 0; k < deals; k++) {
+      s = S.create({ draw }, ['Ann'], C.seeded(5000 + k));
+      run(S, s, whole);
+      const v = S.view(s, 0);
+      assert.strictEqual(v.won, v.home === 52);
+      assert.deepStrictEqual(s.winners, v.won ? [0] : []);
+      if (v.won) wins++;
+      home += v.home;
+    }
+    if (draw === 1) assert(wins > 0, 'the computer wins some deals'); // turning three it wins too few to count on, now that its choices vary
+    tally[draw] = `${wins} of ${deals} solved, ${(home / deals).toFixed(1)} cards home on average`;
+  }
+
+  // ----- a race: the same deal for everyone, each on a board of their own -----
+  assert.strictEqual(S.seats({ players: 3 }), 3); assert.strictEqual(S.seats({ players: 9 }), 4); assert.strictEqual(S.seats({}), 1);
+  assert.strictEqual(S.shared({ players: 1, draw: 3 }).players, 2, 'a shared table is a race');
+  assert.strictEqual(S.shared({ players: 4 }).players, 4);
+  s = S.create({ players: 3 }, ['Ann', 'Bob', 'Cy'], C.seeded(11));
+  assert.strictEqual(new Set(s.boards.map(shape)).size, 1, 'everyone is dealt the same cards');
+  assert.notStrictEqual(s.boards[0].stock, s.boards[1].stock, 'but each has their own');
+  assert(s.t0 > 0, 'a race is timed from the deal');
+  assert.deepStrictEqual(S.pending(s), [0, 1, 2], 'nobody waits for a turn');
+  S.act(s, 1, { type: 'draw' });
+  assert.deepStrictEqual(s.boards.map((x) => x.waste.length), [0, 1, 0], 'a move touches only the mover\'s cards');
+  let v = S.view(s, 0);
+  assert.deepStrictEqual(v.race.map((r) => [r.home, r.moves, r.out, r.down]), [[0, 0, null, 21], [0, 1, null, 21], [0, 0, null, 21]], 'everyone sees how far each player has got');
+  assert(!JSON.stringify(v.race).match(/[2-9TJQKA][SHDC]"/), 'and none of their cards');
+  v = S.view(s, -1);
+  assert(v.tab === null && v.race.length === 3 && v.stock === undefined, 'somebody watching sees the progress and no cards');
+
+  // The first to get every card home wins, whatever the others have.
+  const aces = [[[], ['AS']], [[], ['AH']], [[], ['2S']], [['9C'], ['KD']]];
+  s = lay({ players: 3 }, solvable);
+  move(s, 't0', 'f', 1, 1); move(s, 't0', 'f', 1, 1);
+  S.act(s, 2, { type: 'finish' });
+  assert.deepStrictEqual([s.phase, s.winners, s.boards.map((x) => x.out)], ['gameOver', [2], [null, null, 'won']]);
+  assert.deepStrictEqual(S.view(s, 0).race.map((r) => r.home), [0, 2, 52]);
+  assert(s.boards[2].ms >= 0 && s.ms >= 0);
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/);
+
+  // Nobody finishing: the most cards home wins, as soon as it is settled.
+  s = lay({ players: 3 }, aces);
+  move(s, 't0', 'f', 1, 0);
+  S.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, S.pending(s)], ['play', [0, 2]], 'one player stopping leaves the others racing');
+  assert.throws(() => S.act(s, 1, { type: 'draw' }), /stopped playing/);
+  S.act(s, 2, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [0]], 'the last one going, already ahead, has won');
+  s = lay({ players: 3 }, aces);
+  move(s, 't0', 'f', 1, 1); move(s, 't1', 'f', 1, 1);
+  S.act(s, 1, { type: 'giveUp' }); S.act(s, 2, { type: 'giveUp' });
+  assert.strictEqual(s.phase, 'play', 'the last one going, behind, plays on');
+  move(s, 't0', 'f', 1, 0); move(s, 't1', 'f', 1, 0);
+  assert.strictEqual(s.phase, 'play', 'level is not ahead');
+  move(s, 't2', 'f', 1, 0);
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [0]], 'and wins on passing the best of those who stopped');
+  s = lay({ players: 3 }, aces);
+  move(s, 't0', 'f', 1, 1); move(s, 't1', 'f', 1, 2);
+  s.boards[1].homeAt = 9000; s.boards[2].homeAt = 4000;
+  for (const i of [1, 2, 0]) S.act(s, i, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [2]], 'level on cards home, whoever got there first wins');
+  s = lay({ players: 3 }, aces);
+  move(s, 't0', 'f', 1, 1); move(s, 't1', 'f', 1, 2);
+  s.boards[1].homeAt = s.boards[2].homeAt = 4000;
+  for (const i of [1, 2, 0]) S.act(s, i, { type: 'giveUp' });
+  assert.deepStrictEqual(s.winners, [1, 2], 'and level on that too, the race is shared');
+  s = lay({ players: 2 }, aces);
+  move(s, 't0', 'f', 1, 0);
+  const reached = (s.boards[0].homeAt = 1234);
+  S.act(s, 0, { type: 'undo' });
+  assert(s.boards[0].homeAt !== reached || S.homeCount(s.boards[0]) === 0, 'a card taken back off a foundation resets when the count was reached');
+  s = lay({ players: 2 }, aces);
+  S.act(s, 0, { type: 'giveUp' });
+  assert.strictEqual(s.phase, 'play'); // the other has nothing home yet either
+  S.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', []], 'nobody wins with no cards home');
+
+  // Races between computer players, moving in no particular order.
+  let races = 0, solved = 0;
+  for (let k = 0; k < Math.max(30, GAMES); k++) {
+    const n = 2 + (k % 3), rnd = C.seeded(900 + k);
+    s = S.create({ players: n, draw: k % 2 ? 3 : 1 }, ['Ann', 'Bob', 'Cy', 'Di'].slice(0, n), C.seeded(7000 + k));
+    for (let i = 0; s.phase !== 'gameOver'; i++) {
+      assert(i < 100000, 'the race did not finish');
+      const p = S.pending(s);
+      assert(p.length, 'somebody is always still going');
+      const seat = p[Math.floor(rnd() * p.length)];
+      S.act(s, seat, S.bot(s, seat));
+    }
+    whole(s);
+    const homes = s.boards.map(S.homeCount), winner = s.boards.findIndex((x) => x.out === 'won');
+    if (winner >= 0) { assert.deepStrictEqual(s.winners, [winner]); solved++; }
+    else {
+      const stopped = s.boards.map((x, i) => (x.out ? homes[i] : -1));
+      for (const w of s.winners) assert(homes[w] >= Math.max(...stopped), 'nobody who stopped has more cards home than a winner');
+      assert(s.boards.filter((x) => !x.out).length <= 1, 'at most the winner was still going');
+    }
+    assert.strictEqual(S.pending(s).length, 0);
+    races++;
+  }
+  console.log('solitaire ok  building down in alternating colours, Kings to empty columns, the foundations, the stock, taking moves back, finishing');
+  console.log(`solitaire ok  the computer's game, turning one: ${tally[1]}; turning three: ${tally[3]}`);
+  console.log(`solitaire ok  races: the same deal for all, first home wins, else most cards home (level, whoever got there first) once it is settled; ${races} raced by the computer, ${solved} solved`);
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.

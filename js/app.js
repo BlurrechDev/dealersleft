@@ -6,6 +6,8 @@
   const { h, rich, button, plural } = UI;
   const GAMES = CT.room.GAMES;
   const root = document.getElementById('app');
+  // Safari on a phone only shows a pressed (:active) colour when something listens for touches.
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   const GAME_LIST = [
     { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
@@ -16,6 +18,8 @@
     { id: 'kalooki', name: 'Kalooki', blurb: 'Two Packs, Two Jokers and a First Meld of 40', cards: ['QS', 'XX', 'AS'] }, // a Joker standing in for the King
     { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S', '3H'] },   // three, as in a Shed hand: the cards that do the most
     { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'] }, // a deck on the floor
+    { id: 'blackjack', name: 'Blackjack', blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.', cards: ['AS', 'JC'] }, // an Ace and a black Jack
+    { id: 'solitaire', name: 'Solitaire', blurb: 'Klondike Alone, or a Race on the Same Deal', cards: ['KS', 'QH', 'JC', 'TD'] }, // built down in alternating colours
   ];
 
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
@@ -114,6 +118,23 @@
       { key: 'mystery', label: 'Mystery Cards', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.players > 1,
         hint: 'On: ten cards land face down. Most are worth extra, a few cost you points, and nobody knows which until they are picked up.' },
     ],
+    blackjack: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'Everyone plays the dealer, not each other. The computer takes any seat nobody fills.' },
+      { key: 'hands', label: 'Length', choices: [[5, '5 Hands'], [10, '10 Hands'], [20, '20 Hands'], [40, '40 Hands']] },
+      { key: 'chips', label: 'Starting Chips', choices: [[500, '500'], [1000, '1,000'], [2000, '2,000']], hint: 'Bets are from 10 to 500. A player who runs out is staked again, and the new stake counts against them.' },
+      { key: 'decks', label: 'Decks', choices: [[1, '1'], [2, '2'], [4, '4'], [6, '6']] },
+      { key: 'soft17', label: 'Dealer on Soft 17', choices: [['stand', 'Stands'], ['hit', 'Hits']], hint: 'A soft 17 is a 17 with an Ace counted as 11: an Ace and a 6, say.' },
+      { key: 'pays', label: 'Blackjack Pays', choices: [['3:2', '3 to 2'], ['6:5', '6 to 5']] },
+      { key: 'double', label: 'Doubling', choices: [['any', 'Any First Two Cards'], ['9-11', 'Only on 9, 10 or 11']] },
+      { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'On']], hint: 'On: a hand can be given up on its first two cards for half the bet back.' },
+    ],
+    solitaire: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
+        hint: 'One plays alone, and the game is kept on this device to come back to. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
+        sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
+      { key: 'draw', label: 'Turn From the Stock', choices: [[1, 'One Card'], [3, 'Three Cards']] },
+      { key: 'passes', label: 'Times Through the Stock', choices: [[0, 'No Limit'], [3, 'Three'], [1, 'Once']] },
+    ],
   };
 
   const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], ['fast', 'Fast'], [true, 'Instant']] };
@@ -129,6 +150,7 @@
   const store = {
     get(key, fallback) { try { const v = localStorage.getItem('ct.' + key); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
     set(key, value) { try { localStorage.setItem('ct.' + key, JSON.stringify(value)); } catch (e) { /* private mode */ } },
+    del(key) { try { localStorage.removeItem('ct.' + key); } catch (e) { /* private mode */ } },
   };
 
   const saved = store.get('opts', {});
@@ -202,6 +224,21 @@
       'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s and Jacks do at this table.',
       'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
     ],
+    blackjack: [
+      'Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over. Picture cards count 10, an Ace 1 or 11, whichever suits the hand.',
+      'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card. A pair can be Split, once, into two hands with a bet on each; split Aces get one card each.',
+      'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17. A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
+      'An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays.',
+      'After the last hand, whoever is furthest ahead of what they were staked wins.',
+    ],
+    solitaire: [
+      'Move all 52 cards to the four foundations at the top right, each suit built up in order from its Ace to its King.',
+      'On the seven columns, cards are built downwards in alternating colours: a red 6 on a black 7. A face-up run can be moved together. Only a King, or a run starting with one, can fill an empty column.',
+      'Tap a card to send it where it can go. If it has more than one place to go, the places light up: tap the one you want. Tap the stock to turn cards from it; when it runs out, tap it again to go through the waste once more.',
+      'Undo takes back one move at a time. When every card is face up and the stock is used up, Finish plays out the rest.',
+      'A game for one is kept on this device as you play: leave it and it is there to resume from the Solitaire page.',
+      'With two to four players it is a race. Everyone is dealt the same cards and plays their own; the bars along the top show how many cards each player has home. The first to get all 52 home wins. If nobody does, the most cards home wins, as soon as everyone else has stopped; level on cards, whoever got there first.',
+    ],
     tripoley: [
       'Every deal, each player puts one chip on each of the nine stakes. The whole deck is dealt, with one spare hand nobody plays. The dealer may swap their hand for the spare, unseen.',
       'Hearts: whoever holds the A♥, K♥, Q♥, J♥ or 10♥ takes that stake. K♥ and Q♥ together take a second one, and the 8, 9 and 10 of one suit take another. A stake nobody wins stays and grows.',
@@ -240,8 +277,9 @@
     return h('div', { class: 'field' }, h('span', { class: 'flabel' }, f.label), control, f.hint ? h('p', { class: 'hint' }, f.hint) : null);
   }
 
-  function optionsPanel(gameId, opts, onChange, disabled) {
-    const fields = fieldsFor(gameId, opts);
+  // `shared` is a table other people can join, where a field may offer fewer choices (no game for one).
+  function optionsPanel(gameId, opts, onChange, disabled, shared) {
+    const fields = fieldsFor(gameId, opts).map((f) => (shared && f.shared ? Object.assign({}, f, { choices: f.shared, hint: f.sharedHint || f.hint }) : f));
     const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
     if (!fields[0].preset) return h('div', { class: 'options' }, fields.map((f) => field(f, opts[f.key], set(f.key), disabled)));
     const custom = opts.style === 'custom';
@@ -317,15 +355,37 @@
     render();
   }
 
+  // A game of Solitaire for one is kept on this device as it is played, so that it can be left and
+  // picked up again. The time away is not counted: what is kept is how long it has been played.
+  const SAVE = 'solitaire.save';
+  function savedGame() {
+    const x = store.get(SAVE, null), st = x && x.v === 1 && x.state;
+    if (!st || st.game !== 'solitaire' || st.phase !== 'play' || !Array.isArray(st.boards) || st.boards.length !== 1) return null;
+    try {
+      const v = GAMES.solitaire.view(st, 0);
+      if (v.out || !GAMES.solitaire.pending(st).length) return null;
+      return { options: x.options || {}, state: st, elapsed: Math.max(0, Number(x.elapsed) || 0), at: Number(x.at) || 0, home: v.home, moves: v.moves, draw: v.draw };
+    } catch (e) { return null; } // not a game this version can read
+  }
+  function keepGame(room) {
+    const s = room.state;
+    if (room.gameId !== 'solitaire' || !s || s.n !== 1) return;
+    if (s.phase !== 'play') return store.del(SAVE);
+    if (!s.boards[0].moves) return; // a fresh deal is nothing to keep, and must not replace a game that is
+    store.set(SAVE, { v: 1, at: Date.now(), options: room.options, elapsed: s.t0 ? Date.now() - s.t0 : 0, state: s });
+  }
+
   function localConn(gameId, options) {
     const pid = 'local-player';
     // ?speed=0.2 makes the computer players move five times faster (handy for testing).
     const speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
-    const room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate: (r) => onView(r.viewFor(pid)) });
+    const room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate: (r) => { keepGame(r); onView(r.viewFor(pid)); } });
     return {
       local: true,
       send(action) { try { room.handle(pid, action); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
-      close() { clearTimeout(room.timer); room.onUpdate = function () {}; room.state = null; },
+      // Put a kept game in place of the one just dealt, its clock carrying on from where it stopped.
+      resume(saved) { saved.state.t0 = saved.state.t0 ? Date.now() - saved.elapsed : null; return room.resume(saved.state); },
+      close() { keepGame(room); clearTimeout(room.timer); for (const t of Object.values(room.hands || {})) clearTimeout(t); room.onUpdate = function () {}; room.state = null; },
     };
   }
 
@@ -533,7 +593,14 @@
   const dailyMine = () => { const m = store.get('dailyMine', null); return m && typeof m.id === 'string' ? m : null; };
   const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
 
-  async function startLocal(opts) {
+  function resumeGame() {
+    const saved = savedGame();
+    if (!saved) return render();
+    app.gameId = 'solitaire';
+    return startLocal(saved.options, saved);
+  }
+
+  async function startLocal(opts, saved) {
     app.conn = localConn(app.gameId, opts);
     try {
       await app.conn.send({ type: 'join', name: (app.name || '').trim() || 'You' });
@@ -542,6 +609,7 @@
         for (let i = 0; i < bots; i++) await app.conn.send({ type: 'addBot' });
       }
       await app.conn.send({ type: 'start' });
+      if (saved && !app.conn.resume(saved)) { store.del(SAVE); toast('That Game Could Not Be Opened: Here Is a New Deal'); }
     } catch (e) { fail(e); leave(); }
   }
 
@@ -599,6 +667,8 @@
   function confirmLeave() {
     const g = app.view && app.view.game;
     if (!g || g.phase === 'gameOver') return leave();
+    // Solitaire for one is kept as it is played: nothing is lost by leaving, so nothing is asked.
+    if (app.conn.local && g.game === 'solitaire' && g.n === 1) { if (g.moves) toast('Your Game Is Saved'); return leave(); }
     app.ui.leaving = true; render();
   }
 
@@ -639,7 +709,7 @@
 
   function brand() {
     // The logo is the heading: its drawing carries the name for screen readers.
-    return h('div', { class: 'brand' }, h('h1', { innerHTML: CT.logo.svg }), h('p', null, 'Choose a Game'));
+    return h('div', { class: 'brand' }, h('h1', { innerHTML: CT.logo.svg }));
   }
 
   function roomList(rooms, emptyText) {
@@ -747,20 +817,33 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId);
     // Opened from disk there are no tables to join, so go straight to setting up a game.
     if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
+    const kept = resumeSheet(); // a game of Solitaire left unfinished on this device
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
         h('div', { class: 'title' }, game.name)),
+      kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        h('p', { class: 'hint lead' }, 'Play Against the Computer, or Host a Table for Friends'),
-        h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), 'primary big'))),
+        h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
+        h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), kept ? 'big' : 'primary big'))),
       game.id === 'pickup' ? dailySheet() : null,
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
         codeJoin()),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
+  }
+
+  // Solitaire for one, left unfinished on this device.
+  function resumeSheet() {
+    const sv = app.gameId === 'solitaire' ? savedGame() : null;
+    if (!sv) return null;
+    return h('div', { class: 'sheet' },
+      h('h2', null, 'Your Game in Progress'),
+      h('p', { class: 'hint lead' }, [`${sv.home} of 52 Cards Home`, `${sv.moves} ${sv.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, sv.draw === 3 ? 'Turning Three' : 'Turning One', sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'cta' }, button('Resume Your Game', resumeGame, 'primary big')),
+      h('p', { class: 'hint' }, 'Kept on this device only. A new game for one player takes its place once you make a move in it.'));
   }
 
   const dayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -791,22 +874,24 @@
     return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
+  const clockText = (ms) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   function resultRow(r, mine) {
     const alone = r.players.length === 1;
     // Winners first, then by score (the lowest first in games where low wins).
     const order = r.players.map((p, i) => Object.assign({ i }, p)).sort((a, b) => (b.won - a.won) || (r.low ? a.score - b.score : b.score - a.score));
     const took = r.secs ? (r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`) : null;
     const where = !mine ? null : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
-      : r.day ? `Daily Scatter, ${dayText(r.day)}` : alone ? 'Against the Clock' : 'Against the Computer';
+      : r.day ? `Daily Scatter, ${dayText(r.day)}` : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
         h('small', null, [agoText(r.at), took, where].filter(Boolean).join(' · '))),
-      alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
+      r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
+        : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
             h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('i', null, 'Computer') : null, p.won ? h('i', { class: 'rwon' }, 'Won') : null),
-            h('span', { class: 'rscore' }, r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out') : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
+            h('span', { class: 'rscore' }, r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out') : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level') : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
   }
 
   function resultsScreen() {
@@ -837,19 +922,23 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId), opts = app.opts[app.gameId];
     const maxBots = GAMES.poker.seats(app.opts.poker) - 1;
     const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
+    const solo = app.gameId === 'solitaire' && opts.players === 1; // one player and nobody else: no table to host
+    const kept = solo ? resumeSheet() : null;
+    const playLabel = solo ? 'Deal the Cards' : app.gameId === 'solitaire' ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         h('button', { class: 'icon', type: 'button', 'aria-label': app.server ? `Back to ${game.name}` : 'All Games', onclick: () => nav(app.server ? 'game' : 'home') }, '‹'),
         h('div', { class: 'title' }, `New ${game.name} Game`)),
+      kept,
       h('div', { class: 'sheet' },
         optionsPanel(app.gameId, opts, setOpts, false),
         app.gameId === 'poker' ? field({ label: 'Computer Players', choices: Array.from({ length: maxBots }, (_, i) => [i + 1, String(i + 1)]) },
           Math.min(app.bots, maxBots), (v) => { app.bots = v; saveSetup(); render(); }) : null,
-        GAMES[app.gameId].realtime ? null : field(SPEED, app.quick, (v) => { app.quick = v; saveSetup(); render(); }),
+        GAMES[app.gameId].realtime || solo || (app.gameId === 'blackjack' && opts.players === 1) ? null : field(SPEED, app.quick, (v) => { app.quick = v; saveSetup(); render(); }),
         h('div', { class: 'cta' },
-          button(app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer', playLocal, 'primary big'),
-          button('Host a Table for Friends', hostTable, 'big', !app.server)),
-        app.server ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
+          button(playLabel, playLocal, kept ? 'big' : 'primary big'),
+          solo ? null : button('Host a Table for Friends', hostTable, 'big', !app.server)),
+        app.server || solo ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
       app.gameId === 'pickup' && !app.server ? dailySheet() : null);
   }
 
@@ -928,7 +1017,7 @@
         v.host ? [
           h('div', { class: 'gametabs' }, GAME_LIST.map((g) =>
             h('button', { type: 'button', class: g.id === v.gameId ? 'on' : '', onclick: () => configure({ gameId: g.id, options: app.opts[g.id] }) }, h('b', null, g.name), h('small', null, g.blurb)))),
-          optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false),
+          optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
           GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
         ] : h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
       h('div', { class: 'sheet' },
