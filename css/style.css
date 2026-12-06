@@ -90,8 +90,37 @@ input[type=text] {
 }
 .gamecard:hover { border-color: var(--gold); background: #153d2f; }
 .gamecard .logo { margin-bottom: 8px; }
-.gamecard.g-pickup .l1 { transform: rotate(-38deg) translateY(6px); }
-.gamecard.g-pickup .l2 { transform: rotate(61deg) translate(8px, -4px); }
+/* Shed: a hand of exactly three, fanned */
+.gamecard.g-shed .l1, .gamecard.g-kalooki .l1 { left: 0; transform: rotate(-15deg); }
+.gamecard.g-shed .l2, .gamecard.g-kalooki .l2 { left: 15px; top: 0; transform: none; }
+.gamecard.g-shed .l3, .gamecard.g-kalooki .l3 { left: 30px; transform: rotate(15deg); }
+/* Bridge: a fan of four, one of each suit. */
+.gamecard.g-bridge .logo { width: 90px; }
+.gamecard.g-bridge .logo .card { --w: 38px; top: 8px; }
+.gamecard.g-bridge .l1 { left: 0; transform: rotate(-18deg); }
+.gamecard.g-bridge .l2 { left: 15px; top: 3px; transform: rotate(-6deg); }
+.gamecard.g-bridge .l3 { left: 30px; top: 3px; transform: rotate(6deg); }
+.gamecard.g-bridge .l4 { left: 45px; transform: rotate(18deg); }
+/* Rummy: a run of four and a set of three, as they lie on the table. */
+.gamecard.g-rummy .logo { width: 98px; }
+.gamecard.g-rummy .logo .card { --w: 28px; transform: none; }
+.gamecard.g-rummy .l1 { left: 0; top: 0; }
+.gamecard.g-rummy .l2 { left: 14px; top: 0; }
+.gamecard.g-rummy .l3 { left: 28px; top: 0; }
+.gamecard.g-rummy .l4 { left: 42px; top: 0; }
+.gamecard.g-rummy .l5 { left: 42px; top: 30px; }
+.gamecard.g-rummy .l6 { left: 56px; top: 30px; }
+.gamecard.g-rummy .l7 { left: 70px; top: 30px; }
+/* 52 Pickup: the deck thrown across the floor */
+.gamecard.g-pickup .logo { width: 96px; }
+.gamecard.g-pickup .logo .card { --w: 30px; }
+.gamecard.g-pickup .l1 { left: 2px; top: 26px; transform: rotate(-40deg); }
+.gamecard.g-pickup .l2 { left: 12px; top: 0; transform: rotate(18deg); }
+.gamecard.g-pickup .l3 { left: 28px; top: 30px; transform: rotate(74deg); }
+.gamecard.g-pickup .l4 { left: 38px; top: 2px; transform: rotate(-22deg); }
+.gamecard.g-pickup .l5 { left: 52px; top: 28px; transform: rotate(33deg); }
+.gamecard.g-pickup .l6 { left: 64px; top: 4px; transform: rotate(-64deg); }
+.gamecard.g-pickup .l7 { left: 24px; top: 14px; transform: rotate(-6deg); }
 .gamecard b { font-family: var(--serif); font-size: 22px; }
 .gamecard small { color: var(--muted); font-size: 13px; line-height: 1.3; }
 .opencount { margin-top: auto; font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 10px; background: var(--gold); color: #1d1608; }
@@ -118,8 +147,13 @@ input[type=text] {
 .tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
 .tip:hover { border-color: var(--gold); }
 a.tip { color: var(--gold); font-weight: 600; }
-.btn.tipbtn { text-decoration: none; color: var(--gold); white-space: normal; text-align: center; line-height: 1.25; text-wrap: balance; }
-.tip { text-align: center; line-height: 1.3; max-width: 100%; text-wrap: balance; }
+.btn.tipbtn { text-decoration: none; color: var(--gold); white-space: nowrap; font-size: clamp(11.5px, 3.45vw, 14px); padding-left: 12px; padding-right: 12px; }
+.tip { white-space: nowrap; font-size: clamp(12px, 3.6vw, 14px); }
+.tipwrap { display: flex; flex-direction: column; align-items: center; margin-top: 14px; }
+.tipwrap .tip { margin-top: 5px; }
+.tiplead { font-size: 13px; color: var(--muted); }
+.tip.line { margin-top: 14px; padding: 8px 14px; font-size: clamp(11px, 3.3vw, 14px); }
+.prose .tipwrap { align-items: flex-start; margin-top: 2px; }
 .prose .tip { margin: 4px 0 0; }
 .wait { color: var(--muted); font-style: italic; }
 
@@ -588,10 +622,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 .stook .card { box-shadow: 0 0 0 2px var(--red); }
 /* A word under each card in the hand that does something. */
 .hand.noted { padding-bottom: 3px; min-height: 0; }
-.cnotes { position: relative; margin: 0 auto; height: 15px; }
-.cnotes.two { height: 27px; }
-.cnote { position: absolute; top: 0; font: 700 10.5px/14px var(--sans); color: var(--gold); white-space: nowrap; pointer-events: none; }
-.cnote.low { top: 12px; }
+.cnotes { position: relative; margin: 2px auto 0; height: 17px; }
+.cnotes.two { height: 31px; }
+.cnote { position: absolute; top: 0; transform: translateX(-50%); box-sizing: border-box; padding: 0 2px; text-align: center; border-top: 2px solid rgba(228, 184, 92, .55); border-radius: 1px; font: 700 10.5px/14px var(--sans); color: var(--gold); white-space: nowrap; pointer-events: none; }
+.cnote.low { top: 15px; border-top-color: transparent; }
 /* Hand gone: the cards to play are up on the table. */
 .stable.me.live {
   --mw: calc(var(--cw) * .8); gap: 9px; padding: 9px 13px 7px; border-radius: 14px; background: rgba(228, 184, 92, .14);
@@ -689,3 +723,58 @@ a.tip { color: var(--gold); font-weight: 600; }
 .prose ul { margin: 0 0 10px; padding-left: 20px; }
 .prose li { margin: 6px 0; line-height: 1.5; }
 .prose a, .foot a { color: var(--gold); }
+
+/* Rummy and Kalooki: the stock and discards in the middle, with every meld laid out beneath them. */
+.rmid { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 2; width: min(80%, 600px); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rrow { display: flex; align-items: flex-end; justify-content: center; gap: 16px; }
+.rstock, .rtop { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rstock .card, .rtop .card { --w: var(--tw); }
+.rstock.ok, .rtop.ok { cursor: pointer; color: var(--gold); }
+.rstock.ok .card, .rtop.ok .card { box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0, 0, 0, .5); }
+.rtop .card.enter { animation: trin .22s ease-out both; }
+.rmelds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; max-height: 148px; overflow-y: auto; padding: 3px; }
+.rmeld { display: flex; gap: 2px; padding: 4px 5px; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .24); font: inherit; }
+.rmeld .pen { margin-left: 0; }
+.rmeld.ok { cursor: pointer; background: rgba(228, 184, 92, .22); box-shadow: 0 0 0 2px var(--gold); }
+.rmeld.enter { animation: penin .45s ease-out both; }
+.rnone { font-size: 12px; color: var(--muted); text-align: center; }
+.pen.joker, .card.joker { color: #6a3fb5; }
+.pen.joker i { font-size: 7px; font-weight: 700; text-transform: uppercase; letter-spacing: 0; }
+.card.joker .jname { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: calc(var(--w) * .2); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.card.joker .pip { font-size: calc(var(--w) * .42); }
+.hand.rhand { padding-top: 22px; }
+.hand .card.fresh { box-shadow: 0 0 0 2px rgba(228, 184, 92, .8), 0 1px 3px rgba(0, 0, 0, .4); }
+.rsort { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.rsort:hover { color: var(--gold); border-color: var(--gold); }
+.rscores td { vertical-align: top; }
+.rleft { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0 2px; max-width: 250px; }
+.rleft .pen { margin-left: 0; }
+/* On a phone the players sit round the edges, and the piles and melds run down the middle. */
+@media (max-width: 639px) {
+  .rmid { top: 21%; transform: translateX(-50%); width: 54%; max-height: 77%; }
+  .rstock .card, .rtop .card { --w: calc(var(--tw) * .9); }
+  .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; }
+  .rmeld { flex-wrap: wrap; justify-content: center; max-width: 100%; row-gap: 3px; }
+}
+
+/* Shed: a place on the table whose cards have been played stays empty, and the rest stay put. */
+.sslot.gone .card { visibility: hidden; }
+/* The Shed's face-down cards are turned over where they lie when the game ends. */
+.stable .sflip { width: var(--mw); height: calc(var(--mw) * 1.4); }
+.stable .sslot .sflip .card { --w: var(--mw); position: absolute; left: 0; top: 0; z-index: 0; }
+.stable.stacked { padding-top: calc(var(--mw) * .7 + 4px); }
+.sslot .under.shown { position: absolute; left: 0; top: calc(var(--mw) * -.7); }
+.scards .card.last { box-shadow: 0 0 0 2px var(--gold), 0 2px 8px rgba(0, 0, 0, .5); }
+/* A pile picked up by this player drops into the hand, and the cards show there as it lands. */
+.sheap.taken.mine .card { animation-name: takenmine; }
+@keyframes takenmine {
+  0% { transform: scale(1.3); opacity: 0; }
+  7%, 68% { transform: scale(1.12); opacity: 1; }
+  92% { opacity: .85; }
+  100% { transform: translate(0, var(--wy)) scale(.95); opacity: 0; }
+}
+.hand .card.arrive { animation: arrive .32s ease-out var(--ad, 0ms) both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-54px); } to { opacity: 1; transform: none; } }
+.plate .stable.final { --mw: 40px; }
+/* The Shed's game-over panel sits a little higher, clear of the cards turned over below it. */
+.game-shed .panel { top: 41%; }

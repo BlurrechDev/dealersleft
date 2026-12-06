@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -49,6 +49,9 @@
     tripoley: (s) => ({ scores: s.chips, winners: s.winners, unit: 'Chips' }),
     // Shed is scored by the order players went out: 1 for first out, the Shed last.
     shed: (s) => ({ scores: s.names.map((_, i) => (s.out.indexOf(i) + 1) || s.n), winners: s.winners, unit: 'Place', low: true }),
+    // Rummy is won on points scored, or lost on penalty points; Kalooki is always penalty points.
+    rummy: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: s.opts.scoring === 'penalty' }),
+    kalooki: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
   };
 
@@ -190,6 +193,18 @@
           const key = typeof a.key === 'string' && /^[\w-]{8,64}$/.test(a.key) ? a.key : null;
           let m = this.members.get(pid);
           if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This table is full');
+          // Two people with one name cannot be told apart around the table or in the log, so a
+          // name somebody else here already has is refused. The same browser coming back (same
+          // key) is the same person. A computer player in the lobby gives its name up instead.
+          const same = (n) => !!n && n.toLowerCase() === name.toLowerCase();
+          const theirs = (x, other) => other !== pid && !(key && x.key === key);
+          const taken = () => { throw new Error(`Someone at this table is already called ${name}: choose another name`); };
+          for (const [other, om] of this.members) if (!om.gone && theirs(om, other) && same(om.name)) taken();
+          this.seats.forEach((st) => {
+            if (!same(st.name)) return;
+            if (st.kind === 'human' && theirs(st, st.pid)) taken();
+            if (st.kind === 'bot') { if (this.state) taken(); st.name = ''; st.name = this.botName(); }
+          });
           if (!m) { m = { name, connected: true, lostAt: 0, key }; this.members.set(pid, m); } else { m.name = name; if (key) m.key = key; }
           m.gone = false; m.idle = false;
           if (!this.members.has(this.hostPid)) this.hostPid = pid;

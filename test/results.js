@@ -64,6 +64,15 @@ async function main() {
     r = finalResult('bridge', s, seats);
     assert.strictEqual(r.players.length, 4); assert(r.players.some((p) => p.won));
 
+    s = playOut('rummy', { players: 3, target: 50 }, ['A', 'B', 'C']);
+    r = finalResult('rummy', s, seats);
+    assert(!r.low && r.unit === 'Pts' && r.players.some((p) => p.won && p.score >= 50), 'rummy is won on points scored');
+    s = playOut('rummy', { players: 3, target: 50, scoring: 'penalty' }, ['A', 'B', 'C']);
+    assert(finalResult('rummy', s, seats).low, 'or lost on penalty points');
+    s = playOut('kalooki', { players: 3, limit: 100 }, ['A', 'B', 'C']);
+    r = finalResult('kalooki', s, seats);
+    assert(r.low && r.players.some((p) => p.score > 100) && r.players.every((p) => p.won === (p.score === Math.min(...r.players.map((q) => q.score)))), 'kalooki: the lowest score wins');
+
     s = playOut('pickup', { players: 3 }, ['A', 'B', 'C']);
     r = finalResult('pickup', s, seats);
     assert.strictEqual(r.players.reduce((n, p) => n + p.score, 0), 52);

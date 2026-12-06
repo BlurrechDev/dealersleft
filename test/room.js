@@ -55,8 +55,12 @@ async function main() {
     const r = table('hearts');
     join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
     r.setConnected('p2', false);
-    r.handle('p9', { type: 'join', name: 'Bob', key: 'somebody-elses-key' });
-    assert.strictEqual(r.seatOf('p9'), 2, 'same name, different browser: a seat of their own');
+    assert.throws(() => r.handle('p9', { type: 'join', name: 'bob', key: 'somebody-elses-key' }), /already called bob/, 'a name somebody here has is refused');
+    assert(!r.members.has('p9'), 'and the refused player is not at the table');
+    r.handle('p9', { type: 'join', name: 'Rob', key: 'somebody-elses-key' });
+    assert.strictEqual(r.seatOf('p9'), 2, 'another name, different browser: a seat of their own');
+    r.handle('p9', { type: 'join', name: 'Rob', key: 'somebody-elses-key' }); // coming back as yourself is fine
+    assert.throws(() => r.handle('p9', { type: 'join', name: 'Ann', key: 'somebody-elses-key' }), /already called Ann/, 'nor can a seated player change to a taken name');
     join(r, 'p2b', 'Bob');
     assert.strictEqual(r.seatOf('p2b'), 1, 'same browser: the old seat');
     await sleep(120);
@@ -82,8 +86,9 @@ async function main() {
     assert(texts(r).includes('The Computer Is Playing for Bob'), 'everyone is told');
     assert(r.state.log.includes('The Computer Is Playing for Bob'), 'and it is in the log');
     assert(await drive(r, ['p1'], () => r.state.phase === 'handOver'), 'the hand is played out with the computer in the empty chair');
-    r.handle('p8', { type: 'join', name: 'Bob', key: 'not-bobs-key-at-all' });
-    assert.strictEqual(r.seatOf('p8'), -1, 'the name alone does not take the seat');
+    assert.throws(() => r.handle('p8', { type: 'join', name: 'Bob', key: 'not-bobs-key-at-all' }), /already called Bob/, 'the name of a player who is away is still theirs');
+    r.handle('p8', { type: 'join', name: 'Bobby', key: 'not-bobs-key-at-all' });
+    assert.strictEqual(r.seatOf('p8'), -1, 'and a stranger does not take the seat');
     join(r, 'p2again', 'Bob');
     assert.strictEqual(r.seatOf('p2again'), 1, 'the browser that held it does');
     assert.strictEqual(seatView(r, 1).status, 'here');

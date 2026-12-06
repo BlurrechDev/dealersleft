@@ -128,6 +128,19 @@ tried: real phones, and more than two people at once.
       with a fixed bet; cards that must be played in the rummy are played automatically, so the
       only rummy decision is which suit to start; after the last deal the layout is shared out
       evenly rather than played off.
+- [x] **Rummy and Kalooki.** Built 6 Dec 2026 as one engine (`engine/rummy.js`; `engine/kalooki.js`
+      is the same engine with the other rules). Rummy is the basic game as Pagat gives it; Kalooki
+      is the British game from Pagat's "Kalookie in Britain". Tested in `test/sim.js` (rule checks
+      and whole games with every card counted after each move) and played against the computer in
+      a browser at desktop and phone widths. Not yet played at a shared table or on a real phone.
+      Choices made in the build, for the owner to confirm: Rummy allows any number of melds in a
+      turn and reuses the discards once; Kalooki by default ends when the first player passes 150
+      (playing on to the last player is a setting), has no stakes or buy-ins, does not limit how
+      many cards go on one end of a run in a turn, and does not make players call their last
+      cards. The computer player never holds cards back to go out in one turn.
+- [x] **One name per table.** Joining with a name somebody at the table already has is refused,
+      and the player is asked for another; the same browser coming back is still let in, and a
+      computer player in the lobby gives its name up to a person who wants it.
 - [x] **Shed** (the shedding game with three face-down and three face-up cards), for two to five
       players. Built with the owner's rules as the "House Rules" preset, each one also a setting
       of its own so a table can mix them, plus a "Standard" preset: the game as Wikipedia and
@@ -214,10 +227,11 @@ tried: real phones, and more than two people at once.
       have it played out instead.
       The cards passed in Hearts are no longer ringed in blue: for the first trick a line
       above the hand reads "You Were Passed" with the cards as small icons and who passed them.
-      The tip link reads "Enjoying the Games? Show Your Appreciation and Buy Me a Coffee" in
-      the footer, and also shows on the About page (with a few words in the first person) and
-      beside the Game Over buttons ("Good Game? Show Your Appreciation With a Coffee"); all
-      three stay hidden until TIP_URL is set.
+      The tip link is in three places, each kept to one line (smaller type on a narrow
+      screen): one button in the footer ("Enjoying the games? Show your appreciation" and a
+      coffee cup), the About page (a few words in the first person, button "Buy Me a Coffee")
+      and beside the Game Over buttons ("Show Your Appreciation: Buy Me a Coffee"); all three
+      stay hidden until TIP_URL is set.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.

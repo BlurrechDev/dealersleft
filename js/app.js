@@ -10,10 +10,12 @@
   const GAME_LIST = [
     { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
     { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
-    { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['KD', 'AC'] },
+    { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['AS', 'KH', 'QD', 'JC'] }, // a card of each suit
     { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
-    { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S'] },
-    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', '3C'] },
+    { id: 'rummy', name: 'Rummy', blurb: 'Sets and Runs. First Out of Cards Wins the Hand.', cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'] }, // a run of four and a set of three
+    { id: 'kalooki', name: 'Kalooki', blurb: 'Two Packs, Two Jokers and a First Meld of 40', cards: ['QS', 'XX', 'AS'] }, // a Joker standing in for the King
+    { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S', '3H'] },   // three, as in a Shed hand: the cards that do the most
+    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'] }, // a deck on the floor
   ];
 
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
@@ -66,6 +68,24 @@
       { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']] },
       { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
         hint: 'A blind side bet. Before the cards are dealt the dealer may put a chip on one of four corners, one for each Ace, and the others may match it. A bettor dealt that Ace takes everything on its corner; otherwise the chips stay.' },
+    ],
+    rummy: [
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or six are dealt 6.' },
+      { key: 'target', label: 'Play To', choices: [[50, '50'], [100, '100'], [150, '150'], [250, '250']] },
+      { key: 'scoring', label: 'Scoring', choices: [['winner', 'The Winner Scores the Others\u2019 Cards'], ['penalty', 'Everyone Counts Their Own Cards']],
+        hint: 'Face cards count 10, aces 1 and the rest their number. Either the winner of a hand scores what everyone else is left holding and the first to the target wins, or what you are left holding counts against you, the game ends when someone reaches the target, and the lowest score wins.' },
+      { key: 'ace', label: 'Aces', choices: [['low', 'Low: A 2 3'], ['both', 'High or Low: A 2 3 or Q K A']], hint: 'A run never goes round the corner (K A 2). Where aces can be high, one left in the hand counts 15.' },
+      { key: 'double', label: 'Going Rummy', choices: [[true, 'Scores Double'], [false, 'No Bonus']], hint: 'Going rummy is going out in a single turn, having put nothing down before it.' },
+      { key: 'lastDiscard', label: 'Going Out', choices: [[false, 'On Any Card'], [true, 'Only on a Discard']], hint: 'Whether your last card may be melded or laid off, or has to be discarded.' },
+    ],
+    kalooki: [
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills. Everyone is dealt 13 cards, from two packs and two Jokers.' },
+      { key: 'limit', label: 'Limit', choices: [[100, '100'], [150, '150'], [300, '300']], hint: 'Cards left in your hand count against you: a Joker 15, an ace 11, tens and face cards 10, the rest their number.' },
+      { key: 'ending', label: 'The Game Ends', choices: [['first', 'When a Player Passes the Limit'], ['last', 'When One Player Is Left']],
+        hint: 'Either the lowest score wins as soon as someone goes past the limit, or a player who goes past it is out and the others play on.' },
+      { key: 'open', label: 'First Meld', choices: [[40, '40 Points'], [51, '51 Points']], hint: 'Your first melds, all laid in one turn, must come to this much. A Joker counts as the card it stands for.' },
+      { key: 'ace', label: 'Aces', choices: [['high', 'High: Q K A'], ['both', 'High or Low: Q K A or A 2 3']] },
+      { key: 'double', label: 'A Kalooki', choices: [[true, 'Counts Double'], [false, 'No Bonus']], hint: 'A Kalooki is going out in a single turn, having put nothing down before it.' },
     ],
     shed: [
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
@@ -161,6 +181,21 @@
 
   // A few lines on how a less familiar game goes, shown with the rules at the table.
   const HOW_TO = {
+    rummy: [
+      'On your turn take one card: the top of the face-down stock, or the card on top of the discard pile. Then lay down any melds you can, and end the turn by discarding one card.',
+      'A meld is a set (three or four cards of one rank) or a run (three or more cards in order in one suit). Tap cards in your hand to choose them and a Meld button appears.',
+      'Once melds are on the table anyone can add to them on their own turn: the fourth card of a set, or the next card at either end of a run. Choose the card, then tap the meld.',
+      'A card taken from the discard pile cannot be discarded in the same turn. Cards you have laid can be taken back until you discard.',
+      'The first player out of cards wins the hand. If the stock runs out, the discard pile is shuffled to make a new one, once. If that runs out too the hand ends, and the lowest hand wins it.',
+    ],
+    kalooki: [
+      'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card.',
+      'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
+      'Your first melds must come to 40 points in one turn: an ace 11, tens and face cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
+      'If you hold the card a Joker in a run stands for, choose it and tap the run to swap them. Holding both missing suits of a three-card set frees its Joker the same way. A Joker taken like this must go straight into another meld.',
+      'You go out by discarding your last card. Everyone else counts what they still hold against them: a Joker 15, an ace 11, tens and face cards 10. Going out in a single turn with nothing down before it is a Kalooki.',
+      'If the stock runs out it is remade from the discards, once. If it runs out again the hand is void and is dealt again.',
+    ],
     shed: [
       'Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
       'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
@@ -528,7 +563,12 @@
       app.conn = conn; app.joinCode = null;
       history.replaceState(null, '', '#' + code);
       conn.open();
-    } catch (e) { fail(e); app.joinCode = null; history.replaceState(null, '', pageUrl()); render(); }
+    } catch (e) {
+      fail(e);
+      // A name somebody at the table already has: ask again, for the same table.
+      if (/already called/.test(e.message)) return askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code), 'Somebody at that table already has the name you gave. Choose another.');
+      app.joinCode = null; history.replaceState(null, '', pageUrl()); render();
+    }
   }
 
   function leave() {
@@ -599,10 +639,20 @@
   }
 
   // "Buy Me a Coffee": written, but shown only once the server has been given the link (TIP_URL).
-  function tipLink(label) {
+  // The lead-in sits on a line of its own above the link, so the link itself never has to wrap.
+  // The footer's version: the question and the ask together in one button, on one line.
+  function tipLine() {
     const url = app.server && app.server.tip;
     if (!url || !/^https:\/\//.test(url)) return null;
-    return h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, label || 'Enjoying the Games? Show Your Appreciation and Buy Me a Coffee \u2615');
+    return h('a', { class: 'tip line', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Enjoying the games? Show your appreciation \u2615');
+  }
+
+  function tipLink(lead, label) {
+    const url = app.server && app.server.tip;
+    if (!url || !/^https:\/\//.test(url)) return null;
+    return h('span', { class: 'tipwrap' },
+      lead ? h('span', { class: 'tiplead' }, lead) : null,
+      h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, label || 'Show Your Appreciation: Buy Me a Coffee \u2615'));
   }
 
   // The box a table code is typed into. A code is not a word: no correcting, completing, suggesting
@@ -638,14 +688,14 @@
       h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${gridColumns(GAME_LIST.length)}, 1fr)` } }, GAME_LIST.map((g) => {
         const open = app.rooms.filter((r) => r.gameId === g.id).length;
         return h('button', { type: 'button', class: 'gamecard g-' + g.id, onclick: () => nav('game', g.id) },
-          h('span', { class: 'logo', 'aria-hidden': 'true' }, UI.cardEl(g.cards[0], 'l1'), UI.cardEl(g.cards[1], 'l2')),
+          h('span', { class: 'logo', 'aria-hidden': 'true' }, g.cards.map((c, i) => UI.cardEl(c, 'l' + (i + 1)))),
           h('b', null, g.name), h('small', null, g.blurb),
           open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
       h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking. ',
-        h('a', { href: '#/about', onclick: (e) => { e.preventDefault(); nav('about'); } }, 'About and Privacy'), tipLink()));
+        h('a', { href: '#/about', onclick: (e) => { e.preventDefault(); nav('about'); } }, 'About and Privacy'), tipLine()));
   }
 
   // What the site is, and exactly what it does and does not keep.
@@ -661,7 +711,7 @@
       sheet('About Dealers Left',
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
         h('p', null, 'The code is open: ', out('Dealers Left on GitHub', SOURCE_URL), '.'),
-        app.server && app.server.tip ? [h('p', null, 'I make Dealers Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to say thanks.'), tipLink('Show Your Appreciation: Buy Me a Coffee \u2615')] : null),
+        app.server && app.server.tip ? [h('p', null, 'I make Dealers Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation.'), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
       sheet('What the Site Does Not Do',
         list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
       sheet('What the Server Keeps',

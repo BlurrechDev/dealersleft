@@ -66,6 +66,10 @@
 
   function begin(s) {
     s.phase = 'play';
+    // Where each card lies on the table from here on: a card that is played leaves a gap, as it
+    // would with real cards, and the others stay where they are.
+    s.laid = s.up.map((u) => u.slice());
+    s.under = s.down.map((d) => d.slice());
     let first = (s.dealer + 1) % s.n;
     if (s.opts.first === 'lowest') {
       // The lowest ordinary card starts: a 3 showing face up, failing that a 3 in a hand, then
@@ -383,6 +387,9 @@
       game: 'shed', phase: s.phase, opts: s.opts, n: s.n, dealer: s.dealer, turn: s.turn, dir: s.dir,
       hand: mine ? byRank(s.hands[seat]) : [],
       counts: s.hands.map((h) => h.length), up: s.up, down: s.down.map((d) => d.length),
+      // Which of the three places on the table each face-up and each face-down card is in.
+      upAt: s.up.map((u, i) => u.map((c, k) => (s.laid && s.phase !== 'swap' ? s.laid[i].indexOf(c) : k))),
+      downAt: s.down.map((d, i) => d.map((c, k) => (s.under ? s.under[i].indexOf(c) : k))),
       stock: s.stock.length, pile: s.pile.slice(-8), pileCount: s.pile.length, burnt: s.burnt,
       top: t ? { rank: t.rank, direct: t.direct } : null, lower: goLower(s),
       ready: s.ready, out: s.out, shed: s.shed, last: s.last, picked: s.picked || null,
