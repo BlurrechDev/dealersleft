@@ -36,7 +36,7 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       burst allowance lasts ([DEPLOY.md](DEPLOY.md), "A sudden crowd"). That measurement found
       Ubuntu's Node spinning the processor after every look at a file (io_uring); fixed in
       `server.js` and `dealersleft.service`, tested on the instance beside the live server, and
-      **not yet live**: it goes out with the next update.
+      live since then (the running service was seen with `UV_USE_IO_URING=0` on 6 December 2026).
 - [x] **Speed and strictness, 6 December 2026.** HTTP/3 now reaches the site: Caddy had offered
       it all along, but the firewall let only TCP through on 443 (UDP 443 opened, and in
       `terraform/main.tf`); a new connection gets the page in about 50 ms. BBR and no slow start
