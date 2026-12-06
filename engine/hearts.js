@@ -8,8 +8,8 @@
   const { rv } = C;
 
   const PRESETS = {
-    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true, showTaken: false },
-    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false, showTaken: false },
+    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true, moonEnds: true, showTaken: false },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false, moonEnds: true, showTaken: false },
   };
   const PASS_MODES = {
     rotate4: ['left', 'right', 'across', 'hold'],
@@ -32,6 +32,7 @@
     if (o.players === 3 && THREE_PASS[o.passMode]) o.passMode = THREE_PASS[o.passMode];
     o.target = Math.max(10, Math.floor(o.target) || 100);
     o.showTaken = o.showTaken === true;
+    o.moonEnds = o.moonEnds !== false;
     return o;
   }
 
@@ -167,7 +168,17 @@
     if (pts) log(s, `${s.names[w]} Takes ${pts} Point${pts === 1 ? '' : 's'}`);
     s.lastTrick = { cards: s.trick, winner: w };
     s.trick = []; s.trickWinner = null; s.trickNo++;
-    if (s.hands[0].length) { s.leader = s.turn = w; return; }
+    if (s.hands[0].length) {
+      // The moon is shot the moment one player holds every penalty card. Where the table plays it
+      // that way the hand ends there: the tricks left cannot change anything.
+      const all = 26 + (s.opts.spades ? 17 : 0);
+      const shooter = s.opts.moon && s.opts.moonEnds === true ? handPoints(s).findIndex((p) => p === all) : -1;
+      if (shooter < 0) { s.leader = s.turn = w; return; }
+      log(s, `${s.names[shooter]} Has Every Penalty Card: The Hand Ends There`);
+      scoreHand(s);
+      s.handResult.early = s.hands[0].length;
+      return;
+    }
     scoreHand(s);
   }
 

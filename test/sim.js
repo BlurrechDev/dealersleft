@@ -109,6 +109,7 @@ function run(game, s, check) {
     { style: 'american', passMode: 'rotate3h', target: 50 },
     { style: 'british', spades: true },
     { style: 'american', showTaken: true },
+    { style: 'american', moonEnds: false },
     { style: 'british', spades: true, showTaken: true, players: 3 },
   ];
   // The Queen of Spades is the only spade penalty unless a table asks for more.
@@ -120,7 +121,31 @@ function run(game, s, check) {
   assert.strictEqual(hearts.normalise({ players: 3, passMode: 'rotate3' }).passMode, 'rotate2');
   assert.strictEqual(hearts.normalise({ players: 3, passMode: 'rotate3h' }).passMode, 'rotate4');
   assert.strictEqual(hearts.normalise({ players: 4, passMode: 'rotate3h' }).passMode, 'rotate3h');
-  let handsPlayed = 0;
+  let handsPlayed = 0, earlyEnds = 0;
+  // Shooting the moon ends the hand at once: the last penalty card is taken with tricks still to play.
+  for (const [moonEnds, moon] of [[true, true], [false, true], [true, false]]) {
+    const s = hearts.create({ style: 'american', passMode: 'none', moonEnds, moon }, names(4), C.seeded(3));
+    assert.strictEqual(s.phase, 'play');
+    const pen = s.hands.flat().filter((c) => c[1] === 'H' || c === 'QS');
+    const rest = s.hands.flat().filter((c) => !pen.includes(c));
+    // Bob has taken everything but the A♥, which is in the trick he is about to win; three tricks are left.
+    s.taken = [[], pen.filter((c) => c !== 'AH').concat(rest.slice(16, 24)), rest.slice(24), []];
+    s.hands = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 9), rest.slice(9, 12)];
+    s.trick = [{ seat: 1, card: 'AH' }, { seat: 2, card: rest[12] }, { seat: 3, card: rest[13] }, { seat: 0, card: rest[14] }];
+    s.trickWinner = 1; s.turn = null; s.auto = 1300; s.trickNo = 9;
+    hearts.advance(s);
+    if (moonEnds && moon) {
+      assert.strictEqual(s.phase, 'handOver', 'the hand ends at once');
+      assert.strictEqual(s.handResult.moon, 1); assert.strictEqual(s.handResult.early, 3);
+      assert.deepStrictEqual(s.handResult.points, [26, 0, 26, 26]);
+      assert(s.log.includes('Bob Has Every Penalty Card: The Hand Ends There') || s.log.some((l) => /Has Every Penalty Card: The Hand Ends There$/.test(l)));
+      assert.strictEqual(hearts.view(s, 0).handResult.early, 3);
+      hearts.next(s); assert.strictEqual(s.hands[0].length, 13, 'and the next hand is dealt in full');
+    } else {
+      assert.strictEqual(s.phase, 'play', 'the hand is played out'); assert.strictEqual(s.turn, 1);
+    }
+  }
+  assert.strictEqual(hearts.normalise({}).moonEnds, true); assert.strictEqual(hearts.normalise({ moonEnds: false }).moonEnds, false);
   combos.forEach((opts, ci) => {
     for (let g = 0; g < Math.ceil(GAMES / 4); g++) {
       const o = hearts.normalise(opts);
@@ -163,13 +188,18 @@ function run(game, s, check) {
           const sum = st.handResult.points.reduce((a, b) => a + b, 0);
           assert.strictEqual(sum, st.handResult.moon == null ? deckPts : deckPts * (st.n - 1), 'hand points add up');
           if (!o.moon) assert.strictEqual(st.handResult.moon, null);
+          // A hand only stops short when the moon has been shot, and only where the table plays it so.
+          const left = st.hands[0].length;
+          assert(st.hands.every((h) => h.length === left));
+          if (left) { earlyEnds++; assert(o.moon && o.moonEnds && st.handResult.moon != null && st.handResult.early === left, 'only a moon ends a hand early'); }
+          else assert(!st.handResult.early);
         }
       });
       assert(Math.max(...s.scores) >= o.target);
       hearts.view(s, 0); hearts.view(s, -1);
     }
   });
-  console.log(`hearts   ok  ${combos.length} rule sets, ${handsPlayed} hands`);
+  console.log(`hearts   ok  ${combos.length} rule sets, ${handsPlayed} hands, ${earlyEnds} ended early by a moon`);
 }
 
 // ---------- bridge ----------

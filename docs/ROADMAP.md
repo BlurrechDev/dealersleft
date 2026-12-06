@@ -208,7 +208,10 @@ tried: real phones, and more than two people at once.
       button plays it (people tap again to deselect). Hearts has a Penalty Cards Taken rule
       (Points Only, or Cards Shown): shown, the hearts and other penalty cards each player has
       taken in the hand lie face up beside them, the player's own at the near edge of the
-      table. Both checked against the computer at desktop and phone width.
+      table. Both checked against the computer at desktop and phone width. And a default
+      Hearts rule, confirmed by the owner as ending the hand (not the game): the moment one
+      player has taken every penalty card the hand stops and is scored as a moon; a table can
+      have it played out instead.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.

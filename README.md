@@ -77,12 +77,15 @@ money only.
 | Passing | left, right, across, hold | always right |
 | Spade penalties | Q♠ 13 | Q♠ 13 |
 | Shooting the moon | on | off |
+| When the moon is shot | the hand ends at once | (no moon) |
 
 Every row is its own option, along with the number of cards passed (1–4), eight passing patterns
 (Left, Right, Hold among them), the target score, and three or four players (with three, one low
 card is set aside, and nothing passes across: the patterns offered are the ones that make sense).
 The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
-fuller Black Maria count. **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
+fuller Black Maria count. With shooting the moon on, the hand ends the moment one player has taken
+every penalty card, since the tricks left cannot change anything; a table can have it played out
+instead. **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
 and other penalty cards each player has taken in the hand lie face up beside them. When hearts are broken everyone at the table hears it (a glass-breaking
 sound made in the page; Sound can be turned off in the table's menu).
 

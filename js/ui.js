@@ -322,6 +322,7 @@
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Hand ${g.handNo}`),
         moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the Moon!`) : null,
+        g.handResult.early ? h('p', null, `Every Penalty Card Was Taken, So the Hand Ended With ${plural(g.handResult.early, 'Trick')} Unplayed`) : null,
         over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
         standings(T, rows, 'Pts'));
       out.prompt = over ? 'Game Over' : 'Hand Finished';
