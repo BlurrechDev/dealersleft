@@ -133,6 +133,7 @@ async function main() {
       let list = await soloNow();
       assert.deepStrictEqual(list.solo, {}, 'nobody yet: ' + JSON.stringify(list.solo));
       assert.strictEqual(list.soloEvery, 30000, 'the page is told how often to say so');
+      assert.strictEqual(list.soloIdle, 600000, 'and how long without a move is no longer playing');
       const marks = ['mark-aaaaaaaa-0001', 'mark-aaaaaaaa-0002', 'mark-aaaaaaaa-0003'];
       assert.strictEqual((await post('/api/solo', { id: marks[0], game: 'hearts' }, { 'Sec-Fetch-Site': 'same-origin' })).status, 200);
       await post('/api/solo', { id: marks[1], game: 'hearts' });
@@ -267,6 +268,28 @@ async function main() {
     assert(await there(third.code));
     await reader.cancel();
     console.log('server   ok  full: a deserted table makes way, a table in use is kept, options trimmed');
+  } finally { child.kill(); }
+  // A table left with nothing done is not somebody playing (ten minutes; a second and a half here).
+  const D = 'http://127.0.0.1:18381';
+  child = await start(18381, { RATE_LIMIT: 'off', SOLO_IDLE_MS: '1500' });
+  try {
+    const post = (p, body) => fetch(D + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const counts = async () => { await wait(600); return (await (await fetch(D + '/api/rooms')).json()).solo; };
+    const code = (await (await post('/api/create', { gameId: 'solitaire', options: { players: 1, daily: true } })).json()).code, me = 'testplayer0005';
+    await post('/api/action', { room: code, pid: me, action: { type: 'join', name: 'Dee' } });
+    const stream = await fetch(`${D}/api/events?room=${code}&pid=${me}`), reader = stream.body.getReader();
+    await reader.read();
+    await post('/api/action', { room: code, pid: me, action: { type: 'start' } });
+    assert.deepStrictEqual(await counts(), { solitaire: 1 }, 'playing');
+    await wait(1500);
+    // (Somebody else's game starting and stopping: the list is worked out afresh.)
+    await post('/api/solo', { id: 'abcdefabcdef000000000009', game: 'hearts' });
+    assert.deepStrictEqual(await counts(), { hearts: 1 }, 'a table with its page still open but nothing done is not counted');
+    assert.strictEqual((await post('/api/action', { room: code, pid: me, action: { type: 'game', action: { type: 'draw' } } })).status, 200);
+    assert.deepStrictEqual(await counts(), { hearts: 1, solitaire: 1 }, 'and is again at the next move');
+    await reader.cancel();
+    console.log('server   ok  idle: a table with nothing done stops being counted, and counts again at the next move');
   } finally { child.kill(); }
   console.log('all good');
 }

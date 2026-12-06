@@ -82,6 +82,15 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       further changes, and goes if they are undone. It also shows over the table if the game
       starts before it is read. Tried with a second player over the API; `test/room.js` covers
       the refusal at a public table and the change at a private one.
+- [x] **The called card in Singapore Bridge, and keyboard focus, 6 December 2026.** When the
+      bidder calls a card it is shown large to the whole table for a few seconds before the lead,
+      with what it means for each player: the bidder is told the holder is their partner, the
+      others that they are defending, and the holder, in gold, that they are the partner (their
+      copy of the card glows in the hand until they play it). Who holds it stays a secret from
+      everyone else until it is played, which a test now checks in every deal. And pressing a
+      button with Enter or Space no longer sends the keyboard focus back to the top of the page:
+      the focus stays on that button through every redraw, goes into a box that opens and comes
+      back when it closes.
 - [x] **Counted on a phone too, and a tidier front page, 6 December 2026.** A phone shows one
       tab at a time and stops the rest, so a game there was never counted while its player
       looked at the list of games. Now a game against the computer says "away" once as its tab
@@ -91,7 +100,9 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       the line "Traditional card games. No accounts, no nonsense." sits under the logo, About
       and Privacy is a button beside Results, and Tripoley, Kalooki and 52 Pickup are the last
       three games. Every top bar has a drawn back arrow and its title in the same type as the
-      buttons. Tested in `test/server.js` and in Chrome; not yet on a real phone.
+      buttons. And a game left open with nothing done for ten minutes is no longer counted,
+      until its player moves again. Tested in `test/server.js` and in Chrome; not yet on a
+      real phone.
 - [x] **Previous days can be played again, 6 December 2026.** Each daily game lists the days
       before today back to its first, with this device's best time on each; a day played again
       is timed but stays off that day's board. And a test now pins the deal and scatter of

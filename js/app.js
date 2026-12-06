@@ -781,6 +781,7 @@
       // How many people are playing each game with nobody but the computer.
       app.solo = data.solo && typeof data.solo === 'object' ? data.solo : {};
       if (data.soloEvery >= 5000) soloEvery = data.soloEvery;
+      if (data.soloIdle >= 1000) soloIdle = data.soloIdle;
       if (!app.view && JSON.stringify([app.rooms, app.solo]) !== before && document.activeElement.tagName !== 'INPUT') render();
     } catch (e) { /* server away: keep the old list */ }
   }
@@ -795,7 +796,9 @@
   // looked away, not stopped). A phone stops a tab the moment another is shown, timers and all, so
   // nothing can be said from there: the page says "away" once as it is hidden, the server counts it
   // for those few minutes, and the page speaks again when it is looked at.
-  let soloEvery = 30000, soloAt = 0, soloGame = null;
+  // And a game nobody has touched for ten minutes is a page left open, not somebody playing: the
+  // page says it has stopped, and says it is playing again at the next touch or key.
+  let soloEvery = 30000, soloIdle = 10 * 60000, soloAt = 0, soloGame = null, soloTouch = Date.now();
   const soloMark = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   function soloSay(game, away) {
     soloAt = Date.now(); soloGame = game;
@@ -808,7 +811,7 @@
   }
   function soloBeat() {
     if (!app.server || document.hidden) return;
-    const game = app.view && app.view.started && app.conn && app.conn.local ? app.view.gameId : null;
+    const game = app.view && app.view.started && app.conn && app.conn.local && Date.now() - soloTouch < soloIdle ? app.view.gameId : null;
     if (game ? (game === soloGame && Date.now() - soloAt < soloEvery) : !soloGame) return;
     soloSay(game, false);
   }
@@ -936,7 +939,7 @@
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
           [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
-          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen your browser tells the server which game it is every half minute, and once more as you switch away from it, so the list of games can show how many people are playing. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping, or a few minutes after you switch away.'],
+          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen your browser tells the server which game it is every half minute, and once more as you switch away from it, so the list of games can show how many people are playing; after ten minutes without a touch or a key it stops, until you play on. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping, or a few minutes after you switch away.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
         h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
       sheet('What Your Browser Keeps',
@@ -1261,6 +1264,32 @@
       panel ? h('div', { class: 'lpanel', id: 'lobbypanel' }, panel) : null);
   }
 
+  // Keyboard focus survives a redraw. Every redraw builds the page afresh, which would drop the
+  // focus back to the top of the page each time a button was pressed with Enter or Space (or the
+  // game list refreshed, or somebody moved at the table), leaving a keyboard or screen-reader user
+  // to Tab all the way back. So the focused control is noted beforehand and its counterpart in the
+  // new page focused afterwards: the one with the same label, or else the one in the same place.
+  // A box that opens takes the focus, and gives it back to where it was when it closes.
+  const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const focusSig = (el) => [el.tagName, el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|');
+  let focusWhere = null, focusOpener = null;
+  const focusables = () => { const boxes = root.querySelectorAll('.modal'); return Array.from((boxes.length ? boxes[boxes.length - 1] : root).querySelectorAll(FOCUSABLE)); }; // (an open box is all there is to reach)
+  function focusNote() {
+    const el = document.activeElement;
+    if (!el || el === document.body || !root.contains(el)) return null;
+    const all = focusables(), sig = focusSig(el);
+    return { sig, nth: all.filter((x) => focusSig(x) === sig).indexOf(el), at: all.indexOf(el), text: el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? [el.selectionStart, el.selectionEnd] : null };
+  }
+  function focusRestore(note) {
+    if (!note) return;
+    const all = focusables();
+    const same = all.filter((x) => focusSig(x) === note.sig);
+    const el = same[note.nth] || same[0] || (note.at >= 0 && all.length ? all[Math.min(note.at, all.length - 1)] : null);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (note.text && el.setSelectionRange && note.text[0] != null) try { el.setSelectionRange(note.text[0], note.text[1]); } catch (e) { /* not a text box */ }
+  }
+
   function render() {
     let screen;
     if (app.view && app.view.started) {
@@ -1336,7 +1365,19 @@
     if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
     const scroll = root.firstChild && !app.view ? window.scrollY : null;
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
+    const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
+    const focused = focusNote(), boxBefore = !!root.querySelector('.modal');
     root.replaceChildren(screen);
+    const box = root.querySelector('.modal');
+    if (box && !boxBefore) {
+      focusOpener = focused;
+      const first = box.querySelector('.btn.primary') || box.querySelector(FOCUSABLE);
+      if (first) first.focus({ preventScroll: true });
+    } else if (!box && boxBefore) {
+      if (where === focusWhere) focusRestore(focusOpener);
+      focusOpener = null;
+    } else if (where === focusWhere) focusRestore(focused);
+    focusWhere = where;
     if (scroll != null) window.scrollTo(0, scroll);
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
@@ -1382,6 +1423,7 @@
       // Playing the computer: say so now and then, say when the page is hidden, and say when it is left.
       setInterval(soloBeat, 5000);
       document.addEventListener('visibilitychange', soloSeen);
+      for (const sign of ['pointerdown', 'keydown']) window.addEventListener(sign, () => { soloTouch = Date.now(); if (!soloGame) soloBeat(); }, { passive: true });
       window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; try { navigator.sendBeacon('api/solo', new Blob([JSON.stringify({ id: soloMark, game: null })], { type: 'application/json' })); } catch (e) { /* it is forgotten in a minute anyway */ } } });
     };
     const sure = await findServer();

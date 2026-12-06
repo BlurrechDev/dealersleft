@@ -75,7 +75,7 @@
     s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
     s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
-    s.partnerCard = null; s.partner = null; s.partnerRevealed = false;
+    s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false;
     s.result = null; s.auto = 0;
     // Chicago: nobody vulnerable, then the dealer's side twice, then everybody.
     const k = (s.dealNo - 1) % 4, side = s.dealer % 2;
@@ -179,8 +179,10 @@
       s.partnerCard = a.card;
       const holder = s.hands.findIndex((h) => h.includes(a.card));
       s.partner = holder < 0 ? null : holder; // nobody: the card is in the face-down hand
-      // The player on declarer's left leads, except in no-trumps where declarer leads.
-      s.leader = s.turn = s.contract.strain === 'N' ? seat : (seat + 1) % s.n;
+      // The player on declarer's left leads, except in no-trumps where declarer leads: once the
+      // table has had a moment to see which card was called (the whole deal turns on it).
+      s.leader = s.contract.strain === 'N' ? seat : (seat + 1) % s.n;
+      s.turn = null; s.calling = true; s.auto = 3500;
       s.phase = 'play';
       log(s, `${name} Calls the ${C.label(a.card)} as Partner`);
       return;
@@ -229,6 +231,7 @@
   // Timed step after a trick is complete.
   function advance(s) {
     s.auto = 0;
+    if (s.calling) { s.calling = false; s.turn = s.leader; return; } // the called card has been shown: the lead
     const w = s.trickWinner;
     s.tricks[w]++;
     s.lastTrick = { cards: s.trick, winner: w };
@@ -331,7 +334,7 @@
       trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, tricks: s.tricks,
       legalCalls: mine && s.phase === 'auction' && s.turn === seat ? legalCalls(s) : null,
       legal: mine && s.phase === 'play' && who === seat ? legalPlays(s) : null,
-      partnerCard: s.partnerCard,
+      partnerCard: s.partnerCard, calling: !!s.calling, // calling: the card has just been called and is being shown
       spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
       swapped: s.swapped == null ? null : s.swapped, maySwap: mine && s.phase === 'swap' && s.turn === seat,
       partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,

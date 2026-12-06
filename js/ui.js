@@ -243,6 +243,7 @@
         ok ? 'ok' : '', opts.legal && !ok ? 'dim' : '',
         opts.selected && opts.selected.includes(c) ? 'sel' : '',
         opts.marks && opts.marks.includes(c) ? 'mark' : '',
+        opts.called === c ? 'called' : '',
       ].join(' ');
       const ce = cardEl(c, cls);
       if (opts.tags && opts.tags[c] != null) ce.append(h('span', { class: 'ctag' + (opts.tags[c] < 0 ? ' bad' : '') }, signed(opts.tags[c])));
@@ -294,7 +295,7 @@
       const p = T.pos(t.seat);
       const x = 50 + (p.x - 50) * 0.34, y = 48 + (p.y - 50) * 0.42;
       const fresh = T.isNew('t' + t.card);
-      const el = cardEl(t.card, 'tcard' + (fresh ? ' enter' : '') + (winner != null ? ' collect' : '') + (winner === t.seat ? ' winner' : ''));
+      const el = cardEl(t.card, 'tcard' + (fresh ? ' enter' : '') + (winner != null ? ' collect' : '') + (winner === t.seat ? ' winner' : '') + (T.g.partnerCard === t.card ? ' called' : ''));
       el.style.left = x + '%'; el.style.top = y + '%';
       el.style.setProperty('--fx', ((p.x - x) / 100) * fw * 0.8 + 'px');
       el.style.setProperty('--fy', ((p.y - y) / 100) * fh * 0.8 + 'px');
@@ -558,13 +559,20 @@
     const myAct = seated && g.actor === me;
     const teamName = (t) => (seated ? (me % 2 === t ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
     const contractEl = () => [bidText(c.level, c.strain), c.doubled ? h('span', { class: 'dbltag' }, c.doubled === 2 ? ' ××' : ' ×') : null];
+    // Singapore: the bidder calls a card and its holder is their partner, in secret until it is
+    // played. Each player is told plainly where that leaves them; only the holder is told who.
+    const called = sg ? g.partnerCard : null;
+    const bidder = g.declarer != null ? v.seats[g.declarer].name : '';
+    const iBid = seated && g.declarer === me;
+    const iHold = !!called && seated && g.partner === me && !iBid;
+    const shown = called && g.partner != null && !iHold ? g.partner : null; // the partner, once the card has been played
 
     for (let i = 0; i < T.n; i++) {
       const badges = [];
       if ((g.phase === 'auction' || g.phase === 'swap') && i === g.dealer) badges.push({ t: 'Dealer', title: 'Dealer', cls: 'word' });
       if (g.declarer === i) badges.push({ t: '★', title: 'Declarer', cls: 'gold' });
       if (g.dummy === i && g.phase !== 'auction') badges.push({ t: 'Dm', title: 'Dummy' });
-      if (sg && g.partner === i) badges.push({ t: 'P', title: "Declarer's Partner", cls: 'gold' });
+      if (sg && g.partner === i) badges.push({ t: 'Partner', title: "Declarer's Partner", cls: 'word gold' });
       let sub;
       if (sg) sub = g.phase === 'auction' || g.phase === 'swap' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '');
@@ -578,8 +586,12 @@
       const need = 6 + c.level;
       const lines = [h('div', { class: 'big' }, contractEl(), ' ', h('small', null, 'by ' + T.name(g.declarer)))];
       if (sg) {
-        if (g.partnerCard) lines.push(h('div', null, 'Partner: ', cardText(g.partnerCard), g.partner != null && g.partner !== g.declarer ? ` (${T.name(g.partner)})` : ''));
-        if (g.spare && g.partnerCard && g.partner == null) lines.push(h('div', { class: 'dimtx' }, 'It May Be in the Face-Down Hand'));
+        if (called) {
+          if (iHold) lines.push(h('div', { class: 'side mine' }, `You Are ${bidder}’s Partner`), h('div', { class: 'dimtx' }, g.hand.includes(called) ? ['A Secret Until You Play the ', cardText(called)] : ['You Held the ', cardText(called)]));
+          else if (shown != null) lines.push(h('div', { class: 'side' }, iBid ? 'Your Partner Is ' : `${bidder}’s Partner Is `, h('b', null, v.seats[shown].name)), seated && !iBid ? h('div', { class: 'dimtx' }, 'You Are Defending') : null);
+          else lines.push(h('div', { class: 'side' }, iBid ? 'Your Partner Holds the ' : `${bidder}’s Partner Holds the `, cardText(called)), seated && !iBid ? h('div', { class: 'dimtx' }, 'You Are Defending') : null);
+        }
+        if (g.spare && called && g.partner == null) lines.push(h('div', { class: 'dimtx' }, 'It May Be in the Face-Down Hand'));
         lines.push(h('div', null, `Needs ${g.need} Tricks, Defence ${g.defenceNeed}`));
         if (g.trump && g.phase === 'play') lines.push(h('div', { class: 'dimtx' }, g.trumpBroken ? 'Trumps Broken' : 'Trumps Not Broken'));
       } else {
@@ -618,6 +630,17 @@
       if (seated) out.hand = handEl(g.hand, { order });
     } else if (g.phase === 'play') {
       out.felt.push(...trickEls(T, g.trick, g.trickWinner));
+      // The card has just been called: it is shown to the whole table, large, before anybody leads.
+      if (g.calling && called) {
+        out.felt.push(h('div', { class: 'callbox' + (iHold ? ' mine' : '') + (T.isNew('call' + g.dealNo + called) ? ' enter' : ''), role: 'status' },
+          h('div', { class: 'calltop' }, iBid ? 'You Call the' : `${bidder} Calls the`),
+          cardEl(called, 'called'),
+          h('div', { class: 'callsub' }, iHold ? `You Are ${bidder}’s Partner` : iBid ? 'Whoever Holds It Is Your Partner' : `Whoever Holds It Is ${bidder}’s Partner`),
+          h('div', { class: 'callhint' }, iHold ? 'You hold it. Nobody else knows until you play it.'
+            : iBid ? (g.spare ? 'You will not know who until it is played. If it lies in the face-down hand, you are alone.' : 'You will not know who until it is played.')
+              : seated ? 'You do not hold it: you are defending.' : 'A secret until the card is played.')));
+        out.prompt = iHold ? h('span', { class: 'gold' }, `You Are ${bidder}’s Partner`) : [iBid ? 'You Call the ' : `${bidder} Calls the `, cardText(called), ' as Partner'];
+      }
       const fromDummy = myAct && g.turn === g.dummy;
       const fromHand = myAct && g.turn === me;
       if (fromDummy || fromHand) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
@@ -628,10 +651,10 @@
         else { const st = g.trick[0].card[1]; out.prompt = ['Your Turn: ', g.hand.some((x) => x[1] === st) ? 'Follow ' : 'No ', h('span', { class: 's' + st }, SYM[st])]; }
       } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.actor].name}${g.actor !== g.turn ? ' to Play From Dummy' : ''}`;
       else if (g.trickWinner != null) out.prompt = `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Win' : 'Wins'} the Trick`;
-      if (sg && seated && g.partner === me && g.declarer !== me) out.prompt = [out.prompt, h('span', { class: 'gold' }, `  ·  You Are ${v.seats[g.declarer].name}'s Partner`)];
+      if (iHold && !g.calling) out.prompt = [out.prompt, h('span', { class: 'gold' }, `  ·  You Are ${bidder}’s Partner`)];
       if (seated) {
         out.hand = handEl(g.hand, {
-          order, legal: fromHand ? g.legal : null, selected: fromHand ? ctx.ui.sel : null,
+          order, called: iHold ? called : null, legal: fromHand ? g.legal : null, selected: fromHand ? ctx.ui.sel : null,
           onTap: fromHand ? (card) => tapToPlay(T, card, (x) => ctx.act({ type: 'play', card: x })) : null,
         });
       }

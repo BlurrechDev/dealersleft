@@ -296,6 +296,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .badge.gold { background: var(--gold); }
 .badge.word { padding: 0 8px; font-size: 10.5px; letter-spacing: .03em; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); transform: translateY(-6px); }
 .meplate .badge.word { transform: none; }
+.badge.word.gold { background: var(--gold); }
 /* Hearts, where penalty cards taken are shown: small face-up cards beside each player */
 .pens { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 0; max-width: 150px; padding-left: 6px; }
 /* position: relative keeps the row stacked in order, each card over the one before. Without it a card
@@ -334,6 +335,25 @@ a.tip { color: var(--gold); font-weight: 600; }
 }
 .fdhand small { color: var(--muted); }
 .card.called { box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
+/* Singapore Bridge: the card just called as partner, shown large in the middle of the table to
+   everyone; gold all over for the player who holds it. */
+.callbox {
+  position: absolute; z-index: 6; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(88%, 330px);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 16px 15px; text-align: center;
+  background: rgba(5, 22, 16, .93); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
+}
+.callbox.enter { animation: callin .28s ease-out; }
+@keyframes callin { from { opacity: 0; transform: translate(-50%, -50%) scale(.9); } }
+.callbox .card { --w: 76px; position: relative; flex: none; }
+.callbox .calltop { font-size: 15px; color: var(--muted); }
+.callbox .callsub { font: 600 19px/1.2 var(--serif); }
+.callbox .callhint { font-size: 13px; color: var(--muted); line-height: 1.35; }
+.callbox.mine { border: 2px solid var(--gold); box-shadow: 0 0 0 4px rgba(226, 180, 90, .22), 0 10px 40px rgba(0, 0, 0, .6); }
+.callbox.mine .callsub { color: var(--gold); font-size: 23px; }
+.callbox.mine .callhint { color: var(--ink, inherit); }
+.chipbox .side { font-weight: 600; }
+.chipbox .side.mine { color: #1d1608; background: var(--gold); border-radius: 6px; padding: 1px 7px; margin: 2px -3px; width: fit-content; }
+.hand .card.called { box-shadow: 0 0 0 3px var(--gold), 0 0 16px 3px rgba(226, 180, 90, .7); animation: sglow 1.8s ease-in-out infinite; }
 .chipbox { left: 8px; bottom: 8px; max-width: 42vw; line-height: 1.35; }
 .chipbox .big { font-size: 17px; }
 .chipbox small { font-size: 12px; color: var(--muted); font-weight: 400; }

@@ -269,6 +269,9 @@ function push(entry) {
   // when one starts or stops being that, the counts in the list have changed.
   const alone = !!entry.room.state && entry.room.seats.filter((x) => x.kind === 'human').length === 1;
   if (alone !== !!entry.alone) { entry.alone = alone; listStale = true; }
+  // (And so have they when a move is made at one left so long that it had stopped being counted.)
+  if (alone && entry.room.touched - (entry.moved || 0) >= SOLO_IDLE) listStale = true;
+  entry.moved = entry.room.touched;
   if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
     if (!set.size) continue;
@@ -294,6 +297,7 @@ const send = (res, status, body) => sendText(res, status, JSON.stringify(body));
 const SOLO_EVERY = 30000;   // how often a page says it is still playing (told to the page)
 const SOLO_TTL = 75000;     // a mark not heard from for this long has stopped
 const SOLO_AWAY = Number(process.env.SOLO_AWAY_MS) || 5 * 60000; // but a game whose page has gone to the background is counted this long: a phone shows one tab at a time and stops the rest, so the game there is never in front while the list of games is being looked at
+const SOLO_IDLE = Number(process.env.SOLO_IDLE_MS) || 10 * 60000; // a game nobody has made a move in for this long is not counted: a page left open on a desk is not somebody playing (told to the page, which keeps to it for its own games)
 const SOLO_MAX = 50000;     // marks held at once
 const solo = new Map();     // mark -> { game, until }
 // away: the page is going to the background and will not be heard from until it is looked at again.
@@ -310,6 +314,7 @@ function soloBeat(mark, game, away) {
 // started alone). Such a table is counted while its player's page is connected, and for a few
 // minutes after the connection closes if the game is not over (a phone that has been turned to
 // another tab closes it); a player who leaves the table closes it, and it is not counted at all.
+// Nor is a table where nothing has been done for ten minutes, connected or not.
 function soloCounts() {
   const now = Date.now(), counts = {};
   for (const [m, x] of solo) {
@@ -318,7 +323,7 @@ function soloCounts() {
   }
   for (const entry of rooms.values()) {
     const room = entry.room;
-    if (!room.state || room.seats.filter((x) => x.kind === 'human').length !== 1) continue;
+    if (!room.state || now - room.touched >= SOLO_IDLE || room.seats.filter((x) => x.kind === 'human').length !== 1) continue;
     if (!entry.open && (!entry.shut || now - entry.shut >= SOLO_AWAY || room.state.phase === 'gameOver')) continue;
     counts[room.gameId] = (counts[room.gameId] || 0) + 1;
   }
@@ -338,7 +343,7 @@ function roomList() {
   }
   list.sort((a, b) => a.started - b.started);
   listStale = false; listAt = now;
-  return (listText = JSON.stringify({ rooms: list.slice(0, 50), solo: soloCounts(), soloEvery: SOLO_EVERY }));
+  return (listText = JSON.stringify({ rooms: list.slice(0, 50), solo: soloCounts(), soloEvery: SOLO_EVERY, soloIdle: SOLO_IDLE }));
 }
 
 function readJson(req) {

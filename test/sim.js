@@ -259,10 +259,13 @@ function run(game, s, check) {
     bridge.act(s, b, { type: 'partner', card: s.spare[0] });
     assert.strictEqual(s.partner, null); assert.strictEqual(s.phase, 'play');
     for (let i = -1; i < 3; i++) assert.strictEqual(bridge.view(s, i).partner, null);
+    assert(s.auto && s.turn === null && bridge.view(s, 0).calling && !bridge.pending(s).length, 'the called card is shown to the table for a moment before anybody leads');
+    bridge.advance(s);
+    assert(!s.auto && !bridge.view(s, 0).calling);
     assert.strictEqual(s.turn, (b + 1) % 3, "the bidder's left leads to a suit contract");
   }
 
-  let weakPlayed = 0;
+  let weakPlayed = 0, secrets = 0;
   assert.strictEqual(bridge.normalise({ style: 'singapore' }).wash, false, 'weak hands are played as dealt unless the table says otherwise');
   assert.strictEqual(bridge.normalise({ style: 'contract', wash: true }).wash, false);
   for (const cfg of [{ style: 'contract' }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
@@ -279,6 +282,18 @@ function run(game, s, check) {
         if (st.phase === 'play') {
           assert(st.hands.reduce((t, h) => t + h.length, 0) + st.played.length + (st.spare ? st.spare.length : 0) === 52, 'all cards accounted for');
           if (style === 'singapore' && seats === 4) assert(st.partner !== st.declarer && st.partner >= 0, 'partner is someone else');
+          // The partner is a secret: put the called card in somebody else's hand, and nobody but
+          // the two whose hands changed is shown anything different, the bidder included.
+          if (style === 'singapore' && st.partner != null && !st.partnerRevealed && st.played.length % 16 === 0) {
+            const holder = st.partner, other = st.hands.findIndex((hand, i) => i !== holder && i !== st.declarer && hand.length);
+            assert.strictEqual(bridge.view(st, holder).partner, holder, 'the holder of the called card knows it');
+            if (other >= 0) {
+              const alt = JSON.parse(JSON.stringify(st)), given = alt.hands[other][0];
+              alt.hands[holder][alt.hands[holder].indexOf(st.partnerCard)] = given; alt.hands[other][0] = st.partnerCard; alt.partner = other;
+              for (let i = -1; i < seats; i++) if (i !== holder && i !== other) assert.strictEqual(JSON.stringify(bridge.view(alt, i)), JSON.stringify(bridge.view(st, i)), 'who holds the called card cannot be told from what anybody else is shown');
+              secrets++;
+            }
+          }
           if (seats === 3) {
             assert.strictEqual(st.spare.length, 13, 'three-handed: a fourth hand lies face down all through the deal');
             assert.strictEqual(st.partner == null, st.spare.includes(st.partnerCard), 'alone exactly when the called card is face down');
@@ -313,6 +328,7 @@ function run(game, s, check) {
       (seats === 3 ? `, bidder alone in ${Math.round((100 * alone) / played)}%` : ''));
   }
   assert(weakPlayed > 0, 'played as dealt: weak hands do come up and are bid on');
+  assert(secrets > 100, 'the secrecy of the partner was looked at in many deals: ' + secrets);
 }
 // ---------- 52 pickup ----------
 {
