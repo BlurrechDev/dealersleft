@@ -128,9 +128,10 @@ class Results {
   }
 }
 
-// The Daily Scatter board: each player's best time on each day's scatter, kept for a few weeks.
+// A daily board: each player's best time on each day's Daily Scatter, or on each day's Daily
+// Solitaire, kept for a few weeks. Each game has a board of its own, in a file of its own.
 //
-// One file, daily.jsonl, one line per time that beat that player's own best for the day. Like the
+// One file (daily.jsonl for the scatter), one line per time that beat that player's own best for the day. Like the
 // results file it is only ever added to, a damaged line is skipped, and it is tidied (down to the
 // bests still within the days kept) by writing a new file and swapping it in whole.
 //
@@ -138,8 +139,11 @@ class Results {
 // the same browser improves its own line instead of adding another. Only the hash is stored.
 const DAY = /^\d{4}-\d\d-\d\d$/;
 class Daily {
-  constructor({ dir, days, saving, log }) {
-    this.file = path.join(dir, 'daily.jsonl');
+  // file: the board's own file in dir. minMs, maxMs: the times that can be a person's.
+  constructor({ dir, days, saving, log, file, minMs, maxMs }) {
+    this.file = path.join(dir, file || 'daily.jsonl');
+    this.minMs = minMs || Daily.MIN_MS;
+    this.maxMs = maxMs || Daily.MAX_MS;
     this.days = days || 21;
     this.saving = saving !== false;
     this.log = log || ((m) => console.error(m));
@@ -150,10 +154,10 @@ class Daily {
 
   cutoff() { return new Date(Date.now() - this.days * 86400000).toISOString().slice(0, 10); }
 
-  static entry(r) {
+  entry(r) {
     if (!r || typeof r !== 'object' || !DAY.test(r.day)) return null;
     const who = text(r.who, 40), name = text(r.name, 40), ms = num(r.ms), at = num(r.at), id = text(r.id, 40);
-    if (!who || !name || ms == null || at == null || !(ms >= Daily.MIN_MS && ms <= Daily.MAX_MS)) return null;
+    if (!who || !name || ms == null || at == null || !(ms >= this.minMs && ms <= this.maxMs)) return null;
     return { day: r.day, who, name, ms: Math.round(ms), at, id };
   }
 
@@ -178,7 +182,7 @@ class Daily {
       if (!line.trim()) continue;
       lines++;
       let e;
-      try { e = Daily.entry(JSON.parse(line)); } catch (x) { continue; }
+      try { e = this.entry(JSON.parse(line)); } catch (x) { continue; }
       if (e && e.day >= cutoff) this.keep(e);
     }
     let bests = 0;
@@ -203,7 +207,7 @@ class Daily {
   // A finished run. Returns where it leaves that player on the day's board, or null if the run
   // does not count (a time no pair of hands could manage, or a day long gone).
   add(run) {
-    const e = Daily.entry(run);
+    const e = this.entry(run);
     if (!e || e.day < this.cutoff()) return null;
     const better = this.keep(e);
     if (better && this.saving) {

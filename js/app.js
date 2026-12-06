@@ -161,6 +161,7 @@
     store.set('optsV', 2);
   }
   const app = {
+    boards: {}, // the day's boards as the server last gave them, by game
     name: store.get('name', ''),
     gameId: GAMES[store.get('game')] ? store.get('game') : 'hearts',
     // A saved preset is taken afresh from the game, so a preset that changes reaches everyone using it.
@@ -260,6 +261,16 @@
   }
   const tableSummary = (v) => (v.hosted ? tableFields(v).map((f) => [f.label, choiceText(f, v[f.key])]) : []);
 
+  // Everything a player agrees to by sitting at a shared table, as rows of words: the game, its
+  // rules, what happens to a player who goes, and who sees the result. Kept as it stood when the
+  // player last saw it (app.rulesSeen), so that a host changing any of it can be shown up.
+  const tableRules = (v) => [['Game', GAMES[v.gameId].name]].concat(rulesSummary(v.gameId, v.options), tableSummary(v),
+    v.hosted ? [['Who Can Join', v.public ? 'Public: Results Are Shown to Everyone' : 'Private']] : []);
+  function rulesChanged(seen, now) {
+    const before = new Map(seen.map(([k, val]) => [k, String(val)]));
+    return now.filter(([k, val]) => before.get(k) !== String(val)).map(([k, val]) => ({ label: k, now: val, was: before.has(k) ? before.get(k) : null }));
+  }
+
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : 'Contract Bridge';
@@ -342,14 +353,16 @@
     const latest = (view.notices || []).reduce((n, x) => Math.max(n, x.seq), 0);
     if (app.noticeSeq != null) for (const x of view.notices || []) if (x.seq > app.noticeSeq) toast(x.text, 'notice');
     app.noticeSeq = latest;
+    // The host's changes are the host's own; anyone else keeps what they first saw until they have read the difference.
+    if (!was || was.code !== view.code || view.host || !app.rulesSeen) app.rulesSeen = view.hosted ? tableRules(view) : null;
     app.view = view; app.down = false;
     keepResult(view);
-    // A Daily Scatter run has just finished at the server: note which line of the board is ours, and fetch the board.
+    // A Daily Scatter or Daily Solitaire run has just finished at the server: note which line of the board is ours, and fetch the board.
     const res = view.result;
-    if (res && res.daily && app.dailyFor !== res.id) {
+    if (res && res.daily && DAILY[res.game] && app.dailyFor !== res.id) {
       app.dailyFor = res.id;
-      if (res.board && res.board.improved) store.set('dailyMine', { day: res.day, id: res.id });
-      loadDaily();
+      if (res.board && res.board.improved) store.set(DAILY[res.game].mine, { day: res.day, id: res.id });
+      loadDaily(res.game);
     }
     if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
     render();
@@ -559,7 +572,7 @@
     const hash = location.hash.slice(1);
     const game = /^\/(\w+)(\/new)?$/.exec(hash);
     app.joinCode = null;
-    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (game[1] === 'pickup') loadDaily(); }
+    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (DAILY[game[1]]) loadDaily(game[1]); }
     else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about') app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
@@ -573,28 +586,46 @@
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
-    if (page === 'game' && app.gameId === 'pickup') loadDaily();
+    if (page === 'game' && DAILY[app.gameId]) loadDaily(app.gameId);
     render();
   }
 
-  // The day's fixed scatter: alone against the clock, the same cards in the same places for everyone.
-  // With a server it is played at a table of one there, so the server times it and the result can
-  // go on the day's board. Without one it is played here and only this device knows the time.
-  function playDaily() {
-    const opts = { scoring: 'one', players: 1, rounds: 1, daily: true };
-    app.gameId = 'pickup';
+  // The two daily games: one fixed scatter of 52 Pickup a day and one fixed deal of Solitaire, each
+  // the same for everyone, alone against the clock. `best` and `mine` are where this device keeps
+  // its best time of the day and which line of the board is its own; `time` is how a time reads.
+  const DAILY = {
+    pickup: {
+      name: 'Daily Scatter', today: 'Today\u2019s Scatter', opts: { scoring: 'one', players: 1, rounds: 1, daily: true }, best: 'daily', mine: 'dailyMine',
+      lead: 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.',
+      none: 'Nobody has cleared today\u2019s scatter yet. Be the first.',
+      time: (ms) => `${(ms / 1000).toFixed(1)} seconds`,
+    },
+    solitaire: {
+      name: 'Daily Solitaire', today: 'Today\u2019s Solitaire', opts: { players: 1, daily: true }, best: 'dailySol', mine: 'dailySolMine',
+      lead: 'The same deal for everyone, new every day, and one that can always be solved. Get every card home as fast as you can.',
+      none: 'Nobody has solved today\u2019s deal yet. Be the first.',
+      time: (ms) => UI.dayTime(ms),
+    },
+  };
+
+  // The day's game: with a server it is played at a table of one there, so the server times it and
+  // the result can go on the day's board. Without one it is played here and only this device
+  // knows the time.
+  function playDaily(id) {
+    const D = DAILY[id], opts = D.opts;
+    app.gameId = id;
     if (!app.server) return startLocal(opts);
-    askName('Today\u2019s Scatter', 'Play', async () => {
+    askName(D.today, 'Play', async () => {
       if (app.busy) return;
       app.busy = true;
       let code = null;
-      try { code = (await post('api/create', { gameId: 'pickup', options: opts, public: false })).code; } catch (e) { /* played here instead */ }
+      try { code = (await post('api/create', { gameId: id, options: opts, public: false })).code; } catch (e) { /* played here instead */ }
       try {
         if (code) {
           await enterTable(code);
           if (app.conn) await app.conn.send({ type: 'start' });
         } else {
-          // The server is full or cannot be reached. The day's scatter is the same cards wherever
+          // The server is full or cannot be reached. The day's game is the same cards wherever
           // it is played, so nobody is turned away: it is played here, off the board.
           toast('The Server Is Busy: This Run Is Played Here and Stays Off the Board', 'notice');
           await startLocal(opts);
@@ -604,18 +635,18 @@
     }, 'Your name and time go on today\u2019s board, where anyone can see them.');
   }
 
-  // The day's board, as the server last gave it: { day, today, count, top: [{ name, ms, at, id }] }.
-  async function loadDaily() {
-    if (!app.server) return;
+  // A day's board, as the server last gave it: { day, today, count, top: [{ name, ms, at, id }] }.
+  async function loadDaily(id) {
+    if (!app.server || !DAILY[id]) return;
     try {
-      const data = await (await fetch('api/daily')).json();
+      const data = await (await fetch(id === 'pickup' ? 'api/daily' : 'api/daily?game=' + id)).json();
       if (!data || !Array.isArray(data.top)) return;
-      app.daily = data;
+      app.boards[id] = data;
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
     } catch (e) { /* server away: keep what we had */ }
   }
-  // Which line of the board is this browser's: the run that set its best time today.
-  const dailyMine = () => { const m = store.get('dailyMine', null); return m && typeof m.id === 'string' ? m : null; };
+  // Which line of a board is this browser's: the run that set its best time today.
+  const dailyMine = (id) => { const m = store.get(DAILY[id].mine, null); return m && typeof m.id === 'string' ? m : null; };
   const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
 
   function resumeGame() {
@@ -682,7 +713,7 @@
     // Leaving a table leads to its game's own page, wherever the table was entered from: the rules
     // were for setting that game up, and the game list or an invitation is further back than expected.
     if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = 'game'; }
-    app.conn = null; app.view = null; app.down = false; app.seen = null;
+    app.conn = null; app.view = null; app.down = false; app.seen = null; app.rulesSeen = null;
     app.ui = { sel: [], drawer: false };
     history.replaceState(null, '', pageUrl());
     refreshRooms();
@@ -848,14 +879,14 @@
       sheet("About Dealer's Left",
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
         h('p', null, 'The code is open: ', out("Dealer's Left on GitHub", SOURCE_URL), '.'),
-        app.server && app.server.tip ? [h('p', null, "I make Dealer's Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation."), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
+        app.server && app.server.tip ? [h('p', null, "I make Dealer's Left in my spare time on my own dime. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation."), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
       sheet('What the Site Does Not Do',
         list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
       sheet('What the Server Keeps',
         list(
           [h('b', null, 'Your name at a table. '), 'The name you type is shown to the other people at that table, and to anyone looking at the list of open public tables. Use any name you like.'],
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
-          [h('b', null, 'The Daily Scatter board. '), 'When you clear the day\u2019s 52 Pickup scatter, the name you gave and your best time that day are shown to everyone on the board. Boards are kept for three weeks.'],
+          [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
         h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
@@ -883,7 +914,7 @@
         h('h2', null, 'New Game'),
         h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
         h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), kept ? 'big' : 'primary big'))),
-      game.id === 'pickup' ? dailySheet() : null,
+      DAILY[game.id] ? dailySheet(game.id) : null,
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
@@ -904,18 +935,18 @@
 
   const dayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-  function dailySheet() {
-    const kept = store.get('daily', null), day = new Date().toISOString().slice(0, 10);
+  function dailySheet(id) {
+    const D = DAILY[id], kept = store.get(D.best, null), day = new Date().toISOString().slice(0, 10);
     const best = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
-    const d = app.server && app.daily && app.daily.day === day ? app.daily : null, mine = dailyMine();
+    const d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null, mine = dailyMine(id);
     return h('div', { class: 'sheet' },
-      h('h2', null, 'Daily Scatter'),
-      h('p', { class: 'hint lead' }, 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.'),
-      best ? h('p', { class: 'hint' }, `Your best today is ${(best / 1000).toFixed(1)} seconds.`) : null,
-      h('div', { class: 'cta' }, button(best ? 'Play Today\u2019s Scatter Again' : 'Play Today\u2019s Scatter', playDaily, 'primary big')),
+      h('h2', null, D.name),
+      h('p', { class: 'hint lead' }, D.lead),
+      best ? h('p', { class: 'hint' }, `Your best today is ${D.time(best)}.`) : null,
+      h('div', { class: 'cta' }, button(`Play ${D.today}${best ? ' Again' : ''}`, () => playDaily(id), 'primary big')),
       !app.server ? null : [
         h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', d && d.count ? h('small', null, `${d.count} Player${d.count === 1 ? '' : 's'}`) : null),
-        d && d.count ? UI.boardEl(d, mine && mine.id, 10) : h('p', { class: 'hint' }, d ? 'Nobody has cleared today\u2019s scatter yet. Be the first.' : 'Loading the board\u2026'),
+        d && d.count ? UI.boardEl(d, mine && mine.id, 10, id) : h('p', { class: 'hint' }, d ? D.none : 'Loading the board\u2026'),
       ]);
   }
 
@@ -936,8 +967,9 @@
     // Winners first, then by score (the lowest first in games where low wins).
     const order = r.players.map((p, i) => Object.assign({ i }, p)).sort((a, b) => (b.won - a.won) || (r.low ? a.score - b.score : b.score - a.score));
     const took = r.secs ? (r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`) : null;
-    const where = !mine ? null : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
-      : r.day ? `Daily Scatter, ${dayText(r.day)}` : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
+    // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
+    const where = !mine ? null : r.day ? `${(DAILY[r.game] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
+      : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
@@ -995,7 +1027,7 @@
           button(playLabel, playLocal, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', hostTable, 'big', !app.server)),
         app.server || solo ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
-      app.gameId === 'pickup' && !app.server ? dailySheet() : null);
+      DAILY[app.gameId] && !app.server ? dailySheet(app.gameId) : null);
   }
 
   // Arriving by an invitation link.
@@ -1068,18 +1100,40 @@
           button('Add a Computer Player', () => send({ type: 'addBot' }), 'big', !empty))
           : h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`),
         v.host && humans < 2 ? h('p', { class: 'hint' }, 'Nobody else has joined yet. You can start anyway and play the computer.') : null),
-      h('div', { class: 'sheet' },
-        h('h2', null, v.host ? 'Game and Rules' : variantName(v.gameId, v.options)),
-        v.host ? [
-          h('div', { class: 'gametabs' }, GAME_LIST.map((g) =>
-            h('button', { type: 'button', class: g.id === v.gameId ? 'on' : '', onclick: () => configure({ gameId: g.id, options: app.opts[g.id] }) }, h('b', null, g.name), h('small', null, g.blurb)))),
-          optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
-          GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
-        ] : h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
-      h('div', { class: 'sheet' },
-        h('h2', null, 'If a Player Leaves or Goes Quiet'),
-        v.host ? tableFields(v).map((f) => field(f, v[f.key], (value) => configure({ [f.key]: value })))
-          : h('dl', { class: 'rules' }, tableSummary(v).map(([k, val]) => [h('dt', null, k), h('dd', null, val)]))));
+      v.host ? hostGameSheet(v, configure) : [
+        h('div', { class: 'sheet' },
+          h('h2', null, variantName(v.gameId, v.options)),
+          h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
+        h('div', { class: 'sheet' },
+          h('h2', null, 'If a Player Leaves or Goes Quiet'),
+          h('dl', { class: 'rules' }, tableSummary(v).map(([k, val]) => [h('dt', null, k), h('dd', null, val)])))]);
+  }
+
+  // The host's say over what is played. The table was set up a moment ago on the page before, so
+  // changing it here is rare: the sheet is the game's name and three tabs, all shut until one is
+  // wanted. Pressing an open tab shuts it again.
+  const LOBBY_TABS = [['rules', 'Rules'], ['change', 'Change Rules'], ['game', 'Change Game']];
+  function hostGameSheet(v, configure) {
+    const open = LOBBY_TABS.some(([id]) => id === app.ui.lobbyTab) ? app.ui.lobbyTab : null;
+    const others = v.seats.some((s, i) => s.kind === 'human' && i !== v.you); // somebody else has sat down
+    const fixed = others && v.public; // they chose this game from the list of public tables: it stays
+    const panel = open === 'rules' ? h('dl', { class: 'rules' }, rulesSummary(v.gameId, v.options).concat(tableSummary(v)).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))
+      : open === 'change' ? [
+        others ? h('p', { class: 'hint first' }, 'Everyone at the table is shown what you change.') : null,
+        optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
+        GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
+        h('h3', null, 'If a Player Leaves or Goes Quiet'),
+        tableFields(v).map((f) => field(f, v[f.key], (value) => configure({ [f.key]: value })))]
+        : open === 'game' && fixed ? h('p', { class: 'hint first' }, `The game cannot be changed at a public table once other players have joined: they came to play ${GAMES[v.gameId].name}. To play something else, host a new table.`)
+        : open === 'game' ? [others ? h('p', { class: 'hint first' }, 'Everyone at the table is shown what you change.') : null, h('div', { class: 'gametabs' }, GAME_LIST.map((g) =>
+          h('button', { type: 'button', class: g.id === v.gameId ? 'on' : '', 'aria-pressed': String(g.id === v.gameId), onclick: () => configure({ gameId: g.id, options: app.opts[g.id] }) }, h('b', null, g.name), h('small', null, g.blurb))))]
+          : null;
+    return h('div', { class: 'sheet' },
+      h('h2', null, variantName(v.gameId, v.options)),
+      h('div', { class: 'seg ltabs' }, LOBBY_TABS.map(([id, label]) =>
+        h('button', { type: 'button', class: id === open ? 'on' : '', 'aria-expanded': String(id === open), 'aria-controls': 'lobbypanel',
+          onclick: () => { app.ui.lobbyTab = id === open ? null : id; render(); } }, label))),
+      panel ? h('div', { class: 'lpanel', id: 'lobbypanel' }, panel) : null);
   }
 
   function render() {
@@ -1094,7 +1148,7 @@
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
         howTo: (v) => HOW_TO[v.gameId] || null,
-        daily: () => app.daily || null, dailyMine: () => { const m = dailyMine(); return m && m.id; },
+        daily: (id) => app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();
@@ -1128,6 +1182,18 @@
             t.replace(/:$/, '').split(/([♥♦])/).map((part) => (part === '♥' || part === '♦' ? h('span', { class: 'rs' }, part) : part))))),
           chipsNow == null ? null : h('p', null, `You have ${chipsNow.toLocaleString('en')} chips.`),
           h('div', { class: 'cta' }, button('Got It', seen, 'primary big')))));
+    }
+    const changed = app.view && !app.view.host && app.rulesSeen && !app.ui.leaving && !app.view.missed ? rulesChanged(app.rulesSeen, tableRules(app.view)) : [];
+    if (changed.length) {
+      // The host has changed what this table plays since this player last looked. It stays up until
+      // read, follows the host's further changes as they are made, and goes if they are all undone.
+      const v = app.view;
+      screen.append(h('div', { class: 'modal' },
+        h('div', { class: 'box', role: 'alertdialog', 'aria-label': 'The Rules Have Changed' },
+          h('h2', null, changed.some((c) => c.label === 'Game') ? 'The Game Has Changed' : 'The Rules Have Changed'),
+          h('p', null, `${v.hostName || 'The host'} changed ${changed.length === 1 ? 'this' : 'these'}${v.started ? ' before the game started' : ''}:`),
+          h('dl', { class: 'rules changed' }, changed.map((c) => [h('dt', null, c.label), h('dd', null, rich(c.now), c.was == null ? null : h('small', null, 'Was: ', rich(c.was)))])),
+          h('div', { class: 'cta' }, button('Got It', () => { app.rulesSeen = tableRules(app.view); render(); }, 'primary big')))));
     }
     if (app.ui.clearing && !app.view) {
       const close = () => { app.ui.clearing = false; render(); };

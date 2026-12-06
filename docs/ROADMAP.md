@@ -69,6 +69,28 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       still thinks the last sheet is up is asked again a moment later, and our own panel comes
       up only if the phone still refuses. Tried against a stand-in for the sheet, not on an
       iPhone.
+- [x] **The host's page, 6 December 2026.** Changing the game and its rules took up most of
+      the page for something done rarely. The host now sees the game's name and three tabs, all
+      shut: Rules (what is being played, read only), Change Rules (with what happens when a
+      player leaves) and Change Game. On a phone the page went from about four screens to one
+      and a third. Also: the small penalty cards beside a Hearts player always stack in order
+      (one just taken used to sit on top of its neighbour). At a public table, once anybody but
+      the host has a seat the game itself cannot be changed (the table refuses it, and Change
+      Game says why): whoever sat down chose that game from the list. At a private table it
+      still can. Wherever the game or the rules change, every other player's page shows a box
+      listing what changed and what it was, which stays until they press Got It, follows
+      further changes, and goes if they are undone. It also shows over the table if the game
+      starts before it is read. Tried with a second player over the API; `test/room.js` covers
+      the refusal at a public table and the change at a private one.
+- [x] **Daily Solitaire, 6 December 2026.** One deal a day, the same for everyone, in the
+      style of the Daily Scatter: a sheet on the Solitaire page with Today's Fastest, played at
+      a table of one on the server so the server keeps the time, and a board of each player's
+      best time that day (`data/daily-solitaire.jsonl`, `/api/daily?game=solitaire`). Turning
+      one card, as often as you like. The day's deal can always be solved: shuffles are made
+      from the date until the computer player gets one out. A time under twenty seconds is taken
+      for a script and left off the board. A lone Solitaire player whose connection drops (a
+      phone that locks) is waited for five minutes, not twelve seconds, before the computer
+      plays the game out. Not tried on a real phone yet.
 - [x] **Page speed, 6 December 2026** (live, commit b6c9259). Measured on the
       live site: 136 KB over the wire for the whole page, no layout shift, no long tasks, text
       contrast and tap sizes pass. What an audit marks down was that every file was asked about

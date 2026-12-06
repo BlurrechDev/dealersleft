@@ -2,7 +2,7 @@
 // thousandfold (timeScale), so a one-minute turn limit is 60 milliseconds here.
 'use strict';
 const assert = require('assert');
-const { Room } = require('../engine/room.js');
+const { Room, GAMES } = require('../engine/room.js');
 const poker = require('../engine/poker.js');
 const bridge = require('../engine/bridge.js');
 
@@ -294,6 +294,33 @@ async function main() {
     r.handle('p1', { type: 'configure', public: true });
     assert.strictEqual(r.turnLimit, 30);
   }
+  { // at a public table the game is settled once somebody else sits down; its rules are not
+    const r = table('hearts', { isPublic: true });
+    join(r, 'p1', 'Ann');
+    r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} });
+    assert.strictEqual(r.gameId, 'rummy', 'alone at the table the host may change the game');
+    r.handle('p1', { type: 'configure', gameId: 'hearts', options: {} });
+    join(r, 'p2', 'Bob');
+    assert.throws(() => r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} }), /cannot be changed at a public table once other players have joined/);
+    assert.strictEqual(r.gameId, 'hearts');
+    const before = JSON.stringify(r.options);
+    r.handle('p1', { type: 'configure', gameId: 'hearts', options: Object.assign({}, r.options, { style: r.options.style === 'british' ? 'american' : 'british' }) });
+    assert.notStrictEqual(JSON.stringify(r.options), before, 'the rules of the same game may still change');
+    assert.strictEqual(r.viewFor('p2').options.style, r.options.style, 'and the other player is sent them');
+    r.handle('p1', { type: 'addBot' });
+    r.handle('p2', { type: 'leave' });
+    r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} });
+    assert.strictEqual(r.gameId, 'rummy', 'with only the host and the computer left the game may change again');
+  }
+  { // among friends at a private table the game may change with everyone seated
+    const r = table('hearts', { isPublic: false });
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    assert.strictEqual(r.public, false);
+    r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} });
+    assert.strictEqual(r.gameId, 'rummy');
+    assert.strictEqual(r.viewFor('p2').gameId, 'rummy', 'and the other player is sent it');
+    assert(r.seatOf('p2') >= 0, 'still seated');
+  }
   console.log('room     ok  turn limits: play for them, three strikes, treat as left, poker folds, next hand deals itself');
 
   // ---------- a window the game opens for a set time ----------
@@ -392,6 +419,36 @@ async function main() {
     long.close();
   }
   console.log('room     ok  deserted tables: a table of one closes behind its player, logs and options stay small');
+
+  // ---------- Solitaire for one is waited for ----------
+  // The Daily Solitaire is a table of one whose game takes minutes. A phone that locks, or a
+  // glance at another app, must not hand the game to the computer after the usual twelve seconds:
+  // nobody else is waiting. Five minutes gone is gone for good, and then the table clears itself up.
+  {
+    const r = table('solitaire', { options: { players: 1, daily: true } });
+    join(r, 'p1', 'Ann'); r.setConnected('p1', true); r.handle('p1', { type: 'start' });
+    assert.deepStrictEqual([r.seats.length, r.state.n, r.state.day], [1, 1, GAMES.solitaire.today()], 'a table of one on the server, for the day\'s deal');
+    r.setConnected('p1', false);
+    await sleep(80); // over a minute of the table's time
+    assert(!r.isAway('p1') && (r.seats[0].status || 'here') === 'here', 'still theirs after a minute away');
+    assert(r.state.phase === 'play' && r.state.boards[0].moves === 0 && !r.seats[0].helped, 'and the computer has not touched their cards');
+    r.setConnected('p1', true);
+    r.handle('p1', { type: 'game', action: { type: 'draw' } });
+    assert.strictEqual(r.state.boards[0].moves, 1, 'they carry on where they left off');
+    r.setConnected('p1', false);
+    const t0 = Date.now();
+    while (!r.closed && Date.now() - t0 < 5000) await sleep(10);
+    assert(r.closed && Date.now() - t0 >= 300, 'gone for good: after five minutes the computer plays it out, and the table closes');
+    // In a race the others are waiting, so the usual wait stands.
+    const race = table('solitaire', { options: { players: 2 } });
+    join(race, 'p1', 'Ann'); join(race, 'p2', 'Bob'); race.setConnected('p1', true); race.setConnected('p2', true);
+    race.handle('p1', { type: 'start' });
+    race.setConnected('p2', false);
+    await sleep(40);
+    assert(race.isAway('p2'), 'a racer who drops out is covered after the usual wait');
+    race.close && race.close();
+  }
+  console.log('room     ok  Solitaire for one: a lone player is waited for five minutes before the computer plays it out');
 
   // ---------- how fast the computer plays ----------
   {

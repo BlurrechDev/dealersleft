@@ -1398,6 +1398,48 @@ function run(game, s, check) {
   console.log('solitaire ok  building down in alternating colours, Kings to empty columns, the foundations, the stock, taking moves back, finishing');
   console.log(`solitaire ok  the computer's game, turning one: ${tally[1]}; turning three: ${tally[3]}`);
   console.log(`solitaire ok  races: the same deal for all, first home wins, else most cards home (level, whoever got there first) once it is settled; ${races} raced by the computer, ${solved} solved`);
+
+  // The daily deal: the same for everyone on the day, new each day, and one that can be solved.
+  {
+    const lay = (x) => JSON.stringify([x.boards[0].tab, x.boards[0].stock]);
+    const a = S.create({ daily: true, players: 3, draw: 3, passes: 1 }, ['A', 'B', 'C'], C.seeded(1));
+    const b = S.create({ daily: true }, ['B'], C.seeded(2));
+    assert.deepStrictEqual([a.n, a.opts.players, a.opts.draw, a.opts.passes, a.day], [1, 1, 1, 0, S.today()], 'one player, turning one, as often as they like');
+    assert.strictEqual(lay(a), lay(b), 'two people are dealt the same cards');
+    assert.notStrictEqual(a.deal, b.deal, 'though each game is still its own');
+    assert.strictEqual(S.view(a, 0).day, S.today());
+    assert.strictEqual(S.create({ daily: 'yes' }, ['A'], C.seeded(1)).day, null, 'only a plain true asks for it');
+    assert.strictEqual(S.view(S.create({}, ['A'], C.seeded(1)), 0).day, null);
+    assert.notStrictEqual(lay(S.create({}, ['C'], C.seeded(1))), lay(a), 'an ordinary deal is not the daily one');
+    assert.deepStrictEqual(S.shared({ daily: true, players: 1 }), { daily: true, players: 1 }, 'the day\'s deal keeps its table of one');
+    assert.strictEqual(S.shared({ players: 1 }).players, 2);
+    // Every day's deal is a whole pack, differs from the last, and comes out: the computer gets
+    // it out within a few goes, playing by the rules like anyone else.
+    const RealDate = Date;
+    const on = (day, f) => {
+      global.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(day + 'T12:00:00Z'); } };
+      try { return f(); } finally { global.Date = RealDate; }
+    };
+    const out = (day) => {
+      const deck = S.dailyDeck(day);
+      assert.deepStrictEqual(deck.slice().sort(), C.deck().sort(), 'all 52 cards, once each');
+      assert.deepStrictEqual(S.dailyDeck(day), deck, 'the same however often it is asked for');
+      for (let go = 1; go <= 400; go++) {
+        const x = on(day, () => S.create({ daily: true }, ['A']));
+        assert.strictEqual(x.day, day);
+        const chance = C.seeded(go);
+        for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
+        if (x.boards[0].out === 'won') return { deck, go };
+      }
+      assert.fail(`the deal for ${day} did not come out`);
+    };
+    const days = ['2026-12-06', '2026-12-07', '2026-12-31', '2027-01-01', '2027-02-28', '2028-02-29'].map(out);
+    assert.strictEqual(new Set(days.map((d) => d.deck.join(''))).size, days.length, 'a different deal each day');
+    // The computer's game is the same game twice when its choices are made from the same seed.
+    const line = (seed) => { const x = S.create({ daily: true }, ['A']), chance = C.seeded(seed), moves = []; for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); } return JSON.stringify(moves); };
+    assert.strictEqual(line(7), line(7));
+    console.log(`solitaire ok  daily deal: the same for everyone, new each day, always one that comes out (the computer needed ${days.map((d) => d.go).join(', ')} goes)`);
+  }
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.

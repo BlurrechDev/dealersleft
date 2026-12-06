@@ -48,7 +48,7 @@ an update does not end anyone's game: the pages reconnect by themselves.
 
 **Results.** The Results page lists finished games. Games at public tables with two or more
 people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` points) and shown to
-everyone; they survive restarts and updates. So do the Daily Scatter boards (`data/daily.jsonl`). Every other game, against the computer or at a
+everyone; they survive restarts and updates. So do the boards of the Daily Scatter and the Daily Solitaire (`data/daily.jsonl`, `data/daily-solitaire.jsonl`). Every other game, against the computer or at a
 private table, is kept only in the browser of each person who played.
 
 ## The games
@@ -286,6 +286,20 @@ fills an empty column.
 - **Computer players** in a race play at a steady human pace, do not all make the same choices,
   and give up after a trip through the stock that changes nothing. Once nobody is left playing
   for themselves they finish quickly. A shared Solitaire table always has at least two seats.
+- **Daily Solitaire:** one deal a day, the same cards for everyone (the day changes at midnight
+  GMT), played alone against the clock from the Solitaire page: turning one card, as often as
+  you like. The day's deal can always be solved. It is made from the date: shuffles are tried
+  one after another until the computer player, which never looks ahead, gets one out, so a
+  person can too. The result can be shared.
+- **The day's board:** as with the Daily Scatter, where there is a server the day's deal is
+  played at a table of one on it, so the server does the timing, and each player's best time of
+  the day goes on a board anyone can see, with the name they gave. Only a game that comes out
+  has a time. One got out in under twenty seconds is taken for a script and left off, and so is
+  one the computer played any part of. Boards are kept for three weeks
+  (`data/daily-solitaire.jsonl`). A player whose connection drops in the middle (a phone that
+  locks) is waited for five minutes before the computer plays the game out, where a racer is
+  covered after twelve seconds; the clock runs on meanwhile. Opened without a server, the deal is
+  played in the browser and only that device keeps the time.
 
 ### 52 Pickup
 

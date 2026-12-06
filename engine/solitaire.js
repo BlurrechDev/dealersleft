@@ -6,13 +6,16 @@
 // home wins. If nobody does, the race goes to whoever got the most cards home (level on cards, to
 // whoever got there first), and it ends as soon as that is settled: when everyone has stopped, or
 // the one player still going is already ahead.
+//
+// The Daily Solitaire is one deal a day, the same for everyone, played alone against the clock:
+// turning one card, as often as you like. It can always be solved.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).solitaire = factory(root.CT.cards);
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { players: 1, draw: 1, passes: 0 };
+  const defaults = { players: 1, draw: 1, passes: 0, daily: false };
   const SUITS = ['S', 'H', 'D', 'C'];
   const ORDER = 'A23456789TJQK'; // Ace low
   const UNDO = 400; // moves that can be taken back
@@ -23,11 +26,14 @@
     o.players = Math.max(1, Math.min(MAX_PLAYERS, Math.round(Number(o.players)) || 1));
     o.draw = o.draw === 3 ? 3 : 1;
     o.passes = [0, 1, 3].includes(o.passes) ? o.passes : 0; // times through the stock; 0 is as often as you like
+    o.daily = o.daily === true; // the day's deal: one player, and the same rules for everyone
+    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; }
     return o;
   }
   const seats = (opts) => normalise(opts).players;
-  // A table shared with other people is a race, so it has at least two seats.
-  const shared = (opts) => Object.assign({}, opts, { players: Math.max(2, normalise(opts).players) });
+  // A table shared with other people is a race, so it has at least two seats. The day's deal is
+  // the exception: it is played alone at a table of one, so that the server keeps the time.
+  const shared = (opts) => (normalise(opts).daily ? opts : Object.assign({}, opts, { players: Math.max(2, normalise(opts).players) }));
 
   const rank = (card) => ORDER.indexOf(card[0]);
   const red = (card) => card[1] === 'H' || card[1] === 'D';
@@ -48,13 +54,13 @@
 
   function create(opts, names, rng) {
     opts = normalise(opts);
-    const n = opts.players;
-    const deck = C.shuffle(C.deck(), rng || Math.random);
+    const n = opts.players, day = opts.daily ? today() : null;
+    const deck = day ? dailyDeck(day) : C.shuffle(C.deck(), rng || Math.random);
     return {
       game: 'solitaire', opts, names: names.slice(0, n), n,
       boards: Array.from({ length: n }, () => board(deck)), // the same deal for everyone
       // Alone, the clock starts with the first move; a race starts with the deal.
-      t0: n > 1 ? Date.now() : null, ms: null,
+      t0: n > 1 ? Date.now() : null, ms: null, day,
       deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
     };
   }
@@ -264,9 +270,10 @@
   // dealt the same cards do not play them identically. It never takes a card back off a foundation
   // and only moves a run to turn a card over, so it cannot go round in circles; when a whole trip
   // through the stock has changed nothing it gives up.
-  function bot(s, seat) {
-    const b = s.boards[seat || 0];
-    const any = (list) => list[Math.floor(Math.random() * list.length)];
+  // (`chance` stands in for Math.random where the same game must come out the same way twice.)
+  function bot(s, seat, chance) {
+    const b = s.boards[seat || 0], rnd = chance || Math.random;
+    const any = (list) => list[Math.floor(rnd() * list.length)];
     if (canFinish(b)) return { type: 'finish' };
     const sources = ['waste'].concat(b.tab.map((_, c) => 't' + c));
     const home = sources.filter((from) => canMove(b, from, 'f', 1));
@@ -282,16 +289,50 @@
         .map((x) => ({ from: 't' + x.c, count: x.col.up.length, deep: x.col.down.length, to: targets(b, 't' + x.c, x.col.up.length).filter((t) => t !== 'f') }))
         .filter((x) => x.to.length).sort((x, y) => y.deep - x.deep);
       if (!cols.length) return null;
-      const pick = Math.random() < 0.7 ? cols[0] : any(cols);
+      const pick = rnd() < 0.7 ? cols[0] : any(cols);
       return { type: 'move', from: pick.from, to: any(pick.to), count: pick.count };
     };
-    const move = Math.random() < 0.3 ? fromWaste() || uncover() : uncover() || fromWaste();
+    const move = rnd() < 0.3 ? fromWaste() || uncover() : uncover() || fromWaste();
     if (move) return move;
     const cards = b.stock.length + b.waste.length;
     const tripLength = Math.ceil(cards / s.opts.draw) + 2;
     const lastTrip = s.opts.passes && b.passes >= s.opts.passes && !b.stock.length;
     if (!cards || lastTrip || b.idle > tripLength) return { type: 'giveUp' };
     return { type: 'draw' };
+  }
+
+  // The day a daily deal belongs to (by the clock in Greenwich, so it is the same everywhere).
+  const today = () => new Date().toISOString().slice(0, 10);
+  function hash(text) { // a number from a string, to seed the day's shuffle
+    let x = 2166136261;
+    for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
+    return x >>> 0;
+  }
+
+  // The day's deal is made from the date alone, so everyone gets the same one, and it is one that
+  // can be solved: shuffles are made from the date, one after another, until the computer player
+  // gets one out (it is given a few goes at each, its choices made from the date as well). A deal
+  // the computer can get out with no looking ahead is one a person can too. Worked out once a day
+  // (a few hundredths of a second) and kept.
+  const DAILY_DEALS = 400, DAILY_GOES = 12, dealt = new Map();
+  function comesOut(deck, chance) {
+    const s = { game: 'solitaire', opts: normalise({ daily: true }), names: [''], n: 1, boards: [board(deck)], t0: null, ms: null, day: null, deal: 0, phase: 'play', winners: null, auto: 0, log: [] };
+    for (let guard = 0; guard < 3000 && s.phase === 'play'; guard++) act(s, 0, bot(s, 0, chance));
+    return s.boards[0].out === 'won';
+  }
+  function dailyDeck(day) {
+    day = String(day);
+    if (!dealt.has(day)) {
+      let found = null, first = null;
+      for (let k = 0; k < DAILY_DEALS && !found; k++) {
+        const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/solitaire/${k}`)));
+        first = first || deck;
+        for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(deck, C.seeded(hash(`${day}/${k}/${go}`)))) found = deck;
+      }
+      if (dealt.size > 3) dealt.clear();
+      dealt.set(day, found || first);
+    }
+    return dealt.get(day).slice();
   }
 
   // How long a computer player takes over its next move: turning the stock is quick, a move is
@@ -311,7 +352,7 @@
     const b = s.boards[seat] || null;
     const v = {
       game: 'solitaire', phase: s.phase, deal: s.deal, n: s.n, draw: s.opts.draw, passLimit: s.opts.passes,
-      t0: s.t0, ms: s.ms, opts: s.opts, winners: s.winners, log: s.log,
+      t0: s.t0, ms: s.ms, day: s.day || null, opts: s.opts, winners: s.winners, log: s.log,
       race: s.boards.map((x) => ({ home: homeCount(x), found: SUITS.map((suit) => x.found[suit].length), down: faceDown(x), moves: x.moves, out: x.out, ms: x.ms, at: x.homeAt || 0 })),
       tab: null,
     };
@@ -328,6 +369,6 @@
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, homeCount, rank, red, SUITS,
+    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, dailyDeck,
   };
 });

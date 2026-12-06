@@ -112,7 +112,8 @@ Finished games at public tables (two or more people) are written to one file,
 for keeping: each player's browser keeps its own.
 
 The Daily Scatter boards (each player's name and best time for a day, kept three weeks) are in
-`daily.jsonl` in the same folder, and are looked after the same way.
+`daily.jsonl` in the same folder, and the Daily Solitaire's in `daily-solitaire.jsonl`. Both are
+looked after the same way.
 
 - **Updating the code or restarting** does not touch the file. It is outside the code folder, and
   each result is written to disk the moment the game ends, so there is nothing unsaved to lose
@@ -200,10 +201,13 @@ The scripts that measured it are in `test/load/`; `npm run load` runs them all a
 - **Deserted tables go.** Every Daily Scatter run is a table of one. A table whose game has
   finished and whose players have all gone closes after a minute (it used to stand for three
   hours, so about 2,000 closed tabs filled the server and everybody else was refused). 2,200
-  abandoned tables were all gone within 100 seconds.
+  abandoned tables were all gone within 100 seconds. A Daily Solitaire run is a table of one
+  too, and one walked away from in the middle stands longer: its player is waited for five
+  minutes, then the computer plays it out and it closes like the rest (about six and a half
+  minutes in all). This has not been load tested.
 - **A full server makes room.** At `MAX_ROOMS` the table that has stood deserted longest is closed
   for the new one. A new table is refused only when every table has somebody connected to it. If
-  the server cannot make a table for a Daily Scatter run, the run is played on the visitor's own
+  the server cannot make a table for a Daily Scatter or Daily Solitaire run, the run is played on the visitor's own
   device, with a note that it stays off the board: nobody is turned away.
 - **Play is cheap.** 2,000 scatters being cleared at once (4,900 grabs a second) took a third of
   one processor core, with new visitors still served in a few milliseconds. The day's board costs

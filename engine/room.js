@@ -13,6 +13,7 @@
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
+  const LONE_GRACE = 5 * 60000;  // but a game of Solitaire for one is waited for this long: nobody else is kept waiting, and a phone that locks should not lose the game
   const LOBBY_GRACE = 20000;     // in the lobby, a closed page keeps its seat this long (so a refresh survives)
   const NEXT_HAND = 20000;       // with a turn limit on, the next hand deals itself after this long
   const GAME_OVER = 5 * 60000;   // a finished game returns to the lobby after this long
@@ -78,7 +79,7 @@
     // Blackjack is scored by how far ahead of their stake each player finished (behind is below nought).
     blackjack: (s) => ({ scores: s.names.map((_, i) => blackjack.net(s, i)), winners: s.winners, unit: 'Chips' }),
     // Solitaire: the cards each player brought home, all 52 for one who got out; the time only for a game that came out.
-    solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null }; },
+    solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
   };
 
   // The record of a finished game: who played, what they scored, who won. Small and plain, since
@@ -137,7 +138,9 @@
     isConnected(pid) { const m = this.members.get(pid); return !!m && m.connected; }
     isPresent(pid) { const m = this.members.get(pid); return !!m && m.connected && !m.gone; }
     // Gone for the purposes of the game: left, timed out, or disconnected for longer than the grace period.
-    isAway(pid) { const m = this.members.get(pid); return !m || m.gone || (!m.connected && Date.now() - m.lostAt >= this.wait(GRACE)); }
+    // How long a player who drops out of a game is waited for before they count as gone.
+    grace() { return this.wait(this.state && this.gameId === 'solitaire' && this.seats.length === 1 ? LONE_GRACE : GRACE); }
+    isAway(pid) { const m = this.members.get(pid); return !m || m.gone || (!m.connected && Date.now() - m.lostAt >= this.grace()); }
 
     notice(text) {
       this.notices.push({ seq: ++this.noticeSeq, text });
@@ -210,7 +213,7 @@
           }
           this.passHost();
           this.changed();
-        }, this.wait(this.state ? GRACE : LOBBY_GRACE) + extra + 50);
+        }, (this.state ? this.grace() : this.wait(LOBBY_GRACE)) + extra + 50);
         if (t.unref) t.unref();
       }
       this.changed();
@@ -285,7 +288,13 @@
         }
         case 'configure':
           hostOnly(); lobbyOnly();
-          if (GAMES[a.gameId]) this.gameId = a.gameId;
+          if (GAMES[a.gameId] && a.gameId !== this.gameId) {
+            // At a public table whoever has sat down chose this game from the list, and may be a stranger:
+            // once anybody but the host has a seat the game stays. Its rules may still change, and so may
+            // the game at a private table, among friends; either way their pages show them what changed.
+            if (this.public && this.seats.some((s) => s.kind === 'human' && s.pid !== this.hostPid)) throw new Error('The game cannot be changed at a public table once other players have joined');
+            this.gameId = a.gameId;
+          }
           this.options = this.fit(a.options && typeof a.options === 'object' ? cleanOptions(a.options) : this.options);
           if (typeof a.public === 'boolean') this.public = a.public;
           if (typeof a.quick === 'boolean' || a.quick === 'fast') this.quick = paceOf(a.quick);
@@ -581,10 +590,11 @@
         const r = finalResult(this.gameId, s, this.seats);
         r.secs = this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null;
         r.listed = this.hosted && this.public && this.seats.filter((x) => x.kind === 'human').length >= 2;
-        // A Daily Scatter run counts for the day's board when it was played here, on the server's
-        // clock, by one person from the first card to the last.
+        // A Daily Scatter or Daily Solitaire run counts for the day's board when it was played
+        // here, on the server's clock, by one person from the first card to the last (and, for
+        // Solitaire, came out: only then is there a time).
         const one = this.seats[0];
-        r.daily = !!(this.hosted && this.gameId === 'pickup' && s.opts.daily && s.n === 1 && s.day && s.ms > 0 && one && one.kind === 'human' && !one.helped);
+        r.daily = !!(this.hosted && (this.gameId === 'pickup' || this.gameId === 'solitaire') && s.opts.daily && s.n === 1 && s.day && r.ms > 0 && one && one.kind === 'human' && !one.helped);
         this.result = r;
         this.onResult(r, this);
       } catch (e) { console.error('could not record the result', e); this.result = { v: 1, id: 'none', listed: true, players: [] }; }

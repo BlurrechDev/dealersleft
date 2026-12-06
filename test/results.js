@@ -8,6 +8,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Room, GAMES, finalResult } = require('../engine/room.js');
 const { Results, Daily } = require('../results.js');
+const C = require('../engine/cards.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dealersleft-results-'));
@@ -304,6 +305,17 @@ async function main() {
     try { assert(child.out.includes(path.join(state, 'results.jsonl'))); } finally { await stop(child); }
   }
   console.log('results  ok  server: public game listed, private and solo not, kept across restart, kill and damage');
+  // The moves that get today's Daily Solitaire out, found by the computer playing copies of the deal.
+  const solve = (() => {
+    const S = GAMES.solitaire;
+    for (let go = 1; go <= 400; go++) {
+      const x = S.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); }
+      if (x.boards[0].out === 'won') return moves;
+    }
+    throw new Error('today\'s deal did not come out');
+  })();
+
   // ---------- the Daily Scatter board ----------
   {
     const dir = tmp(), today = GAMES.pickup.today();
@@ -361,8 +373,40 @@ async function main() {
     r.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); r.handle('p1', { type: 'start' });
     await clear(r, 'p1', 20);
     assert(got[3] && !got[3].daily, 'nor one the computer helped with');
+
+    // The Daily Solitaire has a board of its own, in a file of its own, with times to suit a game
+    // that takes minutes.
+    const sol = () => new Daily({ dir, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 });
+    let SD = sol();
+    assert.strictEqual(path.basename(SD.file), 'daily-solitaire.jsonl');
+    assert.strictEqual(SD.add(run('a', 'Ann', 19999)), null, 'a deal got out in under twenty seconds is not a person\'s');
+    assert.deepStrictEqual(SD.add(run('a', 'Ann', 45 * 60000)), { best: 2700000, improved: true, rank: 1, count: 1 }, 'three quarters of an hour is');
+    assert.strictEqual(SD.add(run('b', 'Bob', 61 * 60000)), null);
+    assert.deepStrictEqual(SD.add(run('b', 'Bob', 20000)).rank, 1);
+    SD = sol();
+    assert.deepStrictEqual(SD.top(today, 50).top.map((e) => [e.name, e.ms]), [['Bob', 20000], ['Ann', 2700000]], 'kept across a restart, slow times and all');
+    assert.deepStrictEqual(new Daily({ dir }).top(today, 50).top.map((e) => e.name), ['Bob', 'Annie'], 'and the scatter\'s board is none the wiser');
+
+    // Which Solitaire runs count: the day's deal, got out by one person at a table on the server.
+    assert.strictEqual(solve.length > 40, true);
+    const deal = (hosted) => { const t = new Room({ gameId: 'solitaire', options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.handle('p1', { type: 'start' }); return t; };
+    const play = async (t, moves, helped) => {
+      for (let i = 0; i < moves.length; i++) {
+        if (i === 1) await sleep(5); // the clock starts with the first move
+        if (helped && i === 3) t.playFor(0, moves[i]);
+        else t.handle('p1', { type: 'game', action: moves[i] });
+      }
+    };
+    r = deal(true); await play(r, solve);
+    assert(got[4].daily && got[4].game === 'solitaire' && got[4].day === today && got[4].ms >= 5 && !got[4].listed, 'the day\'s deal got out at a server table counts');
+    r = deal(true); await play(r, solve.slice(0, 10).concat({ type: 'giveUp' }));
+    assert(got[5] && !got[5].daily && got[5].ms == null, 'one given up has no time and does not');
+    r = deal(false); await play(r, solve);
+    assert(got[6] && got[6].day === today && !got[6].daily, 'nor one played in the browser alone');
+    r = deal(true); await play(r, solve, true);
+    assert(got[7] && got[7].ms > 0 && !got[7].daily, 'nor one the computer helped with');
   }
-  console.log('daily    ok  board: best per player, ranks, too-fast and old runs refused, restart; which runs count');
+  console.log('daily    ok  board: best per player, ranks, too-fast and old runs refused, restart; which runs count; a second board for the Daily Solitaire');
 
   // ---------- the board on the real server ----------
   {
@@ -419,12 +463,28 @@ async function main() {
       assert(!JSON.stringify(b).includes('key-') && !('who' in b.top[0]), 'nothing private goes out with it');
       assert.deepStrictEqual((await board('?day=2020-01-01')).top, []);
       assert.deepStrictEqual((await (await fetch(U + '/api/results')).json()).results, [], 'and the runs are not in the list of public games');
+      // The Daily Solitaire is asked for by name and has its own board. A deal got out by a script
+      // in a moment is timed, told so, and left off it.
+      const none = await board('?game=solitaire');
+      assert.deepStrictEqual([none.game, none.day, none.today, none.count, none.top], ['solitaire', b.day, b.today, 0, []]);
+      assert.strictEqual(b.game, 'pickup');
+      const made = await post('/api/create', { gameId: 'solitaire', options: { players: 1, daily: true } });
+      await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'join', name: 'Cy', key: 'key-cy-daily' } });
+      const cy = watch(made.code, 'pid-daily-sol');
+      await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'start' } });
+      for (const m of solve) await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'game', action: m } });
+      for (let i = 0; !(cy.view && cy.view.result && cy.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no Solitaire result arrived'); await sleep(20); }
+      assert.deepStrictEqual([cy.view.seats.length, cy.view.game.day, cy.view.game.won], [1, b.today, true], 'a table of one on the server, dealt the day\'s deal');
+      assert(cy.view.result.daily && cy.view.result.board === null && cy.view.result.ms > 0, 'too fast to be a person: timed, but not put on the board');
+      assert.strictEqual((await board('?game=solitaire')).count, 0);
+      assert.strictEqual((await board()).count, 2, 'and the scatter\'s board is as it was');
+      cy.ctl.abort();
       ann[2].ctl.abort(); bob[2].ctl.abort();
     } finally { await stop(child); }
     child = await start(18381, { DATA_DIR: dir });
     try { assert.deepStrictEqual((await board()).top.map((e) => e.name), ['Ann', 'Bob'], 'the board is still there after a restart'); } finally { await stop(child); }
   }
-  console.log('daily    ok  server: runs timed by the server, best kept, board listed, kept across a restart');
+  console.log('daily    ok  server: runs timed by the server, best kept, board listed, kept across a restart; the Daily Solitaire dealt and timed there, with its own board');
   console.log('all good');
 }
 

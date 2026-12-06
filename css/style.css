@@ -141,6 +141,12 @@ input[type=text] {
 
 .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
 .sheet h2 { font-size: 20px; margin-bottom: 12px; }
+/* The lobby's tabs (see hostGameSheet): three across, and whatever one opens under them. */
+.ltabs button { flex: 1 1 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.lpanel { margin-top: 16px; }
+.lpanel > :last-child { margin-bottom: 0; }
+.lpanel > .hint.first:not(:last-child) { margin-bottom: 14px; }
+.lpanel h3 { font-size: 17px; margin: 20px 0 12px; }
 .gametabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .gametabs button {
   display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left;
@@ -191,6 +197,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rules { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
 .rules dt { color: var(--muted); }
 .rules dd { margin: 0; }
+.rules.changed { margin: 0 0 4px; gap: 10px 14px; }
+.rules.changed dd small { display: block; color: var(--muted); font-size: 12.5px; }
 
 @media (min-width: 560px) {
   .cta { flex-direction: row; flex-wrap: wrap; }
@@ -282,7 +290,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .meplate .badge.word { transform: none; }
 /* Hearts, where penalty cards taken are shown: small face-up cards beside each player */
 .pens { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 0; max-width: 150px; padding-left: 6px; }
-.pen { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 22px; height: 29px; margin-left: -6px; border-radius: 4px; line-height: 1; background: #f6f1e4; color: #1a1a1a; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .45); }
+/* position: relative keeps the row stacked in order, each card over the one before. Without it a card
+   that has just arrived (still held by its entry animation) was painted over its right-hand neighbour. */
+.pen { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 22px; height: 29px; margin-left: -6px; border-radius: 4px; line-height: 1; background: #f6f1e4; color: #1a1a1a; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4), 0 1px 3px rgba(0, 0, 0, .45); }
 .pen b { font-size: 12px; letter-spacing: -.04em; }
 .pen i { font-style: normal; font-size: 11px; }
 .pen.sH, .pen.sD { color: #c62828; }

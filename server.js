@@ -13,7 +13,7 @@
 //                   A table in play with its players connected takes about 30 KB of memory.
 //   RATE_LIMIT=off  switch the per-address limits off
 //   MINIFY=off      send the scripts and the style sheet exactly as written, comments and all
-//   DATA_DIR        where finished public games and the Daily Scatter boards are kept (./data, or the folder systemd provides),
+//   DATA_DIR        where finished public games and the daily boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
@@ -66,7 +66,12 @@ const SECURE = {
 const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), open, quiet, created, used }
 let streamsOpen = 0;     // event streams held open, over every table
 const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
-const daily = new Daily({ dir: DATA_DIR, saving: results.saving }); // the Daily Scatter board
+// The day's boards: the Daily Scatter's, and the Daily Solitaire's (where a game takes minutes,
+// and one got out in under twenty seconds is a script's).
+const daily = {
+  pickup: new Daily({ dir: DATA_DIR, saving: results.saving }),
+  solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
+};
 
 // ---------- per-address limits ----------
 // Nothing here needs an account, so the only handle on a misbehaving client is its address.
@@ -75,7 +80,7 @@ const daily = new Daily({ dir: DATA_DIR, saving: results.saving }); // the Daily
 // allowances are sized for a crowd arriving together from one place, not for one household.
 const LIMITS = {
   page: [600, 60],      // files, the table list (a page is about two dozen files, most answered "not changed")
-  create: [30, 1 / 3],  // new tables (every Daily Scatter run is one)
+  create: [30, 1 / 3],  // new tables (every Daily Scatter or Daily Solitaire run is one)
   action: [300, 100],   // moves (a 52 Pickup scramble is several grabs a second from each player)
   stream: [60, 2],      // opening an event stream
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
@@ -162,11 +167,11 @@ function addRoom(room, entry) {
 const whoIs = (seat) => (seat.key ? crypto.createHash('sha256').update('daily:' + seat.key).digest('hex').slice(0, 20) : 'name:' + seat.name.toLowerCase());
 function onResult(r, room) {
   if (r.listed) results.add(r);
-  // A Daily Scatter run played here from start to finish goes on the day's board, and the player
-  // is told where it leaves them.
-  if (r.daily && room && room.seats[0]) {
+  // A Daily Scatter or Daily Solitaire run played here from start to finish goes on the day's
+  // board for that game, and the player is told where it leaves them.
+  if (r.daily && daily[r.game] && room && room.seats[0]) {
     const p = r.players[0];
-    r.board = daily.add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
+    r.board = daily[r.game].add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
   }
 }
 const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult });
@@ -341,10 +346,11 @@ async function api(req, res, url) {
     return send(res, 200, { results: results.latest(GAMES[game] ? game : null, 60) });
   }
 
-  if (url.pathname === '/api/daily') { // the Daily Scatter board: each player's best time for a day's scatter
+  if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal
     if (!allow('page', addr)) return slowDown(res);
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
-    return send(res, 200, Object.assign({ today }, daily.top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
+    const game = url.searchParams.get('game') === 'solitaire' ? 'solitaire' : 'pickup';
+    return send(res, 200, Object.assign({ today, game }, daily[game].top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
   }
 
   if (url.pathname === '/api/create' && req.method === 'POST') {

@@ -745,22 +745,26 @@
     } catch (e) { return 0; }
   }
 
-  // The fastest clear of one day's scatter on this device.
-  function dailyBest(day, ms) {
+  // The fastest clear of one day's scatter on this device (or, kept under `key`, of the day's Solitaire).
+  function dailyBest(day, ms, key) {
+    key = 'ct.' + (key || 'daily');
     try {
-      const kept = JSON.parse(localStorage.getItem('ct.daily') || 'null');
+      const kept = JSON.parse(localStorage.getItem(key) || 'null');
       const old = kept && kept.day === day && kept.ms > 0 ? kept.ms : 0;
-      if (ms && (!old || ms < old)) localStorage.setItem('ct.daily', JSON.stringify({ day, ms }));
+      if (ms && (!old || ms < old)) localStorage.setItem(key, JSON.stringify({ day, ms }));
       return old;
     } catch (e) { return 0; }
   }
-  // The day's fastest clears of the Daily Scatter. mineId marks this browser's own line.
-  function boardEl(d, mineId, limit) {
+  // A Daily Solitaire time, to the tenth of a second: 3:41.2.
+  const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
+  // The day's fastest on a daily board (the Daily Scatter's, or with game 'solitaire' the Daily
+  // Solitaire's). mineId marks this browser's own line.
+  function boardEl(d, mineId, limit, game) {
     return h('ol', { class: 'dboard' }, d.top.slice(0, limit).map((e, i) =>
       h('li', { class: e.id === mineId ? 'me' : '' },
         h('span', { class: 'bn' }, i + 1),
         h('span', { class: 'bname' }, e.name, e.id === mineId ? h('i', null, 'You') : null),
-        h('span', { class: 'bt' }, (e.ms / 1000).toFixed(1) + ' Seconds'))));
+        h('span', { class: 'bt' }, game === 'solitaire' ? dayTime(e.ms) : (e.ms / 1000).toFixed(1) + ' Seconds'))));
   }
   // '2026-12-05' as '5 Dec 2026'.
   function dayText(day) {
@@ -1701,7 +1705,7 @@
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
     const over = g.phase === 'gameOver', live = mine && !over && !g.out;
-    const out = { felt: [], plates: {}, info: [g.draw === 3 ? 'Turning Three' : 'Turning One', mine ? `Stock: ${g.stock}` : null], prompt: '', controls: null, hand: null, panel: null };
+    const out = { felt: [], plates: {}, info: [g.day ? 'Daily Solitaire' : g.draw === 3 ? 'Turning Three' : 'Turning One', mine ? `Stock: ${g.stock}` : null], prompt: '', controls: null, hand: null, panel: null };
     // Nobody sits round this table: in a race the others are a row of progress bars above the cards.
     for (let i = 0; i < n; i++) out.plates[i] = { sub: `${g.race[i].home} of 52 Home`, badges: [], cls: '', hidden: true };
     const best = Math.max(...g.race.map((r) => r.home));
@@ -1831,6 +1835,33 @@
       const r = raceResult();
       out.prompt = r.head; out.panel = r.panel;
       out.controls = endControls(T, null, r.tell);
+    } else if (over && g.day) {
+      // The day's deal. Solved at the server, it goes on the day's board: where that leaves this player.
+      const v = T.v, res = v.result, counted = v.hosted && res && res.daily;
+      // Looked up once for each deal: the page is redrawn while the result shows. A run the server
+      // would not put on the board is not kept as a best here either.
+      const refused = counted && !res.board;
+      if (g.won && ui.solBestFor !== g.deal) { ui.solBestFor = g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, 'dailySol'); }
+      const old = g.won ? ui.solBest : 0;
+      let board = null;
+      if (g.won && counted) {
+        const b = res.board, d = ctx.daily && ctx.daily('solitaire'), listed = d && d.day === g.day && d.count ? d : null;
+        board = [
+          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${dayTime(b.best)}`}` : 'Too Fast to Count for the Board'),
+          listed ? boardEl(listed, ctx.dailyMine('solitaire'), 8, 'solitaire') : null,
+        ];
+      } else if (g.won && v.hosted) board = h('p', { class: 'dimtx' }, 'The Computer Played Part of This One: It Stays Off the Board');
+      else if (g.won) board = h('p', { class: 'dimtx' }, 'Played on This Device Only: No Board to Join Here');
+      out.prompt = g.won ? 'Solved' : 'Game Over';
+      out.panel = h('div', { class: 'panel' }, h('h2', null, `Daily Solitaire, ${dayText(g.day)}`),
+        h('p', null, g.won
+          ? [`All 52 Cards Home in ${dayTime(g.ms)} and ${plural(g.moves, 'Move')}`, h('br'),
+            h('span', { class: 'gold' }, refused ? '' : !old ? 'Your First Time on Today\u2019s Deal' : g.ms < old ? `Your Best Today! Was ${dayTime(old)}` : `Your Best Today Is ${dayTime(old)}`)]
+          : [`${g.home} of 52 Cards Home`, h('br'), h('span', { class: 'gold' }, 'It Can Be Solved: Have Another Go')]),
+        board);
+      out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves. It is the same deal for everyone today. Beat that.` : null);
+      // A table of one for the day's deal has no lobby worth going back to.
+      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
     } else if (over) {
       out.prompt = g.won ? 'Solved' : 'Game Over';
       out.panel = h('div', { class: 'panel' }, h('h2', null, g.won ? 'Solved' : 'Game Over'),
@@ -2097,5 +2128,5 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, shareIcon, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, shareIcon, SYM };
 })();
