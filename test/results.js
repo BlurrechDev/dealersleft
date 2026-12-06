@@ -121,6 +121,26 @@ async function main() {
   }
   console.log('results  ok  a record for each game: players, scores, winners');
 
+  // ---------- the score sheet kept with a result ----------
+  {
+    const dir = tmp();
+    const R = new Results({ dir });
+    const sheet = [[13, 0], [0, 26], [5, 21]];
+    assert(R.add(game('sheet-1', 1000, { rounds: sheet })));
+    assert.deepStrictEqual(R.latest(null, 5)[0].rounds, sheet, 'a line for each hand, a number for each player');
+    // A sheet that is not exactly that is dropped, and the game is still kept.
+    const bad = [[[13, 0]], [[13, 0], [1]], [[13, 0], [1, 'x']], [[13, 0], [1, null]], 'sheet', Array.from({ length: 41 }, () => [1, 2]), [[13, 0], [1, Infinity]]];
+    bad.forEach((rounds, k) => {
+      assert(R.add(game('sheet-bad-' + k, 2000 + k, { rounds })));
+      assert.strictEqual(R.latest(null, 1)[0].rounds, null, 'not a sheet: ' + JSON.stringify(rounds).slice(0, 40));
+    });
+    assert.strictEqual(R.latest(null, 50).length, 1 + bad.length);
+    // Still there, sheet and all, after a restart.
+    const again = new Results({ dir });
+    assert.deepStrictEqual(again.latest(null, 50).find((r) => r.id === 'sheet-1').rounds, sheet);
+  }
+  console.log('results  ok  score sheet: kept with the result and across a restart, a malformed one dropped');
+
   // ---------- which games are listed ----------
   {
     const got = [];

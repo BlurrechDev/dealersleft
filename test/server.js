@@ -112,6 +112,41 @@ async function main() {
     assert.strictEqual(view.seats[0].name, 'Player', 'a rude name falls back to the default');
     assert.strictEqual(view.gameId, 'pickup');
 
+    // People playing the computer: the page says so, the list of games counts them, and they are forgotten when they stop.
+    {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const soloNow = async () => { await wait(600); return (await (await fetch(A + '/api/rooms')).json()); };
+      let list = await soloNow();
+      assert.deepStrictEqual(list.solo, {}, 'nobody yet: ' + JSON.stringify(list.solo));
+      assert.strictEqual(list.soloEvery, 30000, 'the page is told how often to say so');
+      const marks = ['mark-aaaaaaaa-0001', 'mark-aaaaaaaa-0002', 'mark-aaaaaaaa-0003'];
+      assert.strictEqual((await post('/api/solo', { id: marks[0], game: 'hearts' }, { 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+      await post('/api/solo', { id: marks[1], game: 'hearts' });
+      await post('/api/solo', { id: marks[2], game: 'rummy' });
+      await post('/api/solo', { id: marks[0], game: 'hearts' }); // the same page again is still one player
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 2, rummy: 1 });
+      await post('/api/solo', { id: marks[1], game: 'shed' });   // a page that starts another game moves
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, rummy: 1, shed: 1 });
+      for (const bad of [{ id: 'short', game: 'hearts' }, { id: marks[0] + ' <b>', game: 'hearts' }, { game: 'hearts' }, { id: marks[0], game: 'nosuchgame' }, { id: marks[0], game: 'constructor' }, { id: marks[0], game: 7 }]) {
+        assert.strictEqual((await post('/api/solo', bad)).status, 400, 'refused: ' + JSON.stringify(bad));
+      }
+      assert.strictEqual((await post('/api/solo', { id: marks[0], game: 'hearts' }, { 'Sec-Fetch-Site': 'cross-site' })).status, 403, 'not from another site');
+      // A table here with one person at it and a game going is somebody playing the computer too.
+      const alone = (await (await post('/api/create', { gameId: 'solitaire', options: { players: 1 } })).json()).code, me = 'testplayer0002';
+      await post('/api/action', { room: alone, pid: me, action: { type: 'join', name: 'Ann' } });
+      const watching = await fetch(`${A}/api/events?room=${alone}&pid=${me}`), feed = watching.body.getReader();
+      await feed.read();
+      await post('/api/solo', { id: marks[2], game: null }); // and one who stops is gone at once
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, shed: 1 }, 'a table not yet started is nobody playing');
+      assert.strictEqual((await post('/api/action', { room: alone, pid: me, action: { type: 'start' } })).status, 200);
+      await post('/api/solo', { id: marks[2], game: 'rummy' });
+      assert.deepStrictEqual((await soloNow()).solo, { hearts: 1, rummy: 1, shed: 1, solitaire: 1 });
+      await feed.cancel();
+      for (const m of marks) await post('/api/solo', { id: m, game: null });
+      list = await soloNow();
+      assert.deepStrictEqual(list.solo, {}, 'everybody stopped, and the table with nobody watching it is not counted: ' + JSON.stringify(list.solo));
+    }
+
     // Tables can only be created so fast from one address.
     const made = [];
     for (let i = 0; i < 36; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
@@ -124,7 +159,7 @@ async function main() {
     assert.strictEqual(guesses[0], 404);
     assert.strictEqual(guesses[25], 429, 'guessing table codes is cut off: ' + guesses);
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'x' } })).status, 429);
-    console.log('server   ok  home network: files, headers, table codes, name filter, limits');
+    console.log('server   ok  home network: files, headers, table codes, name filter, players against the computer, limits');
   } finally { child.kill(); }
 
   // ---------- a public server behind a proxy ----------

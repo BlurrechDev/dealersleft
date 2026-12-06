@@ -27,9 +27,13 @@ function clean(r, games) {
     if (!name || score == null) return null;
     players.push({ name, score, won: p.won === true, bot: p.bot === true });
   }
+  // The score sheet, if the game had one: a line for each hand, a number for each player. One that
+  // is not exactly that shape is dropped, and the result kept without it.
+  const sheet = Array.isArray(r.rounds) && r.rounds.length >= 2 && r.rounds.length <= 40
+    && r.rounds.every((line) => Array.isArray(line) && line.length === players.length && line.every((x) => num(x) != null));
   return {
     id, game, style: text(r.style, 20), at, secs: num(r.secs), ms: num(r.ms), day: /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
-    unit: text(r.unit, 12) || 'Pts', low: r.low === true, players,
+    unit: text(r.unit, 12) || 'Pts', low: r.low === true, players, rounds: sheet ? r.rounds.map((line) => line.slice()) : null,
   };
 }
 

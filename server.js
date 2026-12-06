@@ -83,6 +83,7 @@ const LIMITS = {
   create: [30, 1 / 3],  // new tables (every Daily Scatter or Daily Solitaire run is one)
   action: [300, 100],   // moves (a 52 Pickup scramble is several grabs a second from each player)
   stream: [60, 2],      // opening an event stream
+  beat: [200, 8],       // "still playing the computer", one from each such player every half minute
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
 };
 const MAX_STREAMS = 200; // event streams held open by one address
@@ -280,10 +281,47 @@ const send = (res, status, body) => sendText(res, status, JSON.stringify(body));
 
 // The list of public tables is asked for by every page that is showing it, every few seconds, so
 // it is worked out once and handed to everyone until a public table changes.
+// ---------- playing against the computer ----------
+// A game against the computer is played in the visitor's own browser, so the server would never
+// hear of it. While one is on screen the page says so every half minute: which game, and a random
+// mark made when the page was loaded (the browser keeps it nowhere, so it says nothing about who
+// is playing, only that this is the same page as before). The marks heard from lately are held in
+// memory, never written down, and counted for the list of games.
+const SOLO_EVERY = 30000;   // how often a page says it is still playing (told to the page)
+const SOLO_TTL = 75000;     // a mark not heard from for this long has stopped
+const SOLO_MAX = 50000;     // marks held at once
+const solo = new Map();     // mark -> { game, at }, the longest unheard-from first
+function soloBeat(mark, game) {
+  const was = solo.get(mark);
+  solo.delete(mark);
+  if ((was ? was.game : null) !== game) listStale = true; // the counts in the list of tables have changed
+  if (!game) return;
+  const now = Date.now();
+  for (const [m, x] of solo) { if (now - x.at < SOLO_TTL && solo.size < SOLO_MAX) break; solo.delete(m); }
+  solo.set(mark, { game, at: now });
+}
+// How many people are playing each game with nobody but the computer: those pages, and tables
+// here with one person at them (a Daily Scatter or Daily Solitaire run, or a table hosted and
+// started alone).
+function soloCounts() {
+  const now = Date.now(), counts = {};
+  for (const [m, x] of solo) {
+    if (now - x.at >= SOLO_TTL) { solo.delete(m); continue; }
+    counts[x.game] = (counts[x.game] || 0) + 1;
+  }
+  for (const entry of rooms.values()) {
+    const room = entry.room;
+    if (!room.state || !entry.open || room.seats.filter((x) => x.kind === 'human').length !== 1) continue;
+    counts[room.gameId] = (counts[room.gameId] || 0) + 1;
+  }
+  return counts;
+}
+
 let listStale = true, listAt = 0, listText = '';
 function roomList() {
   const now = Date.now();
-  if (listText && (!listStale || now - listAt < 500)) return listText;
+  // Kept for five seconds at most: who is playing the computer changes without any table changing.
+  if (listText && now - listAt < (listStale ? 500 : 5000)) return listText;
   const list = [];
   for (const { room } of rooms.values()) {
     if (!room.public) continue;
@@ -292,7 +330,7 @@ function roomList() {
   }
   list.sort((a, b) => a.started - b.started);
   listStale = false; listAt = now;
-  return (listText = JSON.stringify({ rooms: list.slice(0, 50) }));
+  return (listText = JSON.stringify({ rooms: list.slice(0, 50), solo: soloCounts(), soloEvery: SOLO_EVERY }));
 }
 
 function readJson(req) {
@@ -351,6 +389,15 @@ async function api(req, res, url) {
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
     const game = url.searchParams.get('game') === 'solitaire' ? 'solitaire' : 'pickup';
     return send(res, 200, Object.assign({ today, game }, daily[game].top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
+  }
+
+  if (url.pathname === '/api/solo' && req.method === 'POST') { // "I am playing this game against the computer" (or, with no game, "I have stopped")
+    if (!allow('beat', addr)) return slowDown(res);
+    const body = (await readJson(req)) || {};
+    if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{12,40}$/.test(body.id)) return send(res, 400, { error: 'Bad mark' });
+    if (body.game != null && !(typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(GAMES, body.game))) return send(res, 400, { error: 'No such game' });
+    soloBeat(body.id, body.game || null);
+    return send(res, 200, { ok: true });
   }
 
   if (url.pathname === '/api/create' && req.method === 'POST') {

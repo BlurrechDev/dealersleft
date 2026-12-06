@@ -82,6 +82,19 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       further changes, and goes if they are undone. It also shows over the table if the game
       starts before it is read. Tried with a second player over the API; `test/room.js` covers
       the refusal at a public table and the change at a private one.
+- [x] **Who is playing, and a drop-down for the game, 6 December 2026.** Each game's tile says
+      how many people are playing it against the computer as well as how many tables are open,
+      so a hundred people playing alone no longer look like nobody. The page says so to the
+      server every half minute while such a game is on screen (`/api/solo`, a random mark,
+      held in memory for 75 seconds, never written down); the About page tells people. On the
+      Results page the row of eleven game buttons became one drop-down list of our own.
+- [x] **Results and the score sheet, 6 December 2026.** The Results page was a block of
+      eleven buttons and then one long list in which every game looked the same. Now: two
+      compact rows of choices, a heading for each day, a card for each game with places, and on
+      a wide screen two cards across. Hearts and the other games scored a hand at a time carry a
+      score sheet (hand by hand, a column a player, totals beneath), shown at the table when a
+      hand or the game ends, in the drawer during the game, and on the game's card. Not for
+      Poker. Older results have no sheet. Not tried on a real phone yet.
 - [x] **Daily Solitaire, 6 December 2026.** One deal a day, the same for everyone, in the
       style of the Daily Scatter: a sheet on the Solitaire page with Today's Fastest, played at
       a table of one on the server so the server keeps the time, and a board of each player's

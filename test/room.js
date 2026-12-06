@@ -28,6 +28,9 @@ async function drive(room, pids, until, limit = 4000) {
   return true;
 }
 
+// How many hands (deals, throws) a table's game has got to.
+const roundsOf = (r) => { const s = r.state || {}; return s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo || 0; };
+
 async function main() {
   // ---------- leaving the lobby ----------
   {
@@ -449,6 +452,64 @@ async function main() {
     race.close && race.close();
   }
   console.log('room     ok  Solitaire for one: a lone player is waited for five minutes before the computer plays it out');
+
+  // ---------- the score sheet ----------
+  // Games scored a hand at a time have each hand written down as it ends: a line for each hand, a
+  // number for each seat. It is shown at the table as the game goes and goes with the result, and
+  // it must add up to the scores the result gives.
+  {
+    const results = [];
+    const play = async (gameId, options, bots) => {
+      const r = table(gameId, { options, onResult: (x) => results.push(x) });
+      join(r, 'p1', 'Ann'); r.setConnected('p1', true);
+      for (let i = 0; i < bots; i++) r.handle('p1', { type: 'addBot' });
+      r.handle('p1', { type: 'start' });
+      const seen = [];
+      const done = await drive(r, ['p1'], () => {
+        if (r.state && r.state.phase === 'handOver') {
+          const lines = r.viewFor('p1').rounds;
+          if (lines && lines.length !== seen[seen.length - 1]) seen.push(lines.length);
+          r.handle('p1', { type: 'next' });
+        }
+        return !r.state || r.state.phase === 'gameOver';
+      }, 30000);
+      assert(done, `${gameId} was played out`);
+      return { r, seen, result: results[results.length - 1] };
+    };
+    const adds = (x, from) => x.players.forEach((p, i) => assert.strictEqual(x.rounds.reduce((t, line) => t + line[i], from), p.score, `${x.game}: the sheet adds up to ${p.name}'s score`));
+
+    const hearts = await play('hearts', { target: 30 }, 3);
+    assert(hearts.result.rounds.length >= 2 && hearts.result.rounds.length === hearts.r.state.handNo, 'a line for each hand of Hearts');
+    assert(hearts.result.rounds.every((line) => line.length === 4 && line.reduce((t, x) => t + x, 0) % 26 === 0), 'each hand shares out the 26 points (or 78 for a moon)');
+    adds(hearts.result, 0);
+    assert.deepStrictEqual(hearts.seen, hearts.seen.map((_, k) => k + 1), 'the table shows the sheet growing a hand at a time');
+    assert.deepStrictEqual(hearts.r.viewFor('p1').rounds, hearts.result.rounds, 'and the finished sheet matches the result');
+    // Carried across a restart of the server, and wiped by a new game.
+    const back = Room.restore(JSON.parse(JSON.stringify(hearts.r.snapshot())), {});
+    assert.deepStrictEqual(back.viewFor('p1').rounds, hearts.result.rounds, 'the sheet survives a restart');
+    back.close();
+    hearts.r.handle('p1', { type: 'again' });
+    assert.deepStrictEqual(hearts.r.viewFor('p1').rounds, null, 'a new game starts a new sheet');
+
+    const trip = await play('tripoley', { deals: 4 }, 3);
+    assert.strictEqual(trip.result.rounds.length, 4);
+    adds(trip.result, trip.r.state.opts.chips); // chips won and lost, from the stake everyone started with
+    const bridge = await play('bridge', { deals: 4 }, 3);
+    assert.strictEqual(bridge.result.rounds.length, 4);
+    adds(bridge.result, 0);
+    assert(bridge.result.rounds.every((line) => line[0] === line[2] && line[1] === line[3]), 'bridge partners score together');
+    for (const [id, opts, bots] of [['rummy', {}, 2], ['kalooki', {}, 2], ['blackjack', { players: 2, hands: 5 }, 1], ['pickup', { players: 2, rounds: 3, pace: 'fast' }, 1]]) {
+      const g = await play(id, opts, bots);
+      if (g.result.rounds) adds(g.result, 0); else assert(roundsOf(g.r) < 2, `${id}: only a game of one hand goes without a sheet`);
+    }
+    // One round, or dozens of hands of chips: no sheet.
+    const shed = await play('shed', {}, 2);
+    assert.strictEqual(shed.result.rounds, null);
+    assert.strictEqual(shed.r.viewFor('p1').rounds, null);
+    const poker = await play('poker', { chips: 200 }, 2);
+    assert.strictEqual(poker.result.rounds, null, 'Poker is recorded without one');
+  }
+  console.log('room     ok  score sheet: a line for each hand, adds up to the result, shown as the game goes, kept across a restart, none for Shed or Poker');
 
   // ---------- how fast the computer plays ----------
   {

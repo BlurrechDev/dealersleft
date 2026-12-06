@@ -280,7 +280,9 @@ What this does not cover, and is still a single machine's worth of risk:
   visits; Caddy writes an access log only if a `log` directive is added to the Caddyfile, and ours
   has none (its own start-up and error messages still go to the system journal). What the server
   does keep: the names (as typed) and scores of finished public games, shown on the Results page,
-  and the open tables while they last. The lobby says so when a table is public.
+  and the open tables while they last. The lobby says so when a table is public. It also holds,
+  in memory only and for about a minute, a count of the pages playing each game against the
+  computer (a random mark from each page, nothing about the person); the About page says so.
 
 ## If it ever outgrows one box
 

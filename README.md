@@ -51,6 +51,30 @@ people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` p
 everyone; they survive restarts and updates. So do the boards of the Daily Scatter and the Daily Solitaire (`data/daily.jsonl`, `data/daily-solitaire.jsonl`). Every other game, against the computer or at a
 private table, is kept only in the browser of each person who played.
 
+The page puts each day's games under a heading (Today, Yesterday, then the date), one card to a
+game: the players in the order they finished, each with their place and score. At the top are
+Public Games or Your Games, and under them a drop-down list to show one game or all of them (our
+own list, not the browser's: arrow keys move through it, Escape or a tap elsewhere shuts it).
+
+**Who is playing.** Each game's tile on the first page says how many of its tables are open and
+how many people are playing it against the computer ("3 Playing Solo"), so the place does not
+look empty when nobody happens to be at a public table. A game against the computer is played in
+the browser, so the page tells the server while one is on screen: `POST /api/solo` every half
+minute with the game and a random mark made when the page loaded and kept nowhere. The server
+holds the marks in memory only, forgets one not heard from for 75 seconds (or at once when the
+page says it has stopped), and adds the tables it hosts that have one person at them. The counts
+come with the list of open tables (`/api/rooms`).
+
+**The score sheet.** Games scored a hand at a time (Hearts, Rummy, Kalooki, Bridge, Tripoley,
+Blackjack and 52 Pickup over several throws) keep a sheet: a line for each hand, deal or throw
+and a column for each player, with the totals beneath. Bridge partners share a column; chips in
+Tripoley and Blackjack are shown as won or lost. The sheet is under the standings when a hand or
+the game ends (open at the end of the game, behind a button between hands), in the table's
+drawer while the game goes on, and behind a button on the game's card on the Results page. The
+table writes it as each hand ends from the same totals the result uses, so it always adds up
+(`Room.tally` in `engine/room.js`). Poker has none: its hands run to dozens and a stack of chips
+is not a score. Games finished before this was added have no sheet.
+
 ## The games
 
 Each game has presets, and every rule behind a preset can be changed on its own.

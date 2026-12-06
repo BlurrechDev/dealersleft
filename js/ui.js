@@ -307,6 +307,48 @@
     return h('div', { class: 'backs', title: plural(count, 'Card') }, fan, bare ? null : String(count));
   }
 
+  // ---------- the score sheet ----------
+  // What each player scored in each hand of a game, with the totals beneath. It is shown at the
+  // table when a hand or the game ends, in the drawer while the game goes on, and with a result
+  // on the Results page. The table keeps it (Room.tally), a line for each hand and a number for
+  // each seat.
+  const ROUND_WORD = { hearts: 'Hand', rummy: 'Hand', kalooki: 'Hand', blackjack: 'Hand', bridge: 'Deal', tripoley: 'Deal', pickup: 'Throw' };
+  const roundWord = (game) => ROUND_WORD[game] || 'Round';
+  // cols: the players in the order to show them, [{ i (their seat), name, win }].
+  function sheetEl(game, rounds, cols) {
+    // Bridge partners score together: one column for each side.
+    if (game === 'bridge' && cols.length === 4 && rounds.every((line) => line[0] === line[2] && line[1] === line[3])) {
+      const at = (i) => cols.find((c) => c.i === i);
+      cols = [0, 1].map((i) => ({ i, name: `${at(i).name} & ${at(i + 2).name}`, win: at(i).win })).sort((a, b) => (b.win ? 1 : 0) - (a.win ? 1 : 0));
+    }
+    // Chips are won and lost, so they carry a sign; points are counted.
+    const chips = game === 'tripoley' || game === 'blackjack';
+    const show = (x) => (chips ? signed(x) : x < 0 ? '\u2212' + (-x).toLocaleString() : x.toLocaleString());
+    const cell = (x, tag) => h(tag || 'td', { class: x === 0 ? 'zero' : chips && x < 0 ? 'neg' : '' }, show(x));
+    const total = (i) => rounds.reduce((t, line) => t + (Number(line[i]) || 0), 0);
+    return h('div', { class: 'rsheetwrap' + (cols.length > 4 ? ' many' : '') },
+      h('table', { class: 'rsheet' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, roundWord(game)), cols.map((c) => h('th', { scope: 'col', class: c.win ? 'win' : '', title: c.name }, c.name)))),
+        h('tbody', null, rounds.map((line, k) => h('tr', null, h('th', { scope: 'row' }, k + 1), cols.map((c) => cell(Number(line[c.i]) || 0))))),
+        h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, chips ? 'Net' : 'Total'), cols.map((c) => h('td', { class: c.win ? 'win' : '' }, show(total(c.i))))))));
+  }
+  // A button that opens and shuts a score sheet, with the sheet under it when open.
+  function sheetToggle(game, open, onToggle, sheet) {
+    const word = roundWord(game);
+    return h('div', { class: 'rsheetbox' },
+      h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(!!open), onclick: onToggle }, open ? `Hide the ${word}s` : `${word} by ${word}`),
+      open ? sheet() : null);
+  }
+  // At the table: the sheet so far, under the standings when a hand or the game ends. Open at the
+  // end of the game, a tap away between hands.
+  function tableSheet(T) {
+    const { g, v, ctx } = T, over = g.phase === 'gameOver';
+    const won = (i) => over && !!(v.result && v.result.players && v.result.players[i] && v.result.players[i].won);
+    const cols = v.seats.map((seat, i) => ({ i, name: T.name(i), win: won(i) }));
+    const open = ctx.ui.sheet == null ? over : ctx.ui.sheet;
+    return sheetToggle(g.game, open, () => { ctx.ui.sheet = !open; ctx.rerender(); }, () => sheetEl(g.game, v.rounds, cols));
+  }
+
   function standings(T, rows, unit) { // rows: [{label, value, win, extra}]
     return h('table', { class: 'scores' }, rows.map((r) =>
       h('tr', { class: r.win ? 'win' : '' }, h('td', null, r.label), r.extra != null ? h('td', { class: 'num dimtx' }, r.extra) : null, h('td', { class: 'num' }, r.value, unit ? ' ' + unit : ''))));
@@ -2043,6 +2085,7 @@
       h('div', { class: 'dhead' }, h('h3', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
       last ? h('section', null, h('h4', null, 'Last Trick'),
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
+      v.rounds && v.rounds.length ? h('section', null, h('h4', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
       ctx.howTo && ctx.howTo(v) ? h('section', null, h('h4', null, 'How to Play'), ctx.howTo(v).map((line) => h('p', { class: 'howto' }, rich(line)))) : null,
       h('section', null, h('h4', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
       ctx.prefs ? h('section', null, h('h4', null, 'Your Settings'),
@@ -2073,6 +2116,8 @@
     if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || [], (g.game === 'shed' && seated && g.up[me]) || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
     const out = GAME_UI[g.game](T);
     ctx.seen = keys;
+    // The score sheet joins the result of a hand, or of the game, once there are two hands to compare.
+    if (out.panel && v.rounds && v.rounds.length >= 2 && (g.phase === 'handOver' || g.phase === 'gameOver')) out.panel.append(tableSheet(T));
     // Touch screens: a lifted card gets an explicit Play button.
     const lifted = ctx.ui.sel[0];
     if (out.play && isTouch()) {
@@ -2128,5 +2173,5 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, shareIcon, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, shareIcon, sheetEl, sheetToggle, SYM };
 })();

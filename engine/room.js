@@ -82,6 +82,15 @@
     solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
   };
 
+  // The score sheet. Games scored a hand (a deal, a throw) at a time have what each player scored
+  // in each one written down as it ends, for the table to show and the result to carry. The value
+  // is what every player starts on: nothing, or in Tripoley their chips. Poker is left out: its
+  // hands run to dozens, and a stack of chips after each is not a score. Shed and Solitaire are
+  // one round.
+  const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, pickup: 0, blackjack: 0, tripoley: (s) => s.opts.chips };
+  const SHEET_MAX = 40; // a game of more hands than this is recorded without its sheet
+  const roundOf = (s) => (s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
+
   // The record of a finished game: who played, what they scored, who won. Small and plain, since
   // it is kept (on the server's disk for public tables, in the browser for private ones) and has
   // to stay readable by later versions of this code.
@@ -405,7 +414,29 @@
         s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway; delete s.helped;
       }
       this.state = this.game.create(this.options, this.seats.map((s) => s.name));
-      this.startedAt = Date.now(); this.result = null;
+      this.startedAt = Date.now(); this.result = null; this.sheet = null;
+    }
+
+    // Write the hand just finished on the score sheet: what each player's score moved by. It is
+    // taken from the same totals the result is, so the sheet always adds up to the final scores.
+    tally() {
+      const s = this.state, from = SHEET_FROM[this.gameId];
+      if (!s || from === undefined || (s.phase !== 'handOver' && s.phase !== 'gameOver')) return;
+      const no = roundOf(s);
+      if (no == null) return;
+      let now;
+      try { now = FINAL[this.gameId](s).scores.map((x) => Number(x) || 0); } catch (e) { return; }
+      if (!this.sheet) this.sheet = { no: 0, totals: now.map(() => (typeof from === 'function' ? Number(from(s)) || 0 : from)), rounds: [] };
+      const sheet = this.sheet, moved = now.map((x, i) => x - (sheet.totals[i] || 0));
+      if (no !== sheet.no) {
+        if (sheet.rounds.length <= SHEET_MAX) sheet.rounds.push(moved);
+        sheet.no = no;
+      } else if (moved.some((x) => x)) {
+        // Something settled after the hand was written down (a bonus as the game ends): it belongs to that hand.
+        const last = sheet.rounds[sheet.rounds.length - 1];
+        if (last) moved.forEach((x, i) => { last[i] += x; });
+      }
+      sheet.totals = now;
     }
 
     // Does the computer move for this seat? Its own seats always; a player's only with replacement on.
@@ -576,6 +607,7 @@
       this.sync();
       this.watch();
       this.tick();
+      this.tally();
       this.record();
       this.onUpdate(this);
     }
@@ -590,6 +622,9 @@
         const r = finalResult(this.gameId, s, this.seats);
         r.secs = this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null;
         r.listed = this.hosted && this.public && this.seats.filter((x) => x.kind === 'human').length >= 2;
+        // The score sheet goes with it when the game ran to more than one hand.
+        const rounds = this.sheet ? this.sheet.rounds : [];
+        r.rounds = rounds.length >= 2 && rounds.length <= SHEET_MAX ? rounds.map((x) => x.slice()) : null;
         // A Daily Scatter or Daily Solitaire run counts for the day's board when it was played
         // here, on the server's clock, by one person from the first card to the last (and, for
         // Solitaire, came out: only then is there a time).
@@ -620,7 +655,7 @@
         onTimeout: this.onTimeout, hostPid: this.hostPid, hostIdle: this.hostIdle,
         members: [...this.members].map(([pid, m]) => [pid, { name: m.name, key: m.key || null, gone: !!m.gone, idle: !!m.idle }]),
         seats: this.seats, state: this.state, notices: this.notices.slice(-6), noticeSeq: this.noticeSeq,
-        startedAt: this.startedAt, result: this.result,
+        startedAt: this.startedAt, result: this.result, sheet: this.sheet || null,
       };
     }
 
@@ -645,6 +680,7 @@
       r.noticeSeq = Number(data.noticeSeq) || 0;
       r.startedAt = data.startedAt || null;
       r.result = data.result || null;
+      r.sheet = data.sheet && Array.isArray(data.sheet.rounds) && Array.isArray(data.sheet.totals) ? data.sheet : null;
       for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0 });
       if (r.state) { r.game.view(r.state, 0); r.game.pending(r.state); } // throws here, not later, if the state is unusable
       const extra = (hooks && hooks.grace != null ? hooks.grace : RESTORE_GRACE) * r.scale;
@@ -690,6 +726,8 @@
         clock, nextIn: this.nextAt ? Math.max(0, this.nextAt - now) : null,
         windowIn: this.windowAt && this.windowTimer ? Math.max(0, this.windowAt - now) : null,
         started: !!this.state, result: this.result,
+        // The score sheet so far: one line for each hand finished, a number for each seat.
+        rounds: this.state && this.sheet && this.sheet.rounds.length <= SHEET_MAX ? this.sheet.rounds : null,
         // For a player who is back: what the computer played for them, newest last.
         missed: mine && mine.wasAway && (mine.status || 'here') === 'here' && mine.missed && this.state
           ? { lines: mine.missed, count: mine.missedCount } : null,

@@ -172,10 +172,10 @@
     bots: store.get('bots', 4),
     quick: store.get('quick', false),
     page: 'home', // 'home' (choose a game), 'game' (join a table or start one), 'new' (rules for a new game) or 'results'
-    res: { tab: null, game: 'all', list: null, failed: false }, // the Results page
+    res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false }, // the Results page (open: results whose score sheet is showing)
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
-    conn: null, view: null, server: null, rooms: [], joinCode: null, down: false, busy: false,
+    conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
     prefs: { highFirst: store.get('highFirst', false) === true, sound: store.get('sound', true) !== false },
@@ -310,6 +310,10 @@
   const MY_RESULTS = 200;
   const validResult = (r) => !!r && typeof r === 'object' && typeof r.id === 'string' && !!GAMES[r.game] && typeof r.at === 'number'
     && Array.isArray(r.players) && r.players.length > 0 && r.players.every((p) => p && typeof p.name === 'string' && typeof p.score === 'number');
+  // A result's score sheet, if it has a sound one: a line for each hand, a number for each player.
+  const sheetOf = (r) => (Array.isArray(r.rounds) && r.rounds.length >= 2 && r.rounds.length <= 40
+    && r.rounds.every((line) => Array.isArray(line) && line.length === r.players.length && line.every((x) => typeof x === 'number' && isFinite(x)))
+    ? r.rounds.map((line) => line.slice()) : null);
   const storedResults = () => { const raw = store.get('results', null); return raw && Array.isArray(raw.list) ? raw.list : []; };
   const myResults = () => storedResults().filter(validResult);
 
@@ -326,6 +330,7 @@
       day: typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
       unit: r.unit || 'Pts', low: !!r.low, players: r.players.map((p) => ({ name: p.name, score: p.score, won: !!p.won, bot: !!p.bot })),
       you: view.you, where: view.hosted ? (view.public ? 'public' : 'private') : 'solo',
+      rounds: sheetOf(r),
     });
     store.set('results', { v: 1, list: list.slice(0, MY_RESULTS) });
   }
@@ -581,7 +586,7 @@
   // The address of the page we are on (the game list has none).
   const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page] || location.pathname + location.search);
   function nav(page, gameId) {
-    app.page = page; app.ask = null; app.ui.sharing = null;
+    app.page = page; app.ask = null; app.ui.sharing = null; app.res.menu = false;
     if (gameId) { app.gameId = gameId; saveSetup(); }
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
@@ -716,6 +721,7 @@
     app.conn = null; app.view = null; app.down = false; app.seen = null; app.rulesSeen = null;
     app.ui = { sel: [], drawer: false };
     history.replaceState(null, '', pageUrl());
+    soloBeat();
     refreshRooms();
     render();
   }
@@ -765,10 +771,30 @@
     try {
       const res = await fetch('api/rooms');
       const data = await res.json();
-      const before = JSON.stringify(app.rooms);
+      const before = JSON.stringify([app.rooms, app.solo]);
       app.rooms = data.rooms || [];
-      if (!app.view && JSON.stringify(app.rooms) !== before && document.activeElement.tagName !== 'INPUT') render();
+      // How many people are playing each game with nobody but the computer.
+      app.solo = data.solo && typeof data.solo === 'object' ? data.solo : {};
+      if (data.soloEvery >= 5000) soloEvery = data.soloEvery;
+      if (!app.view && JSON.stringify([app.rooms, app.solo]) !== before && document.activeElement.tagName !== 'INPUT') render();
     } catch (e) { /* server away: keep the old list */ }
+  }
+
+  // A game against the computer is played here in the browser, so the server would not know of
+  // it. While one is on screen (and the page is in view) the server is told which game, every half
+  // minute, so the list of games can say how many people are playing. With it goes a random mark
+  // made afresh each time the page loads and kept nowhere: it lets the server count this page
+  // once, and says nothing about who is playing.
+  let soloEvery = 30000, soloAt = 0, soloGame = null;
+  const soloMark = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  function soloBeat() {
+    if (!app.server) return;
+    const game = app.view && app.view.started && app.conn && app.conn.local && !document.hidden ? app.view.gameId : null;
+    if (game ? (game === soloGame && Date.now() - soloAt < soloEvery) : !soloGame) return;
+    soloAt = Date.now(); soloGame = game;
+    try {
+      fetch('api/solo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: soloMark, game }), keepalive: true }).catch(() => {});
+    } catch (e) { /* not worth a word to the player */ }
   }
 
   // ---------- screens ----------
@@ -854,11 +880,13 @@
     return h('div', { class: 'screen home wide' },
       brand(),
       h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${cols * 2}, 1fr)` } }, GAME_LIST.map((g, i) => {
-        const open = app.rooms.filter((r) => r.gameId === g.id).length;
+        const open = app.rooms.filter((r) => r.gameId === g.id).length, alone = Math.max(0, Math.floor(Number(app.solo[g.id]) || 0));
         return h('button', { type: 'button', class: 'gamecard g-' + g.id, style: over && i === count - over ? { gridColumn: `${cols - over + 1} / span 2` } : null, onclick: () => nav('game', g.id) },
           h('span', { class: 'logo', 'aria-hidden': 'true' }, g.cards.map((c, i) => UI.cardEl(c, 'l' + (i + 1)))),
           h('b', null, g.name), h('small', null, g.blurb),
-          open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
+          open || alone ? h('span', { class: 'gcounts' },
+            open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null,
+            alone ? h('span', { class: 'solocount' }, `${alone.toLocaleString()} Playing Solo`) : null) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
@@ -888,6 +916,7 @@
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
           [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
+          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen, your browser tells the server which game it is every half minute, so the list of games can show how many people are playing. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
         h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
       sheet('What Your Browser Keeps',
@@ -952,34 +981,83 @@
 
   // ---------- the Results page ----------
 
-  function agoText(at) {
+  // When a game finished, for its card: how long ago within the hour, then the time of day (the
+  // day is the heading the card sits under).
+  function whenText(at) {
     const mins = Math.floor((Date.now() - at) / 60000);
     if (mins < 1) return 'Just Now';
     if (mins < 60) return `${mins} Min Ago`;
-    if (mins < 60 * 24) return `${plural(Math.floor(mins / 60), 'Hour')} Ago`;
-    if (mins < 60 * 24 * 7) return `${plural(Math.floor(mins / 1440), 'Day')} Ago`;
-    return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  // The day a game finished, as a heading: Today, Yesterday, or the date.
+  function dayHeading(at) {
+    const d = new Date(at), now = new Date(), key = (x) => x.getFullYear() * 10000 + x.getMonth() * 100 + x.getDate();
+    if (key(d) === key(now)) return 'Today';
+    if (key(d) === key(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
   }
 
   const clockText = (ms) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  // One finished game, as a card: the game and when, the players in the order they finished with
+  // their place and score, and, where the game ran to several hands, its score sheet behind a button.
   function resultRow(r, mine) {
-    const alone = r.players.length === 1;
+    const alone = r.players.length === 1, R = app.res;
     // Winners first, then by score (the lowest first in games where low wins).
     const order = r.players.map((p, i) => Object.assign({ i }, p)).sort((a, b) => (b.won - a.won) || (r.low ? a.score - b.score : b.score - a.score));
-    const took = r.secs ? (r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`) : null;
+    // A winner is first; anyone else is one place behind everybody who did better. Level scores share a place.
+    const better = (a, b) => (r.low ? a.score < b.score : a.score > b.score);
+    const place = (p) => (p.won ? 1 : 1 + order.filter((q) => q.won || better(q, p)).length);
+    const took = r.secs ? `Took ${r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
     const where = !mine ? null : r.day ? `${(DAILY[r.game] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
       : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
+    const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
+      : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
+        : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
+    const rounds = alone ? null : sheetOf(r), open = !!R.open[r.id];
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
-        h('small', null, [agoText(r.at), took, where].filter(Boolean).join(' · '))),
+        h('small', null, whenText(r.at))),
+      where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
-            h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('i', null, 'Computer') : null, p.won ? h('i', { class: 'rwon' }, 'Won') : null),
-            h('span', { class: 'rscore' }, r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out') : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level') : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`)))));
+            h('span', { class: 'rplace', 'aria-label': p.won ? 'Won' : placeText(place(p)) }, place(p)),
+            h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('small', null, 'Computer') : null),
+            h('span', { class: 'rscore' }, scoreText(p))))),
+      rounds ? UI.sheetToggle(r.game, open, () => { R.open[r.id] = !open; render(); },
+        () => UI.sheetEl(r.game, rounds, order.map((p) => ({ i: p.i, name: p.name, win: p.won })))) : null);
+  }
+
+  // One choice from a list, shown as a button that opens the list beneath it: our own, since the
+  // browser's drop-down looks like nothing else on the page. Arrow keys move through the list,
+  // Escape or a tap anywhere else shuts it.
+  let dropBack = false;
+  function dropdown(label, choices, value, open, setOpen, onChange) {
+    const current = choices.find((c) => c[0] === value) || choices[0];
+    // Once the list shuts, the keyboard goes back to the button that opened it: the button drawn
+    // next, since the page is drawn afresh, and again each time it is redrawn while the button has
+    // the keyboard (as when the results asked for arrive).
+    const back = () => { dropBack = true; };
+    const held = document.activeElement && document.activeElement.classList.contains('dropbtn');
+    if (!open && (dropBack || held)) { dropBack = false; setTimeout(() => { const btn = document.querySelector('.dropbtn'); if (btn) btn.focus({ preventScroll: true }); }, 0); }
+    const keys = (e) => {
+      const items = [...e.currentTarget.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); back(); setOpen(false); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+    };
+    if (open) setTimeout(() => { const on = document.querySelector('.droplist .on'); if (on && !document.querySelector('.droplist').contains(document.activeElement)) on.focus({ preventScroll: true }); }, 0);
+    return h('div', { class: 'drop' + (open ? ' open' : '') },
+      h('button', { type: 'button', class: 'dropbtn', 'aria-haspopup': 'listbox', 'aria-expanded': String(!!open), onclick: () => setOpen(!open) },
+        h('span', { class: 'droplabel' }, label), h('b', null, current[1]), h('span', { class: 'chev', 'aria-hidden': 'true' }, '\u25be')),
+      open ? [
+        h('div', { class: 'dropshade', onclick: () => setOpen(false) }),
+        h('ul', { class: 'droplist', role: 'listbox', 'aria-label': label, onkeydown: keys }, choices.map(([v, text]) =>
+          h('li', { role: 'none' }, h('button', { type: 'button', role: 'option', class: v === value ? 'on' : '', 'aria-selected': String(v === value), onclick: () => { back(); onChange(v); } },
+            text, v === value ? h('span', { 'aria-hidden': 'true' }, '\u2713') : null))))] : null);
   }
 
   function resultsScreen() {
@@ -988,20 +1066,29 @@
     const all = mine ? myResults() : R.list;
     const shown = all && (R.game === 'all' ? all : all.filter((r) => r.game === R.game));
     const which = R.game === 'all' ? '' : GAMES[R.game].name + ' ';
-    const filter = { label: 'Game', choices: [['all', 'All Games']].concat(GAME_LIST.map((g) => [g.id, g.name])) };
+    const pick = (label, cls, choices, value, onChange) => h('div', { class: 'seg ' + cls, role: 'group', 'aria-label': label }, choices.map(([v, text]) =>
+      h('button', { type: 'button', class: v === value ? 'on' : '', 'aria-pressed': String(v === value), onclick: () => onChange(v) }, text)));
+    const games = [['all', 'All Games']].concat(GAME_LIST.map((g) => [g.id, g.name]));
+    // The newest come first: a heading for each day, and the day's games under it.
+    const days = [];
+    for (const r of shown || []) {
+      const day = dayHeading(r.at), last = days[days.length - 1];
+      if (last && last.day === day) last.list.push(r); else days.push({ day, list: [r] });
+    }
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
         h('div', { class: 'title' }, 'Results')),
-      h('div', { class: 'sheet' },
-        app.server ? field({ label: 'Show', choices: [['public', 'Public Games'], ['mine', 'Your Games']] }, tab, (v) => { R.tab = v; render(); }) : null,
-        field(filter, R.game, (v) => { R.game = v; R.list = null; loadResults(); render(); }),
+      h('div', { class: 'rfilter' },
+        app.server ? pick('Show', 'rtabs', [['public', 'Public Games'], ['mine', 'Your Games']], tab, (v) => { R.tab = v; render(); }) : null,
+        dropdown('Game', games, R.game, R.menu, (open) => { R.menu = open; render(); }, (v) => { R.menu = false; R.game = v; R.list = null; loadResults(); render(); }),
         h('p', { class: 'hint' }, mine ? 'Your games against the computer and at private tables. Kept in this browser only: nobody else can see them.'
           : 'Finished games at public tables with two or more players. Games at private tables are never listed.')),
-      h('div', { class: 'sheet' },
-        !shown ? h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…')
-          : !shown.length ? h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`)
-            : h('ul', { class: 'results' }, shown.map((r) => resultRow(r, mine)))),
+      !shown ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…'))
+        : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`))
+          : days.map((d) => [
+            h('h3', { class: 'rday' }, d.day, h('small', null, plural(d.list.length, 'Game'))),
+            h('ul', { class: 'results' }, d.list.map((r) => resultRow(r, mine)))]),
       mine && all.length ? h('div', { class: 'more' }, button('Clear Your Results', () => { app.ui.clearing = true; render(); }, 'small')) : null);
   }
 
@@ -1254,6 +1341,10 @@
       refreshRooms();
       setInterval(refreshRooms, ROOMS_EVERY);
       document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - roomsAt > 5000) refreshRooms(); });
+      // Playing the computer: say so now and then, and say when it stops (the page hidden, or left).
+      setInterval(soloBeat, 5000);
+      document.addEventListener('visibilitychange', soloBeat);
+      window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; try { navigator.sendBeacon('api/solo', new Blob([JSON.stringify({ id: soloMark, game: null })], { type: 'application/json' })); } catch (e) { /* it is forgotten in a minute anyway */ } } });
     };
     const sure = await findServer();
     app.booted = true;
