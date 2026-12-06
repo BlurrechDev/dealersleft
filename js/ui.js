@@ -201,6 +201,36 @@
     return true;
   }
 
+  // Solitaire solved: four notes climbing to a held chord, then a soft flick for every card as it
+  // leaves its pile (times: when each goes, in seconds from now). Returns how to cut it short.
+  function fanfare(times) {
+    const ac = PREFS.sound === false ? null : audioCtx();
+    if (!ac || ac.state !== 'running') return () => {};
+    const t0 = ac.currentTime + 0.04, out = ac.createGain();
+    out.gain.value = 0.5; out.connect(ac.destination);
+    const note = (f, t, len, vol) => {
+      for (const [type, mult, share] of [['triangle', 1, 1], ['sine', 2, 0.35], ['sine', 3, 0.12]]) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.value = f * mult;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * share, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.05);
+      }
+    };
+    [523.25, 659.25, 783.99].forEach((f, i) => note(f, t0 + i * 0.12, 0.5, 0.2));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => note(f, t0 + 0.36, 1.7, 0.14));
+    // One stretch of hiss, shaped and pitched differently for each card.
+    const len = Math.floor(ac.sampleRate * 0.06), buf = ac.createBuffer(1, len, ac.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    (times || []).forEach((at, i) => {
+      const src = ac.createBufferSource(), band = ac.createBiquadFilter(), g = ac.createGain(), t = t0 + at;
+      src.buffer = buf; src.playbackRate.value = 0.8 + (i % 13) * 0.045;
+      band.type = 'bandpass'; band.frequency.value = 2200 + (i % 13) * 160; band.Q.value = 0.9;
+      g.gain.value = 0.16;
+      src.connect(band); band.connect(g); g.connect(out); src.start(t);
+    });
+    return () => { try { out.gain.setTargetAtTime(0, ac.currentTime, 0.04); } catch (e) { /* already gone */ } };
+  }
+
   function handEl(cards, opts) {
     opts = opts || {};
     const sorted = opts.asIs ? cards.slice() : sortShown(cards, opts.order);
@@ -231,6 +261,16 @@
     if (!isTouch()) { ui.sel = []; return play(card); }
     ui.sel = ui.sel[0] === card ? [] : [card];
     T.ctx.rerender();
+  }
+
+  // The mark for passing something on: an arrow rising out of a tray. Drawn here, as the page's
+  // policy allows no pictures from elsewhere and no markup written as text.
+  function shareIcon() {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', 'M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v8h14v-8');
+    svg.append(path);
+    return svg;
   }
 
   function button(label, onclick, cls, disabled) {
@@ -1547,6 +1587,116 @@
     window.addEventListener('blur', d.up);
   }
 
+  // ---------- Solitaire: the win ----------
+  // When the last card is home the four piles empty themselves, kings first: each card hops off its
+  // pile and bounces away across the felt, leaving a picture of itself behind at every step. It is
+  // drawn on one canvas laid over the felt, which is handed from each drawing of the table to the
+  // next for as long as it lasts. A tap puts a stop to it.
+  const SHOW = { every: 0.11, gravity: 2600, bounce: 0.8, step: 1 / 60 };
+  const SHOW_RANKS = 'KQJT98765432A';
+  let solShow = null;
+  const stillOnly = () => !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // A card's face as the style sheet draws it in Solitaire, painted once and stamped many times.
+  function cardFace(card, w, ht, scale, family) {
+    const cv = document.createElement('canvas'), c = cv.getContext('2d'), r = w * 0.09;
+    cv.width = Math.ceil(w * scale); cv.height = Math.ceil(ht * scale);
+    c.scale(scale, scale);
+    c.beginPath();
+    c.moveTo(r, 0.5); c.arcTo(w - 0.5, 0.5, w - 0.5, ht - 0.5, r); c.arcTo(w - 0.5, ht - 0.5, 0.5, ht - 0.5, r); c.arcTo(0.5, ht - 0.5, 0.5, 0.5, r); c.arcTo(0.5, 0.5, w - 0.5, 0.5, r);
+    c.closePath();
+    const paper = c.createLinearGradient(0, 0, w * 0.5, ht);
+    paper.addColorStop(0, '#fffdf7'); paper.addColorStop(1, '#f1ead8');
+    c.fillStyle = paper; c.fill();
+    c.strokeStyle = 'rgba(0, 0, 0, .34)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = card[1] === 'H' || card[1] === 'D' ? '#c5222b' : '#171b20';
+    const rank = card[0] === 'T' ? '10' : card[0], base = ht * 0.04 + w * 0.27;
+    c.textBaseline = 'alphabetic';
+    c.font = `700 ${w * 0.31}px ${family}`;
+    if ('letterSpacing' in c) c.letterSpacing = `${-w * 0.0155}px`;
+    c.fillText(rank, w * 0.05, base);
+    const after = w * 0.05 + c.measureText(rank).width + 1;
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.font = `${w * 0.26}px ${family}`;
+    c.fillText(SYM[card[1]], after, base);
+    c.font = `${w * 0.6}px ${family}`;
+    c.textAlign = 'right';
+    c.fillText(SYM[card[1]], w * 0.93, ht * 0.97 - w * 0.12);
+    return cv;
+  }
+
+  function solShowStop(s, tapped) {
+    if (!s || s.over) return;
+    s.over = true;
+    cancelAnimationFrame(s.raf);
+    s.hush();
+    if (tapped) { s.gone = true; s.redraw(); } // the canvas is left out of the next drawing, and the result shows at once
+    else s.canvas.classList.add('done');
+  }
+
+  function solShowRun(s) {
+    const cv = s.canvas, felt = cv.parentNode;
+    if (!felt || !cv.isConnected) return solShowStop(s);
+    const box = felt.getBoundingClientRect(), W = box.width, H = box.height, scale = Math.min(2, window.devicePixelRatio || 1);
+    const piles = Array.from(felt.querySelectorAll('.fnd'), (el) => { const b = el.getBoundingClientRect(); return { suit: el.dataset.suit, x: b.left - box.left, y: b.top - box.top, w: b.width, h: b.height }; });
+    if (!piles.length || !W || !H) return solShowStop(s);
+    const w = piles[0].w, ht = piles[0].h, family = getComputedStyle(document.body).fontFamily;
+    cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
+    const c = cv.getContext('2d');
+    c.scale(scale, scale);
+    const waiting = [];
+    for (const rank of SHOW_RANKS) for (const p of piles) waiting.push({ face: cardFace(rank + p.suit, w, ht, scale, family), x: p.x, y: p.y });
+    const flying = [], floor = H - ht;
+    let last = performance.now(), owed = 0, clock = 0, sent = 0, steps = 0;
+    const frame = (now) => {
+      if (s.over) return;
+      if (!cv.isConnected) return solShowStop(s); // the table has gone
+      // Every step is drawn however seldom the screen is, so a slow device shows the same picture in the same time.
+      owed = Math.min(owed + (now - last) / 1000, 0.5); last = now;
+      for (; owed >= SHOW.step; owed -= SHOW.step) {
+        clock += SHOW.step;
+        const stamp = ++steps % 2 === 0; // a picture at every other step: close enough to read as movement, far enough apart to see each card
+        while (waiting.length && clock >= sent * SHOW.every) {
+          const card = waiting.shift(), side = Math.random() < 0.5 ? -1 : 1;
+          // Sideways at a pace that crosses the felt in two to five seconds, with a hop or a drop to start.
+          card.vx = side * W * (0.2 + Math.random() * 0.3); card.vy = -Math.random() * 520;
+          flying.push(card); sent++;
+        }
+        for (let i = flying.length - 1; i >= 0; i--) {
+          const card = flying[i];
+          card.vy += SHOW.gravity * SHOW.step;
+          card.x += card.vx * SHOW.step; card.y += card.vy * SHOW.step;
+          if (card.y > floor) { card.y = floor; card.vy = -card.vy * SHOW.bounce; }
+          if (stamp) c.drawImage(card.face, card.x, card.y, w, ht);
+          if (card.x + w < 0 || card.x > W) flying.splice(i, 1);
+        }
+      }
+      if (!waiting.length && !flying.length) return solShowStop(s);
+      s.raf = requestAnimationFrame(frame);
+    };
+    s.raf = requestAnimationFrame(frame);
+  }
+
+  // Called at every drawing of a solved game. Gives the canvas to lay over the felt (starting the
+  // show the first time the win is seen), or nothing once it has been tapped away.
+  function solShowFor(key, fresh, redraw) {
+    if (solShow && solShow.key !== key) { solShowStop(solShow); solShow = null; }
+    if (solShow) {
+      // A screen that has changed shape under it: the picture no longer fits, so it goes.
+      if (!solShow.gone && (solShow.w !== sizes.w || solShow.h !== sizes.h)) { solShowStop(solShow); solShow.gone = true; }
+      return solShow.gone ? null : solShow.canvas;
+    }
+    if (!fresh) return null;
+    const times = SHOW_RANKS.split('').flatMap((_, r) => [0, 1, 2, 3].map((p) => (r * 4 + p) * SHOW.every));
+    if (stillOnly()) { fanfare([]); return null; }
+    const s = solShow = { key, redraw, w: sizes.w, h: sizes.h, at: Date.now(), over: false, gone: false, raf: 0, hush: fanfare(times) };
+    s.canvas = h('canvas', { class: 'swin', 'aria-hidden': 'true', onclick: () => solShowStop(s, true) });
+    requestAnimationFrame(() => solShowRun(s)); // once this drawing of the table is on the page
+    return s.canvas;
+  }
+  // How long the result should still wait for the cards: until the last one has left its pile.
+  const solShowWait = () => (solShow && !solShow.over && !solShow.gone ? Math.max(0, solShow.at + (52 * SHOW.every + 0.4) * 1000 - Date.now()) : 0);
+
   function solitaireUI(T) {
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
@@ -1673,6 +1823,10 @@
       h('div', { class: 'scols' }, g.tab.map(colEl))));
 
     out.mine = `${g.home} of 52 Home`;
+    // Every card home, by this player's own hand: the piles fly apart.
+    const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `solwin${g.deal}`;
+    if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender));
+    else if (solShow) { solShowStop(solShow); solShow = null; }
     if (over && racing) {
       const r = raceResult();
       out.prompt = r.head; out.panel = r.panel;
@@ -1692,6 +1846,9 @@
         ];
       }
     }
+    // The result stands back until the cards have had their moment.
+    const wait = out.panel ? solShowWait() : 0;
+    if (wait) { out.panel.classList.add('late'); out.panel.style.animationDelay = wait + 'ms'; }
     return out;
   }
 
@@ -1935,9 +2092,10 @@
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Leave Table', onclick: ctx.leave }, '‹'),
         h('div', { class: 'title' }, ctx.title(v)),
         h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
+        ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, shareIcon, SYM };
 })();

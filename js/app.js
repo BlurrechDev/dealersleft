@@ -489,8 +489,33 @@
   function share(text, more) {
     const item = Object.assign({ text, url: siteLink(), heading: 'Share Your Result', what: 'Result' }, more);
     const panel = () => { app.ui.sharing = item; render(); };
-    if (hasSheet() && onPhone()) toSheet(item).catch((e) => { if (!e || e.name !== 'AbortError') panel(); });
+    if (hasSheet() && onPhone()) phoneSheet(item, panel);
     else panel();
+  }
+  // The phone's own sheet, with our panel only when the sheet truly cannot be had. A phone allows
+  // one sheet at a time and refuses a second request while it thinks the first is still up, which
+  // it can go on thinking for a moment after the sheet has been closed. So: a second tap straight
+  // after the first (a double tap) is not a second request; a refusal because a sheet is still up
+  // is asked again once that sheet has answered, or after a short wait; and only if the phone still
+  // refuses, or refuses for any other reason, does our panel come up. Closing the sheet is not a refusal.
+  let sheetUp = null; // settles when the sheet now up has answered; .at is when it was asked for
+  function phoneSheet(item, panel, again) {
+    const earlier = sheetUp;
+    if (earlier && !again && Date.now() - earlier.at < 2000) return;
+    let asked;
+    try { asked = toSheet(item); } catch (e) { asked = Promise.reject(e); }
+    const answer = asked.then(() => null, (e) => e || {});
+    if (!earlier) {
+      sheetUp = answer; answer.at = Date.now();
+      answer.then(() => { if (sheetUp === answer) sheetUp = null; });
+    }
+    answer.then((refused) => {
+      if (!refused || refused.name === 'AbortError') return;
+      if (refused.name === 'InvalidStateError' && earlier && !again) {
+        return Promise.race([earlier, new Promise((r) => setTimeout(r, 700))]).then(() => phoneSheet(item, panel, true));
+      }
+      panel();
+    });
   }
   const shareLink = (url, text) => share(text, { url, heading: 'Share the Table Link', what: 'Invitation', link: true });
 
@@ -543,7 +568,7 @@
   // The address of the page we are on (the game list has none).
   const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page] || location.pathname + location.search);
   function nav(page, gameId) {
-    app.page = page; app.ask = null;
+    app.page = page; app.ask = null; app.ui.sharing = null;
     if (gameId) { app.gameId = gameId; saveSetup(); }
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
@@ -654,10 +679,11 @@
     app.noticeSeq = null;
     // What was happening at the table is no longer news once we have left it.
     for (const el of document.querySelectorAll('#toasts .toast.notice')) el.remove();
-    if (app.view && GAMES[app.view.gameId]) app.gameId = app.view.gameId;
+    // Leaving a table leads to its game's own page, wherever the table was entered from: the rules
+    // were for setting that game up, and the game list or an invitation is further back than expected.
+    if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = 'game'; }
     app.conn = null; app.view = null; app.down = false; app.seen = null;
     app.ui = { sel: [], drawer: false };
-    // Back to the page the table was entered from, so the browser's history stays in step.
     history.replaceState(null, '', pageUrl());
     refreshRooms();
     render();
@@ -675,14 +701,28 @@
   // Reached at a home-network address (or this machine itself) rather than a public site?
   const onLan = () => /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[|.*\.local$)/.test(location.hostname);
 
-  function shareUrl(code) {
+  // This site as other people can reach it.
+  function siteBase() {
     let host = location.host;
     // A link to "localhost" is no use to anyone else, so swap in this machine's network address.
     if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && app.server && app.server.addresses.length) {
       host = app.server.addresses[0] + (location.port ? ':' + location.port : '');
     }
-    return `${location.protocol}//${host}/#${code}`;
+    return `${location.protocol}//${host}/`;
   }
+  const shareUrl = (code) => `${siteBase()}#${code}`;
+
+  // The Share button in the top bar. At a table other people can sit at it passes on the table's
+  // link; anywhere else (a game against the computer, a game's own page) the link to that game.
+  const canShareHere = () => location.protocol.startsWith('http');
+  function shareHere() {
+    const v = app.view, id = v ? v.gameId : app.gameId, name = GAMES[id].name;
+    if (v && !app.conn.local && v.seats.length > 1) {
+      return shareLink(shareUrl(v.code), `${v.you >= 0 ? 'Join my' : 'Come and watch this'} ${name} table at Dealer's Left (code ${v.code}):`);
+    }
+    share(`Play ${name} at Dealer's Left:`, { url: `${siteBase()}#/${id}`, heading: `Share ${name}`, what: 'Message' });
+  }
+  const shareButton = () => (canShareHere() ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: shareHere }, UI.shareIcon()) : null);
 
   // The list of open tables is only asked for while somebody can see it: not at a table, and not
   // from a tab left open in the background.
@@ -791,7 +831,7 @@
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); })),
-      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no tracking. ',
+      h('p', { class: 'foot' }, 'Traditional card games. No accounts, no nonsense. ',
         h('a', { href: '#/about', onclick: (e) => { e.preventDefault(); nav('about'); } }, 'About and Privacy'), tipLine()));
   }
 
@@ -836,7 +876,8 @@
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
-        h('div', { class: 'title' }, game.name)),
+        h('div', { class: 'title' }, game.name),
+        h('div', { class: 'info' }), shareButton()),
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
@@ -1047,7 +1088,7 @@
       screen = UI.renderTable(app.view, {
         ui: app.ui, local: app.conn.local, get seen() { return app.seen; }, set seen(v) { app.seen = v; },
         act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
-        newGame: () => { leave(); playLocal(); },
+        newGame: () => { leave(); playLocal(); }, shareHere: canShareHere() ? shareHere : null,
         tip: () => (app.server && /^https:\/\//.test(app.server.tip || '') ? app.server.tip : null),
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
@@ -1098,7 +1139,7 @@
             button('Clear', () => { store.set('results', { v: 1, list: [] }); close(); }, 'danger big'),
             button('Keep Them', close, 'primary big')))));
     }
-    if (app.ui.sharing && app.view) screen.append(shareModal());
+    if (app.ui.sharing) screen.append(shareModal());
     const asking = app.ask && !app.view;
     if (asking) screen.append(nameModal());
     if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
@@ -1128,7 +1169,7 @@
     window.addEventListener('pointerdown', stir);
     window.addEventListener('keydown', stir);
     // Back and forward move between the game list, a game's page and an invitation.
-    window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; route(); render(); } });
+    window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; app.ui.sharing = null; route(); render(); } });
     route();
     render();
     // Is there a server behind this page? "No such address" means static hosting (or a file opened

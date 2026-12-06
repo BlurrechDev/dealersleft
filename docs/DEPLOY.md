@@ -238,8 +238,28 @@ What this does not cover, and is still a single machine's worth of risk:
   20 file checks and 20 requests for missing files from 290 ms of processor to 60 ms.
 - **The size is settled before the first `terraform apply`.** Changing `bundle_id` afterwards
   replaces the instance, and with it the recorded results (see the Terraform README).
-- **One machine.** No second copy, no CDN. An alarm on the instance's CPU and status checks
-  (Lightsail console, Metrics tab; it needs a notification contact) is worth setting up by hand.
+- **One machine.** No second copy, no CDN. Four warnings go out by email (set up on
+  6 December 2026; the Terraform README says how each is made):
+  - `dealersleft-site-not-answering`: `https://dealersleft.com/api/status` has not answered
+    properly for three minutes. A small function run by AWS in London asks once a minute, by
+    name and over HTTPS like a visitor, so it catches whatever is wrong: the machine, Caddy, the
+    game server, the certificate, the DNS. The reason for each failure is in the log group
+    `/aws/lambda/dealersleft-uptime`. Another email when the site is back. Tried on the day by
+    pointing the function at a page that is not there: the alarm rang after three and a half
+    minutes and cleared within two of putting it right.
+  - `dealersleft-instance-failing`: the instance has failed AWS's own status checks, or sent no
+    figures at all, for two of the last three five-minute periods. Another email when it is well
+    again.
+  - `dealersleft-burst-capacity-low`: the processor's burst allowance is under a fifth, for ten
+    minutes. This is the early sign of a crowd or of something spinning: when the allowance
+    reaches nothing the instance is held to a tenth of its processor.
+  - `dealersleft-month`: the month's bill has reached four fifths of 20 US dollars, or is
+    forecast to pass it. Nothing is stopped; it is only told.
+
+  All four cost nothing. What none of them sees is London itself cut off from the rest of the
+  world: the check runs in the same AWS region as the site. A check from several countries
+  needs either Route 53's health checks, whose alarm must live in us-east-1 (which the AWS
+  organization this account belongs to forbids), or a service outside AWS.
 - **If a CDN is ever put in front**, the visitor's address is no longer the last entry of
   `X-Forwarded-For` as Caddy passes it on, and every visitor would share one allowance: the
   address handling in `server.js` must change first.

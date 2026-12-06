@@ -99,3 +99,23 @@ variable "dnssec_publish" {
   type        = bool
   default     = false
 }
+
+variable "alert_email" {
+  description = "Where warnings go: the spending budget, and the outside check of the site if uptime_check is on. Leave empty for neither. (The two Lightsail alarms are made by hand: see README.md.)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "monthly_budget" {
+  description = "A month's spending, in US dollars, that should not be passed without a warning. An email goes out when the month is forecast to pass it, and when four fifths of it has been spent."
+  type        = number
+  default     = 20
+}
+
+variable "uptime_check" {
+  description = "Ask the site for /api/status over HTTPS once a minute, from a small function in the same region, and email alert_email when three minutes pass without a proper answer and again when it is back. Falls inside AWS's free allowances."
+  type        = bool
+  default     = false
+}
+

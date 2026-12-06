@@ -256,3 +256,207 @@ resource "aws_route53domains_delegation_signer_record" "site" {
 
   depends_on = [aws_route53_hosted_zone_dnssec.site]
 }
+
+# ---------- Warnings (optional) ----------
+
+locals {
+  alerts = nonsensitive(var.alert_email != "")
+  uptime = local.alerts && var.uptime_check
+}
+
+# The bill. Nothing is stopped when it is passed; an email is sent.
+resource "aws_budgets_budget" "month" {
+  count        = local.alerts ? 1 : 0
+  name         = "${local.name}-month"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.alert_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.alert_email]
+  }
+}
+
+# A check from outside the machine. The alarms on the instance know when the machine fails; this
+# knows when the page stops answering for any reason at all: the machine, Caddy, the game server,
+# the certificate, the DNS. A small function (uptime.js) asks for /api/status once a minute and
+# fails if the answer is wrong; three minutes of failures, or of the function not running, send an
+# email, and another when the site is back.
+#
+# It runs in the site's own region, so it would not see that region cut off from the rest of the
+# world. Route 53's health checks ask from all over the world, but their figures are reported in
+# us-east-1 only and the alarm and its email would have to live there, which the AWS organization
+# this was first deployed in forbids. Everything here falls inside AWS's free allowances.
+data "archive_file" "uptime" {
+  count       = local.uptime ? 1 : 0
+  type        = "zip"
+  output_path = "${path.module}/.terraform/uptime.zip"
+
+  source {
+    content  = file("${path.module}/uptime.js")
+    filename = "index.js"
+  }
+}
+
+resource "aws_iam_role" "uptime" {
+  count = local.uptime ? 1 : 0
+  name  = "${local.name}-uptime"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+# The function may write its own log and nothing else.
+resource "aws_iam_role_policy" "uptime" {
+  count = local.uptime ? 1 : 0
+  name  = "log"
+  role  = aws_iam_role.uptime[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.uptime[0].arn}:*"
+    }]
+  })
+}
+
+resource "aws_cloudwatch_log_group" "uptime" {
+  count             = local.uptime ? 1 : 0
+  name              = "/aws/lambda/${local.name}-uptime"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "uptime" {
+  count            = local.uptime ? 1 : 0
+  function_name    = "${local.name}-uptime"
+  description      = "Asks https://${var.domain}/api/status whether the site is up, once a minute."
+  role             = aws_iam_role.uptime[0].arn
+  runtime          = "nodejs24.x"
+  handler          = "index.handler"
+  filename         = data.archive_file.uptime[0].output_path
+  source_code_hash = data.archive_file.uptime[0].output_base64sha256
+  memory_size      = 128
+  timeout          = 15
+
+  environment {
+    variables = {
+      SITE_URL = "https://${var.domain}/api/status"
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.uptime, aws_iam_role_policy.uptime]
+}
+
+resource "aws_cloudwatch_event_rule" "uptime" {
+  count               = local.uptime ? 1 : 0
+  name                = "${local.name}-uptime"
+  description         = "Runs the check of the site once a minute."
+  schedule_expression = "rate(1 minute)"
+}
+
+resource "aws_cloudwatch_event_target" "uptime" {
+  count = local.uptime ? 1 : 0
+  rule  = aws_cloudwatch_event_rule.uptime[0].name
+  arn   = aws_lambda_function.uptime[0].arn
+
+  # One try a minute is the measure; a failure is not tried again.
+  retry_policy {
+    maximum_retry_attempts       = 0
+    maximum_event_age_in_seconds = 60
+  }
+}
+
+resource "aws_lambda_permission" "uptime" {
+  count         = local.uptime ? 1 : 0
+  statement_id  = "schedule"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.uptime[0].function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.uptime[0].arn
+}
+
+# The schedule calls the function without waiting for it, and Lambda tries a failed call of that
+# kind twice more unless told not to: one failure would count as three.
+resource "aws_lambda_function_event_invoke_config" "uptime" {
+  count                  = local.uptime ? 1 : 0
+  function_name          = aws_lambda_function.uptime[0].function_name
+  maximum_retry_attempts = 0
+}
+
+resource "aws_sns_topic" "alerts" {
+  count = local.uptime ? 1 : 0
+  name  = "${local.name}-alerts"
+}
+
+resource "aws_sns_topic_subscription" "email" {
+  count     = local.uptime ? 1 : 0
+  topic_arn = aws_sns_topic.alerts[0].arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
+# Down means: in each of the last three minutes the function either failed or did not run at all.
+resource "aws_cloudwatch_metric_alarm" "site_down" {
+  count = local.uptime ? 1 : 0
+
+  alarm_name          = "${local.name}-site-not-answering"
+  alarm_description   = "https://${var.domain}/api/status has not answered properly for three minutes. The reason is in the log group /aws/lambda/${local.name}-uptime."
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  treat_missing_data  = "breaching"
+
+  metric_query {
+    id          = "answered"
+    expression  = "ran - failed"
+    label       = "Times the site answered properly"
+    return_data = true
+  }
+
+  metric_query {
+    id = "ran"
+    metric {
+      namespace   = "AWS/Lambda"
+      metric_name = "Invocations"
+      stat        = "Sum"
+      period      = 60
+      dimensions  = { FunctionName = aws_lambda_function.uptime[0].function_name }
+    }
+  }
+
+  metric_query {
+    id = "failed"
+    metric {
+      namespace   = "AWS/Lambda"
+      metric_name = "Errors"
+      stat        = "Sum"
+      period      = 60
+      dimensions  = { FunctionName = aws_lambda_function.uptime[0].function_name }
+    }
+  }
+
+  alarm_actions = [aws_sns_topic.alerts[0].arn]
+  ok_actions    = [aws_sns_topic.alerts[0].arn]
+}

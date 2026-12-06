@@ -58,6 +58,7 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
 }
 @media (hover: hover) { .icon:hover { background: rgba(255, 255, 255, .1); } }
 .icon:active { background: rgba(255, 255, 255, .1); }
+.icon svg { display: block; width: 21px; height: 21px; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 input[type=text] {
@@ -99,8 +100,9 @@ input[type=text] {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer;
   min-height: 176px; padding: 14px 14px 16px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--line);
 }
-@media (hover: hover) { .gamecard:hover { border-color: var(--gold); background: #153d2f; } }
-.gamecard:active { border-color: var(--gold); background: #153d2f; }
+/* Lit under a mouse only. A finger that lands on a tile is as likely to be starting a scroll as a
+   tap, and a tap that is let go opens the game at once, so on a touch screen a tile never lights. */
+@media (hover: hover) { .gamecard:hover, .gamecard:active { border-color: var(--gold); background: #153d2f; } }
 .gamecard .logo { margin-bottom: 8px; }
 /* Shed: a hand of exactly three, fanned */
 .gamecard.g-shed .l1, .gamecard.g-kalooki .l1 { left: 0; transform: rotate(-15deg); }
@@ -157,8 +159,7 @@ input[type=text] {
 .hint.lead { margin: -6px 0 12px; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
 .tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
-@media (hover: hover) { .tip:hover { border-color: var(--gold); } }
-.tip:active { border-color: var(--gold); }
+@media (hover: hover) { .tip:hover, .tip:active { border-color: var(--gold); } }
 a.tip { color: var(--gold); font-weight: 600; }
 .btn.tipbtn { text-decoration: none; color: var(--gold); white-space: nowrap; font-size: clamp(11.5px, 3.45vw, 14px); padding-left: 12px; padding-right: 12px; }
 .tip { white-space: nowrap; font-size: clamp(12px, 3.6vw, 14px); }
@@ -775,8 +776,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .hand.rhand { padding-top: 22px; }
 .hand .card.fresh { box-shadow: 0 0 0 2px rgba(228, 184, 92, .8), 0 1px 3px rgba(0, 0, 0, .4); }
 .rsort { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-@media (hover: hover) { .rsort:hover { color: var(--gold); border-color: var(--gold); } }
-.rsort:active { color: var(--gold); border-color: var(--gold); }
+@media (hover: hover) { .rsort:hover, .rsort:active { color: var(--gold); border-color: var(--gold); } }
 .rscores td { vertical-align: top; }
 .rleft { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0 2px; max-width: 250px; }
 .rleft .pen { margin-left: 0; }
@@ -871,6 +871,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .scol.over .card.ok, .scol.over .card.slot, .fnd.over .card { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .7); }
 html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @keyframes solin { from { transform: scale(.88); opacity: .4; } }
+/* Solved: the cards fly off their piles across the felt (a canvas over it), and the result waits for them. */
+.swin { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; cursor: pointer; }
+.swin.done { pointer-events: none; }
+.panel.late { animation: panellate .45s ease-out both; }
+@keyframes panellate { from { opacity: 0; transform: translate(-50%, -46%); } }
 /* A race: one bar for each player, filling as their cards go home. Nothing of anyone's layout is shown. */
 .srace { display: flex; gap: 6px; width: calc(var(--sw) * 7 + var(--sg) * 6); max-width: 100%; margin: 0 auto; flex: none; }
 .sr { flex: 1 1 0; min-width: 0; padding: 5px 8px 6px; border-radius: 9px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(255, 255, 255, .08); }

@@ -266,6 +266,8 @@ fills an empty column.
   times, or once.
 - **Undo** takes back one move at a time (the last 400). **Finish** appears when every card is
   face up and the stock is used up, and plays out the rest.
+- **Solved.** When the last card goes home the four piles fly apart, kings first, each card
+  bouncing away across the felt, with a short flourish of sound. A tap stops it.
 - **One player.** The result is the time taken when the game comes out, or the number of cards
   got home when it is given up. A game for one is kept on the device as it is played
   (`ct.solitaire.save` in the browser's storage): leave it, or close the page, and the Solitaire

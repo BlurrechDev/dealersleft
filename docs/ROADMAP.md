@@ -18,8 +18,18 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       instance in London made by Terraform ([DEPLOY.md](DEPLOY.md)). Checked on the day: the page
       and its redirects, the certificate, `/api/status`, a table made over the API, files arriving
       compressed through Caddy, the service, Caddy, the watchdog timer and the swap file. The
-      registrant's address for the domain has been verified (owner, 6 December 2026). Still to
-      do there: set an alarm in the Lightsail console.
+      registrant's address for the domain has been verified (owner, 6 December 2026).
+- [x] **Warnings by email, 6 December 2026.** Four, all free ([DEPLOY.md](DEPLOY.md), "One
+      machine"): the site not answering for three minutes (a function in London asks once a
+      minute; tried by making it fail on purpose), the instance failing its status checks, the
+      burst allowance under a fifth, and a spending budget of 20 US dollars a month. The address
+      they go to has to be confirmed from two emails, one from Lightsail and one from AWS
+      Notifications (owner). Route 53's health checks were tried first for the site check and
+      given up: their alarm has to live in us-east-1, where this account's AWS organization
+      allows neither SNS nor EventBridge.
+- [ ] **A check of the site from other countries.** The check above runs in London, beside
+      the site. If it matters, a free outside service asking for `/api/status` would cover
+      London being cut off; it needs an account with that service (owner).
 - [x] **Hardening, 6 December 2026.** `Strict-Transport-Security` for a year, live (Caddyfile;
       `deploy/check.sh` now looks for it). The processor measured on the live instance with
       `test/load/live.js`: about ten new visitors a second for ever, about a hundred while the
@@ -43,7 +53,22 @@ Things to do before, and after, putting Dealer's Left on the public internet.
 - [ ] **DNSSEC.** Written in `terraform/main.tf` behind two switches, `dnssec` and
       `dnssec_publish`, both off: [terraform/README.md](../deploy/terraform/README.md) says what
       each does and how to back out. Not turned on: it needs a KMS key at about a dollar a month,
-      and once published it is slow to undo.
+      and once published it is slow to undo. Step one was tried for a few minutes on
+      6 December 2026 and taken off again, which showed that both directions work and that the
+      key can be made in us-east-1 from this account.
+- [x] **Small things, 6 December 2026.** Solitaire, solved: the piles fly apart, kings first,
+      each card bouncing off across the felt and leaving its picture behind (a canvas over the
+      felt; a tap stops it; left out for anyone who has asked their device for less motion), with
+      four rising notes and a flick for each card. A Share button in the top bar of every table
+      and every game's page: a shared table passes on its own link, anything else the link to
+      the game. Leaving a table leads to the game's own page, not back to the rules. The footer
+      and the link preview say "No accounts, no nonsense." Seen at desktop and phone sizes in
+      the browser; the sound was scheduled but not listened to. On a touch screen a game's tile
+      no longer lights up under a finger (it lit at the start of a scroll); under a mouse it
+      still does. The phone's share sheet: a double tap asks once, a tap made while the phone
+      still thinks the last sheet is up is asked again a moment later, and our own panel comes
+      up only if the phone still refuses. Tried against a stand-in for the sheet, not on an
+      iPhone.
 - [x] **Page speed, 6 December 2026** (live, commit b6c9259). Measured on the
       live site: 136 KB over the wire for the whole page, no layout shift, no long tasks, text
       contrast and tap sizes pass. What an audit marks down was that every file was asked about
