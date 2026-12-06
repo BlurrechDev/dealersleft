@@ -630,7 +630,8 @@
       // A turn clock runs for each player the game is waiting on. It stops while cards are being
       // dealt or a trick is cleared, between hands, and in games without turns.
       const live = this.hosted && s && !s.auto && s.phase !== 'handOver' && s.phase !== 'gameOver';
-      const pend = live && this.turnLimit && !g.realtime ? g.pending(s) : [];
+      // (Nor while a move is anyone's who can make it, as in Tripoley's rummy when anyone can jump in: a clock would say whose it is.)
+      const pend = live && this.turnLimit && !g.realtime && !(g.open && g.open(s)) ? g.pending(s) : [];
       this.seats.forEach((seat, i) => {
         const ticking = pend.includes(i) && seat.kind === 'human' && !this.isAway(seat.pid);
         if (!ticking) delete this.clock[i];

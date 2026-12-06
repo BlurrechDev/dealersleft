@@ -1293,15 +1293,28 @@
     if (rummy) {
       out.felt.push(h('div', { class: 'trun' + (L ? ' low' : '') + (L && L.seats.some((x) => x.bottom != null) ? ' between' : '') },
         g.pile.map((t) => h('div', { class: 'tr' + (T.isNew('p' + t.card) ? ' enter' : '') }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))),
-        g.stopped ? h('div', { class: 'tstop' }, 'Stopped') : null));
+        g.stopped ? h('div', { class: 'tstop' }, g.missed && !g.missed.lead ? 'Missed' : 'Stopped') : null));
     }
 
     const hand = seated ? g.hand : null;
     const mineLeads = seated && rummy && g.turn === me ? g.leads : null;
-    // Played by hand: the card that must come next is ours. It is lifted ready, and a tap plays it.
+    // Played by hand: the card that must come next is ours, or a lead. Any cards that follow on from
+    // it in the hand may go with it: a card picks itself and those below it in the run.
     const mustPlay = mineLeads && g.mustPlay;
-    if (mustPlay) ctx.ui.sel = [mustPlay];
-    const playClock = rummy && v.windowIn != null && g.turn != null ? clockEl(v.at + v.windowIn, g.turn === me ? 'mine' : '') : null;
+    const nextUp = (c) => (c[0] === 'A' ? null : '23456789TJQKA'['23456789TJQKA'.indexOf(c[0]) + 1] + c[1]);
+    const chains = mineLeads ? mineLeads.map((start) => { const run = [start]; for (let c = nextUp(start); c && hand.includes(c); c = nextUp(c)) run.push(c); return run; }) : null;
+    const upTo = (card) => { const run = chains.find((x) => x.includes(card)); return run ? run.slice(0, run.indexOf(card) + 1) : null; };
+    const playTo = (card) => { const cards = upTo(card); if (!cards) return; ctx.ui.sel = []; ctx.act({ type: mustPlay ? 'play' : 'lead', cards }); };
+    const tapRun = (card) => {
+      if (!isTouch()) return playTo(card);
+      const cards = upTo(card), same = ctx.ui.sel.length === cards.length && ctx.ui.sel[cards.length - 1] === card;
+      ctx.ui.sel = same ? [] : cards;
+      ctx.rerender();
+    };
+    const runText = (cards) => cards.map((c, k) => [k ? ' ' : '', cardText(c)]);
+    // In turn, the card wanted is lifted ready, once for each card asked for.
+    if (mustPlay && !g.open && ctx.ui.liftFor !== mustPlay + g.pile.length) { ctx.ui.liftFor = mustPlay + g.pile.length; ctx.ui.sel = [mustPlay]; }
+    const playClock = rummy && v.windowIn != null && (g.turn != null || g.open) ? clockEl(v.at + v.windowIn, g.turn === me ? 'mine' : '') : null;
     if (g.phase === 'corner') {
       if (choosing) {
         out.prompt = 'Put a Chip on a Corner Ace?';
@@ -1358,14 +1371,24 @@
     } else if (show) {
       out.prompt = `${names(pk.winners)} ${verb(pk.winners, 'Wins', 'Win')} the Pot: ${fmt(pk.amount)}${pk.winners.length > 1 ? ' Each' : ''}${pk.shown.length ? ' With ' + pk.hands[pk.winners[0]].text : ''}`;
     } else if (rummy) {
-      if (mustPlay) {
+      // Played by hand, too slow: the card stays in the hand and the run stops, or the lead passes on.
+      const ms = g.missed, slow = ms ? (ms.seat == null ? null : ms.seat === v.you ? 'You' : T.name(ms.seat)) : null;
+      const missedLead = ms && ms.lead ? `${slow} Missed ${ms.seat === v.you ? 'Your' : 'Their'} Lead. ` : '';
+      const chosen = () => ctx.ui.sel.filter((c) => chains && chains.flat().includes(c));
+      if (mineLeads) out.play = { legal: chains.flat(), go: () => playTo(ctx.ui.sel[ctx.ui.sel.length - 1]), label: (sel) => ['Play ', runText(sel)] };
+      if (g.open) {
+        // Anyone can jump in: everyone is told which card is wanted, nobody whose it is (its holder sees it lit).
+        out.prompt = ['Next Card: the ', cardText(g.wanted), ', Whoever Holds It ', playClock];
+      } else if (mustPlay) {
         out.prompt = ['Your Card: Play the ', cardText(mustPlay), ' ', playClock];
-        out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'play', card }) };
-        out.controls = [button(['Play the ', cardText(mustPlay)], () => ctx.act({ type: 'play', card: mustPlay }), 'primary playbtn')];
+        const sel = chosen().length ? chosen() : [mustPlay];
+        out.controls = [button(['Play ', runText(sel)], () => playTo(sel[sel.length - 1]), 'primary playbtn')];
       } else if (mineLeads) {
-        out.prompt = [g.lastSuit ? `Your Lead: Start Any Suit but ${SYM[g.lastSuit]} With Its Lowest Card` : 'Your Lead: Start a Suit With Its Lowest Card', playClock ? ' ' : null, playClock];
-        out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'lead', card }) };
-      } else if (g.turn != null) out.prompt = [`Waiting for ${v.seats[g.turn].name} to ${g.leading === false ? 'Play' : 'Lead'}`, playClock ? ' ' : null, playClock];
+        out.prompt = [missedLead, g.lastSuit ? `Your Lead: Start Any Suit but ${SYM[g.lastSuit]} With Its Lowest Card` : 'Your Lead: Start a Suit With Its Lowest Card', playClock ? ' ' : null, playClock];
+      } else if (g.turn != null) out.prompt = [missedLead, `Waiting for ${v.seats[g.turn].name} to ${g.leading === false ? 'Play' : 'Lead'}`, playClock ? ' ' : null, playClock];
+      else if (g.stopped && ms && !ms.lead) out.prompt = slow ? ['Stopped: ', slow, ' Missed the ', cardText(ms.card)] : ['Stopped: Nobody Played the ', cardText(ms.card), ' in Time'];
+      else if (g.stopped && g.stopWhy === 'ace') out.prompt = 'Stopped: the Ace Ends the Run';
+      else if (g.stopped && g.stopWhy === 'played') out.prompt = 'Stopped: the Next Card Has Been Played';
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
     } else {
       const over = g.phase === 'gameOver';
@@ -1418,8 +1441,8 @@
       if (paying && cn) for (const su of Object.keys(cn.won)) if (cn.won[su].seat === me) paying.push('A' + su);
       const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
       out.hand = handEl(hand, {
-        order: 'SHCD', marks, legal: mineLeads, selected: mineLeads ? ctx.ui.sel : null,
-        onTap: mustPlay ? (c) => { ctx.ui.sel = []; out.play.go(c); } : mineLeads ? (c) => tapToPlay(T, c, out.play.go) : null,
+        order: 'SHCD', marks, legal: chains ? chains.flat() : null, selected: mineLeads ? ctx.ui.sel : null,
+        onTap: mineLeads ? tapRun : null,
       });
       out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
     }
@@ -2456,7 +2479,7 @@
     if (out.play && isTouch()) {
       const ready = lifted && out.play.legal.includes(lifted);
       // Always present on your turn (disabled until a card is lifted) so the layout does not jump.
-      out.controls = [button(ready ? ['Play the ', cardText(lifted)] : 'Tap a Card to Choose It',
+      out.controls = [button(ready ? (out.play.label ? out.play.label(ctx.ui.sel) : ['Play the ', cardText(lifted)]) : 'Tap a Card to Choose It',
         () => { ctx.ui.sel = []; out.play.go(lifted); }, 'primary playbtn', !ready)];
     }
 

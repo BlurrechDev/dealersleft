@@ -77,7 +77,9 @@
       { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']],
         hint: 'Played in the rummy: a paying card\u2019s stake goes to whoever plays it in the rummy, the K\u2665 and Q\u2665 stake to whoever plays both, and the 8, 9 and 10 stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
       { key: 'play', label: 'Rummy Play', choices: [['manual', 'Play Each Card Yourself'], ['auto', 'Automatic']],
-        hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, with ten seconds to do so before it is played for you. Automatic: the cards in sequence play themselves, and only a lead with a choice of suit waits for you.' },
+        hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, within ten seconds, with any cards that follow on from it. Too slow and you miss your chance: the card stays in your hand and the run stops there, as if the card were in the spare hand, or your lead passes to the left. Automatic: the cards in sequence play themselves, and only a lead with a choice of suit waits for you.' },
+      { key: 'order', label: 'Rummy Order', choices: [['open', 'Anyone Can Jump In'], ['turns', 'In Turn']], when: (o) => o.play !== 'auto',
+        hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
     ],
     rummy: [
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or six are dealt 6.' },

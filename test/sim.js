@@ -512,12 +512,12 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let manual = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0;
+  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
     const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: seed % 3 ? 'auction' : 'swap', betting: seed % 4 < 2 ? 'limit' : 'fixed', limit: [5, 10, 20][seed % 3],
-      hearts: seed % 5 === 1 ? 'held' : undefined, play: seed % 3 === 1 ? 'auto' : undefined }, names(n), C.seeded(seed));
-    assert.deepStrictEqual([s.opts.hearts, s.opts.play], [seed % 5 === 1 ? 'held' : 'rummy', seed % 3 === 1 ? 'auto' : 'manual'], 'paid in the rummy and played by hand unless set otherwise');
+      hearts: seed % 5 === 1 ? 'held' : undefined, play: seed % 3 === 1 ? 'auto' : undefined, order: seed % 4 === 3 ? 'turns' : undefined }, names(n), C.seeded(seed));
+    assert.deepStrictEqual([s.opts.hearts, s.opts.play, s.opts.order], [seed % 5 === 1 ? 'held' : 'rummy', seed % 3 === 1 ? 'auto' : 'manual', seed % 4 === 3 ? 'turns' : 'open'], 'paid in the rummy, played by hand, anyone jumping in, unless set otherwise');
     assert.strictEqual(T.view(s, 0).corners === null, seed % 2 !== 0, 'the corners are only on the table when the setting is on');
     for (let guard = 0; s.phase !== 'gameOver'; guard++) {
       assert(guard < 5000, 'the game ends');
@@ -555,9 +555,29 @@ function run(game, s, check) {
         assert(c.played && c.seats.length === 1 && c.cards.every((x) => s.by[x] === c.seats[0]), 'paid to whoever played its cards');
       }
       if (s.phase === 'handOver') { deals++; if (s.result.blocked) blockedDeals++; T.next(s); continue; }
+      // Now and then a player played by hand is too slow, and misses the card or the lead.
+      if (T.timed(s) && s.turn != null && guard % 9 === 4) {
+        const who = s.turn, held = s.hands[who].length;
+        T.timeUp(s);
+        assert.strictEqual(s.hands[who].length, held, 'a missed card stays in the hand');
+        assert(s.missed && s.missed.seat === who);
+        missed++;
+        continue;
+      }
       const seat = T.pending(s)[0];
+      if (seat == null && T.timed(s)) {
+        // Jumping in, a card in the spare hand is asked for like any other, and times out like a miss.
+        assert(s.next.spare && s.opts.order === 'open' && s.spare.includes(s.next.card), JSON.stringify([s.next, s.opts.order, s.phase, s.turn, s.spare]));
+        assert.strictEqual(T.view(s, 0).wanted, s.next.card);
+        T.timeUp(s);
+        assert(s.stopped && s.log[s.log.length - 1].startsWith('Nobody Played the '));
+        spareWaits++;
+        continue;
+      }
       if (seat == null) { assert(s.auto > 0, 'something is always due: ' + s.phase);
-        if (s.phase === 'rummy') assert(s.opts.play === 'auto' || s.stopped, 'played by hand, a card in sequence waits for its player'); if (s.stopped) stopped++; T.advance(s); continue; }
+        if (s.phase === 'rummy') assert(s.opts.play === 'auto' || s.stopped, 'played by hand, a card in sequence waits for its player');
+        // Stopped at once only by an ace, or, in turn or played automatically, by a card in the spare hand.
+        if (s.phase === 'rummy' && s.stopped && !s.missed) assert(['ace', 'played'].includes(s.stopWhy) || s.opts.order === 'turns' || s.opts.play === 'auto', 'jumping in, the spare hand is never named: ' + s.stopWhy); if (s.stopped) stopped++; T.advance(s); continue; }
       const v = T.view(s, seat), other = T.view(s, (seat + 1) % n);
       assert.strictEqual(v.hand.length, s.hands[seat].length);
       assert(!('hands' in other) && !('spare' in other && Array.isArray(other.spare)), 'no one sees another hand or the spare');
@@ -575,6 +595,9 @@ function run(game, s, check) {
           manual++;
         }
         assert.strictEqual(!!T.timed(s), s.opts.play === 'manual', 'a card played by hand is timed');
+        // Jumping in, only the holder is told the card is theirs; everyone is told which card is wanted.
+        if (T.open(s)) { assert(other.turn === null && other.open && other.wanted === v.mustPlay && v.turn === seat); opened++; }
+        else assert.strictEqual(other.turn, seat);
         const high = s.hands[seat].find((c) => !v.leads.includes(c));
         if (high) assert.throws(() => T.act(s, seat, { type: 'lead', card: high }));
       }
@@ -586,6 +609,7 @@ function run(game, s, check) {
       }
       if (s.phase === 'swap') assert.strictEqual(v.maySell, s.opts.spare === 'auction' && !s.sale);
       const move = T.bot(s, seat);
+      if (move.cards && move.cards.length > 1) chains++;
       if (move.type === 'sell') sales++;
       if (s.phase === 'bet' && move.type === 'raise' && s.opts.betting === 'limit') {
         limitBets++;
@@ -601,7 +625,7 @@ function run(game, s, check) {
     assert(s.winners.length >= 1 && s.winners.every((i) => s.chips[i] === Math.max(...s.chips)));
     if (s.result.shared) shared++;
   }
-  assert(stopped > 100 && shared > 0 && manual > 1000 && rummyPaid > 100, `${manual} cards played by hand, ${rummyPaid} stakes paid in the rummy`);
+  assert(stopped > 100 && shared > 0 && manual > 1000 && missed > 100 && rummyPaid > 100 && opened > 500 && chains > 300 && spareWaits > 100, `${manual} cards played by hand, ${missed} missed, ${rummyPaid} stakes paid in the rummy`);
   assert(sales > 30 && sold > 10 && unsold > 0 && limitBets > 30, `spare hand sold ${sold} of ${sales} times (${unsold} unsold), ${limitBets} bets to a limit`);
 
   // Selling the spare: bids go round from the dealer's left; a pass is final; the buyer pays the dealer.
@@ -775,10 +799,10 @@ function run(game, s, check) {
   }
   // Paid in the rummy (the usual rule): nothing is paid when the cards are dealt; a stake goes to
   // whoever plays its card, the King and Queen to whoever plays both, and a card that is never
-  // played wins nothing. Played by hand: the card that comes next waits for its holder, ten seconds,
-  // then is played for them.
+  // played wins nothing. Played by hand: the card that comes next waits for its holder, ten seconds;
+  // too slow and they miss it: it stays in their hand and the run stops, and a lead missed passes left.
   {
-    const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(5));
+    const s = T.create({ players: 3, deals: 4, order: 'turns' }, names(3), C.seeded(5));
     const d = s.dealer, p = (k) => (d + k) % 3;
     T.act(s, d, { type: 'swap', take: false });
     assert.strictEqual(s.phase, 'hearts');
@@ -806,17 +830,65 @@ function run(game, s, check) {
     assert.throws(() => T.act(s, p(1), { type: 'play', card: 'KH' }), /Play the Q♥/);
     assert.throws(() => T.act(s, p(2), { type: 'play', card: 'AH' }), /not your turn/);
     const id = T.timed(s).id;
-    T.timeUp(s); // too slow: played for them
-    assert.deepStrictEqual(s.pile.map((x) => x.card), ['JH', 'QH']);
+    assert.strictEqual(T.say(s, p(1), { type: 'play', card: 'QH' }), 'Played Q♥');
+    T.act(s, p(1), { type: 'play', card: 'QH' });
+    assert.deepStrictEqual([s.turn, s.next.card], [p(1), 'KH']);
     assert.notStrictEqual(T.timed(s).id, id, 'a new card, a new ten seconds');
-    assert.strictEqual(T.say(s, p(1), { type: 'play', card: 'KH' }), 'Played K♥');
-    T.act(s, p(1), { type: 'play', card: 'KH' });
+    T.timeUp(s); // too slow: the King is missed
     const took = (id) => s.claims.filter((c) => c.stake === id).map((c) => c.seats[0]);
-    assert.deepStrictEqual([took('QH'), took('KH'), took('KQ')], [[p(1)], [p(1)], [p(1)]], 'the Queen, the King, and both together');
-    T.act(s, p(2), { type: 'play', card: 'AH' });
-    assert.deepStrictEqual(took('AH'), [p(2)]);
+    assert(s.hands[p(1)].includes('KH') && !s.played.includes('KH'), 'the missed card stays in the hand');
+    assert(s.stopped && s.turn === null && !T.timed(s), 'and the run stops there');
+    assert(s.log.includes(`${s.names[p(1)]} Missed the K♥: the Run Stops`));
+    assert.deepStrictEqual(T.view(s, p(0)).missed, { seat: p(1), card: 'KH', lead: false });
+    assert.deepStrictEqual([took('QH'), took('KH'), took('KQ')], [[p(1)], [], []], 'the Queen paid; the King and the pair not');
+    assert.strictEqual(s.layout.KH, stakes.KH);
+    // Whoever played last starts again: p(1), whose only lead (not hearts, just played) is the 5♦.
+    T.advance(s);
+    assert.deepStrictEqual([s.turn, s.next], [p(1), { seat: p(1), card: '5D', lead: true }]);
+    T.timeUp(s); // the lead missed too: it passes to the left
+    assert(s.log.includes(`${s.names[p(1)]} Missed Their Lead: It Passes to the Left`));
+    assert.strictEqual(s.turn, p(2)); assert.deepStrictEqual(T.view(s, p(2)).leads.sort(), ['4D', '9S']);
+    assert(s.hands[p(1)].includes('5D'));
+    T.act(s, p(2), { type: 'lead', card: '4D' });
+    assert.strictEqual(T.view(s, p(0)).missed, null, 'forgotten once a card is played');
     assert.deepStrictEqual(took('TH'), [], 'the 10♥ never played: its stake stays');
     assert.strictEqual(s.layout.TH, stakes.TH);
+  }
+  {
+    // Anyone can jump in (the usual order): the table says which card is wanted, not who holds it,
+    // runs no turn clock, and a miss names nobody. Several cards that follow on go at once.
+    const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(8));
+    s.phase = 'rummy'; s.claims = []; s.by = {}; s.layout.KQ = 6; s.layout.QH = 3; s.layout.KH = 3; s.layout.JH = 3;
+    s.hands = [['9H', '2D'], ['TH', 'JH', 'QH', 'KH', '5C'], ['AH', '9S', '4D']]; s.spare = [];
+    s.turn = 0; s.next = null; s.lastSuit = null; s.playNo = 1;
+    assert(!T.open(s), 'a lead is in turn, by name');
+    T.act(s, 0, { type: 'lead', cards: ['9H'] });
+    assert(T.open(s) && s.turn === 1);
+    const v0 = T.view(s, 0), v1 = T.view(s, 1);
+    assert.deepStrictEqual([v0.turn, v0.wanted, v0.mustPlay, v0.leads], [null, 'TH', null, null], 'the others see only which card is wanted');
+    assert.deepStrictEqual([v1.turn, v1.mustPlay, v1.leads], [1, 'TH', ['TH']]);
+    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['TH', 'QH'] }), /follow on/, 'in sequence, nothing skipped');
+    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['JH', 'QH'] }), /Play the 10♥/);
+    assert.deepStrictEqual(T.bot(s, 1), { type: 'play', cards: ['TH', 'JH', 'QH', 'KH'] }, 'the computer plays all it can');
+    assert.strictEqual(T.say(s, 1, { type: 'play', cards: ['TH', 'JH', 'QH'] }), 'Played 10♥ J♥ Q♥');
+    T.act(s, 1, { type: 'play', cards: ['TH', 'JH', 'QH'] });
+    assert.deepStrictEqual(s.pile.map((x) => x.card), ['9H', 'TH', 'JH', 'QH']);
+    assert.deepStrictEqual(s.claims.map((c) => c.stake), ['TH', 'JH', 'QH'], 'each paying card as it goes');
+    assert.deepStrictEqual([s.turn, s.next.card], [1, 'KH'], 'the K♥ still theirs to play');
+    T.timeUp(s);
+    assert(s.log.includes('Nobody Played the K♥ in Time: the Run Stops'), 'a miss names nobody');
+    assert.strictEqual(T.view(s, 0).missed.seat, null); assert.strictEqual(T.view(s, 1).missed.seat, 1, 'but its holder is told');
+    assert(!s.claims.some((c) => c.stake === 'KQ'), 'the pair needs both played');
+  }
+  {
+    // The King and Queen together: to whoever plays both.
+    const s = T.create({ players: 3, deals: 4, play: 'auto' }, names(3), C.seeded(7));
+    s.phase = 'rummy'; s.claims = []; s.by = {}; s.layout.KQ = 6; s.layout.QH = 3; s.layout.KH = 3;
+    s.hands = [['QH', 'KH', '2D'], ['AH', '3D'], ['5C', '4D']]; s.spare = [];
+    s.turn = 0; s.next = null; s.lastSuit = null;
+    T.act(s, 0, { type: 'lead', card: 'QH' });
+    for (let guard = 0; s.next; guard++) { assert(guard < 10); T.advance(s); }
+    assert.deepStrictEqual(s.claims.map((c) => [c.stake, c.seats[0]]), [['QH', 0], ['KH', 0], ['KQ', 0], ['AH', 1]]);
   }
   {
     // The 8, 9 and 10 of one suit: whoever plays all three; split between players, it pays nobody.
@@ -837,7 +909,7 @@ function run(game, s, check) {
     for (let guard = 0; t2.next; guard++) { assert(guard < 10); T.advance(t2); }
     assert.deepStrictEqual(t2.claims, [], 'two players between them: nobody');
   }
-  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand, ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times, ${limitBets} bets to a limit`);
+  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times, ${limitBets} bets to a limit`);
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.

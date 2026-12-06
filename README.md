@@ -213,8 +213,17 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
 - **Michigan rummy.** The poker winner starts a suit with their lowest card of it; whoever holds
   the next card up plays it, until the ace or a card in the spare hand stops the run. With **Rummy
   Play** set to Play Each Card Yourself (the default), whoever's card is next, or whoever leads,
-  has ten seconds to play it (the card is lifted ready, and the clock shows beside the prompt)
-  before it is played for them; set to Automatic, the cards in sequence play themselves and only
+  has ten seconds to play it (the card is lifted ready, and the clock shows beside the prompt).
+  Too slow and they miss their chance: a card that comes next stays in their hand and the run stops
+  there, as if the card were in the spare hand, so whoever played last starts again; a missed lead
+  passes to the left. A paying heart missed wins nothing. A player holding cards that follow on
+  from the one wanted may play them all at once: a click on the highest plays it and those below
+  it (on a touch screen a tap lifts them, and Play plays them). **Rummy Order** decides who is
+  told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: the 7♥,
+  Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
+  a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
+  it was there;
+  In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only
   a lead with a choice of suit waits. The last to play starts again in any suit but the one just played (lowest card
   first); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
   player for every card they still hold. If nobody can start another suit, nobody goes out: each

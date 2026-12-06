@@ -364,6 +364,36 @@ async function main() {
     r.close();
   }
   console.log('room     ok  timed window: Shed\'s ten seconds to challenge a missed go');
+  { // Tripoley's rummy, played by hand: ten seconds a card, timed by the table; too slow is a miss.
+    // Anyone can jump in: no turn clock and no name says whose card is wanted. In turn: both do.
+    for (const order of ['open', 'turns']) {
+      const r = table('tripoley', { timeScale: 0.02 });
+      join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob'); join(r, 'p3', 'Cat');
+      r.handle('p1', { type: 'configure', gameId: 'tripoley', options: { players: 3, order }, turnLimit: 30 });
+      r.handle('p1', { type: 'start' });
+      const s = r.state;
+      clearTimeout(r.timer); r.timer = null;
+      s.phase = 'rummy'; s.auto = 0; s.claims = []; s.by = {}; s.missed = null;
+      s.hands = [['9H', '2D'], ['TH', 'JH', '5C'], ['AH', '9S', '4D']]; s.spare = [];
+      s.pile = []; s.lastSuit = null; s.stopped = false; s.turn = 0; s.next = null; s.playNo = 1;
+      r.changed();
+      r.handle('p1', { type: 'game', action: { type: 'lead', cards: ['9H'] } });
+      const v = r.viewFor('p3');
+      assert.strictEqual(v.game.turn, order === 'open' ? null : 1, order + ': who is waited on');
+      assert.strictEqual(v.game.wanted, order === 'open' ? 'TH' : null);
+      assert.strictEqual(v.clock[1] != null, order === 'turns', order + ': a turn clock ' + JSON.stringify(v.clock));
+      assert(v.windowIn > 100 && v.windowIn <= 200, 'the ten seconds, for everyone to see: ' + v.windowIn);
+      if (order === 'open') {
+        r.handle('p2', { type: 'game', action: { type: 'play', cards: ['TH', 'JH'] } });
+        assert.deepStrictEqual(s.pile.map((x) => x.card), ['9H', 'TH', 'JH'], 'jumped in with two at once');
+      } else {
+        await sleep(260);
+        assert(s.hands[1].includes('TH') && s.missed.seat === 1 && s.log.includes('Bob Missed the 10♥: the Run Stops'), 'too slow: missed, and the run stops');
+      }
+      r.close();
+    }
+  }
+  console.log('room     ok  Tripoley\'s rummy by hand: ten seconds a card; anyone can jump in, with no turn clock to give the holder away');
 
   // ---------- a host who has wandered off in the lobby ----------
   {

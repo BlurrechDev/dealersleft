@@ -228,8 +228,12 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       in the Rummy (a stake goes to whoever plays its card; K♥ with Q♥ to whoever plays both, the
       8-9-10 to whoever plays all three of one suit; a card left in a hand or the spare wins
       nothing) or Paid to Whoever Holds Them (as before). Rummy Play: Play Each Card Yourself
-      (ten seconds for each card or lead, timed by the table like Shed's challenge window, then
-      played for the player) or Automatic (as before). A game saved before this plays on as it
+      (ten seconds for each card or lead, timed by the table like Shed's challenge window; too
+      slow and the chance is missed, as the owner set out: the card stays in the hand and the run
+      stops, or the lead passes to the left; cards that follow on may be played together) and a
+      third setting, Rummy Order: Anyone Can Jump In (the default: the table names the card wanted,
+      not its holder, runs no turn clock for it, and a miss names nobody; a card in the spare hand is
+      asked for the same way and left to time out, so its place is never revealed) or In Turn or Automatic (as before). A game saved before this plays on as it
       was. Tested in `test/sim.js` and checked in the browser against the computer at phone width;
       not at a shared table.
 - [ ] **Search engines (asked for on 6 December 2026).** Getting the new site found on Google and
