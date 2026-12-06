@@ -1241,7 +1241,9 @@
       if (id === 'pot') return pk && afterPoker && pk.winners.length ? { seats: pk.winners, amount: pk.amount, now: show } : null;
       if (id === 'kitty') return ended && res && res.winner != null ? { seats: [res.winner], amount: res.kitty, now: true } : null;
       const c = anteing ? null : g.claims.find((x) => x.stake === id);
-      return c ? { seats: c.seats, amount: c.amount, now: g.phase === 'hearts' } : null;
+      // (Paid in the rummy: gold as the card that wins it is played.)
+      const top = rummy && g.pile.length ? g.pile[g.pile.length - 1].card : null;
+      return c ? { seats: c.seats, amount: c.amount, now: g.phase === 'hearts' || (!!c.played && c.played === top) } : null;
     };
     for (const [id, label] of STAKE_UI) {
       const took = wonBy(id), claim = took && took.now ? took : null;
@@ -1296,6 +1298,10 @@
 
     const hand = seated ? g.hand : null;
     const mineLeads = seated && rummy && g.turn === me ? g.leads : null;
+    // Played by hand: the card that must come next is ours. It is lifted ready, and a tap plays it.
+    const mustPlay = mineLeads && g.mustPlay;
+    if (mustPlay) ctx.ui.sel = [mustPlay];
+    const playClock = rummy && v.windowIn != null && g.turn != null ? clockEl(v.at + v.windowIn, g.turn === me ? 'mine' : '') : null;
     if (g.phase === 'corner') {
       if (choosing) {
         out.prompt = 'Put a Chip on a Corner Ace?';
@@ -1333,7 +1339,8 @@
         const cw = cn.won[su];
         return cw.seat != null ? `${T.name(cw.seat)} ${cw.seat === v.you ? 'Take' : 'Takes'} the A${SYM[su]} Corner. ` : `Nobody Who Bet Holds the A${SYM[su]}. `;
       }).join('');
-      out.prompt = corner + (g.claims.length ? 'Paying the Hearts Stakes' : 'No Paying Hearts: The Stakes Stay');
+      out.prompt = corner + (g.opts.hearts === 'rummy' ? 'The Hearts Stakes Are Paid in the Rummy, to Whoever Plays the Card'
+        : g.claims.length ? 'Paying the Hearts Stakes' : 'No Paying Hearts: The Stakes Stay');
     } else if (betting) {
       const L = g.actions;
       if (L) {
@@ -1351,10 +1358,14 @@
     } else if (show) {
       out.prompt = `${names(pk.winners)} ${verb(pk.winners, 'Wins', 'Win')} the Pot: ${fmt(pk.amount)}${pk.winners.length > 1 ? ' Each' : ''}${pk.shown.length ? ' With ' + pk.hands[pk.winners[0]].text : ''}`;
     } else if (rummy) {
-      if (mineLeads) {
-        out.prompt = g.lastSuit ? `Your Lead: Start Any Suit but ${SYM[g.lastSuit]} With Its Lowest Card` : 'Your Lead: Start a Suit With Its Lowest Card';
+      if (mustPlay) {
+        out.prompt = ['Your Card: Play the ', cardText(mustPlay), ' ', playClock];
+        out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'play', card }) };
+        out.controls = [button(['Play the ', cardText(mustPlay)], () => ctx.act({ type: 'play', card: mustPlay }), 'primary playbtn')];
+      } else if (mineLeads) {
+        out.prompt = [g.lastSuit ? `Your Lead: Start Any Suit but ${SYM[g.lastSuit]} With Its Lowest Card` : 'Your Lead: Start a Suit With Its Lowest Card', playClock ? ' ' : null, playClock];
         out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'lead', card }) };
-      } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name} to Lead`;
+      } else if (g.turn != null) out.prompt = [`Waiting for ${v.seats[g.turn].name} to ${g.leading === false ? 'Play' : 'Lead'}`, playClock ? ' ' : null, playClock];
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
     } else {
       const over = g.phase === 'gameOver';
@@ -1408,7 +1419,7 @@
       const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
       out.hand = handEl(hand, {
         order: 'SHCD', marks, legal: mineLeads, selected: mineLeads ? ctx.ui.sel : null,
-        onTap: mineLeads ? (c) => tapToPlay(T, c, out.play.go) : null,
+        onTap: mustPlay ? (c) => { ctx.ui.sel = []; out.play.go(c); } : mineLeads ? (c) => tapToPlay(T, c, out.play.go) : null,
       });
       out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
     }

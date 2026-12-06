@@ -1,5 +1,5 @@
 // Tripoley: three games in one deal, played for chips over a set number of deals.
-//   1. Hearts stakes: whoever holds the paying hearts takes the chips on those parts of the layout.
+//   1. Hearts stakes: the paying hearts take the chips on those parts of the layout (see below for when).
 //   2. Poker: one round of betting on the best five cards in each hand, for the Pot.
 //   3. Michigan rummy: cards are played in rising sequence; first out takes the Kitty and is paid a
 //      chip for every card the others still hold.
@@ -11,14 +11,20 @@
 // The spare hand (a setting): the dealer may keep or swap, or sell the spare, unseen, to the
 // highest bidder among the others, who pays the dealer and swaps for it.
 // Poker bets (a setting): a fixed size, or any amount up to an agreed limit.
+// The hearts stakes (a setting): paid in the rummy, to whoever plays the card (the King and Queen
+// to whoever plays both, the 8, 9 and 10 to whoever plays all three of one suit), so a paying
+// card left in a hand or in the spare wins nothing; or paid at once to whoever holds the cards.
+// Rummy play (a setting): each card played by hand, with ten seconds to play it (timed by the
+// table, see `timed`) before it is played for them; or the cards in sequence play themselves.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'), require('./poker.js'));
   else (root.CT = root.CT || {}).tripoley = factory(root.CT.cards, root.CT.poker);
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'fixed', limit: 10 };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'fixed', limit: 10, hearts: 'rummy', play: 'manual' };
   const RAISE_CAP = 3;
+  const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
 
   // The layout. `cards` are the hearts that win a stake outright.
   const STAKES = [
@@ -43,9 +49,14 @@
     o.spare = o.spare === 'auction' ? 'auction' : 'swap';
     o.betting = o.betting === 'limit' ? 'limit' : 'fixed';
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
+    o.hearts = o.hearts === 'held' ? 'held' : 'rummy';
+    o.play = o.play === 'auto' ? 'auto' : 'manual';
     return o;
   }
   const seats = (opts) => normalise(opts).players;
+  // (A game saved before these settings were added plays on as it was: stakes paid to the holder, the rummy automatic.)
+  const inRummy = (s) => s.opts.hearts === 'rummy';
+  const byHand = (s) => s.opts.play === 'manual';
 
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
   const chipsText = (x) => `${x} Chip${x === 1 ? '' : 's'}`;
@@ -76,7 +87,7 @@
     s.swapped = null; s.sale = null;
     s.claims = [];
     s.bet = null; s.poker = null; s.best = {};
-    s.pile = []; s.played = []; s.lastSuit = null; s.leader = null; s.next = null; s.stopped = false;
+    s.pile = []; s.played = []; s.by = {}; s.lastSuit = null; s.leader = null; s.next = null; s.stopped = false;
     s.result = null; s.corner = null;
     log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals, Everyone Puts ${chipsText(STAKES.length)} on the Layout`);
     if (s.opts.corners) {
@@ -150,10 +161,12 @@
 
   // ---------- the spare hand ----------
 
-  // The dealer has kept, swapped or sold: the corners and the hearts stakes are paid.
+  // The dealer has kept, swapped or sold: the corners are paid, and the hearts stakes, unless they
+  // wait for the rummy.
   function toHearts(s) {
     payCorner(s);
-    payStakes(s);
+    if (inRummy(s)) log(s, 'The Hearts Stakes Wait for the Rummy: Whoever Plays a Paying Card Takes Its Stake');
+    else payStakes(s);
     s.phase = 'hearts'; s.turn = null;
     s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + (cornersBet(s.corner).length ? 1300 : 0) + 1600; // (the dealer's swap, keep or sale is shown to the table meanwhile)
   }
@@ -199,30 +212,45 @@
 
   // ---------- part one: the hearts stakes ----------
 
+  // A stake taken (shared, if more than one player holds the cards for it). played: the card whose
+  // playing in the rummy won it.
+  function win(s, id, seatsWon, cards, played) {
+    const amount = s.layout[id];
+    if (!amount || !seatsWon.length) return;
+    const share = Math.floor(amount / seatsWon.length);
+    if (!share) return;
+    s.layout[id] = amount - share * seatsWon.length; // an odd chip stays for next time
+    for (const i of seatsWon) s.chips[i] += share;
+    s.claims.push({ stake: id, seats: seatsWon, amount: share, cards, played: played || null });
+    const st = STAKES.find((x) => x.id === id);
+    log(s, played
+      ? `${s.names[seatsWon[0]]} Plays the ${C.label(played)}: Takes the ${st.name} (${chipsText(share)})`
+      : `${list(seatsWon.map((i) => s.names[i]))} ${seatsWon.length > 1 ? 'Share' : 'Takes'} the ${st.name}: ${chipsText(share)}${seatsWon.length > 1 ? ' Each' : ''}`);
+  }
+
   function payStakes(s) {
-    const win = (id, seatsWon, cards) => {
-      const amount = s.layout[id];
-      if (!amount || !seatsWon.length) return;
-      const share = Math.floor(amount / seatsWon.length);
-      if (!share) return;
-      s.layout[id] = amount - share * seatsWon.length; // an odd chip stays for next time
-      for (const i of seatsWon) s.chips[i] += share;
-      s.claims.push({ stake: id, seats: seatsWon, amount: share, cards });
-      const st = STAKES.find((x) => x.id === id);
-      log(s, `${list(seatsWon.map((i) => s.names[i]))} ${seatsWon.length > 1 ? 'Share' : 'Takes'} the ${st.name}: ${chipsText(share)}${seatsWon.length > 1 ? ' Each' : ''}`);
-    };
     for (const st of STAKES) {
       if (!st.cards) continue;
       const holder = s.hands.findIndex((h) => st.cards.every((c) => h.includes(c)));
-      if (holder >= 0) win(st.id, [holder], st.cards);
+      if (holder >= 0) win(s, st.id, [holder], st.cards);
     }
     const runs = [], shown = [];
     s.hands.forEach((h, i) => {
       const suit = C.SUITS.find((su) => ['8', '9', 'T'].every((r) => h.includes(r + su)));
       if (suit) { runs.push(i); shown.push('8' + suit, '9' + suit, 'T' + suit); }
     });
-    win('run', runs, shown);
+    win(s, 'run', runs, shown);
     if (!s.claims.length) log(s, 'Nobody Holds a Paying Heart: The Stakes Stay on the Layout');
+  }
+
+  // Paid in the rummy: a card just played takes any stake whose cards that player has now played.
+  function payPlayed(s, seat, card) {
+    s.by[card] = seat;
+    for (const st of STAKES) {
+      if (st.cards && st.cards.includes(card) && st.cards.every((c) => s.by[c] === seat)) win(s, st.id, [seat], st.cards, card);
+    }
+    const three = ['8', '9', 'T'].map((r) => r + card[1]);
+    if (three.includes(card) && three.every((c) => s.by[c] === seat) && !s.claims.some((c) => c.stake === 'run')) win(s, 'run', [seat], three, card);
   }
 
   // ---------- part two: poker ----------
@@ -335,8 +363,16 @@
     if (seat !== from) log(s, `${s.names[from]} Has No Other Suit to Lead: ${s.names[seat]} Leads`);
     const leads = leadsFor(s, seat);
     s.pile = [];
+    if (byHand(s)) return askToPlay(s, seat, leads.length === 1 ? { seat, card: leads[0], lead: true } : null);
     if (leads.length === 1) { s.turn = null; s.next = { seat, card: leads[0] }; s.auto = 900; } // no choice to make
     else { s.turn = seat; s.auto = 0; }
+  }
+
+  // Played by hand: it is this player's turn to play a card, the one that must come next (next), or
+  // a lead of their choice, and the table gives them ten seconds (see `timed`).
+  function askToPlay(s, seat, next) {
+    s.turn = seat; s.next = next; s.auto = 0;
+    s.playNo = (s.playNo || 0) + 1;
   }
 
   function playCard(s, seat, card) {
@@ -348,9 +384,11 @@
     s.lastSuit = card[1];
     s.leader = seat;
     s.turn = null; s.next = null;
+    if (inRummy(s)) payPlayed(s, seat, card);
     if (!hand.length) return endRummy(s, seat);
     const up = card[0] === 'A' ? null : C.RANKS[C.RANKS.indexOf(card[0]) + 1] + card[1];
     const holder = up ? s.hands.findIndex((h) => h.includes(up)) : -1;
+    if (holder >= 0 && byHand(s)) return askToPlay(s, holder, { seat: holder, card: up });
     if (holder >= 0) { s.next = { seat: holder, card: up }; s.auto = 650; return; }
     // Stopped: the next card is in the spare hand, or this was the ace.
     s.stopped = true; s.auto = 1000;
@@ -449,9 +487,10 @@
       afterBet(s, seat);
       return;
     }
-    if (a.type === 'lead') {
-      if (s.phase !== 'rummy' || s.turn !== seat) throw new Error('It is not your lead');
-      if (!leadsFor(s, seat).includes(a.card)) throw new Error('Lead the lowest card of a suit you may start');
+    if (a.type === 'lead' || a.type === 'play') {
+      if (s.phase !== 'rummy' || s.turn !== seat) throw new Error('It is not your turn to play');
+      if (s.next) { if (a.card !== s.next.card) throw new Error(`Play the ${C.label(s.next.card)}`); }
+      else if (!leadsFor(s, seat).includes(a.card)) throw new Error('Lead the lowest card of a suit you may start');
       playCard(s, seat, a.card);
       return;
     }
@@ -474,6 +513,14 @@
   }
 
   function next(s) { if (s.phase === 'handOver') startDeal(s); }
+  // Played by hand, the rummy card a player must play, or their lead, is timed by the table: when
+  // the time is up it is played for them. The id changes with every card asked for.
+  const timed = (s) => (s.phase === 'rummy' && byHand(s) && s.turn != null ? { id: s.playNo, ms: PLAY_MS } : null);
+  function timeUp(s) {
+    if (!timed(s)) return;
+    const seat = s.turn;
+    act(s, seat, bot(s, seat));
+  }
   function pending(s) { return s.turn != null && ['corner', 'swap', 'auction', 'bet', 'rummy'].includes(s.phase) ? [s.turn] : []; }
 
   // ---------- the computer ----------
@@ -520,12 +567,19 @@
       if (cat >= 5 || (cat === 4 && r < 0.75) || (cat >= 2 && pot >= L.toCall * 8 && r < 0.6)) return { type: 'call' };
       return { type: 'fold' };
     }
-    // Leading: start the suit this hand can run furthest in, so more cards go at once.
+    // The card that must come next, played by hand.
+    if (s.next && s.next.seat === seat) return { type: 'play', card: s.next.card };
+    // Leading: start the suit this hand can run furthest in, so more cards go at once, and where the
+    // hearts stakes are paid in the rummy, one that runs into a paying heart of its own.
     const hand = s.hands[seat], leads = leadsFor(s, seat);
     const reach = (card) => {
-      let k = 1, r = C.RANKS.indexOf(card[0]);
-      while (r + k < C.RANKS.length && hand.includes(C.RANKS[r + k] + card[1])) k++;
-      return k + hand.filter((c) => c[1] === card[1]).length / 20;
+      let k = 1, r = C.RANKS.indexOf(card[0]), paid = 0;
+      while (r + k < C.RANKS.length && hand.includes(C.RANKS[r + k] + card[1])) {
+        if (inRummy(s) && s.layout[C.RANKS[r + k] + card[1]]) paid += s.layout[C.RANKS[r + k] + card[1]];
+        k++;
+      }
+      if (inRummy(s) && s.layout[card]) paid += s.layout[card];
+      return k + hand.filter((c) => c[1] === card[1]).length / 20 + paid / 4;
     };
     return { type: 'lead', card: leads.reduce((a, b) => (reach(b) > reach(a) ? b : a)) };
   }
@@ -548,7 +602,7 @@
     if (a.type === 'sell') return 'Put the Spare Hand Up for Sale';
     if (a.type === 'bid') return `Bid ${a.amount} for the Spare Hand`;
     if (a.type === 'pass') return 'Passed';
-    if (a.type === 'lead') return 'Led ' + C.label(a.card);
+    if (a.type === 'lead' || a.type === 'play') return (s.next && !s.next.lead ? 'Played ' : 'Led ') + C.label(a.card);
     if (s.phase !== 'bet') return null;
     const L = betLimits(s, seat);
     if (a.type === 'fold') return 'Folded';
@@ -578,14 +632,17 @@
       myBest: best ? { cards: best.cards, text: best.text } : null,
       poker: s.poker,
       pile: s.pile, lastSuit: s.lastSuit, stopped: s.stopped,
-      leads: mine && s.phase === 'rummy' && s.turn === seat ? leadsFor(s, seat) : null,
+      // A player's turn in the rummy: the cards they may lead, or the one card they must play next.
+      leads: mine && s.phase === 'rummy' && s.turn === seat ? (s.next ? [s.next.card] : leadsFor(s, seat)) : null,
+      leading: s.phase === 'rummy' && s.turn != null && (!s.next || !!s.next.lead),
+      mustPlay: mine && s.phase === 'rummy' && s.turn === seat && s.next && !s.next.lead ? s.next.card : null,
       result: s.result, winners: s.winners, log: s.log,
     };
   }
 
   return {
     id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES,
-    seats, create, act, advance, next, pending, view, bot, idleMove, say, handName,
+    seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, PLAY_MS,
     bestFive, leadsFor,
   };
 });

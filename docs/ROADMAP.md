@@ -223,6 +223,15 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
+- [x] **Tripoley hearts paid in the rummy, and the rummy played by hand, 6 December 2026** (asked
+      for by the owner; both new settings, both on by default). Hearts Stakes: Paid When Played
+      in the Rummy (a stake goes to whoever plays its card; K♥ with Q♥ to whoever plays both, the
+      8-9-10 to whoever plays all three of one suit; a card left in a hand or the spare wins
+      nothing) or Paid to Whoever Holds Them (as before). Rummy Play: Play Each Card Yourself
+      (ten seconds for each card or lead, timed by the table like Shed's challenge window, then
+      played for the player) or Automatic (as before). A game saved before this plays on as it
+      was. Tested in `test/sim.js` and checked in the browser against the computer at phone width;
+      not at a shared table.
 - [ ] **Search engines (asked for on 6 December 2026).** Getting the new site found on Google and
       the others. There from the start: a description, a canonical address, link-preview tags
       with a picture, a `robots.txt` that allows everything but `/api/`, and an `<h1>` on the game

@@ -74,6 +74,10 @@
         hint: 'Sell: instead of keeping or swapping, the dealer may sell the spare hand, unseen. The others bid in turn from the dealer\'s left, and the highest bidder pays the dealer and swaps for it. If nobody bids, the dealer keeps or swaps.' },
       { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
         hint: 'A blind side bet. Before the cards are dealt each player in turn, the dealer last, may put a chip on one of four corners, one for each Ace. A bettor dealt that Ace takes everything on its corner; otherwise the chips stay.' },
+      { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']],
+        hint: 'Played in the rummy: a paying card\u2019s stake goes to whoever plays it in the rummy, the K\u2665 and Q\u2665 stake to whoever plays both, and the 8, 9 and 10 stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
+      { key: 'play', label: 'Rummy Play', choices: [['manual', 'Play Each Card Yourself'], ['auto', 'Automatic']],
+        hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, with ten seconds to do so before it is played for you. Automatic: the cards in sequence play themselves, and only a lead with a choice of suit waits for you.' },
     ],
     rummy: [
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or six are dealt 6.' },

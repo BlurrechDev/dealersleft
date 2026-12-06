@@ -200,15 +200,22 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   each player bids more chips than the last or passes for good, and the last bidder left pays the
   dealer and swaps their hand for the spare one, unseen. If nobody bids, the dealer may still swap
   or keep.
-- **Hearts.** Whoever holds a paying card (or combination) takes that stake. A stake nobody wins
+- **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
+  card's stake goes to whoever plays that card in the rummy: the K♥ with Q♥ stake to whoever plays
+  both, the 8-9-10 stake to whoever plays all three of one suit. A paying card left in a hand or in
+  the spare hand wins nothing. Set to Paid to Whoever Holds Them, the stakes are paid as soon as
+  the dealer has kept, swapped or sold, to whoever holds the cards. Either way a stake nobody wins
   stays on the layout and grows.
 - **Poker.** One round of fixed-size betting (a bet and up to two raises more) on the best five
   cards in each hand. The best hand still in takes the Pot and the bets. With **Betting** set to
   Any Amount to a Limit, a bet or raise can be any number of chips from 1 to the limit (5, 10 or
   20), still with at most two raises after the bet.
 - **Michigan rummy.** The poker winner starts a suit with their lowest card of it; whoever holds
-  the next card up plays it (the game does this for you), until the ace or a card in the spare hand
-  stops the run. The last to play starts again in any suit but the one just played (lowest card
+  the next card up plays it, until the ace or a card in the spare hand stops the run. With **Rummy
+  Play** set to Play Each Card Yourself (the default), whoever's card is next, or whoever leads,
+  has ten seconds to play it (the card is lifted ready, and the clock shows beside the prompt)
+  before it is played for them; set to Automatic, the cards in sequence play themselves and only
+  a lead with a choice of suit waits. The last to play starts again in any suit but the one just played (lowest card
   first); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
   player for every card they still hold. If nobody can start another suit, nobody goes out: each
   player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
