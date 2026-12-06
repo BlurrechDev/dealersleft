@@ -177,11 +177,13 @@
     return el;
   }
 
-  // With a mouse, a click plays the card. On a touch screen the first tap lifts it, and it is played
-  // with the Play button that appears (or by tapping it again), which forgives a fat finger.
+  // With a mouse, a click plays the card. On a touch screen a tap lifts it and only the Play button
+  // plays it, which forgives a fat finger; tapping the lifted card again puts it back, as people expect.
   function tapToPlay(T, card, play) {
     const ui = T.ctx.ui;
-    if (!isTouch() || ui.sel[0] === card) { ui.sel = []; play(card); } else { ui.sel = [card]; T.ctx.rerender(); }
+    if (!isTouch()) { ui.sel = []; return play(card); }
+    ui.sel = ui.sel[0] === card ? [] : [card];
+    T.ctx.rerender();
   }
 
   function button(label, onclick, cls, disabled) {
@@ -238,14 +240,26 @@
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
     const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`], prompt: '', controls: null, hand: null, panel: null };
     const myTurn = seated && g.phase === 'play' && g.turn === me;
+    // Where the table shows them: the penalty cards a player has taken this hand, as small face-up
+    // cards, the spades first and then the hearts from the lowest.
+    const pens = (i) => {
+      const cards = g.takenPen && g.phase !== 'pass' ? g.takenPen[i] : null;
+      if (!cards || !cards.length) return null;
+      const shown = cards.slice().sort((a, b) => (a[1] === 'H') - (b[1] === 'H') || C.rv(a) - C.rv(b));
+      return h('div', { class: 'pens', title: 'Penalty Cards Taken This Hand' }, shown.map((c) =>
+        h('span', { class: 'pen s' + c[1] + (c[1] === 'S' ? ' big' : '') + (T.isNew('pen' + g.handNo + c) ? ' enter' : '') },
+          h('b', null, c[0] === 'T' ? '10' : c[0]), h('i', null, SYM[c[1]]))));
+    };
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
         sub: [`${g.scores[i]} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` +${g.handPoints[i]}`) : null],
         cls: (g.turn === i ? 'turn ' : '') + (g.phase === 'pass' && g.waitingOn.includes(i) ? 'thinking' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
-        extra: backsEl(g.counts[i]),
+        extra: [backsEl(g.counts[i]), pens(i)],
       };
     }
+    // Our own penalty cards lie where our seat would be, at the near edge of the table.
+    if (seated && g.takenPen && g.takenPen[me].length) out.felt.push(h('div', { class: 'mypens' }, h('span', null, 'You Took'), pens(me)));
     // Hearts being broken is heard, once, by everyone at the table who was there when it happened.
     let cracked = false;
     if (ctx.ui.hbHand !== g.handNo) { ctx.ui.hbHand = g.handNo; ctx.ui.hbWas = !!g.heartsBroken; }

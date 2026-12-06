@@ -108,6 +108,8 @@ function run(game, s, check) {
     { style: 'american', passMode: 'rotate2', passCount: 2, target: 50 },
     { style: 'american', passMode: 'rotate3h', target: 50 },
     { style: 'british', spades: true },
+    { style: 'american', showTaken: true },
+    { style: 'british', spades: true, showTaken: true, players: 3 },
   ];
   // The Queen of Spades is the only spade penalty unless a table asks for more.
   assert.strictEqual(hearts.PRESETS.american.spades, false); assert.strictEqual(hearts.PRESETS.british.spades, false);
@@ -126,6 +128,18 @@ function run(game, s, check) {
       const deckPts = o.spades ? 43 : 26;
       let seenHand = 0, leadChecked = -1;
       run(hearts, s, (st) => {
+        // Penalty cards taken are only on show where the table asks for it, and then they are
+        // exactly the cards that make up each player's points for the hand.
+        const seen = hearts.view(st, 0).takenPen;
+        if (!o.showTaken) assert.strictEqual(seen, null);
+        else {
+          const worth = (c) => (c[1] === 'H' ? 1 : c === 'QS' ? 13 : o.spades && c === 'KS' ? 10 : o.spades && c === 'AS' ? 7 : 0);
+          seen.forEach((cards, i) => {
+            assert(cards.every((c) => worth(c) > 0) && cards.every((c) => st.taken[i].includes(c)));
+            assert.strictEqual(cards.reduce((t, c) => t + worth(c), 0), st.taken[i].reduce((t, c) => t + worth(c), 0));
+          });
+          assert.deepStrictEqual(hearts.view(st, 1).takenPen, seen, 'everyone sees the same');
+        }
         if (st.phase === 'pass') {
           const want = hearts.PASS_MODES[o.passMode].filter((d) => !(st.n === 3 && d === 'across'));
           assert(want.includes(st.passDir), 'pass direction follows the option');

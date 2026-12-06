@@ -204,6 +204,11 @@ tried: real phones, and more than two people at once.
       trick, now carry a line saying so and who passed them (the owner's table could not tell
       what the rings meant); and Hearts rules saved as Custom with the K♠ and A♠ penalties
       (made from the old British preset) are reset once to the Queen of Spades alone.
+      Also: on a touch screen a second tap on a lifted card puts it back, and only the Play
+      button plays it (people tap again to deselect). Hearts has a Penalty Cards Taken rule
+      (Points Only, or Cards Shown): shown, the hearts and other penalty cards each player has
+      taken in the hand lie face up beside them, the player's own at the near edge of the
+      table. Both checked against the computer at desktop and phone width.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.

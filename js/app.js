@@ -45,6 +45,8 @@
       { key: 'passCount', label: 'Cards Passed', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
       { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13 Only'], [true, 'Q♠ 13, K♠ 10, A♠ 7']] },
       { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
+      { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
+        hint: 'Cards Shown: the hearts and other penalty cards each player has taken this hand lie face up beside them, for everyone to see.' },
       { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points']] },
     ],
     bridge: [

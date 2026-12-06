@@ -82,7 +82,8 @@ Every row is its own option, along with the number of cards passed (1–4), eigh
 (Left, Right, Hold among them), the target score, and three or four players (with three, one low
 card is set aside, and nothing passes across: the patterns offered are the ones that make sense).
 The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
-fuller Black Maria count. When hearts are broken everyone at the table hears it (a glass-breaking
+fuller Black Maria count. **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
+and other penalty cards each player has taken in the hand lie face up beside them. When hearts are broken everyone at the table hears it (a glass-breaking
 sound made in the page; Sound can be turned off in the table's menu).
 
 ### Bridge

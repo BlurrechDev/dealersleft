@@ -8,8 +8,8 @@
   const { rv } = C;
 
   const PRESETS = {
-    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true },
-    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false },
+    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true, showTaken: false },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false, showTaken: false },
   };
   const PASS_MODES = {
     rotate4: ['left', 'right', 'across', 'hold'],
@@ -31,6 +31,7 @@
     if (!PASS_MODES[o.passMode]) o.passMode = 'rotate4';
     if (o.players === 3 && THREE_PASS[o.passMode]) o.passMode = THREE_PASS[o.passMode];
     o.target = Math.max(10, Math.floor(o.target) || 100);
+    o.showTaken = o.showTaken === true;
     return o;
   }
 
@@ -217,6 +218,8 @@
       trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, turn: s.turn,
       legal: mine && s.phase === 'play' && s.turn === seat ? legal(s, seat) : null,
       scores: s.scores, handPoints: handPoints(s), heartsBroken: s.heartsBroken,
+      // Where the table plays it that way: the penalty cards each player has taken this hand, face up.
+      takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) > 0)) : null,
       handResult: s.handResult, lastTrick: s.lastTrick, winners: s.winners || null,
       log: s.log.slice(-40),
     };
