@@ -9,3 +9,5 @@ repo_url = "https://github.com/you/dealersleft.git"
 # ssh_public_key_path = "~/.ssh/id_ed25519.pub"   # your SSH public key, so you can connect and update the site
 # tip_url      = "https://example.com/your-tip-page"
 # daily_snapshot_time = "04:00"        # daily backup of the instance, including recorded results (costs a little)
+# dnssec         = true                 # step one: sign the zone (a KMS key, about a dollar a month). See README.md
+# dnssec_publish = true                 # step two, a day or more later: publish the fingerprint at the registrar

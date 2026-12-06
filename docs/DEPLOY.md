@@ -20,7 +20,7 @@ App Runner cuts requests off at 120 seconds, which would break the event streams
 
 | Piece | Choice | Why |
 | --- | --- | --- |
-| Compute | One Lightsail instance, 1 GB with IPv4 (one size up from the smallest; see "A sudden crowd") | Fixed monthly price, static IP and firewall included, no VPC to design |
+| Compute | One Lightsail instance, 1 GB, with both an IPv4 and an IPv6 address (one size up from the smallest; see "A sudden crowd") | Fixed monthly price, static IP and firewall included, no VPC to design |
 | OS | Ubuntu LTS | Node and Caddy both install from standard packages |
 | App | `node server.js` under systemd, bound to 127.0.0.1 | Restarts on crash and on boot |
 | HTTPS | Caddy as a reverse proxy | Gets and renews Let's Encrypt certificates on its own |
@@ -79,8 +79,10 @@ does steps 2 to 6 with Terraform instead of by hand: see its README. This is how
    The Caddyfile also sends `Strict-Transport-Security` for a year, so a browser that has been
    once goes straight to HTTPS afterwards. It covers the site's name and `www` only, with no
    `includeSubDomains` and no `preload`: both are hard to take back.
+   Caddy comes from its own package source, not Ubuntu's, which stays on the release it
+   shipped with; `install.sh` adds the source and lets its updates install automatically.
    Caddy speaks HTTP/1.1, HTTP/2 and HTTP/3 with no configuration; `deploy/check.sh` confirms
-   that UDP 443 answers. `header -Server` stops it naming itself in every answer.
+   that UDP 443 answers. `header -Server` and `header -Via` stop it naming itself in every answer.
    `install.sh` also sets two kernel options: BBR for congestion control, which keeps its speed
    on a phone's patchy connection, and no slow start after a quiet spell, so a table that has
    been waiting for a move answers at full speed.
@@ -157,6 +159,17 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   behind one address (an office, a campus, a phone network): 30 new tables at once and one more
   every three seconds, 200 event streams. A table holds at most 40 people, and one nobody connects
   to is dropped after a minute.
+- **Files kept by browsers.** The page is asked for on every visit and names each of its files
+  by fingerprint (`css/style.css?v=...`). A file asked for by its fingerprint is sent with a
+  year's `immutable` lifetime, so a returning visitor downloads nothing and asks about nothing
+  but the page; a changed file gets a new name, so nobody is left with a stale one. A file asked
+  for plainly, as when the page is opened from disk or by an old copy of the page, is checked
+  each time as before.
+- **Smaller files, no build step.** The server takes the comments and spare white space out of
+  the scripts and the style sheet as it reads them (`minify.js`), then compresses them. Nothing
+  is renamed and every line break stays, so a line number in a browser's error is the line in
+  the file. A script that would not parse afterwards is sent as written, with a line in the log.
+  `MINIFY=off` in `/etc/dealersleft.env` sends everything as written.
 - **Table codes.** Six letters, about 148 million combinations; `CODE_LENGTH=8` lengthens them.
 - **Names.** Reduced to letters, digits, emoji and a little punctuation, 16 characters at most,
   which leaves no room for markup or a web address; a name built on one of a short list of strong

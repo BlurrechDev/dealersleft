@@ -12,6 +12,7 @@
 //   MAX_ROOMS       tables open at once (5000); when full, a table everyone has left makes way for a new one.
 //                   A table in play with its players connected takes about 30 KB of memory.
 //   RATE_LIMIT=off  switch the per-address limits off
+//   MINIFY=off      send the scripts and the style sheet exactly as written, comments and all
 //   DATA_DIR        where finished public games and the Daily Scatter boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
@@ -22,6 +23,8 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const vm = require('vm');
+const minify = require('./minify.js');
 const { Room, GAMES } = require('./engine/room.js');
 const { Results, Daily } = require('./results.js');
 
@@ -37,6 +40,7 @@ const PUBLIC_URL = /^https?:\/\/[\w.:\-\[\]]+$/.test(process.env.PUBLIC_URL || '
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const TIP_URL = /^https:\/\/[^\s"'<>]+$/.test(process.env.TIP_URL || '') ? process.env.TIP_URL : '';
 const LIMITS_ON = process.env.RATE_LIMIT !== 'off';
+const MINIFY = process.env.MINIFY !== 'off';
 // STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
@@ -411,7 +415,7 @@ async function api(req, res, url) {
 const SQUASH = /\.(?:html|js|css|svg|txt)$/;
 const KEEP = /\.(?:png|svg)$/;  // pictures: browsers and link previewers may keep these for a day without asking
 const CHECK_MS = 1000;
-const files = new Map();    // "/css/style.css" -> { at, mtime, size, type, cache, stamp, body, pages }
+const files = new Map();    // "/css/style.css" -> { at, mtime, size, type, cache, stamp, body, pages, versions }
 const checking = new Map(); // files being looked at right now, so a burst of requests shares one look
 
 // One thing to send, in each form a browser might accept.
@@ -426,6 +430,22 @@ function pack(raw, squash) {
   return body;
 }
 
+// The scripts and the style sheet go out without their comments and spare white space (minify.js):
+// about a quarter fewer characters, every line where it was. A script that would not parse afterwards
+// is sent as it was written, with a line in the log: better large than broken.
+function small(rel, raw) {
+  const script = rel.endsWith('.js');
+  if (!MINIFY || !(script || rel.endsWith('.css'))) return raw;
+  try {
+    const src = raw.toString('utf8'), out = script ? minify.js(src) : minify.css(src);
+    if (script) new vm.Script(out, { filename: rel }); // (only reads it: nothing is run)
+    return Buffer.from(out);
+  } catch (e) {
+    console.error(`not minified, sent as written: ${rel}: ${e.message}`);
+    return raw;
+  }
+}
+
 function keepFile(rel, stat, raw) {
   const f = {
     at: Date.now(), mtime: stat.mtimeMs, size: stat.size, squash: SQUASH.test(rel),
@@ -434,7 +454,7 @@ function keepFile(rel, stat, raw) {
     cache: KEEP.test(rel) ? 'public, max-age=86400' : 'no-cache', // the rest: ask each time, download only what changed
     stamp: stat.mtime.toUTCString(), body: null, pages: new Map(),
   };
-  f.body = rel === '/index.html' ? { raw } : pack(raw, f.squash);
+  f.body = rel === '/index.html' ? { raw } : pack(small(rel, raw), f.squash);
   files.set(rel, f);
   return f;
 }
@@ -471,24 +491,46 @@ function warmFiles() {
   }
 }
 
-// The page itself: link previews want the picture and the page as full addresses, so there is
-// one copy per address the site is reached at (one, on a public site; a handful at most).
-function pageFor(f, origin) {
+// The page itself. Two things are written into it as it goes out. Link previews want the picture and
+// the page as full addresses, so there is one copy per address the site is reached at (one, on a
+// public site; a handful at most). And every file it loads is named with that file's fingerprint
+// (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
+// without asking again: a changed file has a new name, and the page, which is always asked for, says so.
+const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg)"/g;
+async function pageFor(f, origin) {
+  // (Looked at again as often as any file is, and no more: in a rush, almost every request stops here.)
+  if (Date.now() - (f.linkedAt || 0) < CHECK_MS && f.pages.has(origin)) return f.pages.get(origin);
+  const text = f.body.raw.toString(), tags = new Map();
+  for (const m of text.matchAll(LINKED)) {
+    if (tags.has(m[2])) continue;
+    const linked = await fileFor('/' + m[2]);
+    tags.set(m[2], linked ? linked.body.tag : '');
+  }
+  const versions = Array.from(tags.values()).join('.');
+  if (f.versions !== versions) { f.pages.clear(); f.versions = versions; } // a file changed: every copy is stale
+  f.linkedAt = Date.now();
   let body = f.pages.get(origin);
   if (body) return body;
-  const html = f.body.raw.toString().replace(/content="og\.png"/g, `content="${origin}/og.png"`).replace('property="og:url" content=""', `property="og:url" content="${origin}/"`);
+  const html = text
+    .replace(LINKED, (all, attr, name) => (tags.get(name) ? `${attr}="${name}?v=${tags.get(name)}"` : all))
+    .replace(/content="og\.png"/g, `content="${origin}/og.png"`)
+    .replace('property="og:url" content=""', `property="og:url" content="${origin}/"`)
+    .replace('rel="canonical" href=""', `rel="canonical" href="${origin}/"`);
   body = pack(Buffer.from(html), f.pages.size < 8);
   if (f.pages.size < 8) f.pages.set(origin, body);
   return body;
 }
 
-function sendFile(req, res, f, body) {
+// version: the ?v= the browser asked with, if any (see pageFor).
+function sendFile(req, res, f, body, version) {
   const accepts = String(req.headers['accept-encoding'] || '');
   let data = body.raw, coding = '';
   if (body.br && /\bbr\b/.test(accepts)) { data = body.br; coding = 'br'; }
   else if (body.gz && /\bgzip\b/.test(accepts)) { data = body.gz; coding = 'gzip'; }
   const tag = `"${body.tag}${coding ? '-' + coding : ''}"`;
-  const headers = Object.assign({ 'Content-Type': f.type, 'Cache-Control': f.cache, ETag: tag }, SECURE);
+  // Asked for by its fingerprint, and that is still the file: it can never change under that name.
+  const fixed = version && version === body.tag;
+  const headers = Object.assign({ 'Content-Type': f.type, 'Cache-Control': fixed ? 'public, max-age=31536000, immutable' : f.cache, ETag: tag }, SECURE);
   if (f.squash) headers.Vary = 'Accept-Encoding';
   if (f.shared) headers['Cross-Origin-Resource-Policy'] = 'cross-origin'; // a link preview shows the picture on somebody else's page
   const page = body !== f.body;
@@ -527,8 +569,9 @@ const server = http.createServer((req, res) => {
   }
   fileFor(rel).then((f) => {
     if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
-    sendFile(req, res, f, rel === '/index.html' ? pageFor(f, originOf(req)) : f.body);
-  }, () => { res.writeHead(404, plain); res.end('Not found'); });
+    if (rel !== '/index.html') return sendFile(req, res, f, f.body, url.searchParams.get('v'));
+    return pageFor(f, originOf(req)).then((body) => sendFile(req, res, f, body));
+  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
 });
 
 // Forget tables nobody has touched for a few hours.

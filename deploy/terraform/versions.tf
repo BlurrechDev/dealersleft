@@ -20,3 +20,10 @@ provider "aws" {
     }
   }
 }
+
+# Two services answer only in us-east-1 whatever region the site is in: the registrar (Route 53
+# Domains), and the KMS key that Route 53 signs the zone with. Used only when dnssec is on.
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+}

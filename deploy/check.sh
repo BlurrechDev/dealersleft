@@ -16,6 +16,11 @@ case "$status" in *'"ok":true'*) say ok "status: $status";; *) say FAILED "no st
 enc=$(curl -sI --max-time 10 -H "$BROWSER" "$U/js/ui.js" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-encoding"{print $2}')
 [ -n "$enc" ] && say ok "files arrive compressed ($enc)" || say FAILED "files arrive uncompressed"
 
+# The page names its files by fingerprint, and a file asked for that way may be kept for a year.
+named=$(curl -s --max-time 10 "$U/" | grep -o 'js/app\.js?v=[0-9a-f]*' | head -1)
+keep=$(curl -sI --max-time 10 "$U/$named" | tr -d '\r' | awk -F': ' 'tolower($1)=="cache-control"{print $2}')
+case "$named|$keep" in js/app.js\?v=*immutable*) say ok "files are named by fingerprint and kept by browsers ($keep)";; *) say FAILED "files are not named by fingerprint, or not kept: '$named' '$keep'";; esac
+
 case "$U" in https://*)
   hsts=$(curl -sI --max-time 10 "$U/" | tr -d '\r' | awk -F': ' 'tolower($1)=="strict-transport-security"{print $2}')
   [ -n "$hsts" ] && say ok "browsers are told to keep to HTTPS ($hsts)" || say FAILED "no Strict-Transport-Security header: is the 'header' line in the Caddyfile?"
@@ -34,6 +39,11 @@ except Exception:
 PY
 )
     [ "$h3" = yes ] && say ok "HTTP/3 is reachable (UDP 443 answers)" || say FAILED "nothing answers on UDP 443: HTTP/3 is offered but cannot be reached (is UDP 443 open in the firewall?)"
+  fi
+  # IPv6, if the name has such an address. A network without IPv6 cannot tell, so that is a note, not a failure.
+  six=$(curl -6 -s -o /dev/null --max-time 8 -w '%{http_code}' "$U/" 2>/dev/null)
+  if [ "$six" = 200 ]; then say ok "the page answers over IPv6"
+  elif host "$host" 2>/dev/null | grep -q 'IPv6 address'; then say note "the name has an IPv6 address but it did not answer from here: no IPv6 on this network, or the firewall has lost its IPv6 rules"
   fi;;
 esac
 

@@ -328,9 +328,13 @@ engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also 
                 pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)
+minify.js       takes comments and spare white space out of the scripts and styles as the server
+                sends them; the files on disk stay as written, and there is no build step
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
                 per-address limits, security headers, tables saved across restarts
 deploy/         service unit, Caddy configuration, install script and Terraform for a public server
+test/minify.js  the minifier: the language's corners, every file the page loads, and the engine
+                tests run again against minified engines
 test/sim.js     rule checks and whole-game simulations
 test/room.js    a shared table when players leave or go quiet: replacement, turn limits, host hand-over
 test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage

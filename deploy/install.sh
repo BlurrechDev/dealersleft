@@ -14,7 +14,21 @@ REPO="${2:?usage: install.sh <domain> <git url>}"
 APP=/home/dealersleft/app
 
 apt-get update
-apt-get install -y nodejs caddy git curl unattended-upgrades
+apt-get install -y nodejs git curl gnupg unattended-upgrades debian-keyring debian-archive-keyring apt-transport-https
+
+# Caddy from its own package source (https://caddyserver.com/docs/install), not Ubuntu's, which stays
+# on the release it shipped with (2.6.2 of 2022 on Ubuntu 24.04) and gets few of the fixes since.
+# Its updates are taken automatically like Ubuntu's own; an update restarts Caddy, which browsers
+# ride out by reconnecting.
+if [ ! -s /etc/apt/sources.list.d/caddy-stable.list ]; then
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+  chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update
+fi
+echo 'Unattended-Upgrade::Origins-Pattern { "o=cloudsmith/caddy/stable"; };' > /etc/apt/apt.conf.d/52unattended-upgrades-caddy
+# (keep the Caddyfile already there if the package brings its own; this script writes it further down)
+DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold caddy
 
 # A little swap. A small machine has no slack: with this, a burst of memory use slows it down for
 # a moment instead of the kernel killing whatever is largest (which would be the game server).

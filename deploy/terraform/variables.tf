@@ -87,3 +87,15 @@ variable "ssh_public_key_path" {
   type        = string
   default     = ""
 }
+
+variable "dnssec" {
+  description = "Sign the zone's records (DNSSEC), so a resolver can tell a forged answer from a real one. Needs manage_dns. Creates a signing key in KMS, which costs about a dollar a month. Read the DNSSEC section of README.md before turning it on, and before ever turning it off."
+  type        = bool
+  default     = false
+}
+
+variable "dnssec_publish" {
+  description = "Second step of DNSSEC: publish the key's fingerprint (the DS record) at the registrar, which is what makes resolvers start checking. Only for a domain registered with Route 53 in this account. Turn it on a day or more after dnssec, once the signed zone has been seen to work."
+  type        = bool
+  default     = false
+}

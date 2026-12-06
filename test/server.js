@@ -44,6 +44,18 @@ async function main() {
     assert(res.headers.get('permissions-policy').includes('camera=()'));
     assert(html.includes(`property="og:image" content="${A}/og.png"`), 'the preview picture is a full address');
     assert(html.includes(`property="og:url" content="${A}/"`));
+    assert(html.includes(`rel="canonical" href="${A}/"`));
+    // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
+    // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
+    const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
+    assert.strictEqual(linked.length, 17, 'the style sheet, fifteen scripts and the icon each carry a fingerprint');
+    assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
+    const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
+    res = await fetch(`${A}/${name}?v=${v}`);
+    assert.strictEqual(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert((await res.text()).includes('use strict'));
+    assert.strictEqual((await fetch(`${A}/${name}?v=0123456789abcdef`)).headers.get('cache-control'), 'no-cache', 'a stale fingerprint is not kept');
+    assert.strictEqual((await fetch(`${A}/css/style.css?v=${linked.find((m) => m[1] === 'css/style.css')[2]}`)).headers.get('cache-control'), 'public, max-age=31536000, immutable');
 
     res = await fetch(A + '/og.png');
     assert.strictEqual(res.status, 200);
@@ -62,7 +74,11 @@ async function main() {
       assert.strictEqual(res.headers.get('vary'), 'Accept-Encoding');
       assert.strictEqual(res.headers.get('cache-control'), 'no-cache');
       assert(body.includes('use strict') && body.length > 50000, 'the whole script arrives, readable, as ' + coding);
-      if (coding !== 'identity') assert(Number(res.headers.get('content-length')) < body.length / 3, 'and much smaller on the wire as ' + coding);
+      // Without its comments and indentation, and with every line where it is in the file.
+      const written = require('fs').readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+      assert(!/^[ \t]|^\/\/|[ \t]$/m.test(body) && body.length < written.length * 0.85, 'minified');
+      assert.strictEqual(body.split('\n').length, written.split('\n').length, 'line for line');
+      if (coding !== 'identity') assert(Number(res.headers.get('content-length')) < body.length / 2.5, 'and much smaller on the wire as ' + coding);
       assert.strictEqual((await fetch(A + '/js/app.js', { headers: { 'Accept-Encoding': coding, 'If-None-Match': tag } })).status, 304);
       assert.strictEqual((await fetch(A + '/js/app.js', { headers: { 'Accept-Encoding': coding, 'If-None-Match': '"something-else"' } })).status, 200);
     }

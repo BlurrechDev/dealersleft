@@ -30,13 +30,32 @@ Things to do before, and after, putting Dealer's Left on the public internet.
 - [x] **Speed and strictness, 6 December 2026.** HTTP/3 now reaches the site: Caddy had offered
       it all along, but the firewall let only TCP through on 443 (UDP 443 opened, and in
       `terraform/main.tf`); a new connection gets the page in about 50 ms. BBR and no slow start
-      after idle on the instance (`install.sh`). Caddy no longer names itself. All of that is live.
-      In the code and live at the next deployment: a Content-Security-Policy starting from
+      after idle on the instance (`install.sh`). Caddy no longer names itself.
+      Deployed the same day with the rest (commit 4280beb): a Content-Security-Policy starting from
       `default-src 'none'` with Trusted Types, the cross-origin isolation headers, a
       Permissions-Policy, and posts from other sites refused. `deploy/check.sh` looks for HTTP/3
-      and the policy. Written but not applied: a CAA record naming Let's Encrypt and ZeroSSL as
-      the only authorities that may issue for the domain (`terraform apply` adds it). Left for
-      later: IPv6, DNSSEC, and moving Caddy from Ubuntu's 2.6.2 to Caddy's own current packages.
+      and the policy.
+- [x] **The rest of that list, 6 December 2026, all live.** A CAA record: only Let's Encrypt and
+      ZeroSSL may issue certificates for the domain. Caddy 2.11.9 from Caddy's own package
+      source in place of Ubuntu's 2.6.2 of 2022, with its updates taken automatically
+      (`install.sh` does the same on a new machine). IPv6: the instance is dual-stack, the three
+      web ports are open over IPv6 (SSH is not), and both names have AAAA records.
+- [ ] **DNSSEC.** Written in `terraform/main.tf` behind two switches, `dnssec` and
+      `dnssec_publish`, both off: [terraform/README.md](../deploy/terraform/README.md) says what
+      each does and how to back out. Not turned on: it needs a KMS key at about a dollar a month,
+      and once published it is slow to undo.
+- [x] **Page speed, 6 December 2026** (in the code; live at the next deployment). Measured on the
+      live site: 136 KB over the wire for the whole page, no layout shift, no long tasks, text
+      contrast and tap sizes pass. What an audit marks down was that every file was asked about
+      again on every visit. The page now names each file by its fingerprint
+      (`js/app.js?v=3f2a...`) and a file asked for by fingerprint is kept for a year, so a
+      returning visitor asks for the page and nothing else. Also a `main` landmark and a canonical
+      link. And the scripts and the style sheet are minified as the server reads them
+      (`minify.js`): comments and spare white space out, nothing renamed, every line where it was,
+      so there is still no build step and a browser's line numbers are the file's. The whole page
+      goes from 135 KB over the wire to 107 KB. `test/minify.js` runs the engines' own tests
+      against minified engines. `MINIFY=off` sends the files as written. Not done: joining the
+      fifteen scripts into one.
 - [ ] Delete the unused Lightsail key pair in the first AWS account (the one no longer used).
       It needs that account signed in: `aws login --profile dealersleft`.
 - [x] **Shared tables did not open on the live site** (found and fixed on the first day). Caddy's
