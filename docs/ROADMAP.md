@@ -1,6 +1,6 @@
 # Roadmap
 
-Things to do before, and after, putting Dealers Left on the public internet.
+Things to do before, and after, putting Dealer's Left on the public internet.
 
 ## Before launch
 
@@ -8,7 +8,7 @@ Things to do before, and after, putting Dealers Left on the public internet.
       link sits in the footer of the game list and shows once the server is given it as `TIP_URL`,
       which the deployment does. It links out rather than embedding the service's script, so the
       site stays free of third-party code and tracking. Seen on the live site on 6 December 2026.
-- [x] Register the domain. The site is called **Dealers Left** and `dealersleft.com` was registered
+- [x] Register the domain. The site is called **Dealer's Left** and `dealersleft.com` was registered
       through Route 53 on 6 December 2026, for a year with auto-renew on (it renews in December
       2027). It sits in the new AWS account made for the launch, not the first one tried.
 - [ ] **Cancel AWS Business Support on the other account** (owner's job, in that account's
@@ -17,8 +17,28 @@ Things to do before, and after, putting Dealers Left on the public internet.
 - [x] Deploy: live at `https://dealersleft.com` since 6 December 2026, on a 1 GB Lightsail
       instance in London made by Terraform ([DEPLOY.md](DEPLOY.md)). Checked on the day: the page
       and its redirects, the certificate, `/api/status`, a table made over the API, files arriving
-      compressed through Caddy, the service, Caddy, the watchdog timer and the swap file. Still to
-      do there: measure the processor under load, and set an alarm in the Lightsail console.
+      compressed through Caddy, the service, Caddy, the watchdog timer and the swap file. The
+      registrant's address for the domain has been verified (owner, 6 December 2026). Still to
+      do there: set an alarm in the Lightsail console.
+- [x] **Hardening, 6 December 2026.** `Strict-Transport-Security` for a year, live (Caddyfile;
+      `deploy/check.sh` now looks for it). The processor measured on the live instance with
+      `test/load/live.js`: about ten new visitors a second for ever, about a hundred while the
+      burst allowance lasts ([DEPLOY.md](DEPLOY.md), "A sudden crowd"). That measurement found
+      Ubuntu's Node spinning the processor after every look at a file (io_uring); fixed in
+      `server.js` and `dealersleft.service`, tested on the instance beside the live server, and
+      **not yet live**: it goes out with the next update.
+- [x] **Speed and strictness, 6 December 2026.** HTTP/3 now reaches the site: Caddy had offered
+      it all along, but the firewall let only TCP through on 443 (UDP 443 opened, and in
+      `terraform/main.tf`); a new connection gets the page in about 50 ms. BBR and no slow start
+      after idle on the instance (`install.sh`). Caddy no longer names itself. All of that is live.
+      In the code and live at the next deployment: a Content-Security-Policy starting from
+      `default-src 'none'` with Trusted Types, the cross-origin isolation headers, a
+      Permissions-Policy, and posts from other sites refused. `deploy/check.sh` looks for HTTP/3
+      and the policy. Written but not applied: a CAA record naming Let's Encrypt and ZeroSSL as
+      the only authorities that may issue for the domain (`terraform apply` adds it). Left for
+      later: IPv6, DNSSEC, and moving Caddy from Ubuntu's 2.6.2 to Caddy's own current packages.
+- [ ] Delete the unused Lightsail key pair in the first AWS account (the one no longer used).
+      It needs that account signed in: `aws login --profile dealersleft`.
 - [x] **Shared tables did not open on the live site** (found and fixed on the first day). Caddy's
       `encode gzip` compressed the event stream and held it back, so "Host a Table" made the table
       and the page never heard about it. Playing the computer was unaffected, and none of the
@@ -150,8 +170,10 @@ tried: real phones, and more than two people at once.
       each on their own cards, with a bar for each player's cards home (first to finish wins,
       else the most cards home, else whoever got there first). Tested in `test/sim.js` (rule checks with rigged
       shoes and deals, undo round trips, whole games by the computer) and played in a browser at
-      desktop and phone sizes. Left out: insurance, splitting twice, dragging cards. The
-      link-preview picture (`deploy/og.svg`, `og.png`) still names the first eight games.
+      desktop and phone sizes. Left out of Blackjack: insurance, splitting twice. Solitaire's cards
+      can be dragged as well as tapped (pointer events, so mouse and touch alike; tried with a
+      mouse and with made-up pointer events in a desktop browser, not yet with a finger on a
+      real phone). The link-preview picture (`deploy/og.svg`, `og.png`) names all ten games.
 - [x] Phone fixes, 6 Dec 2026, not yet deployed: the turn clock stays inside a name plate (on
       its own line on a phone); tiles and buttons take their hover colour only where there is a
       pointer that hovers, and a pressed colour on touch; in Shed the other players' cards are as
@@ -189,7 +211,15 @@ tried: real phones, and more than two people at once.
       `js/logo.js` (drawn inline, there with the first paint); the script that drew it is in the
       history, `design/logo-build.js` at commit 474477b. The favicon is the same pack without the name, drawn bolder (four thick
       cards, a heavier diamond) so it still reads at tab size. The link preview picture (`og.png`)
-      carries the logo too, lists all eight games, and is 102 KB where it was 678 KB.
+      carries the logo too, lists every game (ten since Blackjack and Solitaire), and is 100 KB
+      where it was 678 KB. LEFT was first spaced wide under DEALERS; since 6 December it is
+      closed up to the same spacing and set in a little from the left edge (owner's choice
+      from three), in `js/logo.js` and the preview picture alike. The same day the name gained its
+      apostrophe, Dealer's Left, in the logo and wherever the site says it. The domain, the
+      repository and the service keep `dealersleft`.
+- [x] **The list of games, five across.** Ten tiles sit 5 and 5 on a desktop (the page is 860
+      wide there). Where the count does not divide into even rows, the short last row is
+      centred: 4, 4 and 2 on a tablet. Two columns on a phone, as before.
 - [x] **One name per table.** Joining with a name somebody at the table already has is refused,
       and the player is asked for another; the same browser coming back is still let in, and a
       computer player in the lobby gives its name up to a person who wants it.
@@ -298,7 +328,7 @@ tried: real phones, and more than two people at once.
 ## Domain shortlist
 
 `dealersleft.com` was chosen from this list on 5 December 2026, and the site renamed from its
-working name, Card Table, to Dealers Left. The rest is kept for reference.
+working name, Card Table, to Dealer's Left. The rest is kept for reference.
 
 No registration record was found for these on 5 December 2026 (RDAP, or whois for country codes).
 That is not a guarantee they can be bought, prices were not checked, and no trademark search was done.

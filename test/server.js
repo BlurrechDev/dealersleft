@@ -34,13 +34,20 @@ async function main() {
     let res = await fetch(A + '/');
     const html = await res.text();
     assert.strictEqual(res.status, 200);
-    assert(res.headers.get('content-security-policy').includes("default-src 'self'"));
+    const csp = res.headers.get('content-security-policy');
+    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "require-trusted-types-for 'script'", 'trusted-types logo']) assert(csp.includes(rule), rule);
+    assert(!/unsafe|\*|https?:/.test(csp), 'nothing inline, nothing from elsewhere');
     assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.strictEqual(res.headers.get('x-frame-options'), 'DENY');
+    assert.strictEqual(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.strictEqual(res.headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert(res.headers.get('permissions-policy').includes('camera=()'));
     assert(html.includes(`property="og:image" content="${A}/og.png"`), 'the preview picture is a full address');
     assert(html.includes(`property="og:url" content="${A}/"`));
 
     res = await fetch(A + '/og.png');
     assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get('cross-origin-resource-policy'), 'cross-origin', 'a link preview may show the picture');
     assert.strictEqual(res.headers.get('content-type'), 'image/png');
     const stamp = res.headers.get('last-modified');
     await res.arrayBuffer();
@@ -71,7 +78,10 @@ async function main() {
     assert.strictEqual(info.tip, null, 'no tip link until one is configured');
     assert(Array.isArray(info.addresses));
 
-    const { code } = await (await post('/api/create', { gameId: 'pickup', options: { players: 2 } })).json();
+    // A page on another site cannot post here through a visitor's browser.
+    for (const from of ['cross-site', 'same-site']) assert.strictEqual((await post('/api/create', { gameId: 'pickup' }, { 'Sec-Fetch-Site': from })).status, 403, from);
+    assert.strictEqual((await post('/api/action', { room: 'ZZZZZZ', pid: 'x', action: { type: 'here' } }, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    const { code } = await (await post('/api/create', { gameId: 'pickup', options: { players: 2 } }, { 'Sec-Fetch-Site': 'same-origin' })).json();
     assert(/^[A-Z]{6}$/.test(code), 'six-letter table code: ' + code);
     const pid = 'testplayer0001';
     assert.strictEqual((await fetch(`${A}/api/events?room=${code}&pid=${pid}`)).status, 403, 'no updates before joining');

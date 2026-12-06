@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dealers Left server: serves the page and hosts shared tables. No dependencies.
+// Dealer's Left server: serves the page and hosts shared tables. No dependencies.
 //   node server.js            then open the printed address; share the LAN one with other players.
 // Updates go out over Server-Sent Events, moves come in as small JSON POSTs.
 //
@@ -41,10 +41,22 @@ const LIMITS_ON = process.env.RATE_LIMIT !== 'off';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
 const STATIC = /^\/(?:index\.html|favicon\.svg|og\.png|robots\.txt|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
+// What the page may do, sent with every answer. Everything it loads is its own: no third-party scripts,
+// styles, fonts or frames, nothing inline, and nothing not named here. Trusted Types: the page may only
+// write markup as text through its one named policy (the logo, in js/app.js).
+const CSP = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "connect-src 'self'",
+  "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
+  "require-trusted-types-for 'script'", 'trusted-types logo',
+].join('; ');
 const SECURE = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
-  // Everything the page loads is its own: no third-party scripts, styles, fonts or frames.
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': CSP,
+  // A window this page opens, or one that opened it, gets no handle on it; other sites cannot load its
+  // files or its answers into their pages (the pictures are the exception: see sendFile).
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
+  // Things a card table never asks for, switched off for the page and anything it might ever embed.
+  'Permissions-Policy': 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), usb=()',
 };
 
 const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), open, quiet, created, used }
@@ -299,6 +311,10 @@ function findRoom(res, addr, code) {
 
 async function api(req, res, url) {
   const addr = addressOf(req);
+  // A page on another site must not be able to make a visitor's browser post here. Browsers say where a
+  // request came from; one that says nothing (an old browser, a script, a test) is taken as before.
+  const from = req.headers['sec-fetch-site'];
+  if (req.method === 'POST' && from && from !== 'same-origin' && from !== 'none') return send(res, 403, { error: 'Not from this site' });
   if (url.pathname === '/api/info') {
     if (!allow('page', addr)) return slowDown(res);
     // On a public site the machine's own network addresses are nobody's business.
@@ -414,6 +430,7 @@ function keepFile(rel, stat, raw) {
   const f = {
     at: Date.now(), mtime: stat.mtimeMs, size: stat.size, squash: SQUASH.test(rel),
     type: TYPES[path.extname(rel)] || 'application/octet-stream',
+    shared: KEEP.test(rel),
     cache: KEEP.test(rel) ? 'public, max-age=86400' : 'no-cache', // the rest: ask each time, download only what changed
     stamp: stat.mtime.toUTCString(), body: null, pages: new Map(),
   };
@@ -429,11 +446,15 @@ function fileFor(rel) {
   let job = checking.get(rel);
   if (job) return job;
   const file = path.join(ROOT, rel);
-  job = fs.promises.stat(file).then((stat) => {
-    if (!stat.isFile()) return null;
-    if (f && f.mtime === stat.mtimeMs && f.size === stat.size) { f.at = Date.now(); return f; }
-    return fs.promises.readFile(file).then((raw) => keepFile(rel, stat, raw));
-  }).catch(() => { files.delete(rel); return null; }).finally(() => checking.delete(rel));
+  // The look is a plain blocking call, on purpose. It takes microseconds, and on Linux the
+  // asynchronous kind can cost a thousand times that: libuv hands it to io_uring, whose polling
+  // thread then spins for 10 ms. Measured on the live server at a quarter of a core, for nothing.
+  let stat;
+  try { stat = fs.statSync(file); } catch (e) { files.delete(rel); return Promise.resolve(null); }
+  if (!stat.isFile()) return Promise.resolve(null);
+  if (f && f.mtime === stat.mtimeMs && f.size === stat.size) { f.at = Date.now(); return Promise.resolve(f); }
+  job = fs.promises.readFile(file).then((raw) => keepFile(rel, stat, raw))
+    .catch(() => { files.delete(rel); return null; }).finally(() => checking.delete(rel));
   checking.set(rel, job);
   return job;
 }
@@ -469,6 +490,7 @@ function sendFile(req, res, f, body) {
   const tag = `"${body.tag}${coding ? '-' + coding : ''}"`;
   const headers = Object.assign({ 'Content-Type': f.type, 'Cache-Control': f.cache, ETag: tag }, SECURE);
   if (f.squash) headers.Vary = 'Accept-Encoding';
+  if (f.shared) headers['Cross-Origin-Resource-Policy'] = 'cross-origin'; // a link preview shows the picture on somebody else's page
   const page = body !== f.body;
   if (!page) headers['Last-Modified'] = f.stamp; // (the page differs by address, so it goes by its tag alone)
   // Browsers ask again each time but only download a file that has changed.
@@ -531,7 +553,7 @@ if (TRUST_PROXY) { server.keepAliveTimeout = 130 * 1000; server.headersTimeout =
 
 server.listen(PORT, HOST, () => {
   const port = server.address().port;
-  console.log('\n  Dealers Left is running\n');
+  console.log("\n  Dealer's Left is running\n");
   console.log(`  This computer:   http://localhost:${port}`);
   console.log(`  Results kept in: ${results.saving ? results.file : 'memory only (nowhere to save them)'}`);
   if (restored) console.log(`  Tables restored: ${restored}`);

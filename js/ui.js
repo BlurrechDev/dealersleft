@@ -1453,6 +1453,100 @@
     return h('span', { class: 'stimer', 'data-from': from }, upText(performance.now() - from));
   }
 
+  // Dragging. One drag at a time, kept outside the drawing of the table: a race redraws the board
+  // whenever anybody moves, and the cards in the hand have to outlast that. A press that does not
+  // move is left alone, so a tap still works as it always did.
+  let solDrag = null, solQuiet = 0, solQuietSet = false;
+  function solDragClear(d) {
+    clearTimeout(d.kill);
+    for (const t of [window, d.src]) { t.removeEventListener('pointermove', d.move); t.removeEventListener('pointerup', d.up); t.removeEventListener('pointercancel', d.up); }
+    window.removeEventListener('blur', d.up);
+    if (d.ghost) d.ghost.remove();
+    document.documentElement.classList.remove('sdragging');
+    if (solDrag === d) solDrag = null;
+  }
+  // d: { from, count, card (the top card of what is lifted), places, send, redraw, forget }
+  function solDragStart(e, d) {
+    if (solDrag || e.button > 0 || e.isPrimary === false) return;
+    if (!solQuietSet) { solQuietSet = true; window.addEventListener('click', (ev) => { if (performance.now() < solQuiet) { ev.stopPropagation(); ev.preventDefault(); } }, true); } // the click that ends a drag is not a tap
+    solDrag = d;
+    Object.assign(d, { src: e.currentTarget, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, over: null, ghost: null, last: null });
+    const board = () => document.querySelector('.sol:not(.sdrag)');
+    const home = (b) => b.querySelector(`.fnd[data-suit="${d.card[1]}"]`);
+    // Where the cards in the hand would land: the allowed place their top card covers most of.
+    // Anywhere below a column counts as that column.
+    const dropAt = () => {
+      const b = board();
+      if (!b || !d.ghost.firstChild) return null;
+      const c = d.ghost.firstChild.getBoundingClientRect(), floor = b.getBoundingClientRect().bottom;
+      let best = null, most = c.width * c.height * 0.12;
+      const spots = [...b.querySelectorAll('.scol[data-drop]')].filter((el) => d.places.includes(el.dataset.drop)).map((el) => [el, el, floor]);
+      if (d.places.includes('f')) for (const el of b.querySelectorAll('.fnd')) spots.push([el, home(b), 0]); // any of the four: the card knows its own
+      for (const [el, target, low] of spots) {
+        const r = el.getBoundingClientRect();
+        const w = Math.min(c.right, r.right) - Math.max(c.left, r.left), t = Math.min(c.bottom, Math.max(r.bottom, low)) - Math.max(c.top, r.top);
+        if (w > 0 && t > 0 && w * t > most) { most = w * t; best = target; }
+      }
+      return best;
+    };
+    const lift = () => {
+      const b = board();
+      const cards = b ? [...b.querySelectorAll(`[data-from="${d.from}"]`)].filter((c) => +c.dataset.count <= d.count) : [];
+      if (!cards.length) return false;
+      const r0 = cards[0].getBoundingClientRect();
+      d.cards = cards.map((c) => c.dataset.card);
+      d.ghost = h('div', { class: 'sol sdrag', style: { left: r0.left + 'px', top: r0.top + 'px', '--sw': b.style.getPropertyValue('--sw') } });
+      for (const c of cards) {
+        const k = c.cloneNode(true), r = c.getBoundingClientRect();
+        k.classList.remove('sel', 'ok', 'enter', 'lifted');
+        k.style.left = (r.left - r0.left) + 'px'; k.style.top = (r.top - r0.top) + 'px';
+        d.ghost.append(k);
+      }
+      document.body.append(d.ghost);
+      document.documentElement.classList.add('sdragging');
+      d.on = true;
+      // Mark the board as it stands, without redrawing it: a redraw would take away the card under the finger.
+      d.forget();
+      for (const el of b.querySelectorAll('.sel, .ok, .place')) el.classList.remove('sel', 'ok', 'place');
+      for (const c of cards) c.classList.add('lifted');
+      for (const el of b.querySelectorAll('.scol[data-drop]')) {
+        if (!d.places.includes(el.dataset.drop)) continue;
+        el.classList.add('place');
+        const top = el.querySelector('[data-count="1"]'); if (top) top.classList.add('ok');
+      }
+      if (d.places.includes('f') && home(b)) home(b).classList.add('place');
+      return true;
+    };
+    d.move = (ev) => {
+      if (solDrag !== d || d.done || ev.pointerId !== d.id || ev === d.last) return;
+      d.last = ev;
+      if (!d.on && (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 7 || !lift())) return;
+      d.ghost.style.transform = `translate(${ev.clientX - d.x0}px, ${ev.clientY - d.y0}px)`;
+      const el = dropAt();
+      if (el !== d.over) { if (d.over) d.over.classList.remove('over'); if (el) el.classList.add('over'); d.over = el; }
+    };
+    d.up = (ev) => {
+      if (solDrag !== d || d.done || (ev.pointerId != null && ev.pointerId !== d.id)) return;
+      if (!d.on) return solDragClear(d); // it never moved: a tap, and the click does the work
+      d.done = true;
+      solQuiet = performance.now() + 400;
+      const el = ev.type === 'pointerup' ? dropAt() : null;
+      if (el) {
+        // The cards stay where they were let go until the table is drawn again with them in place.
+        d.dropped = true;
+        d.kill = setTimeout(() => { solDragClear(d); d.redraw(); }, 1500);
+        d.send({ type: 'move', from: d.from, to: el.classList.contains('fnd') ? 'f' : el.dataset.drop, count: d.count });
+      } else {
+        // Nowhere to go: back where they came from.
+        d.ghost.style.transition = 'transform .16s ease-out';
+        d.ghost.style.transform = 'translate(0, 0)';
+        d.kill = setTimeout(() => { solDragClear(d); d.redraw(); }, 170);
+      }
+    };
+    for (const t of [window, d.src]) { t.addEventListener('pointermove', d.move); t.addEventListener('pointerup', d.up); t.addEventListener('pointercancel', d.up); }
+    window.addEventListener('blur', d.up);
+  }
+
   function solitaireUI(T) {
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
@@ -1496,9 +1590,21 @@
       waste: g.waste, stock: Array(g.stock).fill(null),
     };
     const send = (a) => { ui.sol = null; ui.solQuit = false; ctx.act(a); };
-    let sel = live && ui.sol ? ui.sol : null;
-    let places = sel ? S.targets(ps, sel.from, sel.count) : [];
+    // Cards let go on a place stay in the hand until this drawing, which shows them where they went.
+    const landed = solDrag && solDrag.dropped ? solDrag.cards : [];
+    if (solDrag && (solDrag.dropped || !live)) solDragClear(solDrag);
+    // A card arriving somewhere new grows into place, unless it was carried there by hand.
+    const fresh = (key, card) => (T.isNew(key) && !landed.includes(card) ? 'enter' : '');
+    const drag = solDrag && solDrag.on ? solDrag : null;
+    let sel = live && ui.sol && !drag ? ui.sol : null;
+    let places = sel ? S.targets(ps, sel.from, sel.count) : drag ? drag.places : [];
     if (sel && !places.length) { sel = ui.sol = null; places = []; }
+    const lifted = (from, count) => (drag && drag.from === from && count <= drag.count ? 'lifted ' : '');
+    // A card that can be picked up: pressing and moving drags it, with whatever lies on it.
+    const grip = (ce, from, count, card) => {
+      ce.dataset.from = from; ce.dataset.count = count;
+      ce.addEventListener('pointerdown', (e) => solDragStart(e, { from, count, card, places: S.targets(ps, from, count), send, redraw: ctx.rerender, forget: () => { ui.sol = null; } }));
+    };
     // A tap sends a card where it can go: home if it can, or to the one column that takes it. With
     // more than one column to choose from the card is lifted and the columns light up; tapping one
     // sends it there, and tapping the card again sends it to the first.
@@ -1518,12 +1624,12 @@
     const cw = Math.floor(Math.min(96, (W - 2 * pad - 6 * gap) / 7)), ch = Math.round(cw * 1.4);
     const room = sizes.h - 44 - 104 - (ch + 12) - 2 * pad - 4 - (racing ? 48 : 0); // under the bar, the race and the top row, above the dock
     const colEl = (col, c) => {
-      const from = 't' + c, isPlace = sel && places.includes(from);
+      const from = 't' + c, isPlace = (sel || drag) && places.includes(from);
       let downStep = Math.round(ch * 0.14), upStep = Math.round(ch * 0.3);
       const tall = () => ch + col.down * downStep + Math.max(0, col.up.length - 1) * upStep;
       if (tall() > room && col.up.length > 1) upStep = Math.max(Math.round(ch * 0.17), Math.floor((room - ch - col.down * downStep) / (col.up.length - 1)));
       if (tall() > room && col.down) downStep = Math.max(3, Math.floor((room - ch - Math.max(0, col.up.length - 1) * upStep) / col.down));
-      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), style: { height: Math.max(ch, tall()) + 'px' } });
+      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: Math.max(ch, tall()) + 'px' } });
       if (!col.down && !col.up.length) {
         const slot = h('div', { class: 'card slot' });
         if (live) slot.addEventListener('click', () => tap(from, 0));
@@ -1533,10 +1639,10 @@
       let y = 0;
       for (let i = 0; i < col.down; i++) { const back = cardEl(null); back.style.top = y + 'px'; el.append(back); y += downStep; }
       col.up.forEach((card, j) => {
-        const count = col.up.length - j, lifted = sel && sel.from === from && count <= sel.count;
-        const ce = cardEl(card, (lifted ? 'sel ' : '') + (isPlace && count === 1 ? 'ok ' : '') + (T.isNew(`sol${g.deal}${card}${from}`) ? 'enter' : ''));
+        const count = col.up.length - j, chosen = sel && sel.from === from && count <= sel.count;
+        const ce = cardEl(card, (chosen ? 'sel ' : '') + lifted(from, count) + (isPlace && count === 1 ? 'ok ' : '') + fresh(`sol${g.deal}${card}${from}`, card));
         ce.style.top = y + 'px';
-        if (live) ce.addEventListener('click', () => tap(from, count));
+        if (live) { ce.addEventListener('click', () => tap(from, count)); grip(ce, from, count, card); }
         el.append(ce);
         y += upStep;
       });
@@ -1549,15 +1655,16 @@
     const shown = g.draw === 3 ? g.waste : g.waste.slice(-1);
     const waste = h('div', { class: 'spot waste' }, shown.length ? shown.map((card, i) => {
       const topCard = i === shown.length - 1;
-      const ce = cardEl(card, (sel && sel.from === 'waste' && topCard ? 'sel ' : '') + (T.isNew(`solw${g.deal}${card}`) ? 'enter' : ''));
-      if (live && topCard) ce.addEventListener('click', () => tap('waste', 1));
+      const ce = cardEl(card, (sel && sel.from === 'waste' && topCard ? 'sel ' : '') + (topCard ? lifted('waste', 1) : '') + fresh(`solw${g.deal}${card}`, card));
+      if (live && topCard) { ce.addEventListener('click', () => tap('waste', 1)); grip(ce, 'waste', 1, card); }
       return ce;
     }) : h('div', { class: 'card slot' }));
     const homes = g.found.map((f) => {
       const from = 'f' + f.suit;
-      const el = h('div', { class: 'spot fnd' }, f.top ? cardEl(f.top, (sel && sel.from === from ? 'sel ' : '') + (T.isNew(`solf${g.deal}${f.top}`) ? 'enter' : ''))
-        : h('div', { class: 'card slot suit' }, SYM[f.suit]));
+      const top = f.top ? cardEl(f.top, (sel && sel.from === from ? 'sel ' : '') + lifted(from, 1) + fresh(`solf${g.deal}${f.top}`, f.top)) : null;
+      const el = h('div', { class: 'spot fnd' + (drag && drag.count === 1 && drag.card[1] === f.suit && places.includes('f') ? ' place' : ''), 'data-suit': f.suit }, top || h('div', { class: 'card slot suit' }, SYM[f.suit]));
       if (live) el.addEventListener('click', () => tap(from, f.top ? 1 : 0));
+      if (live && top) grip(top, from, 1, f.top);
       return el;
     });
     out.felt.push(h('div', { class: 'sol' + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } },

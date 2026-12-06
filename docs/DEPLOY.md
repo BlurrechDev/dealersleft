@@ -42,7 +42,8 @@ does steps 2 to 6 with Terraform instead of by hand: see its README. This is how
 
 1. **Domain.** Register it (Route 53, or any registrar) and create a hosted zone.
 2. **Instance.** Create the Lightsail instance (Ubuntu LTS), attach a static IP, and open ports 80
-   and 443 in its firewall. Leave 22 closed to the world and use Lightsail's browser SSH, or restrict
+   and 443 in its firewall: 443 for both TCP and UDP. HTTP/3 runs over UDP, and Caddy offers it
+   whether or not the firewall lets it through. Leave 22 closed to the world and use Lightsail's browser SSH, or restrict
    it to your IP.
 3. **DNS.** Point `A` records for the domain and `www` at the static IP.
 4. **Install.** Push this repository somewhere the instance can clone it, then on the instance:
@@ -75,6 +76,20 @@ does steps 2 to 6 with Terraform instead of by hand: see its README. This is how
    has no `encode` line on purpose. Caddy's compression holds an event stream back, so a shared
    table is made but never appears in the page; this broke every shared table on the first day
    live. The site's own server already sends its files compressed, so nothing is lost.
+   The Caddyfile also sends `Strict-Transport-Security` for a year, so a browser that has been
+   once goes straight to HTTPS afterwards. It covers the site's name and `www` only, with no
+   `includeSubDomains` and no `preload`: both are hard to take back.
+   Caddy speaks HTTP/1.1, HTTP/2 and HTTP/3 with no configuration; `deploy/check.sh` confirms
+   that UDP 443 answers. `header -Server` stops it naming itself in every answer.
+   `install.sh` also sets two kernel options: BBR for congestion control, which keeps its speed
+   on a phone's patchy connection, and no slow start after a quiet spell, so a table that has
+   been waiting for a move answers at full speed.
+   The site's own server sends the rest of the headers (`SECURE` in `server.js`): a
+   Content-Security-Policy that allows the page's own files and nothing else, nothing inline, and
+   Trusted Types, so the page can write markup as text only through its one named policy (the
+   logo); `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy`; a `Permissions-Policy`
+   switching off what a card table never uses; and it refuses a post that a browser says came
+   from another site.
 
 7. **Updates.** Run `install.sh` again with the same arguments. Tables in play carry on after the
    restart and recorded results are not affected: see the next two sections.
@@ -192,11 +207,22 @@ The scripts that measured it are in `test/load/`; `npm run load` runs them all a
 
 What this does not cover, and is still a single machine's worth of risk:
 
-- **The processor.** Small Lightsail plans may only use a fraction of a core for long; a burst
-  allowance covers spikes and then runs out. TLS for every new visitor is Caddy's work and was not
-  measured. This is the most likely limit, and the reason the plan chosen is the 1 GB one
-  (`micro_3_0`), not the smallest: more memory, and a larger sustained share of the processor.
-  It is still to be measured on the live instance.
+- **The processor.** Measured on the live instance on 6 December 2026 with
+  `test/load/live.js`, from one address and so inside one address's allowance (the figures are in
+  `test/load/README.md`). The plan (`micro_3_0`, two cores) may use a tenth of its processor
+  for as long as it likes: 200 ms of processor time in every second. Above that it spends a
+  burst allowance, which holds about two and a half hours of flat-out work when full and
+  refills at that same tenth. A new visitor costs about 20 ms: 1.5 ms for Caddy's TLS handshake
+  and about 1 ms for each of the page's 18 files (Caddy 0.7 ms, the server 0.3 ms). So about
+  ten new visitors a second can be served for ever, and about a hundred a second while the
+  burst allowance lasts. 200 new connections a second were answered in 55 ms each with nothing
+  dropped and more than four fifths of the processor idle.
+- **io_uring, found by that measurement.** Ubuntu's Node (libuv 1.48) does asynchronous file
+  work through io_uring with a polling thread that spins for 10 ms after every call. The server
+  looked at each file on disk once a second that way, so any steady traffic cost a quarter of
+  a core for nothing: more than the tenth the plan allows for long. The look is now a plain
+  blocking call, and `dealersleft.service` sets `UV_USE_IO_URING=0`. On the instance that took
+  20 file checks and 20 requests for missing files from 290 ms of processor to 60 ms.
 - **The size is settled before the first `terraform apply`.** Changing `bundle_id` afterwards
   replaces the instance, and with it the recorded results (see the Terraform README).
 - **One machine.** No second copy, no CDN. An alarm on the instance's CPU and status checks

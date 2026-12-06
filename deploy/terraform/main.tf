@@ -1,4 +1,4 @@
-# Dealers Left on AWS: one small Lightsail instance with a fixed address, a firewall that lets in
+# Dealer's Left on AWS: one small Lightsail instance with a fixed address, a firewall that lets in
 # web traffic only, and (optionally) the DNS records. Caddy on the instance handles HTTPS.
 
 locals {
@@ -77,6 +77,14 @@ resource "aws_lightsail_instance_public_ports" "app" {
     cidrs     = ["0.0.0.0/0"]
   }
 
+  # HTTP/3 runs over UDP. Caddy offers it by default; without this it is offered and never reached.
+  port_info {
+    protocol  = "udp"
+    from_port = 443
+    to_port   = 443
+    cidrs     = ["0.0.0.0/0"]
+  }
+
   # SSH only for the addresses named in ssh_cidrs (plus Lightsail's own browser terminal).
   # With none named, the port is not opened at all.
   dynamic "port_info" {
@@ -115,6 +123,17 @@ resource "aws_route53_record" "apex" {
   type    = "A"
   ttl     = 300
   records = [aws_lightsail_static_ip.app.ip_address]
+}
+
+# Who may issue a certificate for the name: Let's Encrypt, which Caddy uses, and ZeroSSL (run by
+# Sectigo), which Caddy falls back to. Any other authority asked for one must refuse. No wildcards.
+resource "aws_route53_record" "caa" {
+  count   = var.manage_dns ? 1 : 0
+  zone_id = local.zone_id
+  name    = var.domain
+  type    = "CAA"
+  ttl     = 300
+  records = ["0 issue \"letsencrypt.org\"", "0 issue \"sectigo.com\"", "0 issuewild \";\""]
 }
 
 resource "aws_route53_record" "www" {

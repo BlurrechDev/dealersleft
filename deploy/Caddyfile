@@ -1,5 +1,10 @@
 # /etc/caddy/Caddyfile  (replace example.com with the domain)
 example.com {
+	# A browser that has been here once comes back over HTTPS only, for a year, without first asking
+	# over plain HTTP. Just this name and www: no includeSubDomains and no preload, which are hard to undo.
+	header Strict-Transport-Security "max-age=31536000"
+	# Do not announce which server software this is.
+	header -Server
 	# No "encode" here, on purpose. The site's own server sends its files already compressed, and
 	# Caddy's compression holds an event stream back: a table is made but never appears in the page.
 	reverse_proxy 127.0.0.1:8377 {
@@ -10,5 +15,7 @@ example.com {
 
 # Send the www name to the bare one.
 www.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+	header -Server
 	redir https://example.com{uri} permanent
 }

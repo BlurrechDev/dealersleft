@@ -234,7 +234,7 @@
     solitaire: [
       'Move all 52 cards to the four foundations at the top right, each suit built up in order from its Ace to its King.',
       'On the seven columns, cards are built downwards in alternating colours: a red 6 on a black 7. A face-up run can be moved together. Only a King, or a run starting with one, can fill an empty column.',
-      'Tap a card to send it where it can go. If it has more than one place to go, the places light up: tap the one you want. Tap the stock to turn cards from it; when it runs out, tap it again to go through the waste once more.',
+      'Tap a card to send it where it can go. If it has more than one place to go, the places light up: tap the one you want. Or drag a card, with whatever lies on it, to where you want it: the places it can go light up as you lift it. Tap the stock to turn cards from it; when it runs out, tap it again to go through the waste once more.',
       'Undo takes back one move at a time. When every card is face up and the stock is used up, Finish plays out the rest.',
       'A game for one is kept on this device as you play: leave it and it is there to resume from the Solitaire page.',
       'With two to four players it is a race. Everyone is dealt the same cards and plays their own; the bars along the top show how many cards each player has home. The first to get all 52 home wins. If nobody does, the most cards home wins, as soon as everyone else has stopped; level on cards, whoever got there first.',
@@ -485,7 +485,7 @@
   const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // A link is only worth sending with a result from a public site: a home-network address goes nowhere for other people.
   const siteLink = () => (location.protocol.startsWith('http') && !onLan() ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '');
-  const toSheet = (item) => navigator.share({ title: 'Dealers Left', text: item.text, url: item.url || undefined });
+  const toSheet = (item) => navigator.share({ title: "Dealer's Left", text: item.text, url: item.url || undefined });
   function share(text, more) {
     const item = Object.assign({ text, url: siteLink(), heading: 'Share Your Result', what: 'Result' }, more);
     const panel = () => { app.ui.sharing = item; render(); };
@@ -513,7 +513,7 @@
           url ? out('Telegram', `https://t.me/share/url?url=${enc(url)}&text=${enc(text)}`) : null,
           item.link ? h('a', { class: 'btn small', href: `sms:?&body=${enc(full)}` }, 'Text Message') : out('X', `https://twitter.com/intent/tweet?text=${enc(full)}`),
           url && !item.link ? out('Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`) : null,
-          h('a', { class: 'btn small', href: `mailto:?subject=${enc('Dealers Left')}&body=${enc(full)}` }, 'Email')),
+          h('a', { class: 'btn small', href: `mailto:?subject=${enc("Dealer's Left")}&body=${enc(full)}` }, 'Email')),
         h('div', { class: 'cta' }, button('Close', close, 'big'))));
   }
   const send = (action) => app.conn.send(action).catch(fail);
@@ -707,9 +707,19 @@
       h('input', { type: 'text', name: 'player', maxLength: 16, value: app.name, placeholder: 'Player', autocomplete: 'nickname', oninput: (e) => { app.name = e.target.value; } }));
   }
 
+  // The logo is the one piece of markup the page writes as text. The server's policy turns on Trusted
+  // Types, so where the browser has them it goes through this named policy, which hands back the logo
+  // and nothing else whatever it is given.
+  let logoPolicy = null;
+  function logoMarkup() {
+    if (!window.trustedTypes || !window.trustedTypes.createPolicy) return CT.logo.svg;
+    logoPolicy = logoPolicy || window.trustedTypes.createPolicy('logo', { createHTML: () => CT.logo.svg });
+    return logoPolicy.createHTML('');
+  }
+
   function brand() {
     // The logo is the heading: its drawing carries the name for screen readers.
-    return h('div', { class: 'brand' }, h('h1', { innerHTML: CT.logo.svg }));
+    return h('div', { class: 'brand' }, h('h1', { innerHTML: logoMarkup() }));
   }
 
   function roomList(rooms, emptyText) {
@@ -756,20 +766,25 @@
         h('button', { class: 'btn', type: 'submit' }, 'Join Table')));
   }
 
-  // As many columns as fit, but with the rows kept even: four games sit 2 by 2 rather than 3 and 1.
+  // As many columns as fit, up to five, with the rows kept even where the count allows: four games
+  // sit 2 by 2 rather than 3 and 1, ten sit 5 and 5. Where it does not divide, the short last row
+  // is centred (see homeScreen).
+  const HOME_WIDTH = 860; // .home.wide in the stylesheet
   function gridColumns(count) {
-    const width = Math.min(window.innerWidth, 680) - 28;
-    const fit = Math.max(1, Math.min(4, Math.floor((width + 12) / 162)));
+    const width = Math.min(window.innerWidth, HOME_WIDTH) - 28;
+    const fit = Math.max(1, Math.min(5, Math.floor((width + 12) / 162)));
     return Math.ceil(count / Math.ceil(count / fit));
   }
 
   // Step one: nothing but the games. Adding a game is one more card here.
   function homeScreen() {
-    return h('div', { class: 'screen home' },
+    // Each tile takes two of the grid's tracks, so a short last row can start half a tile in and sit centred.
+    const count = GAME_LIST.length, cols = gridColumns(count), over = count % cols;
+    return h('div', { class: 'screen home wide' },
       brand(),
-      h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${gridColumns(GAME_LIST.length)}, 1fr)` } }, GAME_LIST.map((g) => {
+      h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${cols * 2}, 1fr)` } }, GAME_LIST.map((g, i) => {
         const open = app.rooms.filter((r) => r.gameId === g.id).length;
-        return h('button', { type: 'button', class: 'gamecard g-' + g.id, onclick: () => nav('game', g.id) },
+        return h('button', { type: 'button', class: 'gamecard g-' + g.id, style: over && i === count - over ? { gridColumn: `${cols - over + 1} / span 2` } : null, onclick: () => nav('game', g.id) },
           h('span', { class: 'logo', 'aria-hidden': 'true' }, g.cards.map((c, i) => UI.cardEl(c, 'l' + (i + 1)))),
           h('b', null, g.name), h('small', null, g.blurb),
           open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null);
@@ -790,10 +805,10 @@
       h('header', { class: 'bar' },
         h('button', { class: 'icon', type: 'button', 'aria-label': 'All Games', onclick: () => nav('home') }, '‹'),
         h('div', { class: 'title' }, 'About and Privacy')),
-      sheet('About Dealers Left',
+      sheet("About Dealer's Left",
         h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
-        h('p', null, 'The code is open: ', out('Dealers Left on GitHub', SOURCE_URL), '.'),
-        app.server && app.server.tip ? [h('p', null, 'I make Dealers Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation.'), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
+        h('p', null, 'The code is open: ', out("Dealer's Left on GitHub", SOURCE_URL), '.'),
+        app.server && app.server.tip ? [h('p', null, "I make Dealer's Left in my spare time, and it will stay free, with no adverts. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation."), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
       sheet('What the Site Does Not Do',
         list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
       sheet('What the Server Keeps',
@@ -991,7 +1006,7 @@
         h('div', { class: 'share' },
           h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
           button('Copy Link', () => copyText(url, 'Link Copied'), 'small'),
-          button('Share Link', () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealers Left (code ${v.code}):`), 'small')),
+          button('Share Link', () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer's Left (code ${v.code}):`), 'small')),
         h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
         h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more players finishes, the names and scores are shown to everyone on the Results page.'

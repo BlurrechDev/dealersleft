@@ -16,6 +16,30 @@ case "$status" in *'"ok":true'*) say ok "status: $status";; *) say FAILED "no st
 enc=$(curl -sI --max-time 10 -H "$BROWSER" "$U/js/ui.js" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-encoding"{print $2}')
 [ -n "$enc" ] && say ok "files arrive compressed ($enc)" || say FAILED "files arrive uncompressed"
 
+case "$U" in https://*)
+  hsts=$(curl -sI --max-time 10 "$U/" | tr -d '\r' | awk -F': ' 'tolower($1)=="strict-transport-security"{print $2}')
+  [ -n "$hsts" ] && say ok "browsers are told to keep to HTTPS ($hsts)" || say FAILED "no Strict-Transport-Security header: is the 'header' line in the Caddyfile?"
+  # HTTP/3 runs over UDP, which a firewall can close while everything else works: the site then offers
+  # it and no browser ever gets it. This sends the first packet of a connection and waits for any answer.
+  host="${U#https://}"; host="${host%%[:/]*}"
+  if command -v python3 >/dev/null; then
+    h3=$(python3 - "$host" <<'PY'
+import os, socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(4)
+p = bytes([0xc0]) + bytes.fromhex('1a2a3a4a') + bytes([8]) + os.urandom(8) + bytes([8]) + os.urandom(8)
+try:
+    s.sendto(p + bytes(1200 - len(p)), (socket.gethostbyname(sys.argv[1]), 443)); s.recvfrom(2048); print('yes')
+except Exception:
+    print('no')
+PY
+)
+    [ "$h3" = yes ] && say ok "HTTP/3 is reachable (UDP 443 answers)" || say FAILED "nothing answers on UDP 443: HTTP/3 is offered but cannot be reached (is UDP 443 open in the firewall?)"
+  fi;;
+esac
+
+csp=$(curl -sI --max-time 10 "$U/" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-security-policy"{print $2}')
+case "$csp" in *"default-src 'none'"*"require-trusted-types-for"*) say ok "the page's policy allows only its own files";; *) say FAILED "the page's policy is missing or loose: ${csp:-none}";; esac
+
 table=$(curl -s --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"gameId":"hearts","options":{},"public":false}' "$U/api/create" | grep -o '[A-Z]\{6\}' | head -1)
 if [ -z "$table" ]; then say FAILED "could not make a table"; else
   pid="check$(date +%s)abcdef"

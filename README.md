@@ -1,4 +1,4 @@
-# Dealers Left
+# Dealer's Left
 
 Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
@@ -259,7 +259,9 @@ fills an empty column.
 
 - **Moving.** Tap a card and it goes where it can: home to a foundation first, otherwise to the
   one column that will take it. With more than one place to go, the places light up and the
-  next tap chooses. A face-up run moves together. Cards are not dragged.
+  next tap chooses. A face-up run moves together. Cards can be dragged too, by mouse or finger:
+  the places a card can go light up as it is lifted, anywhere under a column counts as that
+  column, and a card let go anywhere else goes back.
 - **The stock** turns one card at a time or three, and can be gone through without limit, three
   times, or once.
 - **Undo** takes back one move at a time (the last 400). **Finish** appears when every card is

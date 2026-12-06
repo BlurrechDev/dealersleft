@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up Dealers Left on a fresh Ubuntu machine: Node, Caddy, a service user, the service itself.
+# Sets up Dealer's Left on a fresh Ubuntu machine: Node, Caddy, a service user, the service itself.
 # Not yet run against a real server. Read it before running it.
 #
 #   sudo ./install.sh example.com https://github.com/you/dealersleft.git
@@ -24,9 +24,18 @@ if ! swapon --show | grep -q .; then
   mkswap /swapfile
   swapon /swapfile
   grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  echo 'vm.swappiness=10' > /etc/sysctl.d/60-dealersleft.conf
-  sysctl -p /etc/sysctl.d/60-dealersleft.conf
 fi
+
+# Kernel settings. BBR paces what it sends by measuring the path, which holds its speed on a phone's
+# patchy connection where the default halves at every lost packet. And a connection that has been quiet
+# (a table waiting for the next move) keeps its speed instead of starting slowly again.
+modprobe tcp_bbr 2>/dev/null && echo tcp_bbr > /etc/modules-load.d/dealersleft.conf
+{
+  echo 'vm.swappiness=10'
+  if sysctl -n net.ipv4.tcp_available_congestion_control | grep -qw bbr; then echo 'net.ipv4.tcp_congestion_control=bbr'; fi
+  echo 'net.ipv4.tcp_slow_start_after_idle=0'
+} > /etc/sysctl.d/60-dealersleft.conf
+sysctl -p /etc/sysctl.d/60-dealersleft.conf
 
 major="$(node --version | sed 's/^v\([0-9]*\).*/\1/')"
 if [ "$major" -lt 18 ]; then
@@ -54,6 +63,6 @@ systemctl restart dealersleft
 systemctl enable --now dealersleft-watch.timer
 systemctl reload caddy
 
-echo "Done. Dealers Left should answer at https://$DOMAIN once the DNS record points here."
+echo "Done. Dealer's Left should answer at https://$DOMAIN once the DNS record points here."
 echo "Settings are in /etc/dealersleft.env (set TIP_URL there to show the Buy Me a Coffee link)."
 echo "Recorded results are in /var/lib/dealersleft/results.jsonl. Copy that file somewhere safe now and then."

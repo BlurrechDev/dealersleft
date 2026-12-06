@@ -28,6 +28,8 @@ server's memory and processor time with `ps`).
 | `daily.js` | The Daily Scatter board from 1,000 to 50,000 entries. No server needed. | `top()` and `add()` should cost the same however long the board is. |
 | `memory.js` | Memory per table for each kind of game. No server needed; run as `node --expose-gc test/load/memory.js`. | Heap per table. |
 
+| `live.js` | Not part of `npm run load`: it is pointed at a deployed site, `node test/load/live.js https://dealersleft.com`. A table with moves sent steadily, the page's files at a steady pace, 20 visitors arriving at once, new TLS connections at 25 to 200 a second, and 900 requests each claiming a different address. It stays inside one address's allowance, so it shows the cost of a visitor, not a crowd. | The latencies it prints, and the processor on the instance meanwhile: `top` there, or the CPU and burst capacity graphs in the Lightsail console. |
+
 `lib.js` holds the shared helpers. `observe.js` is loaded into the test server by `run.sh`: it
 logs the event loop's delay, the cost of the once-a-minute save and memory on request, without
 changing the server's code.
@@ -54,6 +56,22 @@ live site will do.
 | Unjoined tables from 6,000 addresses | 5,000 accepted, then refused with a 503 |
 | Board with 50,000 entries | `top()` 0.02 ms, `add()` 0.16 ms, the same as at 1,000 |
 
-What they do not cover is in [DEPLOY.md](../../docs/DEPLOY.md), under "A sudden crowd": the
-processor of a small instance, TLS, and anything behind Caddy are still to be measured on the live
-site.
+## The live site
+
+Measured on 6 December 2026 with `live.js` against `https://dealersleft.com` (a 1 GB Lightsail
+instance, two cores, Caddy 2.6 in front), from a home connection about 12 ms away, with the
+processor read from `/proc` on the instance once a second.
+
+| Measure | Figure |
+| --- | --- |
+| A move in a game, 40 a second | answered in 14 ms (median), 22 ms (99th percentile); Caddy 0.8 ms and the server 1.6 ms of processor each |
+| 20 visitors arriving in the same instant | the whole page in 0.54 s (median), 0.59 s (slowest), 111 KB each |
+| New TLS connections, 25 to 200 a second | 49 to 55 ms each (median), 69 ms (99th percentile), none dropped; Caddy 1.3 to 2.1 ms of processor each |
+| At 200 new connections a second | Caddy a quarter of one core, the server a twelfth, the rest idle |
+| A file, served steadily | Caddy 0.7 ms of processor; the server 0.3 ms once the io_uring waste is gone (it was 5 ms) |
+| 900 requests, each claiming another address in `X-Forwarded-For` | 638 answered, 262 refused: the allowance cannot be dodged that way |
+| Memory through it all | Caddy 34 to 40 MB, the server 64 to 71 MB |
+
+What the plan allows, and how many visitors that is, is worked out in
+[DEPLOY.md](../../docs/DEPLOY.md) under "A sudden crowd". Not measured: a real crowd from many
+addresses, which one machine cannot be.

@@ -2,7 +2,7 @@
 # Asks the server a question. If it has not answered after four tries over most of a minute, it is
 # stuck rather than busy, and is restarted (tables in play are saved every minute and carry on).
 [Unit]
-Description=Dealers Left: restart the server if it has stopped answering
+Description=Dealer's Left: restart the server if it has stopped answering
 After=dealersleft.service
 
 [Service]

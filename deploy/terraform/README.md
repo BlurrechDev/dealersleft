@@ -1,7 +1,7 @@
 # Terraform for AWS
 
 Creates everything [docs/DEPLOY.md](../../docs/DEPLOY.md) describes: one Lightsail instance that
-installs and starts Dealers Left on its first boot, a fixed address, a firewall open to web traffic
+installs and starts Dealer's Left on its first boot, a fixed address, a firewall open to web traffic
 only, and the DNS records.
 
 **Not yet applied to a real account, and not validated: Terraform is not installed on the machine
@@ -32,7 +32,8 @@ Then:
 2. Wait a few minutes: the instance installs Node and Caddy, and Caddy fetches the certificate once
    the domain resolves to the instance. Then open the `site` address.
 3. In the Lightsail console, look at the instance's Networking tab and confirm the firewall shows
-   only ports 80 and 443 (and 22 for your own address, if you set `ssh_cidrs`).
+   only ports 80 and 443, the second for both TCP and UDP (and 22 for your own address, if you set
+   `ssh_cidrs`).
 
 ## Things to know
 

@@ -79,6 +79,7 @@ input[type=text] {
 /* ---------- home and lobby ---------- */
 
 .home { max-width: 680px; margin: 0 auto; padding: 20px 14px calc(28px + env(safe-area-inset-bottom)); min-height: 100vh; min-height: 100dvh; }
+.home.wide { max-width: 860px; } /* the list of games: room for five across (HOME_WIDTH in app.js) */
 .home.lobby { padding-top: 0; }
 .brand { margin: 6px 4px 18px; }
 .brand h1 { line-height: 0; }
@@ -89,8 +90,9 @@ input[type=text] {
 .logo .l1 { left: 4px; transform: rotate(-12deg); }
 .logo .l2 { left: 26px; transform: rotate(9deg); }
 
-.gamegrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 16px; } /* the column count is set to keep rows even */
+.gamegrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; } /* two tracks to a tile; the count is set to keep rows even */
 .gamecard {
+  grid-column: span 2;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer;
   min-height: 176px; padding: 14px 14px 16px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--line);
 }
@@ -856,6 +858,15 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sol .card.sel { box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .5); }
 .sol .card.ok, .scol.place .card.slot { box-shadow: 0 0 0 2px #7cc7ff, 0 0 14px rgba(124, 199, 255, .6); }
 .sol .card.enter { animation: solin .18s ease-out both; }
+/* Dragging: the cards in the hand follow the pointer, and where they came from waits for them. */
+.sol [data-from] { touch-action: none; -webkit-touch-callout: none; }
+.scol .card.lifted { visibility: hidden; }
+.spot .card.lifted { opacity: .25; }
+.sol.sdrag { position: fixed; inset: auto; z-index: 1000; display: block; overflow: visible; padding: 0; pointer-events: none; will-change: transform; }
+.sdrag .card { position: absolute; margin: 0; box-shadow: 0 10px 24px rgba(0, 0, 0, .55); }
+.fnd.place .card { box-shadow: 0 0 0 2px #7cc7ff, 0 0 14px rgba(124, 199, 255, .6); }
+.scol.over .card.ok, .scol.over .card.slot, .fnd.over .card { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .7); }
+html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @keyframes solin { from { transform: scale(.88); opacity: .4; } }
 /* A race: one bar for each player, filling as their cards go home. Nothing of anyone's layout is shown. */
 .srace { display: flex; gap: 6px; width: calc(var(--sw) * 7 + var(--sg) * 6); max-width: 100%; margin: 0 auto; flex: none; }

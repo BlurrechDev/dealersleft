@@ -1,12 +1,15 @@
 # /etc/systemd/system/dealersleft.service
 [Unit]
-Description=Dealers Left
+Description=Dealer's Left
 After=network.target
 
 [Service]
 User=dealersleft
 WorkingDirectory=/home/dealersleft/app
 EnvironmentFile=/etc/dealersleft.env
+# Ubuntu's Node does its file work through io_uring with a polling thread that spins the processor
+# for 10 ms after every call. Off: the ordinary thread pool is plenty for a few files.
+Environment=UV_USE_IO_URING=0
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=2

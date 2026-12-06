@@ -1,6 +1,6 @@
 # /etc/systemd/system/dealersleft-watch.timer
 [Unit]
-Description=Dealers Left: check every minute that the server is answering
+Description=Dealer's Left: check every minute that the server is answering
 
 [Timer]
 OnBootSec=3min
