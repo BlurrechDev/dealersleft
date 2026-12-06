@@ -1270,10 +1270,19 @@
   // to Tab all the way back. So the focused control is noted beforehand and its counterpart in the
   // new page focused afterwards: the one with the same label, or else the one in the same place.
   // A box that opens takes the focus, and gives it back to where it was when it closes.
-  const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  const focusSig = (el) => [el.tagName, el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|');
+  const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [data-press]';
+  // (Which row it sits in counts too: a card picked up off the floor is also in the hand now, and
+  // the focus belongs on the floor.)
+  const focusSig = (el) => [el.tagName, ((el.closest('[data-keys]') || el.parentElement).classList[0]) || '', el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|');
   let focusWhere = null, focusOpener = null;
-  const focusables = () => { const boxes = root.querySelectorAll('.modal'); return Array.from((boxes.length ? boxes[boxes.length - 1] : root).querySelectorAll(FOCUSABLE)); }; // (an open box is all there is to reach)
+  // Only for someone using the keyboard: with a mouse or a finger the focus is of no use after a
+  // press, and putting it back would leave a ring on a button pressed rounds ago.
+  let byKeyboard = false;
+  window.addEventListener('keydown', (e) => { if (/^(Tab|Enter| |Arrow\w+|Home|End|Escape)$/.test(e.key)) byKeyboard = true; }, true);
+  window.addEventListener('pointerdown', () => { byKeyboard = false; }, true);
+  // (An open box is all there is to reach, and a closed drawer, hidden, is not there to reach.)
+  const seen = (x) => (x.checkVisibility ? x.checkVisibility({ visibilityProperty: true }) : true);
+  const focusables = () => { const boxes = root.querySelectorAll('.modal'); return Array.from((boxes.length ? boxes[boxes.length - 1] : root).querySelectorAll(FOCUSABLE)).filter(seen); };
   function focusNote() {
     const el = document.activeElement;
     if (!el || el === document.body || !root.contains(el)) return null;
@@ -1366,10 +1375,11 @@
     const scroll = root.firstChild && !app.view ? window.scrollY : null;
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
-    const focused = focusNote(), boxBefore = !!root.querySelector('.modal');
+    const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
     root.replaceChildren(screen);
     const box = root.querySelector('.modal');
-    if (box && !boxBefore) {
+    if (!byKeyboard) focusOpener = null;
+    else if (box && !boxBefore) {
       focusOpener = focused;
       const first = box.querySelector('.btn.primary') || box.querySelector(FOCUSABLE);
       if (first) first.focus({ preventScroll: true });
@@ -1378,6 +1388,18 @@
       focusOpener = null;
     } else if (where === focusWhere) focusRestore(focused);
     focusWhere = where;
+    // A row of cards (a hand, a column, the table) is one stop for Tab, and the arrow keys move
+    // along it: the stop is the card that has the focus, or else the first that can be pressed.
+    const rows = new Map();
+    for (const el of root.querySelectorAll('[data-press]')) {
+      const row = el.closest('[data-keys]') || el.parentElement;
+      if (!rows.has(row)) rows.set(row, []);
+      rows.get(row).push(el);
+    }
+    for (const [row, all] of rows) {
+      const keep = all.find((x) => x === document.activeElement) || all.find((x) => !x.hasAttribute('aria-disabled')) || all[0];
+      for (const x of all) x.tabIndex = x === keep ? 0 : -1;
+    }
     if (scroll != null) window.scrollTo(0, scroll);
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;

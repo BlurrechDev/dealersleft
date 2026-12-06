@@ -66,6 +66,35 @@
   const cardText = (card) => h('span', { class: 'ctext s' + card[1] }, (card[0] === 'T' ? '10' : card[0]) + SYM[card[1]]);
   const bidText = (level, strain) => h('span', { class: 'ctext s' + strain }, level + SYM[strain]);
 
+  // A card (or a place on the table) that does something when pressed is a button to the keyboard
+  // too: Tab reaches it, Enter or Space presses it, a screen reader names it ("Queen of Spades"),
+  // and the arrow keys step to the next or previous one in the same row (a hand, a column, the
+  // table). A card that cannot be pressed just now (not your turn) can still be reached and read.
+  const RANK_NAME = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
+  const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
+  const cardName = (c) => (!c ? 'Face-Down Card' : c === JOKER ? 'Joker' : `${RANK_NAME[c[0]] || c[0]} of ${SUIT_NAME[c[1]]}`);
+  function pressable(el, label, press, opts) {
+    opts = opts || {};
+    el.setAttribute('role', 'button'); el.tabIndex = 0; el.dataset.press = '';
+    el.setAttribute('aria-label', label);
+    if (opts.pressed != null) el.setAttribute('aria-pressed', opts.pressed ? 'true' : 'false');
+    if (!press) el.setAttribute('aria-disabled', 'true');
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); e.stopPropagation();
+        if (press && !e.repeat) press();
+        return;
+      }
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!step) return;
+      const row = el.closest('[data-keys]') || el.parentElement, all = Array.from(row.querySelectorAll('[data-press]'));
+      const next = all[all.indexOf(el) + step];
+      e.preventDefault();
+      if (next) { el.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+    });
+    return el;
+  }
+
   function callEl(call) {
     if (call === 'P') return h('span', { class: 'call pass' }, 'Pass');
     if (call === 'X') return h('span', { class: 'call dbl' }, 'Dbl');
@@ -236,7 +265,7 @@
     const sorted = opts.asIs ? cards.slice() : sortShown(cards, opts.order);
     const n = sorted.length;
     const step = handStep(n);
-    const el = h('div', { class: 'hand' + (opts.legal ? ' choosing' : ''), style: { '--step': step + 'px' } });
+    const el = h('div', { class: 'hand' + (opts.legal ? ' choosing' : ''), 'data-keys': '', style: { '--step': step + 'px' } });
     for (const c of sorted) {
       const ok = opts.onTap && (!opts.legal || opts.legal.includes(c));
       const cls = [
@@ -248,6 +277,7 @@
       const ce = cardEl(c, cls);
       if (opts.tags && opts.tags[c] != null) ce.append(h('span', { class: 'ctag' + (opts.tags[c] < 0 ? ' bad' : '') }, signed(opts.tags[c])));
       if (ok) ce.addEventListener('click', () => opts.onTap(c));
+      pressable(ce, cardName(c), ok ? () => opts.onTap(c) : null, { pressed: opts.selected ? opts.selected.includes(c) : null });
       // Cards on their way to the hand (a pile being picked up) stay out of sight until they land.
       if (opts.arrive && opts.arrive.cards.includes(c)) { ce.classList.add('arrive'); ce.style.setProperty('--ad', opts.arrive.delay + 'ms'); }
       el.append(ce);
@@ -505,16 +535,28 @@
     const bids = g.legalCalls.filter(bridge.isBid);
     const minLevel = bids.length ? Number(bids[0][0]) : 8;
     if (!(ui.level >= minLevel && ui.level <= 7)) ui.level = Math.min(minLevel, 7);
-    const call = (c) => ctx.act({ type: 'call', call: c });
+    // A call is chosen first and only made when confirmed, so a slip of the finger on the wrong
+    // suit (or on Pass) can be put right before the table sees it.
+    if (ui.bid && !g.legalCalls.includes(ui.bid)) ui.bid = null;
+    const choose = (c) => { ui.bid = ui.bid === c ? null : c; ctx.rerender(); };
+    const confirm = () => { const c = ui.bid; ui.bid = null; ctx.act({ type: 'call', call: c }); };
+    const pick = (el, c) => { el.setAttribute('aria-pressed', String(ui.bid === c)); if (ui.bid === c) el.classList.add('on'); return el; };
+    const chosen = ui.bid, named = { P: 'Pass', X: 'Double', XX: 'Redouble' };
     return h('div', { class: 'bidbox' },
       h('div', { class: 'brow' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
-        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: lv < minLevel, onclick: () => { ui.level = lv; ctx.rerender(); } }, lv))),
+        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: lv < minLevel, onclick: () => {
+          // A new level keeps the suit already chosen, where that bid can be made.
+          if (chosen && bridge.isBid(chosen)) ui.bid = g.legalCalls.includes(lv + chosen[1]) ? lv + chosen[1] : null;
+          ui.level = lv; ctx.rerender();
+        } }, lv))),
       h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
-        h('button', { type: 'button', class: 'bid strain s' + st, disabled: !g.legalCalls.includes(ui.level + st), onclick: () => call(ui.level + st) }, bidText(ui.level, st)))),
+        pick(h('button', { type: 'button', class: 'bid strain s' + st, disabled: !g.legalCalls.includes(ui.level + st), onclick: () => choose(ui.level + st) }, bidText(ui.level, st)), ui.level + st))),
       h('div', { class: 'brow' },
-        button('Pass', () => call('P'), 'pass'),
-        g.style === 'contract' ? button('Double', () => call('X'), 'dbl', !g.legalCalls.includes('X')) : null,
-        g.style === 'contract' ? button('Redouble', () => call('XX'), 'rdbl', !g.legalCalls.includes('XX')) : null));
+        pick(button('Pass', () => choose('P'), 'pass'), 'P'),
+        g.style === 'contract' ? pick(button('Double', () => choose('X'), 'dbl', !g.legalCalls.includes('X')), 'X') : null,
+        g.style === 'contract' ? pick(button('Redouble', () => choose('XX'), 'rdbl', !g.legalCalls.includes('XX')), 'XX') : null),
+      h('div', { class: 'brow' },
+        button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen)));
   }
 
   function partnerPicker(T) {
@@ -534,7 +576,7 @@
   function dummyEl(T, canPlay) {
     const { g, me, ctx } = T, ui = ctx.ui;
     const rel = (g.dummy - me + 4) % 4, p = T.pos(g.dummy);
-    const el = h('div', { class: `dummy rel${rel}${canPlay ? ' live' : ''}`, style: { left: p.x + '%', top: p.y + '%' } },
+    const el = h('div', { class: `dummy rel${rel}${canPlay ? ' live' : ''}`, 'data-keys': '', style: { left: p.x + '%', top: p.y + '%' } },
       h('div', { class: 'dlabel' + (g.turn === g.dummy ? ' turn' : '') }, T.v.seats[g.dummy].name, h('span', { class: 'dimtx' }, ' Dummy')));
     for (const st of suitOrder(g.trump)) {
       const cards = g.dummyHand.filter((c) => c[1] === st).sort((a, b) => C.rv(b) - C.rv(a));
@@ -543,13 +585,29 @@
       for (const c of cards) {
         const ok = canPlay && g.legal.includes(c);
         const ce = cardEl(c, 'mini' + (ok ? ' ok' : canPlay ? ' dim' : '') + (canPlay && ui.sel[0] === c ? ' sel' : ''));
-        if (ok) ce.addEventListener('click', () => tapToPlay(T, c, (card) => ctx.act({ type: 'play', card })));
+        if (ok) {
+          const go = () => tapToPlay(T, c, (card) => ctx.act({ type: 'play', card }));
+          ce.addEventListener('click', go);
+          pressable(ce, `${cardName(c)}, From Dummy`, go, { pressed: ui.sel[0] === c });
+        }
         row.append(ce);
       }
       el.append(row);
     }
     return el;
   }
+
+  // A whole hand swapped (for Bridge's face-down hand or Tripoley's spare), or kept by everyone
+  // who could have swapped: shown to the whole table for a moment, so nobody misses whether the
+  // hands being played are the ones dealt. seat is null when nobody swapped.
+  function swapNote(T, seat, title, sub) {
+    const kept = seat == null;
+    return h('div', { class: 'swapnote' + (kept ? ' kept' : '') + (T.isNew('swap' + T.g.dealNo + '/' + seat) ? ' enter' : ''), role: 'status' },
+      h('span', { class: 'swapicon', 'aria-hidden': 'true' }, cardEl(null, 'tiny'), kept ? '\u2713' : '\u21c4', kept ? null : cardEl(null, 'tiny')),
+      h('b', null, title), h('small', null, sub));
+  }
+  const swapTitle = (T, seat) => (seat === T.v.you ? 'You Swapped Your Hand' : `${T.v.seats[seat].name} Swapped Their Hand`);
+  const swappedTag = () => h('div', { class: 'pill swap', title: 'Swapped Their Hand This Deal' }, '\u21c4 Swapped');
 
   function bridgeUI(T) {
     const { g, v, me, seated, ctx } = T;
@@ -558,6 +616,8 @@
     const order = suitOrder(g.trump);
     const myAct = seated && g.actor === me;
     const teamName = (t) => (seated ? (me % 2 === t ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
+    // The partner card is chosen afresh each deal (from this deal's trumps and hand), not where it was left last time.
+    if (!(g.phase === 'partner' && myAct)) { ctx.ui.pSuit = null; ctx.ui.pRank = null; }
     const contractEl = () => [bidText(c.level, c.strain), c.doubled ? h('span', { class: 'dbltag' }, c.doubled === 2 ? ' ××' : ' ×') : null];
     // Singapore: the bidder calls a card and its holder is their partner, in secret until it is
     // played. Each player is told plainly where that leaves them; only the holder is told who.
@@ -578,7 +638,7 @@
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '');
       out.plates[i] = {
         sub, badges, cls: (g.turn === i ? 'turn ' : '') + (!sg && g.vul[i % 2] ? 'vul' : ''),
-        extra: g.dummy === i && g.dummyHand ? null : backsEl(g.counts[i]),
+        extra: g.dummy === i && g.dummyHand ? null : [g.swapped === i && g.phase !== 'handOver' && g.phase !== 'gameOver' ? swappedTag() : null, backsEl(g.counts[i])],
       };
     }
 
@@ -621,7 +681,15 @@
       if (seated) out.hand = handEl(g.hand, { order });
     } else if (g.phase === 'auction') {
       out.felt.push(auctionEl(T));
-      if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`;
+      // Each turn in the bidding starts afresh: nothing chosen, at the lowest level a bid can be made.
+      if (g.swapShow && g.swapped != null) {
+        out.felt.push(swapNote(T, g.swapped, swapTitle(T, g.swapped), g.swapped === v.you ? 'You took the face-down hand, unseen. Nobody else may swap this deal.' : 'They took the face-down hand, unseen. Nobody else may swap this deal.'));
+        out.prompt = swapTitle(T, g.swapped);
+      } else if (g.swapShow) {
+        out.felt.push(swapNote(T, null, 'Nobody Swapped', 'Everyone kept the hand they were dealt. The face-down hand stays unseen.'));
+        out.prompt = 'Nobody Swapped';
+        ctx.ui.bid = null; ctx.ui.level = null;
+      } else if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else { out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`; ctx.ui.bid = null; ctx.ui.level = null; }
       if (seated) out.hand = handEl(g.hand, { order });
     } else if (g.phase === 'partner') {
       out.felt.push(auctionEl(T));
@@ -911,13 +979,21 @@
         st.animationDelay = Math.round(c.i * 18 - elapsed) + 'ms';
       }
       if (live) {
-        el.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
+        const grab = () => {
           if (ui.pkGone[c.card]) return;
           ui.pkGone[c.card] = performance.now();
+          // Picked up with the keyboard: the focus moves on to the next card on the floor (it would
+          // otherwise fall to the top of the page as this one vanishes).
+          if (document.activeElement === el) {
+            const rest = Array.from(el.parentElement.querySelectorAll('.pcard[data-press]')).filter((x) => x !== el && !x.classList.contains('gone'));
+            const next = rest.find((x) => el.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) || rest[rest.length - 1];
+            if (next) { next.tabIndex = 0; next.focus({ preventScroll: true }); }
+          }
           el.classList.add('gone');
           ctx.act({ type: 'grab', card: c.card });
-        });
+        };
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); grab(); });
+        pressable(el, cardName(c.down ? null : c.card), grab);
       }
       out.felt.push(el);
     }
@@ -1036,6 +1112,7 @@
         sub: folded ? 'Folded' : fmt(g.chips[i]),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [
+          i === g.dealer && g.swapped === true && !ended ? swappedTag() : null,
           onCorner && cn.in.includes(i) ? h('div', { class: 'pill', title: 'Has a Chip on This Corner' }, 'A' + SYM[cn.suit]) : null,
           betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
           backsEl(g.counts[i]),
@@ -1070,13 +1147,15 @@
         const on = onCorner && cn.suit === su, won = on && cn.won && g.phase === 'hearts' ? cn.won : null;
         const pick = choosing && !cn.suit;
         const place = (el) => (far ? corners.push(el) : board.append(el));
-        place(h('div', {
+        const corner = h('div', {
           class: 'tcorner' + (far ? ' far' : '') + (on ? ' on' : '') + (won && won.seat != null ? ' paid' : '') + (pick ? ' pick' : ''),
           style: far ? { [x < 50 ? 'left' : 'right']: '8px', [y < 50 ? 'top' : 'bottom']: y < 50 ? '8px' : '22px', fontSize: board.style.fontSize } : { left: x + '%', top: y + '%' },
           title: `The ${C_NAME[su]} Corner`,
           onclick: pick ? () => ctx.act({ type: 'corner', suit: su }) : null,
         }, h('span', { class: 'tl' }, cardText('A' + su)), h('b', null, fmt(g.corners[su])),
-        won ? h('small', null, won.seat != null ? `${T.name(won.seat)} +${fmt(won.amount)}` : 'Stays') : null));
+        won ? h('small', null, won.seat != null ? `${T.name(won.seat)} +${fmt(won.amount)}` : 'Stays') : null);
+        if (pick) pressable(corner, `The ${C_NAME[su]} Corner, ${fmt(g.corners[su])} Chips`, () => ctx.act({ type: 'corner', suit: su }));
+        place(corner);
       }
       out.felt.push(...corners);
     }
@@ -1122,6 +1201,8 @@
         out.controls = [button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'), button('Swap for the Spare Hand', () => ctx.act({ type: 'swap', take: true }))];
       } else out.prompt = `Waiting for ${v.seats[g.dealer].name} to Keep or Swap`;
     } else if (g.phase === 'hearts') {
+      if (g.swapped === true) out.felt.push(swapNote(T, g.dealer, swapTitle(T, g.dealer), g.dealer === v.you ? 'You took the spare hand, unseen.' : 'The dealer took the spare hand, unseen.'));
+      else if (g.swapped === false) out.felt.push(swapNote(T, null, g.dealer === v.you ? 'You Kept Your Hand' : `${v.seats[g.dealer].name} Kept Their Hand`, 'Nobody swapped: the spare hand stays face down.'));
       const cw = cn && cn.suit ? cn.won : null;
       const corner = !cw ? '' : cw.seat != null ? `${T.name(cw.seat)} ${cw.seat === v.you ? 'Take' : 'Takes'} the A${SYM[cn.suit]} Corner. ` : `Nobody Who Bet Holds the A${SYM[cn.suit]}. `;
       out.prompt = corner + (g.claims.length ? 'Paying the Hearts Stakes' : 'No Paying Hearts: The Stakes Stay');
@@ -1190,7 +1271,6 @@
 
   // ---------- shed ----------
 
-  const RANK_NAME = { T: '10', J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' };
   const rankName = (r) => RANK_NAME[r] || r;
 
   // A player's cards on the table: face-down ones, with the face-up ones lying on top of them.
@@ -1201,7 +1281,7 @@
   // gives the face-down cards themselves, to be turned over where they lie.
   function shedTable(up, down, opts) {
     opts = opts || {};
-    const el = h('div', { class: 'stable ' + (opts.cls || '') });
+    const el = h('div', { class: 'stable ' + (opts.cls || ''), 'data-keys': '' });
     if (opts.width) el.style.setProperty('--mw', opts.width + 'px');
     if (!up.length && !down) return el;
     const good = (at, len) => (at && at.length === len && at.every((k) => k >= 0) ? at : Array.from({ length: len }, (_, k) => k));
@@ -1215,7 +1295,11 @@
       if (!c && opts.reveal) { el.append(h('div', { class: 'sslot' }, flip(di))); continue; }
       const ok = c ? opts.onUp && (!opts.legal || opts.legal.includes(c)) : !!opts.onDown;
       const ce = cardEl(c || null, 'mini ' + (ok ? 'ok ' : c && opts.onUp ? 'dim ' : '') + (c && opts.selected && opts.selected.includes(c) ? 'sel' : ''));
-      if (ok) ce.addEventListener('click', () => (c ? opts.onUp(c) : opts.onDown(di)));
+      if (ok) {
+        const go = () => (c ? opts.onUp(c) : opts.onDown(di));
+        ce.addEventListener('click', go);
+        pressable(ce, c ? `${cardName(c)}, Face Up on the Table` : 'Face-Down Card on the Table', go, { pressed: c && opts.selected ? opts.selected.includes(c) : null });
+      }
       const under = !c || di < 0 ? null : opts.reveal ? h('div', { class: 'under shown' }, flip(di)) : h('div', { class: 'card back mini under' });
       if (under && opts.reveal) stacked = true;
       el.append(h('div', { class: 'sslot' }, under, ce));
@@ -1558,7 +1642,7 @@
       if (seated && g.bets[me] == null) {
         out.asked = true;
         out.prompt = 'Place Your Bet';
-        out.controls = g.betSizes.map((b) => button(fmt(b), () => ctx.act({ type: 'bet', amount: b }), 'betbtn' + (b === g.last[me] ? ' primary' : ''), b > g.chips[me]));
+        out.controls = g.betSizes.map((b) => button(fmt(b), () => ctx.act({ type: 'bet', amount: b }), 'betbtn', b > g.chips[me]));
       } else out.prompt = 'Waiting for the Other Bets';
     } else if (g.phase === 'play') {
       if (seated && g.turn === me) {
@@ -1885,7 +1969,7 @@
       const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: Math.max(ch, tall()) + 'px' } });
       if (!col.down && !col.up.length) {
         const slot = h('div', { class: 'card slot' });
-        if (live) slot.addEventListener('click', () => tap(from, 0));
+        if (live) { slot.addEventListener('click', () => tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => tap(from, 0)); }
         el.append(slot);
         return el;
       }
@@ -1895,7 +1979,7 @@
         const count = col.up.length - j, chosen = sel && sel.from === from && count <= sel.count;
         const ce = cardEl(card, (chosen ? 'sel ' : '') + lifted(from, count) + (isPlace && count === 1 ? 'ok ' : '') + fresh(`sol${g.deal}${card}${from}`, card));
         ce.style.top = y + 'px';
-        if (live) { ce.addEventListener('click', () => tap(from, count)); grip(ce, from, count, card); }
+        if (live) { ce.addEventListener('click', () => tap(from, count)); grip(ce, from, count, card); pressable(ce, `${cardName(card)}, Column ${c + 1}${count > 1 ? `, With ${count - 1} Below` : ''}`, () => tap(from, count), { pressed: !!chosen }); }
         el.append(ce);
         y += upStep;
       });
@@ -1904,23 +1988,23 @@
 
     const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : ''), title: g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'Turn the Waste Over' },
       g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot again' }, g.canDraw ? '↻' : ''));
-    if (live && g.canDraw) stock.addEventListener('click', () => send({ type: 'draw' }));
+    if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, g.stock ? `Stock, ${plural(g.stock, 'Card')}: Turn ${g.draw === 3 ? 'Three' : 'One'}` : 'Turn the Waste Over', () => send({ type: 'draw' })); }
     const shown = g.draw === 3 ? g.waste : g.waste.slice(-1);
     const waste = h('div', { class: 'spot waste' }, shown.length ? shown.map((card, i) => {
       const topCard = i === shown.length - 1;
       const ce = cardEl(card, (sel && sel.from === 'waste' && topCard ? 'sel ' : '') + (topCard ? lifted('waste', 1) : '') + fresh(`solw${g.deal}${card}`, card));
-      if (live && topCard) { ce.addEventListener('click', () => tap('waste', 1)); grip(ce, 'waste', 1, card); }
+      if (live && topCard) { ce.addEventListener('click', () => tap('waste', 1)); grip(ce, 'waste', 1, card); pressable(ce, `${cardName(card)}, Waste`, () => tap('waste', 1), { pressed: !!(sel && sel.from === 'waste') }); }
       return ce;
     }) : h('div', { class: 'card slot' }));
     const homes = g.found.map((f) => {
       const from = 'f' + f.suit;
       const top = f.top ? cardEl(f.top, (sel && sel.from === from ? 'sel ' : '') + lifted(from, 1) + fresh(`solf${g.deal}${f.top}`, f.top)) : null;
       const el = h('div', { class: 'spot fnd' + (drag && drag.count === 1 && drag.card[1] === f.suit && places.includes('f') ? ' place' : ''), 'data-suit': f.suit }, top || h('div', { class: 'card slot suit' }, SYM[f.suit]));
-      if (live) el.addEventListener('click', () => tap(from, f.top ? 1 : 0));
+      if (live) { el.addEventListener('click', () => tap(from, f.top ? 1 : 0)); pressable(el, f.top ? `${cardName(f.top)}, ${SUIT_NAME[f.suit]} Foundation` : `${SUIT_NAME[f.suit]} Foundation, Empty`, () => tap(from, f.top ? 1 : 0), { pressed: sel && sel.from === from ? true : null }); }
       if (live && top) grip(top, from, 1, f.top);
       return el;
     });
-    out.felt.push(h('div', { class: 'sol' + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } },
+    out.felt.push(h('div', { class: 'sol' + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } },
       racing ? raceEl() : null,
       h('div', { class: 'stop' }, stock, waste, h('div', { class: 'sgap' }), homes),
       h('div', { class: 'scols' }, g.tab.map(colEl))));
@@ -2055,9 +2139,11 @@
       });
       const canPick = myTurn && g.phase === 'play';
       const fresh = canPick && g.drew ? g.hand.lastIndexOf(g.drew) : -1;
-      const hand = h('div', { class: 'hand rhand', style: { '--step': handStep(order.length) + 'px' } }, order.map((i) => {
+      const hand = h('div', { class: 'hand rhand', 'data-keys': '', style: { '--step': handStep(order.length) + 'px' } }, order.map((i) => {
         const ce = cardEl(g.hand[i], (canPick ? 'ok ' : '') + (sel.includes(i) ? 'sel ' : '') + (i === fresh ? 'fresh' : ''));
-        if (canPick) ce.addEventListener('click', () => { ui.rsel = sel.includes(i) ? sel.filter((x) => x !== i) : sel.concat(i); ctx.rerender(); });
+        const pick = () => { ui.rsel = sel.includes(i) ? sel.filter((x) => x !== i) : sel.concat(i); ctx.rerender(); };
+        if (canPick) ce.addEventListener('click', pick);
+        pressable(ce, cardName(g.hand[i]), canPick ? pick : null, { pressed: canPick ? sel.includes(i) : null });
         return ce;
       }));
       out.hand = h('div', { class: 'handwrap' },

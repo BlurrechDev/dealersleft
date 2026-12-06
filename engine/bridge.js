@@ -75,7 +75,7 @@
     s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
     s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
-    s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false;
+    s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false;
     s.result = null; s.auto = 0;
     // Chicago: nobody vulnerable, then the dealer's side twice, then everybody.
     const k = (s.dealNo - 1) % 4, side = s.dealer % 2;
@@ -171,6 +171,8 @@
         log(s, 'A Hand Worth Under Four Points: Dealing Again');
         s.dealNo--; deal(s);
       } else { s.phase = 'auction'; s.turn = s.dealer; }
+      // A swap, or nobody swapping, is shown to the table for a moment before the bidding starts.
+      if (s.phase === 'auction') { s.turn = null; s.swapShow = true; s.auto = 2600; }
       return;
     }
     if (a.type === 'partner') {
@@ -232,6 +234,7 @@
   function advance(s) {
     s.auto = 0;
     if (s.calling) { s.calling = false; s.turn = s.leader; return; } // the called card has been shown: the lead
+    if (s.swapShow) { s.swapShow = false; s.turn = s.dealer; return; } // the swap has been shown: the bidding
     const w = s.trickWinner;
     s.tricks[w]++;
     s.lastTrick = { cards: s.trick, winner: w };
@@ -334,7 +337,8 @@
       trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, tricks: s.tricks,
       legalCalls: mine && s.phase === 'auction' && s.turn === seat ? legalCalls(s) : null,
       legal: mine && s.phase === 'play' && who === seat ? legalPlays(s) : null,
-      partnerCard: s.partnerCard, calling: !!s.calling, // calling: the card has just been called and is being shown
+      partnerCard: s.partnerCard, calling: !!s.calling, swapShow: !!s.swapShow, // swapShow: a swap (or that nobody swapped) is being shown before the bidding
+      // calling: the card has just been called and is being shown
       spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
       swapped: s.swapped == null ? null : s.swapped, maySwap: mine && s.phase === 'swap' && s.turn === seat,
       partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,

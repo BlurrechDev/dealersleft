@@ -241,6 +241,9 @@ function run(game, s, check) {
     assert.deepStrictEqual(s.hands[(d + 1) % 3], spare, 'the swapper holds what was the face-down hand');
     assert.deepStrictEqual(s.spare, before[(d + 1) % 3], 'and their old hand now lies face down');
     assert.strictEqual(s.phase, 'auction', 'one swap ends the offer: the third player is not asked');
+    assert(s.auto && s.turn === null && !bridge.pending(s).length && bridge.view(s, d).swapShow, 'the swap is shown to the table for a moment before anybody bids');
+    bridge.advance(s);
+    assert(!s.auto && !bridge.view(s, d).swapShow);
     assert.strictEqual(s.turn, d); assert.strictEqual(s.swapped, (d + 1) % 3);
     assert.throws(() => bridge.act(s, (d + 2) % 3, { type: 'swap', take: true }));
     assert.strictEqual(bridge.view(s, (d + 2) % 3).swapped, (d + 1) % 3, 'everyone is told who swapped');
@@ -249,6 +252,9 @@ function run(game, s, check) {
     const kept = s.hands.map((h) => h.slice());
     for (let k = 0; k < 3; k++) bridge.act(s, (s.dealer + k) % 3, { type: 'swap', take: false });
     assert.strictEqual(s.phase, 'auction'); assert.deepStrictEqual(s.hands, kept, 'everyone may keep their hand');
+    assert(s.auto && s.turn === null && s.swapped == null && bridge.view(s, s.dealer).swapShow, 'nobody swapping is shown to the table for a moment too');
+    bridge.advance(s);
+    assert(!s.auto && s.turn === s.dealer && !bridge.view(s, s.dealer).swapShow);
     assert.deepStrictEqual(bridge.idleMove(fresh(9), 0), { type: 'swap', take: false }, 'a quiet player keeps the hand dealt');
 
     // the called card lying face down: the bidder is alone, and nobody is told until the deal ends

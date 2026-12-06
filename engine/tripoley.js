@@ -340,7 +340,7 @@
       payCorner(s);
       payStakes(s);
       s.phase = 'hearts'; s.turn = null;
-      s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + (s.corner && s.corner.suit ? 1300 : 0);
+      s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + (s.corner && s.corner.suit ? 1300 : 0) + 1600; // (the dealer's swap, or keep, is shown to the table meanwhile)
       return;
     }
     if (s.phase === 'bet') {

@@ -82,6 +82,30 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       further changes, and goes if they are undone. It also shows over the table if the game
       starts before it is read. Tried with a second player over the API; `test/room.js` covers
       the refusal at a public table and the change at a private one.
+- [x] **Every game can be played from the keyboard, 6 December 2026.** Cards and places on
+      the table that are pressed (a hand, the Bridge dummy, Shed's table cards, Solitaire's
+      piles, the 52 Pickup floor, Tripoley's corners) are buttons to the keyboard and to screen
+      readers: each row is one stop for Tab, the arrow keys move along it, Enter or Space
+      presses, and each card is read by name ("Queen of Spades, Face Up on the Table"), with
+      chosen cards said to be chosen. The focus stays in the row as cards are played or picked
+      up. Checked with the keyboard in Hearts, Shed, Solitaire, Rummy, 52 Pickup, Bridge and
+      Tripoley; not yet with a real screen reader. The focus is kept through redraws only for
+      someone using the keyboard: with a mouse or a finger it was leaving a ring on a button
+      pressed rounds before. And no choice is shown as made before it is: the Bridge bidding box
+      opens each turn at the lowest level with nothing chosen, the partner card is picked afresh
+      each deal, and Blackjack no longer marks last hand's bet in gold.
+- [x] **Bridge calls are confirmed, 6 December 2026.** In the bidding box a bid, Pass, Double or
+      Redouble is chosen first and only made with the button beneath ("Bid 3♠", "Pass"), so a
+      slip of the finger can be put right; changing the level keeps the suit chosen.
+- [x] **A swapped hand is shown, 6 December 2026.** When anyone takes the face-down hand in
+      three-handed Bridge, or the dealer takes the spare hand in Tripoley, the table is told in a
+      notice ("Clara Swapped Their Hand", "The dealer took the spare hand, unseen"): Bridge waits
+      2.6 seconds before the bidding and Tripoley 1.6 seconds longer before the hearts are paid.
+      The player keeps a blue "⇄ Swapped" tag beside their cards for the rest of the deal. Nobody
+      swapping is shown the same way, with the same pause: "Nobody Swapped" in Bridge once all
+      three have kept their hands, "Bertie Kept Their Hand" in Tripoley. The
+      keyboard focus on a card now looks as the mouse does: a card that can be played rises, with
+      the site's own gold focus outline.
 - [x] **The called card in Singapore Bridge, and keyboard focus, 6 December 2026.** When the
       bidder calls a card it is shown large to the whole table for a few seconds before the lead,
       with what it means for each player: the bidder is told the holder is their partner, the

@@ -335,6 +335,19 @@ a.tip { color: var(--gold); font-weight: 600; }
 }
 .fdhand small { color: var(--muted); }
 .card.called { box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
+/* A whole hand swapped: a notice across the top of the table for a moment, and a mark on the
+   swapper's plate for the rest of the deal. */
+.swapnote {
+  position: absolute; z-index: 6; left: 50%; top: 66%; transform: translate(-50%, -50%); width: max-content; max-width: min(86%, 320px); /* below the middle, clear of the plates, the bidding and the layout */
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 16px 11px; text-align: center;
+  background: rgba(5, 22, 16, .93); border: 1.5px solid var(--gold); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
+}
+.swapnote.enter { animation: callin .28s ease-out; }
+.swapnote b { font: 600 18px/1.2 var(--serif); color: var(--gold); }
+.swapnote small { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+.swapicon { display: flex; align-items: center; gap: 7px; font-size: 22px; line-height: 1; color: var(--gold); }
+.swapicon .card { --w: 24px; }
+.pill.swap { background: #7cc7ff; color: #0b2233; white-space: nowrap; line-height: 18px; }
 /* Singapore Bridge: the card just called as partner, shown large in the middle of the table to
    everyone; gold all over for the player who holds it. */
 .callbox {
@@ -353,6 +366,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .callbox.mine .callhint { color: var(--ink, inherit); }
 .chipbox .side { font-weight: 600; }
 .chipbox .side.mine { color: #1d1608; background: var(--gold); border-radius: 6px; padding: 1px 7px; margin: 2px -3px; width: fit-content; }
+/* A card reached with the keyboard looks as one under the mouse does (in a hand a card that can
+   be played rises), with the site's own focus outline, and comes in front of the cards that
+   overlap it. */
+[data-press]:focus-visible { z-index: 5; }
+.hand .card.ok[data-press]:focus-visible { transform: translateY(-12px); }
+.hand .card.sel[data-press]:focus-visible { transform: translateY(-16px); }
+.tcorner[data-press]:focus-visible { z-index: 5; }
 .hand .card.called { box-shadow: 0 0 0 3px var(--gold), 0 0 16px 3px rgba(226, 180, 90, .7); animation: sglow 1.8s ease-in-out infinite; }
 .chipbox { left: 8px; bottom: 8px; max-width: 42vw; line-height: 1.35; }
 .chipbox .big { font-size: 17px; }
@@ -574,6 +594,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bid.rank { flex: 1 0 12%; }
 .bid.on { background: rgba(228, 184, 92, .2); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .bid:disabled { opacity: .3; cursor: default; }
+/* The call chosen in the bidding box, waiting to be confirmed. */
+.bidbox .btn.on { background: rgba(228, 184, 92, .2); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.bid.strain.on { background: rgba(228, 184, 92, .28); }
 .btn.pass { background: rgba(92, 170, 120, .22); border-color: rgba(92, 170, 120, .7); }
 .btn.dbl, .btn.rdbl { background: rgba(217, 83, 79, .2); border-color: rgba(217, 83, 79, .7); }
 
