@@ -45,6 +45,26 @@ async function main() {
     const stamp = res.headers.get('last-modified');
     await res.arrayBuffer();
     assert.strictEqual((await fetch(A + '/og.png', { headers: { 'If-Modified-Since': stamp } })).status, 304);
+    assert(/max-age=\d+/.test(res.headers.get('cache-control')), 'the preview picture may be kept for a while');
+    // Text is sent compressed, each form with its own tag, and not sent again to a browser that has it.
+    for (const coding of ['br', 'gzip', 'identity']) {
+      res = await fetch(A + '/js/app.js', { headers: { 'Accept-Encoding': coding } });
+      const body = await res.text(), tag = res.headers.get('etag');
+      assert.strictEqual(res.status, 200);
+      assert.strictEqual(res.headers.get('content-encoding'), coding === 'identity' ? null : coding, coding);
+      assert.strictEqual(res.headers.get('vary'), 'Accept-Encoding');
+      assert.strictEqual(res.headers.get('cache-control'), 'no-cache');
+      assert(body.includes('use strict') && body.length > 50000, 'the whole script arrives, readable, as ' + coding);
+      if (coding !== 'identity') assert(Number(res.headers.get('content-length')) < body.length / 3, 'and much smaller on the wire as ' + coding);
+      assert.strictEqual((await fetch(A + '/js/app.js', { headers: { 'Accept-Encoding': coding, 'If-None-Match': tag } })).status, 304);
+      assert.strictEqual((await fetch(A + '/js/app.js', { headers: { 'Accept-Encoding': coding, 'If-None-Match': '"something-else"' } })).status, 200);
+    }
+    res = await fetch(A + '/', { headers: { 'Accept-Encoding': 'br' } });
+    assert.strictEqual((await fetch(A + '/', { headers: { 'Accept-Encoding': 'br', 'If-None-Match': res.headers.get('etag') } })).status, 304, 'the page itself too');
+    res = await fetch(A + '/css/style.css', { method: 'HEAD' });
+    assert(res.status === 200 && Number(res.headers.get('content-length')) > 1000 && (await res.text()) === '', 'HEAD gives the headers alone');
+    const status = await (await fetch(A + '/api/status')).json();
+    assert(status.ok && status.tables === 0 && status.connected === 0 && status.memory > 0);
     for (const p of ['/server.js', '/package.json', '/test/sim.js', '/css/../server.js', '/.git/config']) assert.strictEqual((await fetch(A + p)).status, 404, p + ' is not served');
 
     const info = await (await fetch(A + '/api/info')).json();
@@ -68,8 +88,9 @@ async function main() {
 
     // Tables can only be created so fast from one address.
     const made = [];
-    for (let i = 0; i < 8; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
-    assert(made.includes(429) && made.filter((s) => s === 200).length <= 5, 'creating tables is limited: ' + made);
+    for (let i = 0; i < 36; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
+    assert(made.includes(429) && made.filter((s) => s === 200).length <= 30, 'creating tables is limited: ' + made);
+    assert(made.slice(0, 20).every((s) => s === 200), 'but a crowd behind one address is let in: ' + made);
 
     // Guessing codes is cut off, and then even a right guess is refused for a while.
     const guesses = [];
@@ -92,7 +113,7 @@ async function main() {
     // Each visitor behind the proxy has their own allowance.
     const create = (from) => fetch(B + '/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from }, body: JSON.stringify({ gameId: 'hearts' }) }).then((r) => r.status);
     const one = [], two = [];
-    for (let i = 0; i < 7; i++) one.push(await create('203.0.113.7'));
+    for (let i = 0; i < 34; i++) one.push(await create('203.0.113.7'));
     for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
     assert(one.includes(429), 'one visitor is limited: ' + one);
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
@@ -103,6 +124,37 @@ async function main() {
   child = await start(18379, { TIP_URL: 'javascript:alert(1)' });
   try {
     assert.strictEqual((await (await fetch('http://127.0.0.1:18379/api/info')).json()).tip, null);
+  } finally { child.kill(); }
+
+  // ---------- a full server ----------
+  // Room for three tables. A new one is refused only while every table has somebody at it (or was
+  // only just left): otherwise the one deserted longest makes way.
+  const C = 'http://127.0.0.1:18380';
+  child = await start(18380, { MAX_ROOMS: '3', EVICT_MS: '300', RATE_LIMIT: 'off' });
+  try {
+    const post = (p, body) => fetch(C + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const make = async () => { const r = await post('/api/create', { gameId: 'hearts', options: { players: 4, junk: 'x'.repeat(5000), deep: { a: 1 } } }); return { status: r.status, code: (await r.json()).code }; };
+    const there = async (code) => (await post('/api/action', { room: code, pid: 'someoneelse01', action: { type: 'join', name: 'Peek' } })).status === 200;
+    const first = await make(), second = await make(), third = await make();
+    assert.deepStrictEqual([first.status, second.status, third.status], [200, 200, 200]);
+    assert.strictEqual((await make()).status, 503, 'full, and nothing has stood empty long enough yet');
+    // Somebody sits at the first table and stays connected.
+    await post('/api/action', { room: first.code, pid: 'stayingplayer1', action: { type: 'join', name: 'Stay' } });
+    const stream = await fetch(`${C}/api/events?room=${first.code}&pid=stayingplayer1`);
+    const reader = stream.body.getReader();
+    let text = '';
+    while (!text.includes('data: ')) text += Buffer.from((await reader.read()).value).toString();
+    const view = JSON.parse(text.slice(text.indexOf('data: ') + 6).split('\n')[0]);
+    assert(view.options.players === 4 && !('junk' in view.options) && !('deep' in view.options), 'only plain settings are kept from what a request sends: ' + JSON.stringify(view.options).slice(0, 80));
+    await new Promise((r) => setTimeout(r, 400));
+    const fourth = await make();
+    assert.strictEqual(fourth.status, 200, 'a deserted table makes way');
+    assert.strictEqual((await (await fetch(C + '/api/status')).json()).tables, 3);
+    assert(await there(first.code), 'the table with somebody at it is kept');
+    assert(!(await there(second.code)), 'the one deserted longest went');
+    assert(await there(third.code));
+    await reader.cancel();
+    console.log('server   ok  full: a deserted table makes way, a table in use is kept, options trimmed');
   } finally { child.kill(); }
   console.log('all good');
 }

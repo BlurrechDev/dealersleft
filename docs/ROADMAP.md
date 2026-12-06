@@ -138,6 +138,21 @@ tried: real phones, and more than two people at once.
       (playing on to the last player is a setting), has no stakes or buy-ins, does not limit how
       many cards go on one end of a run in a turn, and does not make players call their last
       cards. The computer player never holds cards back to go out in one turn.
+- [x] **Ready for a sudden crowd** (6 Dec 2026). The site's files are served from memory, already
+      compressed; a finished table everyone has left closes after a minute; a full server closes
+      the table deserted longest instead of refusing a new one; a Daily Scatter run the server
+      cannot host is played on the device; per-address allowances fit an office behind one
+      address; the day's board and the table list are cheap however busy it gets; `/api/status`
+      shows how the server is doing. Measured before and after: see "A sudden crowd" in
+      [DEPLOY.md](DEPLOY.md). Not yet measured behind Caddy on a real instance. The instance is
+      to be the 1 GB plan (`micro_3_0`; the id is to be checked with `aws lightsail get-bundles`
+      before the first apply).
+- [x] **Computer Speed has three settings** (6 Dec 2026): Normal is a fifth slower than it was,
+      Fast is the old Normal, Instant is unchanged.
+- [x] **Hands shown face down.** Every other player's hand is drawn as its cards, face down and
+      packed tightly, beside the count (in Shed as well, where it shows what is left at a glance).
+      The cards the Shed is left holding are laid out overlapping at the end, so a very large hand
+      no longer pushes the Game Over panel off the table.
 - [x] **One name per table.** Joining with a name somebody at the table already has is refused,
       and the player is asked for another; the same browser coming back is still let in, and a
       computer player in the lobby gives its name up to a person who wants it.

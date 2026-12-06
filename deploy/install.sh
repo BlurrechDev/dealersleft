@@ -14,7 +14,19 @@ REPO="${2:?usage: install.sh <domain> <git url>}"
 APP=/home/dealersleft/app
 
 apt-get update
-apt-get install -y nodejs caddy git unattended-upgrades
+apt-get install -y nodejs caddy git curl unattended-upgrades
+
+# A little swap. A small machine has no slack: with this, a burst of memory use slows it down for
+# a moment instead of the kernel killing whatever is largest (which would be the game server).
+if ! swapon --show | grep -q .; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/60-dealersleft.conf
+  sysctl -p /etc/sysctl.d/60-dealersleft.conf
+fi
 
 major="$(node --version | sed 's/^v\([0-9]*\).*/\1/')"
 if [ "$major" -lt 18 ]; then
@@ -33,11 +45,13 @@ if [ ! -f /etc/dealersleft.env ]; then
   sed "s#https://example.com#https://$DOMAIN#" "$APP/deploy/dealersleft.env.example" > /etc/dealersleft.env
 fi
 cp "$APP/deploy/dealersleft.service" /etc/systemd/system/dealersleft.service
+cp "$APP/deploy/dealersleft-watch.service" "$APP/deploy/dealersleft-watch.timer" /etc/systemd/system/
 sed "s/example\.com/$DOMAIN/g" "$APP/deploy/Caddyfile" > /etc/caddy/Caddyfile
 
 systemctl daemon-reload
 systemctl enable dealersleft
 systemctl restart dealersleft
+systemctl enable --now dealersleft-watch.timer
 systemctl reload caddy
 
 echo "Done. Dealers Left should answer at https://$DOMAIN once the DNS record points here."

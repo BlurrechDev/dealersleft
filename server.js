@@ -9,7 +9,8 @@
 //   TRUST_PROXY=1   behind a reverse proxy on this machine: take the visitor's address from X-Forwarded-For
 //   TIP_URL         an https link for "Buy Me a Coffee"; the link is not shown until this is set
 //   CODE_LENGTH     letters in a table code, 4 to 8 (6)
-//   MAX_ROOMS       tables open at once (2000)
+//   MAX_ROOMS       tables open at once (5000); when full, a table everyone has left makes way for a new one.
+//                   A table in play with its players connected takes about 30 KB of memory.
 //   RATE_LIMIT=off  switch the per-address limits off
 //   DATA_DIR        where finished public games and the Daily Scatter boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
@@ -20,15 +21,18 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { Room, GAMES } = require('./engine/room.js');
 const { Results, Daily } = require('./results.js');
 
 const PORT = Number(process.env.PORT) || 8377;
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = __dirname;
-const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 2000;
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 5000;
 const IDLE_MS = 3 * 60 * 60 * 1000;   // a table nobody is connected to is forgotten after this long
-const UNUSED_MS = 10 * 60 * 1000;     // and one nobody ever connected to, after this long
+const UNUSED_MS = 60 * 1000;          // and one nobody ever connected to, after this long (a page joins the table it made at once)
+const EVICT_MS = Number(process.env.EVICT_MS) || 2 * 60 * 1000; // with the server full, a table nobody has been connected to for this long makes way for a new one
+const STREAM_BACKLOG = 1024 * 1024;   // an event stream this far behind is cut off; the page reconnects and is sent the table afresh
 const PUBLIC_URL = /^https?:\/\/[\w.:\-\[\]]+$/.test(process.env.PUBLIC_URL || '') ? process.env.PUBLIC_URL : '';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const TIP_URL = /^https:\/\/[^\s"'<>]+$/.test(process.env.TIP_URL || '') ? process.env.TIP_URL : '';
@@ -43,21 +47,24 @@ const SECURE = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
-const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), created, used }
+const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), open, quiet, created, used }
+let streamsOpen = 0;     // event streams held open, over every table
 const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
 const daily = new Daily({ dir: DATA_DIR, saving: results.saving }); // the Daily Scatter board
 
 // ---------- per-address limits ----------
 // Nothing here needs an account, so the only handle on a misbehaving client is its address.
 // Each kind of request has a bucket: [how many at once, how many more per second].
+// An office, a campus or a phone network can put hundreds of people behind one address, so the
+// allowances are sized for a crowd arriving together from one place, not for one household.
 const LIMITS = {
-  page: [300, 30],      // files, the table list
-  create: [5, 1 / 30],  // new tables
-  action: [120, 40],    // moves (a household sharing one address in a 52 Pickup scramble fits easily)
-  stream: [30, 1],      // opening an event stream
+  page: [600, 60],      // files, the table list (a page is about two dozen files, most answered "not changed")
+  create: [30, 1 / 3],  // new tables (every Daily Scatter run is one)
+  action: [300, 100],   // moves (a 52 Pickup scramble is several grabs a second from each player)
+  stream: [60, 2],      // opening an event stream
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
 };
-const MAX_STREAMS = 60; // event streams held open by one address
+const MAX_STREAMS = 200; // event streams held open by one address
 const buckets = new Map(); // "kind address" -> { tokens, at }
 const streamCount = new Map();
 
@@ -128,6 +135,7 @@ const TABLES_FILE = path.join(DATA_DIR, 'tables.json');
 const TABLES_MAX_AGE = 15 * 60 * 1000; // a saved file older than this is from an outage, not a restart: its players have gone
 let tablesDirty = false;
 
+const newEntry = (used) => ({ streams: new Map(), open: 0, quiet: Date.now(), created: Date.now(), used: !!used });
 function addRoom(room, entry) {
   entry.room = room;
   rooms.set(room.code, entry);
@@ -149,15 +157,23 @@ const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult });
 
 function saveTables() {
   if (!results.saving) return false; // nowhere to write (the start-up message has already said so)
-  const tables = [];
-  for (const { room } of rooms.values()) {
-    if (room.closed || !room.members.size) continue;
-    try { tables.push(room.snapshot()); } catch (e) { console.error(`Could not save table ${room.code}: ${e.message}`); }
-  }
   const tmp = TABLES_FILE + '.tmp';
   try {
     const fd = fs.openSync(tmp, 'w');
-    try { fs.writeSync(fd, JSON.stringify({ v: 1, at: Date.now(), tables })); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try {
+      // Written a piece at a time, so that saving a great many tables never needs them all in
+      // memory at once as one enormous string.
+      let part = `{"v":1,"at":${Date.now()},"tables":[`, n = 0;
+      for (const { room } of rooms.values()) {
+        if (room.closed || !room.members.size) continue;
+        let text;
+        try { text = JSON.stringify(room.snapshot()); } catch (e) { console.error(`Could not save table ${room.code}: ${e.message}`); continue; }
+        part += (n++ ? ',' : '') + text;
+        if (part.length > 1 << 20) { fs.writeSync(fd, part); part = ''; }
+      }
+      fs.writeSync(fd, part + ']}');
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, TABLES_FILE); // swapped in whole: a crash mid-write leaves the previous file
     tablesDirty = false;
     return true;
@@ -175,7 +191,7 @@ function loadTables() {
   for (const data of saved.tables) {
     if (rooms.size >= MAX_ROOMS) break;
     try {
-      const entry = { streams: new Map(), created: Date.now(), used: true };
+      const entry = newEntry(true);
       const room = Room.restore(data, hooksFor(entry));
       if (!room || rooms.has(room.code)) continue;
       addRoom(room, entry);
@@ -190,23 +206,72 @@ function loadTables() {
 function drop(entry) {
   for (const set of entry.streams.values()) for (const res of set) res.end();
   rooms.delete(entry.room.code);
+  listStale = true;
+}
+// Close a table from this side (nobody has been near it for too long).
+function forget(entry) {
+  entry.room.onUpdate = function () {};
+  entry.room.close();
+  drop(entry);
+}
+
+// Is there room for one more table? When the server is full, the table that has stood deserted
+// longest goes: a crowd of new players is never turned away to keep seats for people who left.
+// Only when every table has someone connected to it is the answer no.
+function makeRoom() {
+  if (rooms.size < MAX_ROOMS) return true;
+  const now = Date.now();
+  let oldest = null;
+  for (const entry of rooms.values()) {
+    // (A table nobody ever sat down at is given far less time than one somebody may come back to.)
+    if (!entry.open && now - entry.quiet > (entry.used ? EVICT_MS : Math.min(EVICT_MS, 10000)) && (!oldest || entry.quiet < oldest.quiet)) oldest = entry;
+  }
+  if (!oldest) return false;
+  forget(oldest);
+  return true;
+}
+
+// Write to an event stream, unless its reader has stopped reading: what is waiting for a page that
+// has gone quiet (a phone in a tunnel) would otherwise pile up here without end.
+function feed(res, data) {
+  if (res.writableLength > STREAM_BACKLOG) return res.destroy();
+  res.write(data);
 }
 
 function push(entry) {
   tablesDirty = true;
   if (!entry.room) return; // still being restored
+  if (entry.room.public || entry.listed) listStale = true; // (a table just made private has to come off the list too)
+  entry.listed = entry.room.public;
   if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
     if (!set.size) continue;
     const data = `data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`;
-    for (const res of set) res.write(data);
+    for (const res of set) feed(res, data);
   }
 }
 
-function send(res, status, body) {
-  const text = JSON.stringify(body);
-  res.writeHead(status, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, SECURE));
+function sendText(res, status, text) {
+  res.writeHead(status, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(text) }, SECURE));
   res.end(text);
+}
+const send = (res, status, body) => sendText(res, status, JSON.stringify(body));
+
+// The list of public tables is asked for by every page that is showing it, every few seconds, so
+// it is worked out once and handed to everyone until a public table changes.
+let listStale = true, listAt = 0, listText = '';
+function roomList() {
+  const now = Date.now();
+  if (listText && (!listStale || now - listAt < 500)) return listText;
+  const list = [];
+  for (const { room } of rooms.values()) {
+    if (!room.public) continue;
+    const sum = room.summary();
+    if (sum.here && !sum.idle) list.push(sum);
+  }
+  list.sort((a, b) => a.started - b.started);
+  listStale = false; listAt = now;
+  return (listText = JSON.stringify({ rooms: list.slice(0, 50) }));
 }
 
 function readJson(req) {
@@ -242,14 +307,12 @@ async function api(req, res, url) {
 
   if (url.pathname === '/api/rooms') { // public tables that still have someone at them
     if (!allow('page', addr)) return slowDown(res);
-    const list = [];
-    for (const { room } of rooms.values()) {
-      if (!room.public) continue;
-      const sum = room.summary();
-      if (sum.here && !sum.idle) list.push(sum);
-    }
-    list.sort((a, b) => a.started - b.started);
-    return send(res, 200, { rooms: list.slice(0, 50) });
+    return sendText(res, 200, roomList());
+  }
+
+  if (url.pathname === '/api/status') { // how busy the server is: a few numbers, nothing about anyone
+    if (!allow('page', addr)) return slowDown(res);
+    return send(res, 200, { ok: true, tables: rooms.size, room: MAX_ROOMS, connected: streamsOpen, memory: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()) });
   }
 
   if (url.pathname === '/api/results') { // finished games at public tables, newest first
@@ -267,9 +330,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/create' && req.method === 'POST') {
     if (!allow('create', addr)) return slowDown(res);
     const body = await readJson(req);
-    if (rooms.size >= MAX_ROOMS) return send(res, 503, { error: 'Too many tables are open right now' });
-    const entry = { streams: new Map(), created: Date.now(), used: false };
-    addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick === true, hosted: true }, hooksFor(entry))), entry);
+    if (!makeRoom()) return send(res, 503, { error: 'Too many tables are open right now' });
+    const entry = newEntry(false);
+    addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick, hosted: true }, hooksFor(entry))), entry);
     return send(res, 200, { code: entry.room.code });
   }
 
@@ -298,7 +361,8 @@ async function api(req, res, url) {
       'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
     }, SECURE));
-    entry.used = true;
+    entry.used = true; entry.open++; streamsOpen++;
+    if (entry.room.public) listStale = true;
     streamCount.set(addr, (streamCount.get(addr) || 0) + 1);
     res.write('retry: 1500\n\n');
     if (!entry.streams.has(pid)) entry.streams.set(pid, new Set());
@@ -306,9 +370,11 @@ async function api(req, res, url) {
     set.add(res);
     entry.room.setConnected(pid, true);
     res.write(`data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`);
-    const ping = setInterval(() => res.write(': ping\n\n'), 15000);
+    const ping = setInterval(() => feed(res, ': ping\n\n'), 15000);
     req.on('close', () => {
       clearInterval(ping);
+      entry.open--; streamsOpen--; entry.quiet = Date.now();
+      if (entry.room.public) listStale = true;
       const left = (streamCount.get(addr) || 1) - 1;
       if (left > 0) streamCount.set(addr, left); else streamCount.delete(addr);
       set.delete(res);
@@ -318,6 +384,101 @@ async function api(req, res, url) {
   }
 
   send(res, 404, { error: 'Not found' });
+}
+
+// ---------- the site's own files ----------
+// A link on a busy front page means thousands of people asking for the same two dozen files in
+// the same minute. So each file is read once and kept in memory, already compressed as small as
+// it will go, and every visitor is handed the same bytes: nothing is read from disk, squeezed or
+// copied per request, however many ask at once. A file that changes on disk is picked up within
+// a second (it is looked at again at most that often), so editing one still shows on a reload.
+const SQUASH = /\.(?:html|js|css|svg|txt)$/;
+const KEEP = /\.(?:png|svg)$/;  // pictures: browsers and link previewers may keep these for a day without asking
+const CHECK_MS = 1000;
+const files = new Map();    // "/css/style.css" -> { at, mtime, size, type, cache, stamp, body, pages }
+const checking = new Map(); // files being looked at right now, so a burst of requests shares one look
+
+// One thing to send, in each form a browser might accept.
+function pack(raw, squash) {
+  const body = { raw, tag: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16), gz: null, br: null };
+  if (squash && raw.length > 256) {
+    const gz = zlib.gzipSync(raw, { level: 9 });
+    const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+    if (gz.length < raw.length) body.gz = gz;
+    if (br.length < raw.length) body.br = br;
+  }
+  return body;
+}
+
+function keepFile(rel, stat, raw) {
+  const f = {
+    at: Date.now(), mtime: stat.mtimeMs, size: stat.size, squash: SQUASH.test(rel),
+    type: TYPES[path.extname(rel)] || 'application/octet-stream',
+    cache: KEEP.test(rel) ? 'public, max-age=86400' : 'no-cache', // the rest: ask each time, download only what changed
+    stamp: stat.mtime.toUTCString(), body: null, pages: new Map(),
+  };
+  f.body = rel === '/index.html' ? { raw } : pack(raw, f.squash);
+  files.set(rel, f);
+  return f;
+}
+
+// The file as it is now, or null if there is no such file.
+function fileFor(rel) {
+  const f = files.get(rel);
+  if (f && Date.now() - f.at < CHECK_MS) return Promise.resolve(f);
+  let job = checking.get(rel);
+  if (job) return job;
+  const file = path.join(ROOT, rel);
+  job = fs.promises.stat(file).then((stat) => {
+    if (!stat.isFile()) return null;
+    if (f && f.mtime === stat.mtimeMs && f.size === stat.size) { f.at = Date.now(); return f; }
+    return fs.promises.readFile(file).then((raw) => keepFile(rel, stat, raw));
+  }).catch(() => { files.delete(rel); return null; }).finally(() => checking.delete(rel));
+  checking.set(rel, job);
+  return job;
+}
+
+// Read every file the site is made of before the first visitor arrives.
+function warmFiles() {
+  const names = ['/index.html', '/favicon.svg', '/og.png', '/robots.txt'];
+  for (const dir of ['css', 'js', 'engine']) {
+    try { for (const name of fs.readdirSync(path.join(ROOT, dir))) names.push(`/${dir}/${name}`); } catch (e) { /* no such folder */ }
+  }
+  for (const rel of names) {
+    if (!STATIC.test(rel)) continue;
+    try { const file = path.join(ROOT, rel), stat = fs.statSync(file); if (stat.isFile()) keepFile(rel, stat, fs.readFileSync(file)); } catch (e) { /* asked for later, answered then */ }
+  }
+}
+
+// The page itself: link previews want the picture and the page as full addresses, so there is
+// one copy per address the site is reached at (one, on a public site; a handful at most).
+function pageFor(f, origin) {
+  let body = f.pages.get(origin);
+  if (body) return body;
+  const html = f.body.raw.toString().replace(/content="og\.png"/g, `content="${origin}/og.png"`).replace('property="og:url" content=""', `property="og:url" content="${origin}/"`);
+  body = pack(Buffer.from(html), f.pages.size < 8);
+  if (f.pages.size < 8) f.pages.set(origin, body);
+  return body;
+}
+
+function sendFile(req, res, f, body) {
+  const accepts = String(req.headers['accept-encoding'] || '');
+  let data = body.raw, coding = '';
+  if (body.br && /\bbr\b/.test(accepts)) { data = body.br; coding = 'br'; }
+  else if (body.gz && /\bgzip\b/.test(accepts)) { data = body.gz; coding = 'gzip'; }
+  const tag = `"${body.tag}${coding ? '-' + coding : ''}"`;
+  const headers = Object.assign({ 'Content-Type': f.type, 'Cache-Control': f.cache, ETag: tag }, SECURE);
+  if (f.squash) headers.Vary = 'Accept-Encoding';
+  const page = body !== f.body;
+  if (!page) headers['Last-Modified'] = f.stamp; // (the page differs by address, so it goes by its tag alone)
+  // Browsers ask again each time but only download a file that has changed.
+  const had = req.headers['if-none-match'];
+  const same = had ? String(had).split(',').some((t) => t.trim().replace(/^W\//, '') === tag) : !page && req.headers['if-modified-since'] === f.stamp;
+  if (same) { res.writeHead(304, headers); return res.end(); }
+  if (coding) headers['Content-Encoding'] = coding;
+  headers['Content-Length'] = data.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : data);
 }
 
 // The address people reach the site at, for the link-preview tags (which need absolute addresses).
@@ -342,43 +503,31 @@ const server = http.createServer((req, res) => {
     res.writeHead(404, plain);
     return res.end('Not found');
   }
-  const file = path.join(ROOT, rel);
-  fs.stat(file, (err, stat) => {
-    if (err || !stat.isFile()) { res.writeHead(404, plain); return res.end('Not found'); }
-    const page = rel === '/index.html';
-    // Browsers ask again each time but only download a file that has changed.
-    const stamp = stat.mtime.toUTCString();
-    const headers = Object.assign({ 'Content-Type': TYPES[path.extname(rel)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }, SECURE);
-    if (!page) {
-      headers['Last-Modified'] = stamp;
-      if (req.headers['if-modified-since'] === stamp) { res.writeHead(304, headers); return res.end(); }
-    }
-    fs.readFile(file, (err2, data) => {
-      if (err2) { res.writeHead(404, plain); return res.end('Not found'); }
-      if (page) { // link previews want the picture and the page as full addresses
-        const origin = originOf(req);
-        data = data.toString().replace(/content="og\.png"/g, `content="${origin}/og.png"`).replace('property="og:url" content=""', `property="og:url" content="${origin}/"`);
-      }
-      res.writeHead(200, headers);
-      res.end(req.method === 'HEAD' ? undefined : data);
-    });
-  });
+  fileFor(rel).then((f) => {
+    if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
+    sendFile(req, res, f, rel === '/index.html' ? pageFor(f, originOf(req)) : f.body);
+  }, () => { res.writeHead(404, plain); res.end('Not found'); });
 });
 
 // Forget tables nobody has touched for a few hours.
 setInterval(() => {
   const now = Date.now();
-  for (const [code, entry] of rooms) {
-    const watched = [...entry.streams.values()].some((set) => set.size);
-    const stale = entry.used ? now - entry.room.touched > IDLE_MS : now - entry.created > UNUSED_MS;
-    if (!watched && stale) { entry.room.onUpdate = function () {}; entry.room.close(); rooms.delete(code); }
+  for (const entry of rooms.values()) {
+    const stale = entry.used ? now - Math.max(entry.room.touched, entry.quiet) > IDLE_MS : now - entry.created > UNUSED_MS;
+    if (!entry.open && stale) forget(entry);
   }
   for (const [key, b] of buckets) if (now - b.at > 10 * 60 * 1000) buckets.delete(key);
   results.flush(); // anything that could not be written earlier (a full disk, say)
   if (tablesDirty) saveTables(); // so that even a crash loses at most the last minute of play
 }, 60 * 1000).unref();
 
+warmFiles();
 const restored = loadTables();
+
+// Behind a proxy, connections are the proxy's own and are kept for reuse: this side must not be
+// the one to hang up first, or a request sent at the wrong moment is lost (Caddy keeps an idle
+// connection for two minutes).
+if (TRUST_PROXY) { server.keepAliveTimeout = 130 * 1000; server.headersTimeout = 135 * 1000; }
 
 server.listen(PORT, HOST, () => {
   const port = server.address().port;

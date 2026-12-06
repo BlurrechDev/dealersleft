@@ -116,7 +116,7 @@
     ],
   };
 
-  const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], [true, 'Instant']] };
+  const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], ['fast', 'Fast'], [true, 'Instant']] };
   // What a shared table does about players who leave or go quiet. The host sets these in the lobby.
   const COVER = { key: 'cover', label: 'Computer Replacement', choices: [[true, 'On'], [false, 'Off']], hint: 'On: the computer plays for anyone who leaves, until they come back. Off: the game waits for them.' };
   const LIMIT = { key: 'turnLimit', label: 'Turn Time Limit', choices: [[0, 'Off'], [30, '30 Seconds'], [60, '1 Minute'], [120, '2 Minutes']] };
@@ -502,10 +502,18 @@
     askName('Today\u2019s Scatter', 'Play', async () => {
       if (app.busy) return;
       app.busy = true;
+      let code = null;
+      try { code = (await post('api/create', { gameId: 'pickup', options: opts, public: false })).code; } catch (e) { /* played here instead */ }
       try {
-        const { code } = await post('api/create', { gameId: 'pickup', options: opts, public: false });
-        await enterTable(code);
-        if (app.conn) await app.conn.send({ type: 'start' });
+        if (code) {
+          await enterTable(code);
+          if (app.conn) await app.conn.send({ type: 'start' });
+        } else {
+          // The server is full or cannot be reached. The day's scatter is the same cards wherever
+          // it is played, so nobody is turned away: it is played here, off the board.
+          toast('The Server Is Busy: This Run Is Played Here and Stays Off the Board', 'notice');
+          await startLocal(opts);
+        }
       } catch (e) { fail(e); }
       app.busy = false;
     }, 'Your name and time go on today\u2019s board, where anyone can see them.');
@@ -606,8 +614,13 @@
     return `${location.protocol}//${host}/#${code}`;
   }
 
+  // The list of open tables is only asked for while somebody can see it: not at a table, and not
+  // from a tab left open in the background.
+  const ROOMS_EVERY = 15000;
+  let roomsAt = 0;
   async function refreshRooms() {
-    if (!app.server || app.view) return;
+    if (!app.server || app.view || document.hidden) return;
+    roomsAt = Date.now();
     try {
       const res = await fetch('api/rooms');
       const data = await res.json();
@@ -1015,16 +1028,35 @@
     window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; route(); render(); } });
     route();
     render();
-    if (location.protocol.startsWith('http')) {
+    // Is there a server behind this page? "No such address" means static hosting (or a file opened
+    // from disk): play against the computer only. Anything else (too busy to answer, a dropped
+    // connection) is a server having a bad moment, and is asked again shortly.
+    const findServer = async () => {
+      if (!location.protocol.startsWith('http')) return true;
       try {
         const res = await fetch('api/info');
         if (res.ok) app.server = await res.json();
-      } catch (e) { /* static hosting or opened from disk: play against the computer only */ }
-    }
+        return res.ok || res.status === 404 || res.status === 405;
+      } catch (e) { return false; }
+    };
+    const startRooms = () => {
+      if (!app.server) return;
+      refreshRooms();
+      setInterval(refreshRooms, ROOMS_EVERY);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - roomsAt > 5000) refreshRooms(); });
+    };
+    const sure = await findServer();
     app.booted = true;
     route(); // an invitation link only makes sense once we know there is a server
     render();
-    if (app.server) { refreshRooms(); setInterval(refreshRooms, 5000); }
+    startRooms();
+    for (const wait of sure ? [] : [2000, 5000, 10000]) {
+      await new Promise((done) => setTimeout(done, wait));
+      if (!(await findServer())) continue;
+      if (app.server && !app.conn) { route(); render(); }
+      startRooms();
+      break;
+    }
   }
   boot();
 })();

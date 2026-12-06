@@ -175,9 +175,11 @@ in a hand, then 4s and so on), you may pick the pile up even when you could play
 your face-up cards you take the pile alone.
 
 The cards on the table keep their places: one that is played leaves a gap, as it would with real
-cards. A pile you pick up drops into your hand. When the game ends the pile is shown as it
-finished, and the Shed's face-down cards, fixed since the deal and never seen, are turned over
-one at a time where they lie.
+cards. Each other player's hand is shown face down beside their name, the cards packed tightly, so
+how much they are holding can be seen as well as read. A pile you pick up drops into your hand.
+When the game ends the pile is shown as it finished, the cards the Shed was left holding are laid
+out overlapping, as a hand is held, and the Shed's face-down cards, fixed since the deal and never
+seen, are turned over one at a time where they lie.
 
 ### Rummy
 

@@ -1,0 +1,11 @@
+# /etc/systemd/system/dealersleft-watch.service
+# Asks the server a question. If it has not answered after four tries over most of a minute, it is
+# stuck rather than busy, and is restarted (tables in play are saved every minute and carry on).
+[Unit]
+Description=Dealers Left: restart the server if it has stopped answering
+After=dealersleft.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/dealersleft.env
+ExecStart=/bin/sh -c 'curl -fsS -m 10 --retry 3 --retry-delay 5 --retry-all-errors -o /dev/null "http://127.0.0.1:${PORT}/api/info" || systemctl restart dealersleft'

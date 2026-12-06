@@ -350,6 +350,66 @@ async function main() {
     alone.close(); r.close();
   }
   console.log('room     ok  idle host: table passes on, or is unlisted');
+
+  // ---------- a table of one, walked away from ----------
+  // Every Daily Scatter run is a table of one on the server. Closing the page must not leave the
+  // table standing: thousands of them would fill the server.
+  {
+    const solo = () => { const r = table('pickup', { options: { scoring: 'one', players: 1, rounds: 1, daily: true, junk: { deep: true }, long: 'x'.repeat(100) } }); join(r, 'p1', 'Ann'); r.setConnected('p1', true); r.handle('p1', { type: 'start' }); return r; };
+    const done = (r) => () => !r.state || r.state.phase === 'gameOver';
+    const stayed = solo();
+    assert.deepStrictEqual(stayed.options, { scoring: 'one', players: 1, rounds: 1, daily: true }, 'only plain settings are kept');
+    assert(await drive(stayed, ['p1'], done(stayed)), 'the scatter is cleared');
+    await sleep(150);
+    assert(!stayed.closed && stayed.state, 'the result stays up while its player is looking at it');
+    stayed.setConnected('p1', false); // the page is closed on the result
+    await sleep(150);
+    assert(stayed.closed, 'and the table closes soon after they go, well before the usual wait');
+
+    const quit = solo();
+    await sleep(5);
+    quit.setConnected('p1', false); // the page is closed mid-run
+    const t0 = Date.now();
+    while (!quit.closed && Date.now() - t0 < 3000) await sleep(10);
+    assert(quit.closed, 'left mid-run: the computer clears up, and the table closes');
+
+    // A watcher whose page closed mid-game does not hold a finished table open either.
+    const r = table('hearts', { options: { target: 5 } });
+    join(r, 'p1', 'Ann'); r.setConnected('p1', true);
+    r.handle('p1', { type: 'start' });
+    join(r, 'w1', 'Wes'); r.setConnected('w1', true); r.setConnected('w1', false);
+    r.setConnected('p1', false);
+    const t1 = Date.now();
+    while (!r.closed && Date.now() - t1 < 4000) { if (r.state && r.state.phase === 'handOver') r.game.next(r.state), r.changed(); await sleep(10); }
+    assert(r.closed, 'a finished game nobody came back to closes');
+
+    // The log of a long game does not grow without end, whoever writes to it.
+    const long = table('pickup', { options: { players: 2 } });
+    join(long, 'p1', 'Ann'); long.setConnected('p1', true);
+    long.handle('p1', { type: 'start' });
+    for (let i = 0; i < 300; i++) long.notice('Something Happened ' + i);
+    assert(long.state.log.length <= 80, 'the log is capped: ' + long.state.log.length);
+    long.close();
+  }
+  console.log('room     ok  deserted tables: a table of one closes behind its player, logs and options stay small');
+
+  // ---------- how fast the computer plays ----------
+  {
+    const r = new Room({ gameId: 'hearts', hosted: true, quick: 'fast' });
+    join(r, 'p1', 'Ann');
+    const speed = () => r.viewFor('p1').quick;
+    assert.strictEqual(speed(), 'fast');
+    r.handle('p1', { type: 'configure', quick: false });
+    assert.strictEqual(speed(), false, 'Normal');
+    r.handle('p1', { type: 'configure', quick: true });
+    assert.strictEqual(speed(), true, 'Instant');
+    r.handle('p1', { type: 'configure', quick: 'ludicrous' });
+    assert.strictEqual(speed(), true, 'anything else is ignored');
+    r.handle('p1', { type: 'configure', quick: 'fast' });
+    assert.strictEqual(Room.restore(JSON.parse(JSON.stringify(r.snapshot())), {}).quick, 'fast', 'and it survives a restart');
+    r.close();
+  }
+  console.log('room     ok  computer speed: Normal, Fast and Instant');
   console.log('all good');
 }
 

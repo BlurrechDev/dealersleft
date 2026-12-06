@@ -36,10 +36,13 @@ Then:
 
 ## Things to know
 
-- **Cost.** One Lightsail instance on the smallest plan with an IPv4 address, plus a Route 53 hosted
+- **Cost.** One Lightsail instance on the 1 GB plan with an IPv4 address, plus a Route 53 hosted
   zone if this creates one. Check current prices for both; they were not verified here.
+- **Size.** `bundle_id` defaults to the 1 GB plan (`micro_3_0`), one up from the smallest, chosen
+  for headroom if the site gets a sudden crowd (see "A sudden crowd" in DEPLOY.md). Settle it
+  before the first apply: changing it later replaces the instance.
 - **Check the two ids** before the first apply: `aws lightsail get-blueprints` should list
-  `ubuntu_24_04`, and `aws lightsail get-bundles` should list `nano_3_0`. Both are variables.
+  `ubuntu_24_04`, and `aws lightsail get-bundles` should list `micro_3_0`. Both are variables.
 - **Updating the site.** The first-boot script only runs once. To update, connect to the instance
   and run `sudo /home/dealersleft/app/deploy/install.sh <domain> <repo url>` again (SSH needs your
   address in `ssh_cidrs`). That keeps the recorded results. Changing `domain`, `repo_url` or

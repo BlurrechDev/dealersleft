@@ -275,6 +275,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 .mypens { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .mypens .pens { max-width: 300px; }
 .backs { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.bfan { display: inline-flex; }
+.bfan .card { --w: var(--bw, 13px); }
+.bfan .card + .card { margin-left: calc(var(--bs) - var(--bw, 13px)); }
+.game-shed .plate .backs { --bw: 19px; }
 .holes { display: flex; }
 .holes .card + .card { margin-left: calc(var(--mw) * -.42); }
 .made { font-size: 11px; color: var(--gold); max-width: 120px; text-align: center; line-height: 1.2; }
@@ -622,10 +626,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .stook .card { box-shadow: 0 0 0 2px var(--red); }
 /* A word under each card in the hand that does something. */
 .hand.noted { padding-bottom: 3px; min-height: 0; }
-.cnotes { position: relative; margin: 2px auto 0; height: 17px; }
-.cnotes.two { height: 31px; }
-.cnote { position: absolute; top: 0; transform: translateX(-50%); box-sizing: border-box; padding: 0 2px; text-align: center; border-top: 2px solid rgba(228, 184, 92, .55); border-radius: 1px; font: 700 10.5px/14px var(--sans); color: var(--gold); white-space: nowrap; pointer-events: none; }
-.cnote.low { top: 15px; border-top-color: transparent; }
+.cnotes { position: relative; margin: 1px auto 0; height: 22px; }
+.cnotes.two { height: 36px; }
+.cmark { position: absolute; top: 0; height: 6px; box-sizing: border-box; border: 2px solid rgba(228, 184, 92, .6); border-top: 0; border-radius: 0 0 3px 3px; pointer-events: none; }
+.cnote { position: absolute; top: 7px; transform: translateX(-50%); padding: 0 2px; text-align: center; font: 700 10.5px/14px var(--sans); color: var(--gold); white-space: nowrap; pointer-events: none; }
+.cnote.low { top: 21px; }
 /* Hand gone: the cards to play are up on the table. */
 .stable.me.live {
   --mw: calc(var(--cw) * .8); gap: 9px; padding: 9px 13px 7px; border-radius: 14px; background: rgba(228, 184, 92, .14);
@@ -659,6 +664,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sgroup.under { color: var(--gold); }
 .scards { display: flex; flex-wrap: wrap; gap: 4px; }
 .sleft .card.mini { --w: max(30px, calc(var(--mw) * .86)); }
+.sgroup.wide { flex: 1 1 100%; min-width: 0; }
+.scards.fan { flex-wrap: nowrap; gap: 0; --fw: max(30px, calc(var(--mw) * .86)); }
+.scards.fan .fc { flex: 1 1 0; min-width: 0; max-width: calc(var(--fw) + 4px); }
+.scards.fan .fc:last-child { flex: 0 0 var(--fw); max-width: none; }
 .sflip { position: relative; width: max(30px, calc(var(--mw) * .86)); height: calc(max(30px, calc(var(--mw) * .86)) * 1.4); perspective: 500px; }
 .sflip .card { position: absolute; left: 0; top: 0; }
 .sflip .card.back { animation: sflipout .28s ease-in var(--d) both; }
@@ -777,4 +786,4 @@ a.tip { color: var(--gold); font-weight: 600; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-54px); } to { opacity: 1; transform: none; } }
 .plate .stable.final { --mw: 40px; }
 /* The Shed's game-over panel sits a little higher, clear of the cards turned over below it. */
-.game-shed .panel { top: 41%; }
+.game-shed .panel { top: 41%; max-height: 80%; }

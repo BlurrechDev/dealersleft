@@ -144,6 +144,7 @@ class Daily {
     this.saving = saving !== false;
     this.log = log || ((m) => console.error(m));
     this.byDay = new Map(); // day -> Map(who -> { name, ms, at, id })
+    this.tops = new Map();  // day -> the answer top() last gave, good until that day's board changes
     this.load();
   }
 
@@ -163,6 +164,7 @@ class Daily {
     const old = day.get(e.who);
     if (old && old.ms <= e.ms) return false;
     day.set(e.who, { name: e.name, ms: e.ms, at: e.at, id: e.id });
+    this.tops.delete(e.day);
     return true;
   }
 
@@ -210,22 +212,37 @@ class Daily {
         this.failed = true;
       }
     }
-    for (const day of [...this.byDay.keys()]) if (day < this.cutoff()) this.byDay.delete(day);
-    const best = this.byDay.get(e.day).get(e.who).ms;
-    return { best, improved: better, rank: 1 + this.sorted(e.day).findIndex((x) => x.who === e.who), count: this.byDay.get(e.day).size };
+    for (const day of [...this.byDay.keys()]) if (day < this.cutoff()) { this.byDay.delete(day); this.tops.delete(day); }
+    // Their place is one more than the number of players ahead of them: counted, not sorted, so a
+    // board of many thousands costs next to nothing each time somebody finishes.
+    const board = this.byDay.get(e.day), mine = board.get(e.who);
+    let ahead = 0;
+    for (const x of board.values()) if (Daily.order(x, mine) < 0) ahead++;
+    return { best: mine.ms, improved: better, rank: 1 + ahead, count: board.size };
   }
 
-  sorted(day) {
-    const map = this.byDay.get(day);
-    return map ? [...map].map(([who, e]) => Object.assign({ who }, e)).sort((a, b) => a.ms - b.ms || a.at - b.at) : [];
-  }
-
-  // The day's fastest, without anything that says whose browser a line came from.
+  // The day's fastest, without anything that says whose browser a line came from. The board is
+  // read far more often than it changes, so the answer is kept until a time on it is beaten.
   top(day, limit) {
-    const all = this.sorted(day);
-    return { day, count: all.length, top: all.slice(0, limit).map((e) => ({ name: e.name, ms: e.ms, at: e.at, id: e.id })) };
+    const had = this.tops.get(day);
+    if (had && had.limit === limit) return had.out;
+    const map = this.byDay.get(day), best = []; // the fastest so far, in order, never more than the limit
+    if (map && limit > 0) {
+      for (const e of map.values()) {
+        if (best.length >= limit && Daily.order(e, best[best.length - 1]) >= 0) continue;
+        let i = best.length;
+        while (i > 0 && Daily.order(e, best[i - 1]) < 0) i--;
+        best.splice(i, 0, e);
+        if (best.length > limit) best.pop();
+      }
+    }
+    const out = { day, count: map ? map.size : 0, top: best.map((e) => ({ name: e.name, ms: e.ms, at: e.at, id: e.id })) };
+    if (map) this.tops.set(day, { limit, out });
+    return out;
   }
 }
+// Faster first; of two equal times, the one set earlier.
+Daily.order = (a, b) => a.ms - b.ms || a.at - b.at;
 Daily.MIN_MS = 6000;         // 52 cards in under six seconds is a script, not a person
 Daily.MAX_MS = 30 * 60000;
 

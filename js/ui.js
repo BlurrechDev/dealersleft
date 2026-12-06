@@ -214,8 +214,14 @@
     });
   }
 
-  function backsEl(count) {
-    return count ? h('div', { class: 'backs', title: plural(count, 'Card') }, h('span', { class: 'card back tiny' }), String(count)) : null;
+  // Another player's hand: its cards face down, packed tightly, so how much they hold can be seen
+  // at a glance as well as read. A very large hand packs tighter still, and past thirty cards the
+  // number alone says the rest. bare: without the number (when the seat already gives it in words).
+  function backsEl(count, bare) {
+    if (!count) return null;
+    const drawn = Math.min(count, 30), step = drawn > 1 ? Math.min(4, 58 / (drawn - 1)) : 0;
+    const fan = h('span', { class: 'bfan', style: { '--bs': step.toFixed(2) + 'px' } }, Array.from({ length: drawn }, () => h('span', { class: 'card back tiny' })));
+    return h('div', { class: 'backs', title: plural(count, 'Card') }, fan, bare ? null : String(count));
   }
 
   function standings(T, rows, unit) { // rows: [{label, value, win, extra}]
@@ -1036,9 +1042,9 @@
     const perRow = Math.max(6, Math.floor((avail - sizes.cw) / (sizes.cw * 0.34)) + 1);
     const rows = Math.ceil(cards.length / perRow) || 1, each = Math.ceil(cards.length / rows);
     if (rows === 1) {
-      // A word under each card that does something, centred under the card and as wide as the part
-      // of it that shows. Cards of one rank side by side share a word, and in a crowded hand the
-      // words take turns on two lines so they do not run together.
+      // A word under each card that does something, centred under the part of the card that
+      // shows. Cards of one rank side by side share a word, and in a crowded hand the words take
+      // turns on two lines so they do not run together.
       const hand = handEl(cards, opts), step = handStep(cards.length), marks = [];
       let prev = null;
       cards.forEach((c, i) => {
@@ -1056,7 +1062,12 @@
       hand.classList.add('noted');
       return h('div', { class: 'handwrap' }, hand,
         h('div', { class: 'cnotes' + (tight ? ' two' : ''), style: { width: sizes.cw + (cards.length - 1) * step + 'px' } },
-          marks.map((m, k) => h('span', { class: 'cnote' + (tight && k % 2 ? ' low' : ''), style: { left: m.mid + 'px', minWidth: m.w + 'px' } }, m.t))));
+          // Each word hangs from a bracket: a line exactly as wide as the part of its card (or cards)
+          // that shows, turned up at both ends, so it is plain which cards the word belongs to.
+          marks.map((m, k) => [
+            h('i', { class: 'cmark', style: { left: m.mid - m.w / 2 + 1 + 'px', width: Math.max(6, m.w - 2) + 'px' } }),
+            h('span', { class: 'cnote' + (tight && k % 2 ? ' low' : ''), style: { left: m.mid + 'px' } }, m.t),
+          ])));
     }
     return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), opts)));
   }
@@ -1071,7 +1082,14 @@
     return h('div', { class: 'sleft' },
       pile.length ? h('div', { class: 'sgroup' }, h('span', null, burned ? 'The Last Cards Played Burned the Pile' : 'The Pile at the End'),
         h('div', { class: 'scards' }, pile.map((c, i) => cardEl(c, 'mini' + (i === pile.length - 1 || burned ? ' last' : ''))))) : null,
-      left && left.hand.length ? h('div', { class: 'sgroup' }, h('span', null, 'Left in Hand'), h('div', { class: 'scards' }, left.hand.map((c) => cardEl(c, 'mini')))) : null);
+      left && left.hand.length ? h('div', { class: 'sgroup wide' }, h('span', null, `Left in Hand: ${left.hand.length}`), shedFan(left.hand)) : null);
+  }
+  // A hand laid out the way it is held: overlapping, each card's corner showing, in one row that
+  // closes up to fit however many there are (and a second row once one would be too tight to read).
+  function shedFan(cards) {
+    const rows = Math.ceil(cards.length / 20), per = Math.ceil(cards.length / rows), out = [];
+    for (let i = 0; i < cards.length; i += per) out.push(h('div', { class: 'scards fan' }, cards.slice(i, i + per).map((c) => h('span', { class: 'fc' }, cardEl(c, 'mini')))));
+    return out;
   }
 
   // When the Shed's face-down cards started turning over, so a redraw part-way through carries on.
@@ -1103,7 +1121,7 @@
       out.plates[i] = {
         sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed' : plural(g.counts[i], 'Card') + ' in Hand',
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
-        extra: [shedTable(g.up[i], g.down[i], { upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), tookEl(i)],
+        extra: [over ? null : backsEl(g.counts[i], true), shedTable(g.up[i], g.down[i], { upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), tookEl(i)],
         cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : ''),
       };
     }
@@ -1258,10 +1276,11 @@
     } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}: ${need}`;
 
     if (seated) {
-      // What each card in the hand does at this table, in a word.
+      // What each card in the hand does at this table, in a word. ("Miss A Go" has its capital A on
+      // purpose: the owner's choice for this label, where the rest of the site keeps small words small.)
       const o = g.opts;
       const does = (c) => (c[0] === '2' ? 'Neutralise' : c[0] === 'T' ? 'Burn' : c[0] === '3' && o.three !== 'none' ? 'Copy'
-        : c[0] === '7' && o.seven ? 'Lower' : c[0] === '8' && o.eight ? 'Skip' : c[0] === 'J' && o.jack ? 'Reverse' : null);
+        : c[0] === '7' && o.seven ? 'Lower' : c[0] === '8' && o.eight ? 'Miss A Go' : c[0] === 'J' && o.jack ? 'Reverse' : null);
       // With the hand gone the cards to play are up on the table: say so where the hand used to be, and light them up.
       const asked = seated && g.challenge && g.challenge.from === 'up' && g.challenge.can.length > 0;
       const live = (!!my && my.from !== 'hand') || asked;
@@ -1458,7 +1477,12 @@
     const T = {
       v, g, n, me, seated, ctx,
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
-      pos: (seat) => seatPos((seat - me + n) % n, n, ['poker', 'tripoley', 'rummy', 'kalooki'].includes(g.game)), // these keep the middle clear on a phone
+      pos: (seat) => {
+        const r = (seat - me + n) % n;
+        // Three at Shed on a phone: the two others sit level with a four-player table's side seats, clear of the stock and the pile.
+        if (sizes.narrow && g.game === 'shed' && n === 3 && r) return { x: r === 1 ? 13 : 87, y: 50 };
+        return seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki'].includes(g.game)); // these keep the middle clear on a phone
+      },
       until: (seat) => (v.clock && v.clock[seat] != null ? v.at + v.clock[seat] : null), // when that seat's turn clock runs out
       isNew: (key) => { keys.add(key); return !prev.has(key); },
     };

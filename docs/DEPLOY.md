@@ -20,17 +20,17 @@ App Runner cuts requests off at 120 seconds, which would break the event streams
 
 | Piece | Choice | Why |
 | --- | --- | --- |
-| Compute | One Lightsail instance, smallest size with IPv4 (512 MB) | Fixed monthly price, static IP and firewall included, no VPC to design |
+| Compute | One Lightsail instance, 1 GB with IPv4 (one size up from the smallest; see "A sudden crowd") | Fixed monthly price, static IP and firewall included, no VPC to design |
 | OS | Ubuntu LTS | Node and Caddy both install from standard packages |
 | App | `node server.js` under systemd, bound to 127.0.0.1 | Restarts on crash and on boot |
 | HTTPS | Caddy as a reverse proxy | Gets and renews Let's Encrypt certificates on its own |
 | DNS | Route 53 hosted zone (or Lightsail's free DNS zone) | One A record to the static IP |
 
 That is two processes on one box. No load balancer, no container registry, no CloudFront, no
-database. Expect roughly the price of the smallest Lightsail plan per month plus the domain; check
+database. Expect roughly the price of the 1 GB Lightsail plan per month plus the domain; check
 current Lightsail and Route 53 pricing before committing, as these figures were not verified.
 
-A plain EC2 `t4g.nano` with an Elastic IP is an equivalent alternative if you would rather stay in
+A plain EC2 `t4g.micro` with an Elastic IP is an equivalent alternative if you would rather stay in
 EC2; Lightsail is simply fewer decisions.
 
 ## Steps
@@ -51,9 +51,10 @@ a real server yet, so read the script before using it.
    git clone <your repo url> dealersleft && sudo dealersleft/deploy/install.sh example.com <your repo url>
    ```
 
-   The script installs Node, Caddy and unattended security upgrades, creates a `dealersleft` service
-   user, clones the app to `/home/dealersleft/app`, writes `/etc/dealersleft.env`, installs the service
-   and the Caddy configuration, and starts both. It stops if the distribution's Node is older than 18;
+   The script installs Node, Caddy and unattended security upgrades, adds 1 GB of swap, creates a
+   `dealersleft` service user, clones the app to `/home/dealersleft/app`, writes
+   `/etc/dealersleft.env`, installs the service, a once-a-minute check that restarts the server if
+   it has stopped answering, and the Caddy configuration, and starts them. It stops if the distribution's Node is older than 18;
    install a newer one from NodeSource and run it again.
 
 5. **Settings.** `/etc/dealersleft.env` (from `deploy/dealersleft.env.example`):
@@ -64,7 +65,7 @@ a real server yet, so read the script before using it.
    | `PUBLIC_URL=https://example.com` | the site's address, used in link previews |
    | `TRUST_PROXY=1` | take each visitor's address from Caddy, so limits apply per visitor |
    | `TIP_URL=` | the Buy Me a Coffee link (footer, About page, Game Over); hidden everywhere while this is empty |
-   | `CODE_LENGTH`, `MAX_ROOMS`, `RATE_LIMIT=off` | optional: table code length (6), tables at once (2000), limits off |
+   | `CODE_LENGTH`, `MAX_ROOMS`, `RATE_LIMIT=off` | optional: table code length (6), tables at once (5000, about 30 KB of memory each in play), limits off |
    | `DATA_DIR` | optional: where finished public games are kept. Leave it unset: the service file provides `/var/lib/dealersleft` |
 
    After changing it: `sudo systemctl restart dealersleft`.
@@ -125,8 +126,10 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
 - **Per-address limits.** Creating tables, moves, event streams and page loads each have an
   allowance per visitor address (an IPv6 /64 counts as one). Asking for tables that do not exist is
   limited hardest, and once that allowance is spent every lookup from the address is refused for a
-  while, so table codes cannot be guessed by brute force. A table holds at most 40 people, and one
-  nobody connects to is dropped after ten minutes.
+  while, so table codes cannot be guessed by brute force. The allowances are sized for a crowd
+  behind one address (an office, a campus, a phone network): 30 new tables at once and one more
+  every three seconds, 200 event streams. A table holds at most 40 people, and one nobody connects
+  to is dropped after a minute.
 - **Table codes.** Six letters, about 148 million combinations; `CODE_LENGTH=8` lengthens them.
 - **Names.** Reduced to letters, digits, emoji and a little punctuation, 16 characters at most,
   which leaves no room for markup or a web address; a name built on one of a short list of strong
@@ -136,6 +139,56 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   sites, no content-type sniffing.
 - **Link previews.** Open Graph tags and `og.png` (drawn from `deploy/og.svg`).
 - **No third parties.** No scripts, fonts, images or analytics from anywhere else.
+
+## A sudden crowd
+
+What happens if a link to the site lands on a busy front page. Measured on a development machine
+on 6 December 2026, talking to the server directly (no Caddy, no TLS, and a much faster processor
+than a small instance has), so the figures show the shape, not what the live site will do.
+
+- **The files are served from memory.** Each is read once, compressed once (Brotli and gzip, as
+  small as they go) and the same bytes handed to every visitor. A first visit is about 110 KB on
+  the wire in place of 417 KB, and Caddy has nothing left to compress. 46,000 requests a second
+  with memory flat at about 90 MB; 500 visitors at once asking for the preview picture, or one
+  address asking 300 times and never reading the answers, add nothing (these took the old code to
+  674 MB and killed it). The picture and the icon may be kept by browsers and link previewers for
+  a day; everything else is asked for each time and answered "not changed". A file edited on disk
+  is picked up within a second.
+- **Deserted tables go.** Every Daily Scatter run is a table of one. A table whose game has
+  finished and whose players have all gone closes after a minute (it used to stand for three
+  hours, so about 2,000 closed tabs filled the server and everybody else was refused). 2,200
+  abandoned tables were all gone within 100 seconds.
+- **A full server makes room.** At `MAX_ROOMS` the table that has stood deserted longest is closed
+  for the new one. A new table is refused only when every table has somebody connected to it. If
+  the server cannot make a table for a Daily Scatter run, the run is played on the visitor's own
+  device, with a note that it stays off the board: nobody is turned away.
+- **Play is cheap.** 2,000 scatters being cleared at once (4,900 grabs a second) took a third of
+  one processor core, with new visitors still served in a few milliseconds. The day's board costs
+  the same to read however long it is, and a finished run is ranked by counting, not sorting.
+- **Idle pages are quiet.** The list of open tables is asked for every 15 seconds, only by pages
+  that are showing it and only while they are visible, and is worked out once for everybody.
+- **A page that stops reading is cut off.** An event stream more than 1 MB behind is closed; the
+  page reconnects and is sent the table afresh.
+- **Watching it.** `/api/status` gives tables open, connections held, memory in MB and uptime:
+  nothing about anybody. Open it on a phone to see how the server is doing.
+- **If the server does stop.** systemd restarts it on a crash and when it passes its memory
+  ceiling (65% of the machine's), and `dealersleft-watch.timer` restarts it if it has not
+  answered for most of a minute. Tables in play are saved every minute and carry on.
+
+What this does not cover, and is still a single machine's worth of risk:
+
+- **The processor.** Small Lightsail plans may only use a fraction of a core for long; a burst
+  allowance covers spikes and then runs out. TLS for every new visitor is Caddy's work and was not
+  measured. This is the most likely limit, and the reason the plan chosen is the 1 GB one
+  (`micro_3_0`), not the smallest: more memory, and a larger sustained share of the processor.
+  It is still to be measured on the live instance.
+- **The size is settled before the first `terraform apply`.** Changing `bundle_id` afterwards
+  replaces the instance, and with it the recorded results (see the Terraform README).
+- **One machine.** No second copy, no CDN. An alarm on the instance's CPU and status checks
+  (Lightsail console, Metrics tab; it needs a notification contact) is worth setting up by hand.
+- **If a CDN is ever put in front**, the visitor's address is no longer the last entry of
+  `X-Forwarded-For` as Caddy passes it on, and every visitor would share one allowance: the
+  address handling in `server.js` must change first.
 
 ## Still to do before opening it to the internet
 

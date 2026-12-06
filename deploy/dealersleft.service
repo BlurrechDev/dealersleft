@@ -18,7 +18,11 @@ PrivateTmp=true
 # code never touches them. systemd creates the folder, and it is the only place the service can write.
 StateDirectory=dealersleft
 StateDirectoryMode=0750
-MemoryMax=300M
+# A ceiling on memory, as a share of the machine's: if something does run away, this service is
+# restarted (tables in play are saved and carry on) before the whole machine runs out.
+MemoryMax=65%
+# Every player at a table holds a connection open: allow far more than the default 1024.
+LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target

@@ -25,9 +25,9 @@ variable "region" {
 }
 
 variable "bundle_id" {
-  description = "Lightsail plan. nano_3_0 is the smallest with a public IPv4 address. List them with: aws lightsail get-bundles"
+  description = "Lightsail plan. micro_3_0 is 1 GB of memory with a public IPv4 address (nano_3_0, 512 MB, is the smallest). Changing it after the first apply replaces the instance. List them with: aws lightsail get-bundles"
   type        = string
-  default     = "nano_3_0"
+  default     = "micro_3_0"
 }
 
 variable "blueprint_id" {
