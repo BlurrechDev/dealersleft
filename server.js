@@ -27,6 +27,7 @@ const vm = require('vm');
 const minify = require('./minify.js');
 const { Room, GAMES } = require('./engine/room.js');
 const { Results, Daily } = require('./results.js');
+const GUIDE = require('./engine/guide.js');
 
 const PORT = Number(process.env.PORT) || 8377;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -397,6 +398,12 @@ async function api(req, res, url) {
     return send(res, 200, { results: results.latest(GAMES[game] ? game : null, 60) });
   }
 
+  if (url.pathname === '/api/result') { // one finished public game, for a shared link to it
+    if (!allow('page', addr)) return slowDown(res);
+    const r = results.find(String(url.searchParams.get('id') || ''));
+    return r ? send(res, 200, { result: r }) : send(res, 404, { error: 'That result is no longer kept' });
+  }
+
   if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal
     if (!allow('page', addr)) return slowDown(res);
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
@@ -563,9 +570,23 @@ function warmFiles() {
 // (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
 // without asking again: a changed file has a new name, and the page, which is always asked for, says so.
 const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg)"/g;
-async function pageFor(f, origin) {
+// game: the game whose own page this is (/tripoley), or null for the game list.
+async function pageFor(f, origin, game) {
+  const key = origin + '/' + (game ? game.path : '');
   // (Looked at again as often as any file is, and no more: in a rush, almost every request stops here.)
-  if (Date.now() - (f.linkedAt || 0) < CHECK_MS && f.pages.has(origin)) return f.pages.get(origin);
+  if (Date.now() - (f.linkedAt || 0) < CHECK_MS && f.pages.has(key)) return f.pages.get(key);
+  const html = guidePage(await pageHtml(f, origin), origin, game);
+  let body = f.pages.get(key);
+  if (body && body.html === html) return body;
+  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + 1);
+  body = pack(Buffer.from(html), keep);
+  body.html = html;
+  if (keep) f.pages.set(key, body);
+  return body;
+}
+async function pageHtml(f, origin) {
+  if (Date.now() - (f.linkedAt || 0) < CHECK_MS && f.texts && f.texts.has(origin)) return f.texts.get(origin);
+  if (!f.texts) f.texts = new Map();
   const text = f.body.raw.toString(), tags = new Map();
   for (const m of text.matchAll(LINKED)) {
     if (tags.has(m[2])) continue;
@@ -573,19 +594,78 @@ async function pageFor(f, origin) {
     tags.set(m[2], linked ? linked.body.tag : '');
   }
   const versions = Array.from(tags.values()).join('.');
-  if (f.versions !== versions) { f.pages.clear(); f.versions = versions; } // a file changed: every copy is stale
+  if (f.versions !== versions) { f.pages.clear(); f.texts.clear(); f.versions = versions; } // a file changed: every copy is stale
   f.linkedAt = Date.now();
-  let body = f.pages.get(origin);
-  if (body) return body;
+  if (f.texts.has(origin)) return f.texts.get(origin);
   const html = text
     .replace(LINKED, (all, attr, name) => (tags.get(name) ? `${attr}="${name}?v=${tags.get(name)}"` : all))
     .replace(/content="og\.png"/g, `content="${origin}/og.png"`)
     .replace('property="og:url" content=""', `property="og:url" content="${origin}/"`)
-    .replace('rel="canonical" href=""', `rel="canonical" href="${origin}/"`);
-  body = pack(Buffer.from(html), f.pages.size < 8);
-  if (f.pages.size < 8) f.pages.set(origin, body);
-  return body;
+    .replace('rel="canonical" href=""', `rel="canonical" href="${origin}/"`)
+    .replace(/"url": ""/g, `"url": "${origin}/"`);
+  if (f.texts.size < 8) f.texts.set(origin, html);
+  return html;
 }
+
+// What a search engine reads without running a script, written into the page where the app will go
+// (the app replaces it as it starts). The game list: a link to each game's page. A game's page
+// (/tripoley): its own title, description and address, and what the game is and how it is played.
+const SUITS = { '♠': 'sS', '♥': 'sH', '♦': 'sD', '♣': 'sC' };
+const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span class="${SUITS[x]}">${x}</span>`);
+function guidePage(html, origin, g) {
+  const others = GUIDE.GAMES.filter((x) => x !== g).map((x) => `<li><a href="${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`).join('');
+  if (!g) {
+    return html.replace('<main id="app"></main>', `<main id="app"><article class="guide">
+<h1>Dealer's Left</h1>
+<p class="lead">Free Card Games Online, No Sign-Up</p>
+<p>Play against the computer, or host a table and share its link with friends. Choose a game:</p>
+<ul class="glist">${others}</ul>
+</article></main>`);
+  }
+  const title = `Play ${g.name} Online, Free`, url = `${origin}/${g.path}`;
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)} · Dealer's Left</title>`)
+    .replace(/(<meta name="description" content=")[^"]*"/, `$1${esc(g.about)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(title)} · Dealer's Left"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(g.about)}"`)
+    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`)
+    .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
+    .replace('<main id="app"></main>', `<main id="app"><article class="guide">
+<p class="crumb"><a href="./">Dealer's Left</a></p>
+<h1>${esc(g.name)}</h1>
+<p class="lead">${esc(g.blurb)}</p>
+<p>${esc(g.about)}</p>
+<p class="facts">${GUIDE.players(g)} · Against the Computer or With Friends · Free, No Account</p>
+<p class="cta"><a class="btn primary big" href="#/${g.id}/new">Play ${esc(g.name)}</a></p>
+<h2>How to Play</h2>
+${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
+<h2>More Card Games</h2>
+<ul class="glist">${others}</ul>
+</article></main>`);
+}
+
+// A shared result (/?r=id): the same page, with the link preview saying who won and with what, and
+// kept out of search engines (a page of other people's names, there for the link, not for searching).
+const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+async function resultPage(f, origin, r) {
+  const html = await pageHtml(f, origin), about = resultWords(r);
+  return pack(Buffer.from(html
+    .replace(/<title>[^<]*<\/title>/, `<title>${esc(about.title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
+    .replace(/(<meta name="description" content=")[^"]*"/, `$1${esc(about.text)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(about.title)}"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(about.text)}"`)
+    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?r=${esc(r.id)}"`)), false);
+}
+// What a result says in a link preview: "Bertie Won at Tripoley", and everyone's score.
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+function resultWords(r) {
+  const name = NAMES[r.game] || r.game, won = r.players.filter((p) => p.won).map((p) => p.name);
+  const who = won.length ? `${won.length > 1 ? won.slice(0, -1).join(', ') + ' and ' : ''}${won[won.length - 1]} Won` : 'A Finished Game';
+  const order = r.players.slice().sort((a, b) => (b.won - a.won) || (r.low || r.unit === 'Place' ? a.score - b.score : b.score - a.score));
+  const score = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : ordinal(p.score) + ' Out') : `${p.score.toLocaleString('en-GB')} ${r.unit || 'Pts'}`);
+  return { title: `${who} at ${name}`, text: order.map((p) => `${p.name}: ${score(p)}`).join(' · ') };
+}
+const NAMES = Object.fromEntries(GUIDE.GAMES.map((g) => [g.id, g.name]));
 
 // version: the ?v= the browser asked with, if any (see pageFor).
 function sendFile(req, res, f, body, version) {
@@ -628,7 +708,20 @@ const server = http.createServer((req, res) => {
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
   if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too many requests'); }
-  const rel = url.pathname === '/' ? '/index.html' : url.pathname;
+  // A game's own page (/tripoley) is the page itself, with that game's words written in.
+  const game = /^\/[a-z0-9-]+$/.test(url.pathname) ? GUIDE.byPath(url.pathname.slice(1)) : null;
+  const rel = url.pathname === '/' || game ? '/index.html' : url.pathname;
+  // For search engines: where the site's pages are (the game list and each game's own page).
+  if ((rel === '/sitemap.xml' || rel === '/robots.txt') && (req.method === 'GET' || req.method === 'HEAD')) {
+    const origin = originOf(req);
+    return fileFor('/robots.txt').then((f) => {
+      const text = rel === '/robots.txt'
+        ? (f ? f.body.raw.toString() : 'User-agent: *\nDisallow: /api/\n').trimEnd() + (origin ? `\n\nSitemap: ${origin}/sitemap.xml\n` : '\n')
+        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><changefreq>weekly</changefreq></url>\n`).join('')}</urlset>\n`;
+      res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
+      res.end(req.method === 'HEAD' ? undefined : text);
+    }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
+  }
   if (!STATIC.test(rel) || (req.method !== 'GET' && req.method !== 'HEAD')) {
     res.writeHead(404, plain);
     return res.end('Not found');
@@ -636,7 +729,9 @@ const server = http.createServer((req, res) => {
   fileFor(rel).then((f) => {
     if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
     if (rel !== '/index.html') return sendFile(req, res, f, f.body, url.searchParams.get('v'));
-    return pageFor(f, originOf(req)).then((body) => sendFile(req, res, f, body));
+    const shared = /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
+    if (shared) return resultPage(f, originOf(req), shared).then((body) => sendFile(req, res, f, body));
+    return pageFor(f, originOf(req), game).then((body) => sendFile(req, res, f, body));
   }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
 });
 

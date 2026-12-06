@@ -223,6 +223,38 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
+- [ ] **Search engines (asked for on 6 December 2026).** Getting the new site found on Google and
+      the others. There from the start: a description, a canonical address, link-preview tags
+      with a picture, a `robots.txt` that allows everything but `/api/`, and an `<h1>` on the game
+      list (the logo, named "Dealer's Left"). The easy wins, done on 6 December 2026 (tested in
+      `test/server.js`, not yet live):
+      - [x] A `sitemap.xml`, named in `robots.txt`, both written with the site's address.
+      - [x] A longer page title ("Dealer's Left: Free Card Games Online, No Sign-Up"), a title for
+        each screen, structured data (`WebSite` and `WebApplication`), and a no-JavaScript
+        paragraph naming the games.
+      - [x] Shared result pages (`/?r=` and an id) are marked `noindex`; the table addresses are
+        `#` addresses, which search engines do not treat as pages of their own.
+      Still to do:
+      - [ ] Add the site to Google Search Console and Bing Webmaster Tools (owner: each proves
+        the domain with a DNS TXT record, which goes in through Terraform like the other records;
+        then submit `https://dealersleft.com/sitemap.xml`).
+      - [x] A page of its own for each game that a search engine can read without running the
+        script (6 December 2026, tested in `test/server.js`, not yet live). Every game had been
+        drawn by the script at `#/game` addresses, which Google treats as one page, so "play
+        Tripoley online" had nothing to land on. Now each game is at `/tripoley` (`/52-pickup`
+        for 52 Pickup), sent with its own title, description and canonical address and with the
+        game written into the page: what it is, how many play, How to Play and links to the other
+        games. The game list links to each, and all are in the sitemap. The words live in
+        `engine/guide.js`, shared by the page and the server; Poker, Hearts, Bridge and 52 Pickup
+        were given How to Play for it, which now shows at their tables too.
+      - [ ] After a few weeks, read Search Console for what people search to find the site and
+        what it fails on.
+- [x] **Shareable results, 6 December 2026.** Every result has a Share button; a public game has
+      its own page (`/?r=` and its id) with a link preview naming the winner and everyone's score,
+      and the end of a public game shares that link. Games against the computer or at private
+      tables are only in the players' browsers, so they go as words with the game's link. Tested
+      in `test/server.js` and in a browser at phone width; not yet live, and the previews not yet
+      seen in a real messaging app.
 
 ## Leaving and going quiet
 

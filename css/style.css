@@ -149,6 +149,22 @@ input[type=text] {
 
 .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
 .sheet h2 { font-size: 20px; margin-bottom: 12px; }
+/* The words the server writes into the page for search engines (server.js, guidePage): seen for a
+   moment before the app starts, and by anyone whose browser does not run it. */
+.guide { max-width: 720px; margin: 0 auto; padding: 24px 18px 40px; }
+.guide h1 { font-size: 32px; margin-bottom: 4px; }
+.guide h2 { font-size: 21px; margin: 26px 0 10px; }
+.guide p { margin: 0 0 10px; line-height: 1.5; }
+.guide .lead { color: var(--gold); font-family: var(--serif); font-size: 18px; margin-bottom: 14px; }
+.guide .crumb a, .guide .facts { color: var(--muted); font-size: 13px; }
+.guide .cta { display: block; margin: 18px 0; }
+.guide .cta a { display: inline-flex; align-items: center; text-decoration: none; }
+.guide a { color: var(--gold); }
+.glist { padding: 0; list-style: none; }
+.glist li { margin: 0 0 8px; }
+.glist a { font-family: var(--serif); font-size: 18px; }
+.glist span { color: var(--muted); font-size: 13px; }
+body > noscript { display: block; max-width: 720px; margin: 0 auto; padding: 0 18px 40px; line-height: 1.5; }
 /* The lobby's tabs (see hostGameSheet): three across, and whatever one opens under them. */
 .ltabs button { flex: 1 1 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
 .lpanel { margin-top: 16px; }
@@ -406,6 +422,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tstake.live .tl, .tstake.paid .tl, .tstake.paid b { color: var(--gold); }
 .tstake small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); z-index: 2; margin-top: 1px; white-space: nowrap; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #10261d; background: var(--gold); }
 .tstake small.ante { background: #e8efe9; color: #10261d; } /* the ante just put on, apart from the gold of a stake won */
+.tstake small.took { background: rgba(232, 239, 233, .16); color: var(--ink); font-weight: 600; } /* won earlier this deal */
+.tstake:has(small.took) b { color: var(--muted); }
 .tstake.tpot small { position: static; transform: none; margin-top: 3px; } /* inside the Pot's circle, under its number */
 .tcorner {
   position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 3.1em; height: 3.1em; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -433,6 +451,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tsteps .done { opacity: .6; }
 @keyframes stepin { from { transform: scale(1.35); box-shadow: 0 0 30px 6px rgba(228, 184, 92, .9); } }
 .trun { position: absolute; left: 50%; top: 67%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: flex-start; justify-content: center; gap: 3px; max-width: 78%; flex-wrap: wrap; }
+.trun.low { top: auto; bottom: 6px; transform: translateX(-50%); z-index: 3; max-width: 92%; padding: 4px 6px; border-radius: 10px; background: rgba(5, 22, 16, .72); } /* a phone: at the foot, over the board's rim */
+.trun.low.between { max-width: 56%; } /* clear of seats in the lower corners */
+.trun.low:empty { display: none; }
 .trun .tr { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); }
 .trun .tr.enter { animation: trin .25s ease-out both; }
 .trun .tstop { align-self: center; margin-left: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #10261d; background: var(--red); }
@@ -547,6 +568,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .scores { width: 100%; border-collapse: collapse; }
 .scores td { padding: 6px 4px; border-top: 1px solid var(--line); }
 .scores tr.win td { color: var(--gold); font-weight: 700; }
+/* Tripoley's deal result: headed columns, and what the deal won or lost each player */
+.scores.tdeal { font-variant-numeric: tabular-nums; }
+.scores.tdeal th { padding: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.scores.tdeal td.up { color: #8fdca9; font-weight: 700; }
+.scores.tdeal td.down { color: var(--red); }
 
 /* ---------- dock: my seat, controls and hand ---------- */
 
@@ -825,6 +851,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rhead b { min-width: 0; font-family: var(--serif); font-size: 17px; }
 .rhead small { flex: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .rwhere { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
+.rbtns { display: flex; flex-wrap: wrap; gap: 8px; }
 .rplayers { list-style: none; margin: 9px 0 0; padding: 0; }
 .rplayers li { display: flex; align-items: center; gap: 9px; padding: 5px 0; border-top: 1px solid rgba(255, 255, 255, .07); color: var(--muted); }
 .rplayers li:first-child { border-top: 0; }

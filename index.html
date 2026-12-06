@@ -5,7 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b2a20">
 <meta name="description" content="Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in your browser. Play the computer or share a table with friends. No accounts, no nonsense.">
-<title>Dealer's Left</title>
+<title>Dealer's Left: Free Card Games Online, No Sign-Up</title>
+<!-- What the site is, for search engines. The server fills in the address when it serves this page. -->
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+  {"@type": "WebSite", "name": "Dealer's Left", "url": ""},
+  {"@type": "WebApplication", "name": "Dealer's Left", "url": "", "applicationCategory": "GameApplication", "operatingSystem": "Any, in a web browser",
+   "isAccessibleForFree": true, "description": "Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play the computer or share a table with friends. No accounts."}
+]}
+</script>
 <!-- Link previews. The server fills in the full addresses when it serves this page. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Dealer's Left">
@@ -24,7 +32,12 @@
 </head>
 <body>
 <main id="app"></main>
-<noscript>Dealer's Left needs JavaScript to deal the cards.</noscript>
+<noscript>
+  <p>Traditional card games in the browser, free and with no account: Texas Hold'em Poker, Hearts and
+  Black Maria, Contract and Singapore Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire
+  and 52 Pickup. Play against the computer, or host a table and share its link with friends.</p>
+  <p>Dealer's Left needs JavaScript to deal the cards.</p>
+</noscript>
 <!-- Plain scripts rather than modules, so the page also works when opened straight from disk. -->
 <script src="engine/cards.js"></script>
 <script src="engine/poker.js"></script>
@@ -38,6 +51,7 @@
 <script src="engine/blackjack.js"></script>
 <script src="engine/solitaire.js"></script>
 <script src="engine/room.js"></script>
+<script src="engine/guide.js"></script>
 <script src="js/logo.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/app.js"></script>

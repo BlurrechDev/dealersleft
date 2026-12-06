@@ -524,6 +524,8 @@ function run(game, s, check) {
       // The corners are bet on before any card is dealt.
       assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, s.phase === 'corner' ? 0 : 52, 'nor any card');
       if (s.phase === 'corner') assert(s.opts.corners && T.view(s, T.pending(s)[0]).hand.length === 0, 'a corner bet is blind');
+      // What a deal won or lost a player is reckoned from their chips before the ante.
+      if (s.phase === 'corner' || (s.phase === 'swap' && !s.opts.corners)) s.chips.forEach((x, i) => assert([9, 10].includes(T.view(s, 0).dealFrom[i] - x), 'the deal starts from the chips before the ante'));
       if (s.phase === 'hearts' && s.corner && !s.corner.counted) {
         s.corner.counted = true;
         for (const su of C.SUITS) {

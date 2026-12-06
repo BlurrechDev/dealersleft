@@ -56,6 +56,35 @@ game: the players in the order they finished, each with their place and score. A
 Public Games or Your Games, and under them a drop-down list to show one game or all of them (our
 own list, not the browser's: arrow keys move through it, Escape or a tap elsewhere shuts it).
 
+**Sharing a result.** Every result has a Share button, and so does the end of a game. A public
+game has a page of its own at `/?r=` and its id, which is the link that goes with it: the page
+shows the result with Play, Share and All Results, and a link to it previews as "Bertie Won at
+Tripoley" with everyone's score. Those pages are marked `noindex`, so search engines leave them
+out. A game against the computer or at a private table is only in the players' browsers, so it is
+shared as words ("Bertie won a game of Tripoley with 268 chips at Dealer's Left.") with the
+game's link. A link to a public game stops working once the server no longer keeps it (the most
+recent 2,000 are kept), and the page then says so.
+
+**Search engines.** The server answers `robots.txt` with a `Sitemap:` line and `sitemap.xml`
+with the site's address (both use `PUBLIC_URL`, or the address the page was asked for). The page
+names itself "Dealer's Left: Free Card Games Online, No Sign-Up", carries structured data (a
+`WebSite` and a `WebApplication`), has a no-JavaScript paragraph naming the games, and each screen
+sets its own title ("Play Tripoley Online, Free · Dealer's Left").
+
+**Each game's own page.** Every game has an address of its own: `/poker`, `/hearts`, `/bridge`,
+`/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/tripoley`, `/kalooki` and `/52-pickup`. The
+server sends the page itself there, with that game's title, description, canonical address and
+link-preview tags, and with the game written into the page where the app will go: its name and
+line from the game list, a sentence on what it is, how many can play, How to Play, a button to
+play and links to the other games. A search engine reads all of that without running a script;
+the app then starts and shows the game's page as usual, which has the same How to Play at the
+bottom. The game list is written in the same way, as a link to each game's page. All eleven
+addresses are in `sitemap.xml`. The words come from one file, `engine/guide.js`, which the page
+also uses for the game list and for How to Play at the table (every game has How to Play now,
+including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page, going to a game
+puts its own address in the address bar and its Share link uses it; opened from disk, a game is
+still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
+
 **Who is playing.** Each game's tile on the first page says how many of its tables are open and
 how many people are playing it against the computer ("3 Playing Solo"), so the place does not
 look empty when nobody happens to be at a public table. A game against the computer is played in
@@ -194,6 +223,12 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   on the corners at the end is shared out with the rest of the layout.
 
 The table shows which of the three games is being played (Hearts, Poker, Rummy) above the prompt.
+The ante shows on each stake as it goes on ("+4" with four players), and a stake won during the
+deal keeps the winner's name on it ("Ada +4") until the next deal, so an empty stake reads as won.
+At the end of a deal the result shows, for each player, the cards they were left holding, what the
+whole deal won or lost them (the ante, the hearts stakes, the poker and the rummy together, in
+green or red) and the chips they have now.
+On a phone the other players sit in a row along the top and the board fills the space below them.
 
 A reminder of all this is in the table's menu under How to Play.
 

@@ -9,18 +9,8 @@
   // Safari on a phone only shows a pressed (:active) colour when something listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
 
-  const GAME_LIST = [
-    { id: 'poker', name: 'Poker', blurb: "Hold'em, Omaha and Short-Deck", cards: ['AS', 'KS'] },
-    { id: 'hearts', name: 'Hearts', blurb: 'American, British or Your Own Rules', cards: ['QS', 'AH'] },
-    { id: 'bridge', name: 'Bridge', blurb: 'Contract or Singapore', cards: ['AS', 'KH', 'QD', 'JC'] }, // a card of each suit
-    { id: 'rummy', name: 'Rummy', blurb: 'Sets and Runs. First Out of Cards Wins the Hand.', cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'] }, // a run of four and a set of three
-    { id: 'shed', name: 'Shed', blurb: 'Lose Your Cards First. House Rules or Your Own.', cards: ['TD', '2S', '3H'] },   // three, as in a Shed hand: the cards that do the most
-    { id: 'blackjack', name: 'Blackjack', blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.', cards: ['AS', 'JC'] }, // an Ace and a black Jack
-    { id: 'solitaire', name: 'Solitaire', blurb: 'Klondike Alone, or a Race on the Same Deal', cards: ['KS', 'QH', 'JC', 'TD'] }, // built down in alternating colours
-    { id: 'tripoley', name: 'Tripoley', blurb: 'Hearts, Poker and Rummy in One Deal', cards: ['KH', 'QH'] },
-    { id: 'kalooki', name: 'Kalooki', blurb: 'Two Packs, Two Jokers and a First Meld of 40', cards: ['QS', 'XX', 'AS'] }, // a Joker standing in for the King
-    { id: 'pickup', name: '52 Pickup', blurb: 'The Deck Hits the Floor. Grab What You Can.', cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'] }, // a deck on the floor
-  ];
+  // The games, in the order of the game list, with what is said about each (engine/guide.js).
+  const GUIDE = CT.guide, GAME_LIST = GUIDE.GAMES;
 
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
   const SCHEMA = {
@@ -189,7 +179,7 @@
     bots: store.get('bots', 4),
     quick: store.get('quick', false),
     page: 'home', // 'home' (choose a game), 'game' (join a table or start one), 'new' (rules for a new game) or 'results'
-    res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false }, // the Results page (open: results whose score sheet is showing)
+    res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false, shared: null, sharedId: null }, // the Results page (open: results whose score sheet is showing)
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
     past: { open: null, shown: 14 }, // the list of previous days on a daily game's page: whose is open, and how many days of it
@@ -219,57 +209,6 @@
     }
     return next;
   }
-
-  // A few lines on how a less familiar game goes, shown with the rules at the table.
-  const HOW_TO = {
-    rummy: [
-      'On your turn take one card: the top of the face-down stock, or the card on top of the discard pile. Then lay down any melds you can, and end the turn by discarding one card.',
-      'A meld is a set (three or four cards of one rank) or a run (three or more cards in order in one suit). Tap cards in your hand to choose them and a Meld button appears.',
-      'Once melds are on the table anyone can add to them on their own turn: the fourth card of a set, or the next card at either end of a run. Choose the card, then tap the meld.',
-      'A card taken from the discard pile cannot be discarded in the same turn. Cards you have laid can be taken back until you discard.',
-      'The first player out of cards wins the hand. If the stock runs out, the discard pile is shuffled to make a new one, once. If that runs out too the hand ends, and the lowest hand wins it.',
-      'At a table playing with Jokers, two join the pack. A Joker stands for any card in a meld, and one left in your hand counts 15 against you.',
-    ],
-    kalooki: [
-      'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card.',
-      'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
-      'Your first melds must come to 40 points in one turn: an ace 11, tens and face cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
-      'If you hold the card a Joker in a run stands for, choose it and tap the run to swap them. Holding both missing suits of a three-card set frees its Joker the same way. A Joker taken like this must go straight into another meld.',
-      'You go out by discarding your last card. Everyone else counts what they still hold against them: a Joker 15, an ace 11, tens and face cards 10. Going out in a single turn with nothing down before it is a Kalooki.',
-      'If the stock runs out it is remade from the discards, once. If it runs out again the hand is void and is dealt again.',
-      'At a table with buying on, when a player takes from the stock instead of the top discard, the others who could meld it are offered that discard in turn. Whoever buys it takes the top card of the stock with it as a penalty.',
-    ],
-    shed: [
-      'Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
-      'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
-      'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s and Jacks do at this table.',
-      'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
-    ],
-    blackjack: [
-      'Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over. Picture cards count 10, an Ace 1 or 11, whichever suits the hand.',
-      'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card. A pair can be Split, once, into two hands with a bet on each; split Aces get one card each.',
-      'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17. A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
-      'An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays; at a table where the dealer\'s second card comes after everyone has played, a dealer blackjack takes doubled and split bets too.',
-      'With insurance on, when the dealer shows an Ace anyone may stake half their bet that the dealer has blackjack. It pays 2 to 1 if so, and is lost if not. A player holding a blackjack may take even money instead: their bet paid 1 to 1 at once.',
-      'After the last hand, whoever is furthest ahead of what they were staked wins.',
-    ],
-    solitaire: [
-      'Move all 52 cards to the four foundations at the top right, each suit built up in order from its Ace to its King.',
-      'On the seven columns, cards are built downwards in alternating colours: a red 6 on a black 7. A face-up run can be moved together. Only a King, or a run starting with one, can fill an empty column.',
-      'Tap a card to send it where it can go. If it has more than one place to go, the places light up: tap the one you want. Or drag a card, with whatever lies on it, to where you want it: the places it can go light up as you lift it. Tap the stock to turn cards from it; when it runs out, tap it again to go through the waste once more.',
-      'Undo takes back one move at a time. When every card is face up and the stock is used up, Finish plays out the rest.',
-      'A game for one is kept on this device as you play: leave it and it is there to resume from the Solitaire page.',
-      'With two to four players it is a race. Everyone is dealt the same cards and plays their own; the bars along the top show how many cards each player has home. The first to get all 52 home wins. If nobody does, the most cards home wins, as soon as everyone else has stopped; level on cards, whoever got there first.',
-    ],
-    tripoley: [
-      'Every deal, each player puts one chip on each of the nine stakes. The whole deck is dealt, with one spare hand nobody plays. The dealer may swap their hand for the spare, unseen, or, where the table allows it, sell the spare to the highest bidder, who pays the dealer and swaps for it.',
-      'Hearts: whoever holds the A♥, K♥, Q♥, J♥ or 10♥ takes that stake. K♥ and Q♥ together take a second one, and the 8, 9 and 10 of one suit take another. A stake nobody wins stays and grows.',
-      'Poker: one round of betting on the best five cards in each hand, with at most two raises. Bets are a fixed size, or at some tables any amount up to a limit. The best hand still in takes the Pot and the bets.',
-      'Rummy: the poker winner starts a suit with their lowest card of it, and whoever holds the next card up plays it, until the ace or a card in the spare hand stops the run. The last to play starts again in any suit but the one just played, or the lead passes to the left. First out of cards takes the Kitty, and a chip from each player for every card they still hold. If nobody can start another suit, nobody goes out: everyone puts a chip in the Kitty for each card they hold.',
-      'After the last deal anything left on the layout is shared out. Most chips wins.',
-      'Corner Aces, where the table plays them: before the cards are dealt each player in turn, from the dealer\u2019s left round to the dealer, may put one chip on any one of the four corners. Once the dealer has kept or swapped, a bettor holding that Ace takes everything on its corner. If nobody who bet on it holds it, the chips stay for a later deal.',
-    ],
-  };
 
   // Some rules only apply to one style (the player count only matters in Singapore Bridge).
   const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
@@ -524,7 +463,12 @@
   const hasSheet = () => !!navigator.share && window.isSecureContext;
   const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // A link is only worth sending with a result from a public site: a home-network address goes nowhere for other people.
-  const siteLink = () => (location.protocol.startsWith('http') && !onLan() ? `${location.origin}${location.pathname}#/${app.view ? app.view.gameId : app.gameId}` : '');
+  // A finished public game links to its own result page.
+  const siteLink = () => {
+    if (!location.protocol.startsWith('http') || onLan()) return '';
+    const r = app.view && app.view.result;
+    return r && r.listed && /^[a-z0-9]{6,40}$/.test(r.id || '') ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(app.view ? app.view.gameId : app.gameId, location.origin + homePath().replace(/[^/]*$/, ''));
+  };
   const toSheet = (item) => navigator.share({ title: "Dealer's Left", text: item.text, url: item.url || undefined });
   function share(text, more) {
     const item = Object.assign({ text, url: siteLink(), heading: 'Share Your Result', what: 'Result' }, more);
@@ -594,19 +538,37 @@
 
   const CODE = /^[A-Za-z]{4,8}$/; // table codes are six letters; the server can be set to use 4 to 8
 
-  // Pages: '' is the game list, '#/hearts' a game's page, '#ABCD' an invitation to a table.
+  // A game's own page, /hearts: the server sends it with that game's words written in, for search
+  // engines. homePath is the page's address without it: the game list's.
+  const pathGame = () => { const m = /\/([a-z0-9-]+)$/.exec(location.pathname); return (m && GUIDE.byPath(m[1])) || null; };
+  const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : location.pathname; };
+
+  // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '#ABCD' an invitation to a table.
   function route() {
     const hash = location.hash.slice(1);
-    const game = /^\/(\w+)(\/new)?$/.exec(hash);
+    const game = /^\/(\w+)(\/new)?$/.exec(hash), at = !hash && pathGame();
+    const shared = new URLSearchParams(location.search).get('r');
     app.joinCode = null;
-    if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (DAILY[game[1]]) loadDaily(game[1]); }
+    if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
+    else if (at) { app.page = 'game'; app.gameId = at.id; if (DAILY[at.id]) loadDaily(at.id); }
+    else if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (DAILY[game[1]]) loadDaily(game[1]); }
     else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about') app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
     else app.page = 'home';
   }
   // The address of the page we are on (the game list has none).
-  const pageUrl = () => ({ game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page] || location.pathname + location.search);
+  // (A shared result is the page's address with ?r= and its id; every other page drops that.)
+  const plainSearch = () => { const q = new URLSearchParams(location.search); q.delete('r'); const t = q.toString(); return t ? '?' + t : ''; };
+  // (A game's page is at its own address when the server is behind the page; opened from disk, or from
+  // plain file hosting, it is '#/hearts'.)
+  const pageUrl = () => {
+    const home = homePath(), g = app.page === 'game' && GUIDE.byId(app.gameId);
+    if (app.page === 'result') return home + '?r=' + app.res.sharedId;
+    if (g && (app.server || pathGame())) return home.replace(/[^/]*$/, '') + g.path + plainSearch();
+    const hash = { game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page];
+    return home + plainSearch() + (hash || '');
+  };
   function nav(page, gameId) {
     app.page = page; app.ask = null; app.ui.sharing = null; app.res.menu = false;
     if (gameId) { app.gameId = gameId; saveSetup(); }
@@ -773,6 +735,8 @@
     return `${location.protocol}//${host}/`;
   }
   const shareUrl = (code) => `${siteBase()}#${code}`;
+  // A game's own page, for a link to the game: /hearts with the server behind the page, otherwise #/hearts.
+  const gameLink = (id, base) => (app.server && GUIDE.byId(id) ? `${base}${GUIDE.byId(id).path}` : `${base}#/${id}`);
 
   // The Share button in the top bar. At a table other people can sit at it passes on the table's
   // link; anywhere else (a game against the computer, a game's own page) the link to that game.
@@ -782,7 +746,7 @@
     if (v && !app.conn.local && v.seats.length > 1) {
       return shareLink(shareUrl(v.code), `${v.you >= 0 ? 'Join my' : 'Come and watch this'} ${name} table at Dealer's Left (code ${v.code}):`);
     }
-    share(`Play ${name} at Dealer's Left:`, { url: `${siteBase()}#/${id}`, heading: `Share ${name}`, what: 'Message' });
+    share(`Play ${name} at Dealer's Left:`, { url: gameLink(id, siteBase()), heading: `Share ${name}`, what: 'Message' });
   }
   const shareButton = () => (canShareHere() ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: shareHere }, UI.shareIcon()) : null);
 
@@ -986,6 +950,11 @@
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
         codeJoin()),
+      // The same words the server writes into this game's own page (/hearts) for search engines.
+      h('div', { class: 'sheet' },
+        h('h2', null, `How to Play ${game.name}`),
+        h('p', { class: 'hint lead' }, `${GUIDE.players(game)}. ${game.blurb}`),
+        game.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
   }
 
@@ -1071,6 +1040,9 @@
       : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
         : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
     const rounds = alone ? null : sheetOf(r), open = !!R.open[r.id];
+    // A public game has a page of its own to link to; one played here or at a private table goes as words and the game's link.
+    const linked = !mine || r.where === 'public';
+    const shareBtn = app.page === 'result' ? null : h('button', { type: 'button', class: 'rsort', onclick: () => shareResult(r, linked) }, 'Share');
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
@@ -1084,7 +1056,8 @@
             h('span', { class: 'rname' }, h('b', null, p.name), mine && p.i === r.you ? h('i', null, 'You') : null, p.bot ? h('small', null, 'Computer') : null),
             h('span', { class: 'rscore' }, scoreText(p))))),
       rounds ? UI.sheetToggle(r.game, open, () => { R.open[r.id] = !open; render(); },
-        () => UI.sheetEl(r.game, rounds, order.map((p) => ({ i: p.i, name: p.name, win: p.won })))) : null);
+        () => UI.sheetEl(r.game, rounds, order.map((p) => ({ i: p.i, name: p.name, win: p.won }))), shareBtn)
+        : shareBtn ? h('div', { class: 'rsheetbox' }, h('div', { class: 'rbtns' }, shareBtn)) : null);
   }
 
   // One choice from a list, shown as a button that opens the list beneath it: our own, since the
@@ -1114,6 +1087,68 @@
         h('ul', { class: 'droplist', role: 'listbox', 'aria-label': label, onkeydown: keys }, choices.map(([v, text]) =>
           h('li', { role: 'none' }, h('button', { type: 'button', role: 'option', class: v === value ? 'on' : '', 'aria-selected': String(v === value), onclick: () => { back(); onChange(v); } },
             text, v === value ? h('span', { 'aria-hidden': 'true' }, '\u2713') : null))))] : null);
+  }
+
+  // The browser tab's title, and the one search engines read, for the page on screen.
+  function pageTitle() {
+    const site = "Dealer's Left", R = app.res;
+    if (app.view) return `${variantName(app.view.gameId, app.view.options)} · ${site}`;
+    if (app.joinCode) return `Join a Table · ${site}`;
+    const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
+    switch (app.page) {
+      case 'game': case 'new': return game ? `Play ${game.name} Online, Free · ${site}` : site;
+      case 'results': return `Results · ${site}`;
+      case 'result': {
+        const r = R.shared && R.shared.id === R.sharedId ? R.shared : null, won = r ? r.players.filter((p) => p.won).map((p) => p.name) : [];
+        return r && won.length ? `${won.join(' and ')} Won at ${GAMES[r.game] ? GAMES[r.game].name : r.game} · ${site}` : `Result · ${site}`;
+      }
+      case 'about': return `About and Privacy · ${site}`;
+      default: return `${site}: Free Card Games Online, No Sign-Up`;
+    }
+  }
+
+  // One result, from a shared link to it.
+  async function loadShared(id) {
+    app.res.sharedId = id;
+    if (app.res.shared && app.res.shared.id === id) return;
+    app.res.shared = null; app.res.sharedFailed = false;
+    if (!app.server) { app.res.sharedFailed = true; return; }
+    try {
+      const res = await fetch('api/result?id=' + encodeURIComponent(id));
+      const data = res.ok ? await res.json() : null;
+      if (!data || !validResult(data.result)) throw new Error('gone');
+      app.res.shared = data.result;
+    } catch (e) { app.res.sharedFailed = true; }
+    if (app.page === 'result' && !app.view) render();
+  }
+
+  // A result in words, to go with its link: "Bertie Won at Tripoley With 268 Chips".
+  function resultText(r) {
+    const name = GAMES[r.game] ? GAMES[r.game].name : r.game;
+    const won = r.players.filter((p) => p.won), alone = r.players.length === 1, first = won[0] || r.players[0];
+    if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
+    if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
+    const names = won.map((p) => p.name).join(' and ');
+    const score = r.unit === 'Place' ? '' : r.game === 'blackjack' ? '' : ` with ${first.score.toLocaleString()} ${(r.unit || 'Pts').toLowerCase().replace('pts', 'points')}`;
+    return won.length ? `${names} won a game of ${name}${won.length === 1 ? score : ''} at Dealer's Left.` : `A game of ${name} at Dealer's Left.`;
+  }
+  const resultLink = (r, linked) => (!location.protocol.startsWith('http') || onLan() ? '' : linked ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(r.game, location.origin + homePath().replace(/[^/]*$/, '')));
+  const shareResult = (r, linked) => share(resultText(r), { url: resultLink(r, linked !== false) });
+
+  function sharedScreen() {
+    const R = app.res, r = R.shared && R.shared.id === R.sharedId ? R.shared : null;
+    const game = r && GAMES[r.game];
+    return h('div', { class: 'screen home lobby' },
+      h('header', { class: 'bar' },
+        UI.backButton('All Games', () => nav('home')),
+        h('div', { class: 'title' }, 'Result')),
+      !r ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.sharedFailed ? 'That result is no longer kept. Only the most recent public games are.' : 'Loading…'))
+        : h('ul', { class: 'results' }, resultRow(r, false)),
+      h('div', { class: 'more' },
+        r && game ? button(`Play ${game.name}`, () => nav('game', r.game), 'primary') : null,
+        r ? button('Share', () => shareResult(r)) : null,
+        button('All Results', () => { app.res.game = 'all'; nav('results'); })),
+      h('p', { class: 'hint center' }, "Dealer's Left: traditional card games in the browser, free and with no account. Play the computer or share a table with friends."));
   }
 
   function resultsScreen() {
@@ -1325,16 +1360,18 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => HOW_TO[v.gameId] || null,
+        howTo: (v) => (GUIDE.byId(v.gameId) || {}).how || null,
         daily: (id) => app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();
     else if (app.page === 'results') screen = resultsScreen();
+    else if (app.page === 'result') screen = sharedScreen();
     else if (app.page === 'about') screen = aboutScreen();
     else if (app.page === 'new') screen = newGameScreen();
     else if (app.page === 'game') screen = gameScreen();
     else screen = homeScreen();
+    document.title = pageTitle();
     if (app.ui.leaving && app.view) {
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
         h('div', { class: 'box', role: 'dialog', 'aria-label': 'Leave This Game?' },
@@ -1392,6 +1429,7 @@
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
     root.replaceChildren(screen);
+    if (app.view && app.view.started) UI.keepSeatsIn();
     const box = root.querySelector('.modal');
     if (!byKeyboard) focusOpener = null;
     else if (box && !boxBefore) {

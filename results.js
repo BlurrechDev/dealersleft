@@ -125,6 +125,12 @@ class Results {
   }
 
   // Newest first.
+  // One game by its id, for a shared link to it; null once it is no longer kept.
+  find(id) {
+    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].id === id) return this.list[i];
+    return null;
+  }
+
   latest(game, limit) {
     const out = [];
     for (let i = this.list.length - 1; i >= 0 && out.length < limit; i--) if (!game || this.list[i].game === game) out.push(this.list[i]);

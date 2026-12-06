@@ -137,6 +137,46 @@
     return { x: X1 - ((t - side) / half) * (X1 - 50), y: Y1 + 4 };
   }
 
+  // Tripoley on a phone: the board as big as the felt allows. The other players sit in a row along
+  // the top (from six players, the two either side of you sit in the lower corners), and the board
+  // is the largest circle below them that keeps clear of every seat, with room at the foot for the
+  // rummy sequence. A seat is reckoned with one tag (Swapped, a bid, a bet) under its name, and a
+  // seat in a corner with two. Given k seats to place; worked out once for each size of felt.
+  const T_LAYOUT = new Map();
+  function tripoleyLayout(fw, fh, k, corners) {
+    const key = [fw, fh, k, corners].join();
+    if (T_LAYOUT.has(key)) return T_LAYOUT.get(key);
+    const top = 16, half = 42, tall = 91, low = 119, foot = 44, edge = 8, gap = 6; // top: room for a Dealer tag above a name
+    const row = k >= 5 ? k - 2 : k;
+    const slots = k === 2 ? [1 / 8, 7 / 8] : Array.from({ length: row }, (_, i) => (i + 0.5) / row);
+    const seats = [];
+    if (k >= 5) seats.push({ x: 12.5, bottom: edge });
+    for (const x of slots) seats.push({ x: x * 100, top });
+    if (k >= 5) seats.push({ x: 87.5, bottom: edge });
+    const rects = seats.map((s) => {
+      const x = (s.x / 100) * fw;
+      return s.top != null ? [x - half, s.top, x + half, s.top + tall] : [x - half, fh - edge - low, x + half, fh - edge];
+    });
+    const clear = (x, y, r, [a, b, c, d]) => (Math.max(a, Math.min(x, c)) - x) ** 2 + (Math.max(b, Math.min(y, d)) - y) ** 2 >= (r + gap) ** 2;
+    const apart = (l, t, s, [a, b, c, d]) => l + s + gap <= a || l >= c + gap || t + s + gap <= b || t >= d + gap;
+    const cx = fw / 2;
+    let out = null; // nothing fits: the usual layout
+    search: for (let D = Math.floor(Math.min(fw - 2 * edge, fh - top - foot, 420)); D >= 150; D -= 2) {
+      const r = D / 2, cs = (3.1 * Math.max(10.5, D / 20)); // a corner Ace's box, in the board's type size
+      for (let t = top; t + D <= fh - foot; t += 2) {
+        if (!rects.every((q) => clear(cx, t + r, r, q))) continue;
+        if (corners && ![[0.03, 0.03], [0.97, 0.03], [0.03, 0.97], [0.97, 0.97]].every(([u, w]) => {
+          const l = cx - r + u * D - cs / 2, tt = t + w * D - cs / 2;
+          return l >= 2 && l + cs <= fw - 2 && tt >= 2 && tt + cs <= fh - 2 && rects.every((q) => apart(l, tt, cs, q));
+        })) continue;
+        out = { size: D, top: t, seats };
+        break search;
+      }
+    }
+    T_LAYOUT.set(key, out);
+    return out;
+  }
+
   function seatPos(r, n, edges) {
     if (edges && sizes.narrow) return edgePos(r, n);
     const a = (2 * Math.PI * r) / n;
@@ -392,10 +432,11 @@
         h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, chips ? 'Net' : 'Total'), cols.map((c) => h('td', { class: c.win ? 'win' : '' }, show(total(c.i))))))));
   }
   // A button that opens and shuts a score sheet, with the sheet under it when open.
-  function sheetToggle(game, open, onToggle, sheet) {
+  // extra: more buttons to sit beside it (a result's Share).
+  function sheetToggle(game, open, onToggle, sheet, extra) {
     const word = roundWord(game);
     return h('div', { class: 'rsheetbox' },
-      h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(!!open), onclick: onToggle }, open ? `Hide the ${word}s` : `${word} by ${word}`),
+      h('div', { class: 'rbtns' }, h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(!!open), onclick: onToggle }, open ? `Hide the ${word}s` : `${word} by ${word}`), extra || null),
       open ? sheet() : null);
   }
   // At the table: the sheet so far, under the standings when a hand or the game ends. Open at the
@@ -1178,12 +1219,32 @@
     // stakes in a ring around it, each growing until somebody wins it.
     const feltEl = document.querySelector('.felt');
     const fw = feltEl ? feltEl.clientWidth : window.innerWidth, fh = feltEl ? feltEl.clientHeight : window.innerHeight * 0.6;
-    const size = Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), fh * 0.38))); // a full table sits closer in
+    // On a phone the felt is reckoned at its height with the most below it (a two-line prompt, and a
+    // slider if the table bets any amount or sells the spare hand), so the board keeps its size as
+    // the controls come and go.
+    const slider = g.opts.betting === 'limit' || g.opts.spare === 'auction';
+    const steady = Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 200 : 150))));
+    const usualAt = (height) => Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), height * 0.38))); // a full table sits closer in
+    const phone = sizes.narrow ? tripoleyLayout(fw, steady, seated ? n - 1 : n, !!g.corners) : null;
+    const usual = usualAt(fh);
+    const L = phone && phone.size > usualAt(steady) + 10 ? phone : null; // only where it gives a clearly bigger board
+    if (L) T.pos = (seat) => L.seats[seated ? (seat - me + n) % n - 1 : (seat - me + n) % n];
+    const size = L ? L.size : usual;
     // At the start of each deal every player antes a chip on each stake: shown on the board until the cards are played.
     const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction';
-    const board = h('div', { class: 'tboard', style: { width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' } });
+    const board = h('div', { class: 'tboard', style: Object.assign({ width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' }, L ? { top: L.top + 'px', transform: 'translateX(-50%)' } : null) });
+    // A stake won this deal says who took it until the next deal, so its 0 reads as won, not as never
+    // dressed: gold as it is won (the hearts stakes as the cards are shown, the Pot at the showdown,
+    // the Kitty when someone goes out), quieter after.
+    const afterPoker = show || rummy || ended;
+    const wonBy = (id) => {
+      if (id === 'pot') return pk && afterPoker && pk.winners.length ? { seats: pk.winners, amount: pk.amount, now: show } : null;
+      if (id === 'kitty') return ended && res && res.winner != null ? { seats: [res.winner], amount: res.kitty, now: true } : null;
+      const c = anteing ? null : g.claims.find((x) => x.stake === id);
+      return c ? { seats: c.seats, amount: c.amount, now: g.phase === 'hearts' } : null;
+    };
     for (const [id, label] of STAKE_UI) {
-      const claim = g.phase === 'hearts' ? g.claims.find((c) => c.stake === id) : null;
+      const took = wonBy(id), claim = took && took.now ? took : null;
       const amount = id === 'pot' && betting ? g.layout.pot + b.total : g.layout[id];
       const live = (id === 'pot' && betting) || (id === 'kitty' && rummy);
       const k = RING.indexOf(id), a = ((k * 45 - 90) * Math.PI) / 180; // clockwise from the top
@@ -1192,13 +1253,13 @@
         class: 'tstake' + (k < 0 ? ' tpot' : '') + (claim ? ' paid' : '') + (live ? ' live' : ''),
         style: k < 0 ? null : { left: (50 + 34.5 * Math.cos(a)).toFixed(2) + '%', top: (50 + 34.5 * Math.sin(a)).toFixed(2) + '%' },
       }, h('span', { class: 'tl' }, label()), h('b', null, fmt(amount)),
-      claim ? h('small', null, `${names(claim.seats)} +${fmt(claim.amount)}`)
+      took ? h('small', { class: claim ? null : 'took', title: 'Won This Deal' }, `${names(took.seats)} +${fmt(took.amount)}`)
         : anteing ? h('small', { class: 'ante', title: 'The Ante: a Chip From Each Player' }, `+${n}`) : null));
     }
     if (g.corners) {
-      // One corner for each Ace: at the corners of the board, or on a narrow screen (where the
-      // players sit close in beside the board) out in the corners of the table.
-      const far = fw < 560, corners = [];
+      // One corner for each Ace, at the corners of the board. On a narrow screen without the phone
+      // layout (where the players sit close in beside the board) they go out in the corners of the table.
+      const far = !L && fw < 560, corners = [];
       for (const [su, x, y] of [['S', 3, 3], ['H', 97, 3], ['D', 3, 97], ['C', 97, 97]]) {
         const on = onCorner && cn.bets.includes(su), won = on && g.phase === 'hearts' ? cn.won[su] || null : null;
         const pick = choosing;
@@ -1226,9 +1287,9 @@
           h('span', null, pk.hands[i].text)))));
     }
 
-    // The rummy sequence on the table, lowest card first.
+    // The rummy sequence on the table, lowest card first; on a phone at the foot of the felt, under the board.
     if (rummy) {
-      out.felt.push(h('div', { class: 'trun' },
+      out.felt.push(h('div', { class: 'trun' + (L ? ' low' : '') + (L && L.seats.some((x) => x.bottom != null) ? ' between' : '') },
         g.pile.map((t) => h('div', { class: 'tr' + (T.isNew('p' + t.card) ? ' enter' : '') }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))),
         g.stopped ? h('div', { class: 'tstop' }, 'Stopped') : null));
     }
@@ -1297,20 +1358,32 @@
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
     } else {
       const over = g.phase === 'gameOver';
+      // Each player's cards left, what the whole deal won or lost them (the ante, the hearts stakes,
+      // the poker and the rummy together) and the chips they have now, under headings.
       const rows = v.seats.map((s, i) => ({
-        label: T.name(i), n: g.chips[i], value: fmt(g.chips[i]),
-        extra: i === res.winner ? 'Out' : plural(res.left[i], 'Card') + ' Left',
+        i, label: T.name(i), n: g.chips[i],
+        left: i === res.winner ? 'Out' : fmt(res.left[i]),
+        moved: g.dealFrom ? g.chips[i] - g.dealFrom[i] : null,
         win: over ? g.winners.includes(i) : res.winner != null && i === res.winner,
       }));
       if (over) rows.sort((x, y) => y.n - x.n);
+      const signed = (x) => (x > 0 ? '+' + fmt(x) : x < 0 ? '−' + fmt(-x) : '0');
+      const table = h('table', { class: 'scores tdeal' },
+        h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Cards Left'), g.dealFrom ? h('th', { class: 'num' }, over ? 'Last Deal' : 'This Deal') : null, h('th', { class: 'num' }, 'Chips')),
+        rows.map((r) => h('tr', { class: r.win ? 'win' : '' },
+          h('td', null, r.label),
+          h('td', { class: 'num dimtx' }, r.left),
+          r.moved != null ? h('td', { class: 'num ' + (r.moved > 0 ? 'up' : r.moved < 0 ? 'down' : 'dimtx') }, signed(r.moved)) : null,
+          h('td', { class: 'num' }, fmt(r.n)))));
+      const outTook = res.winner != null ? res.kitty + res.paid : 0;
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
         h('p', null, res.blocked
           ? `Nobody Could Start Another Suit, So Nobody Went Out: ${plural(res.paid, 'Chip')} Went Into the Kitty, One for Each Card Left`
-          : `${T.name(res.winner)} Went Out: ${fmt(res.kitty)} From the Kitty and ${fmt(res.paid)} for the Cards Left`),
+          : logLine(T, `${T.name(res.winner)} Went Out and Took ${plural(outTook, 'Chip')}: ${fmt(res.kitty)} From the Kitty and ${fmt(res.paid)} for the Cards Left`)),
         over && res.shared ? h('p', null, `The Rest of the Layout Was Shared Out: ${fmt(res.shared)} Each`) : null,
         over ? h('p', { class: 'gold' }, `${names(g.winners)} ${verb(g.winners, 'Wins', 'Win')} With the Most Chips`) : null,
-        standings(T, rows, 'Chips'));
+        table);
       out.prompt = over ? 'Game Over' : 'Deal Finished';
       let tell = null;
       if (over && seated) {
@@ -2318,7 +2391,7 @@
     const p = T.pos(seat), s = T.v.seats[seat], until = T.until(seat);
     // A seat the computer is playing for someone, or one the game is waiting on, says so in words.
     const tag = s.status === 'away' ? 'Waiting for' : s.status === 'covered' || s.took ? 'Computer for' : null;
-    return h('div', { class: 'plate ' + (info.cls || '') + (tag ? (s.status === 'away' ? ' away' : ' covered') : '') + (p.top != null ? ' hung' : ''), style: { left: p.x + '%', top: p.top != null ? p.top + 'px' : p.y + '%' } },
+    return h('div', { class: 'plate ' + (info.cls || '') + (tag ? (s.status === 'away' ? ' away' : ' covered') : '') + (p.top != null || p.bottom != null ? ' hung' : ''), style: p.bottom != null ? { left: p.x + '%', bottom: p.bottom + 'px' } : { left: p.x + '%', top: p.top != null ? p.top + 'px' : p.y + '%' } },
       h('div', { class: 'pbox' },
         tag ? h('div', { class: 'ptag' }, tag) : null,
         h('div', { class: 'pname' }, s.name, !tag && !s.connected ? h('span', { class: 'off', title: 'Connection Lost' }, ' ⌁') : null),
@@ -2422,5 +2495,32 @@
       felt, dock, drawerEl(T));
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM };
+  // Once the table is drawn: a seat that pokes out of the felt (a tall one placed by its middle near
+  // an edge, as Hold'em's top seats on a phone with the buttons showing) is moved back in, with room
+  // above it for a Dealer tag. Measured, so it holds for every game and every size of screen.
+  function keepSeatsIn() {
+    const felt = document.querySelector('.felt');
+    if (!felt) return;
+    const f = felt.getBoundingClientRect(), plates = felt.querySelectorAll(':scope > .plate');
+    if (!plates.length || !f.height) return;
+    const rects = Array.from(plates, (p) => p.getBoundingClientRect()); // all read, then all written: one layout
+    plates.forEach((p, i) => {
+      const r = rects[i], top = p.querySelector('.badges') ? 18 : 6;
+      const dy = r.top < f.top + top ? f.top + top - r.top : r.bottom > f.bottom - 4 ? Math.max(f.top + top - r.top, f.bottom - 4 - r.bottom) : 0;
+      const dx = r.left < f.left + 4 ? f.left + 4 - r.left : r.right > f.right - 4 ? f.right - 4 - r.right : 0;
+      if (dx || dy) p.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
+      rects[i] = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy };
+    });
+    // The Bridge bidding history keeps clear of a seat above it, as far as the felt allows (a short
+    // table on a small phone, where the seat at the top reaches down to it).
+    const box = felt.querySelector(':scope > .auction');
+    if (box) {
+      const b = box.getBoundingClientRect(), mid = (b.top + b.bottom) / 2;
+      const over = Math.max(0, ...rects.filter((r) => (r.top + r.bottom) / 2 < mid && r.right > b.left && r.left < b.right).map((r) => r.bottom + 4 - b.top));
+      const room = Math.max(0, f.bottom - 4 - b.bottom);
+      if (over) box.style.translate = `0 ${Math.round(Math.min(over, room))}px`;
+    }
+  }
+
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM };
 })();

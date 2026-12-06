@@ -68,6 +68,7 @@
   function startDeal(s) {
     s.dealNo++;
     s.dealer = (s.dealer + 1) % s.n;
+    s.dealFrom = s.chips.slice(); // what each player had before the deal, to show what it won or lost them
     // Everyone dresses the layout: one chip on each stake.
     for (let i = 0; i < s.n; i++) s.chips[i] -= STAKES.length;
     for (const st of STAKES) s.layout[st.id] += s.n;
@@ -566,7 +567,7 @@
     const best = mine && (betting || s.phase === 'showdown') && hand.length ? bestOf(s, seat) : null;
     return {
       game: 'tripoley', phase: s.phase, opts: s.opts, n: s.n, dealNo: s.dealNo, deals: s.opts.deals,
-      dealer: s.dealer, turn: s.turn, chips: s.chips, layout: s.layout,
+      dealer: s.dealer, turn: s.turn, chips: s.chips, dealFrom: s.dealFrom || null, layout: s.layout,
       hand, counts: s.hands.map((h) => h.length), spare: s.spare.length, swapped: s.swapped,
       sale: s.sale, mayBid: mine && s.phase === 'auction' && s.turn === seat ? { min: s.sale.high + 1, max: s.chips[seat] } : null,
       maySell: mine && s.phase === 'swap' && s.turn === seat && s.opts.spare === 'auction' && !s.sale,

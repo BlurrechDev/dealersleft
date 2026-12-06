@@ -62,7 +62,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 17, 'the style sheet, fifteen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 18, 'the style sheet, sixteen scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -216,10 +216,44 @@ async function main() {
 
   // ---------- a public server behind a proxy ----------
   const B = 'http://127.0.0.1:18378';
-  child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1' });
+  // A finished public game already on file, to be shared by its link.
+  const dataB = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-'));
+  require('fs').writeFileSync(path.join(dataB, 'results.jsonl'), JSON.stringify({ v: 1, id: 'abc123def456', game: 'tripoley', at: Date.now(), unit: 'Chips',
+    players: [{ name: 'Ada', score: 180, won: false }, { name: 'Tom & "Jo" <b>', score: 268, won: true }] }) + '\n');
+  child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1', DATA_DIR: dataB });
   try {
     const html = await (await fetch(B + '/')).text();
     assert(html.includes('property="og:image" content="https://cards.example/og.png"'));
+    // For search engines: a sitemap named in robots.txt, and what the site is, with its address.
+    const robots = await (await fetch(B + '/robots.txt')).text();
+    assert(/Disallow: \/api\//.test(robots) && robots.includes('Sitemap: https://cards.example/sitemap.xml'), robots);
+    const map = await fetch(B + '/sitemap.xml');
+    const mapText = await map.text();
+    assert(/xml/.test(map.headers.get('content-type')) && mapText.includes('<loc>https://cards.example/</loc>'));
+    assert(mapText.includes('<loc>https://cards.example/tripoley</loc>') && mapText.includes('<loc>https://cards.example/52-pickup</loc>'), 'every game\'s own page is in the sitemap');
+    // Each game's own page: the page itself, with its own title, description and address, and the
+    // game's words written in where the app will go, readable without running a script.
+    const trip = await fetch(B + '/tripoley'), tripText = await trip.text();
+    assert.strictEqual(trip.status, 200);
+    assert(tripText.includes("<title>Play Tripoley Online, Free · Dealer's Left</title>"), 'its own title');
+    assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
+    assert(/<meta name="description" content="Play Tripoley free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
+    assert(/<main id="app"><article class="guide">[\s\S]*<h1>Tripoley<\/h1>[\s\S]*<h2>How to Play<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
+    assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
+    assert(/src="js\/app\.js\?v=\w+"/.test(tripText), 'and the app, to play');
+    assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
+    assert.strictEqual((await fetch(B + '/pickup')).status, 404, 'a game\'s page is at its own address only');
+    assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
+    assert(html.includes('<ul class="glist"><li><a href="poker">Poker</a>'), 'the game list links to every game\'s page');
+    assert(html.includes('"@type": "WebSite", "name": "Dealer\'s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
+    // A shared result: its own link preview, its words made safe, kept out of search engines.
+    const shared = await (await fetch(B + '/?r=abc123def456')).text();
+    assert(shared.includes('<meta property="og:title" content="Tom &amp; &quot;Jo&quot; &lt;b&gt; Won at Tripoley">'), 'the preview names the winner, safely');
+    assert(shared.includes('content="Tom &amp; &quot;Jo&quot; &lt;b&gt;: 268 Chips · Ada: 180 Chips"'), 'and everyone\'s score, the winner first');
+    assert(shared.includes('property="og:url" content="https://cards.example/?r=abc123def456"') && shared.includes('<meta name="robots" content="noindex">'));
+    assert(!(await (await fetch(B + '/?r=notkeptanymore')).text()).includes('noindex'), 'a result no longer kept is just the page');
+    assert.strictEqual((await (await fetch(B + '/api/result?id=abc123def456')).json()).result.players[1].score, 268);
+    assert.strictEqual((await fetch(B + '/api/result?id=nope')).status, 404);
     const info = await (await fetch(B + '/api/info')).json();
     assert.strictEqual(info.tip, 'https://example.com/tip');
     assert.deepStrictEqual(info.addresses, [], 'a public site does not reveal the machine\'s own addresses');
@@ -230,7 +264,7 @@ async function main() {
     for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
     assert(one.includes(429), 'one visitor is limited: ' + one);
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
-    console.log('server   ok  public: preview address, tip link, per-visitor limits behind a proxy');
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, a shared result\'s page, tip link, per-visitor limits behind a proxy');
   } finally { child.kill(); }
 
   // A bad TIP_URL is ignored rather than shown.
