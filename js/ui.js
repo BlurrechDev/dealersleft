@@ -231,6 +231,8 @@
       v.host ? button('Play Again', () => ctx.send({ type: 'again' }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
       v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
       share,
+      // When a game is over, and only where the site has been given a tip page.
+      ctx.tip && ctx.tip() ? h('a', { class: 'btn tipbtn', href: ctx.tip(), target: '_blank', rel: 'noopener noreferrer' }, 'Enjoyed the Game? Buy Me a Coffee') : null,
     ];
   }
 
@@ -303,15 +305,18 @@
       if (myTurn) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
       if (seated) {
         out.hand = handEl(g.hand, {
-          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null, marks: g.received,
+          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null,
           onTap: myTurn ? (c) => tapToPlay(T, c, out.play.go) : null,
         });
-        // The cards passed to this player are ringed in blue for the first trick: say so, and who they came from.
-        const got = (g.received || []).filter((c) => g.hand.includes(c));
+        // For the first trick, a line above the hand shows the cards this player was passed, and by whom.
+        const got = g.received || [];
         if (got.length) {
           const from = (me - { left: 1, right: n - 1, across: 2 }[g.passDir] + n) % n;
+          const shown = got.slice().sort((a, b) => 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]) || C.rv(a) - C.rv(b));
           out.hand = h('div', { class: 'handwrap' },
-            h('div', { class: 'handkey' }, h('i'), `Ringed in Blue: ${got.length > 1 ? 'the Cards' : 'the Card'} ${v.seats[from].name} Passed You`), out.hand);
+            h('div', { class: 'handkey' }, 'You Were Passed',
+              h('span', { class: 'passed' }, shown.map((c) => h('span', { class: 'pen s' + c[1] }, h('b', null, c[0] === 'T' ? '10' : c[0]), h('i', null, SYM[c[1]])))),
+              `by ${v.seats[from].name}`), out.hand);
         }
       }
     } else {

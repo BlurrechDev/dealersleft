@@ -63,7 +63,7 @@ a real server yet, so read the script before using it.
    | `HOST=127.0.0.1`, `PORT=8377` | listen only to Caddy on the same machine |
    | `PUBLIC_URL=https://example.com` | the site's address, used in link previews |
    | `TRUST_PROXY=1` | take each visitor's address from Caddy, so limits apply per visitor |
-   | `TIP_URL=` | the Buy Me a Coffee link; the footer link stays hidden while this is empty |
+   | `TIP_URL=` | the Buy Me a Coffee link (footer, About page, Game Over); hidden everywhere while this is empty |
    | `CODE_LENGTH`, `MAX_ROOMS`, `RATE_LIMIT=off` | optional: table code length (6), tables at once (2000), limits off |
    | `DATA_DIR` | optional: where finished public games are kept. Leave it unset: the service file provides `/var/lib/dealersleft` |
 
