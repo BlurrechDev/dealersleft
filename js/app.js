@@ -638,9 +638,8 @@
   }
 
   function brand() {
-    return h('div', { class: 'brand' },
-      h('div', { class: 'logo', 'aria-hidden': 'true' }, UI.cardEl('AS', 'l1'), UI.cardEl('KH', 'l2')),
-      h('div', null, h('h1', null, 'Dealers Left'), h('p', null, 'Choose a Game')));
+    // The logo is the heading: its drawing carries the name for screen readers.
+    return h('div', { class: 'brand' }, h('h1', { innerHTML: CT.logo.svg }), h('p', null, 'Choose a Game'));
   }
 
   function roomList(rooms, emptyText) {

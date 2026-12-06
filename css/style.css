@@ -75,9 +75,12 @@ input[type=text] {
 
 .home { max-width: 680px; margin: 0 auto; padding: 20px 14px calc(28px + env(safe-area-inset-bottom)); min-height: 100vh; min-height: 100dvh; }
 .home.lobby { padding-top: 0; }
-.brand { display: flex; align-items: center; gap: 16px; margin: 6px 4px 18px; }
-.brand h1 { font-size: clamp(28px, 7vw, 40px); letter-spacing: .01em; }
-.brand p { margin: 2px 0 0; color: var(--muted); }
+.brand { margin: 6px 4px 18px; }
+.brand h1 { line-height: 0; }
+.brand svg { display: block; height: clamp(62px, 19vw, 92px); width: auto; max-width: 100%; }
+/* The line under the logo starts where its lettering does (the lettering begins 41.9% of the way across). */
+.brand p { margin: 6px 0 0; color: var(--muted); padding-left: calc(clamp(62px, 19vw, 92px) * 1.607); }
+/* The pair of cards on each game's tile. */
 .logo { position: relative; width: 74px; height: 70px; flex: none; }
 .logo .card { --w: 44px; position: absolute; top: 4px; }
 .logo .l1 { left: 4px; transform: rotate(-12deg); }

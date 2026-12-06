@@ -153,6 +153,11 @@ tried: real phones, and more than two people at once.
       packed tightly, beside the count (in Shed as well, where it shows what is left at a glance).
       The cards the Shed is left holding are laid out overlapping at the end, so a very large hand
       no longer pushes the Game Over panel off the table.
+- [x] **A logo** (6 Dec 2026): the pack with its top card dealt to the left, beside the name in
+      engraved capitals. The letters are outlines, so it looks the same on every device. It is built
+      by `design/logo-build.js` into `js/logo.js` (drawn inline, there with the first paint) and
+      `design/logo.svg`. The favicon is the same pack without the name, drawn bolder (four thick
+      cards, a heavier diamond) so it still reads at tab size. The link preview picture is unchanged.
 - [x] **One name per table.** Joining with a name somebody at the table already has is refused,
       and the player is asked for another; the same browser coming back is still let in, and a
       computer player in the lobby gives its name up to a person who wants it.
