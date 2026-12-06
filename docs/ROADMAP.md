@@ -19,6 +19,11 @@ Things to do before, and after, putting Dealers Left on the public internet.
       and its redirects, the certificate, `/api/status`, a table made over the API, files arriving
       compressed through Caddy, the service, Caddy, the watchdog timer and the swap file. Still to
       do there: measure the processor under load, and set an alarm in the Lightsail console.
+- [x] **Shared tables did not open on the live site** (found and fixed on the first day). Caddy's
+      `encode gzip` compressed the event stream and held it back, so "Host a Table" made the table
+      and the page never heard about it. Playing the computer was unaffected, and none of the
+      tests go through Caddy. The line is gone from `deploy/Caddyfile`, and `deploy/check.sh`
+      now checks a table's stream from outside after each deployment.
 - [x] Per-address rate limiting, guess-proofing of table codes, name filtering, public wording in
       the lobby, security headers.
 - [x] A social preview image and description (`og.png`, Open Graph tags), so a shared link shows a

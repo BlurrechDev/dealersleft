@@ -37,8 +37,8 @@ EC2; Lightsail is simply fewer decisions.
 
 The files for this are in [`deploy/`](../deploy): the systemd unit, the settings file, the Caddy
 configuration, and `install.sh`, which does steps 4 to 6 in one go. [`deploy/terraform/`](../deploy/terraform)
-does steps 2 to 6 with Terraform instead of by hand: see its README. None of it has been run against
-a real server yet, so read the script before using it.
+does steps 2 to 6 with Terraform instead of by hand: see its README. This is how the live site at
+`https://dealersleft.com` was made, on 6 December 2026.
 
 1. **Domain.** Register it (Route 53, or any registrar) and create a hosted zone.
 2. **Instance.** Create the Lightsail instance (Ubuntu LTS), attach a static IP, and open ports 80
@@ -71,10 +71,22 @@ a real server yet, so read the script before using it.
    After changing it: `sudo systemctl restart dealersleft`.
 
 6. **HTTPS.** Nothing to do: Caddy gets and renews the certificate once the DNS record resolves.
-   `flush_interval -1` in the Caddyfile stops it buffering the event streams.
+   `flush_interval -1` in the Caddyfile stops it buffering the event streams, and the Caddyfile
+   has no `encode` line on purpose. Caddy's compression holds an event stream back, so a shared
+   table is made but never appears in the page; this broke every shared table on the first day
+   live. The site's own server already sends its files compressed, so nothing is lost.
 
 7. **Updates.** Run `install.sh` again with the same arguments. Tables in play carry on after the
    restart and recorded results are not affected: see the next two sections.
+
+8. **Check it.** After every deployment or change to the Caddyfile, from any machine:
+
+   ```bash
+   deploy/check.sh https://example.com
+   ```
+
+   It fetches the page, makes a private table and listens to its event stream through the proxy,
+   which is the one path the tests in `test/` cannot cover.
 
 ## Recorded results and redeploying
 

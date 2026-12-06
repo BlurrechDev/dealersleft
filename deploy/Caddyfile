@@ -1,6 +1,7 @@
 # /etc/caddy/Caddyfile  (replace example.com with the domain)
 example.com {
-	encode gzip
+	# No "encode" here, on purpose. The site's own server sends its files already compressed, and
+	# Caddy's compression holds an event stream back: a table is made but never appears in the page.
 	reverse_proxy 127.0.0.1:8377 {
 		# Send the event streams through as they are written.
 		flush_interval -1
