@@ -119,14 +119,30 @@ card is set aside, and nothing passes across: the patterns offered are the ones 
 The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
 fuller Black Maria count. With shooting the moon on, the hand ends the moment one player has taken
 every penalty card, since the tricks left cannot change anything; a table can have it played out
-instead. **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
+instead, and can choose how a moon is scored: everyone else takes the points, or the shooter
+takes them off their own score. **Jack of Diamonds** (a setting, off by default) takes 10 off the
+points of whoever wins it in a trick; it is not a penalty card, so it plays no part in a moon.
+**Penalty Cards Taken** can be set to Cards Shown, and then the hearts
 and other penalty cards each player has taken in the hand lie face up beside them. When hearts are broken everyone at the table hears it (a glass-breaking
 sound made in the page; Sound can be turned off in the table's menu).
+
+The computer players know about the moon. Dealt a hand strong enough (the top hearts and plenty
+of high cards), they try to shoot it. And when one player has taken every penalty card so far and
+keeps winning tricks with hearts in them, the others notice: they lead high hearts, win a trick
+with points in it when they can, and hold their penalty cards back rather than hand them over.
+Against a player trying for the moon on purpose, this cut how often it succeeds from about a third
+of hands to about one in twenty, without changing how well they play an ordinary hand.
 
 ### Bridge
 
 - **Contract:** fixed partnerships, auction with doubles and redoubles, declarer plays dummy.
-  Duplicate scoring per deal with Chicago vulnerability (none, dealer's side twice, both).
+  Duplicate scoring per deal with Chicago vulnerability (none, dealer's side twice, both), or
+  **rubber scoring** as a setting: tricks bid and made go below the line and add up to games of
+  100, which wipe out both sides' part scores; overtricks, slam bonuses, penalties and honours
+  (four of the top five trumps in one hand 100, all five 150, all four Aces at no-trumps 150) go
+  above it; a side with a game is vulnerable; the first side to two games wins the rubber and 700
+  (or 500 if the other side has a game). The game is 1, 2 or 3 rubbers, or endless, and the most
+  points wins.
 - **Singapore (floating):** no fixed partners. The winning bidder calls a card and whoever holds it
   is the secret partner until that card is played. No dummy, no doubles. Trumps cannot be led until
   broken. The player on declarer's left leads, except in no-trumps where declarer leads. Each
@@ -150,22 +166,31 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
 
 - **The layout.** Every deal each player puts one chip on each of nine stakes: A♥, K♥, Q♥, J♥, 10♥,
   K♥ with Q♥, the 8-9-10 of one suit, the Kitty and the Pot. The whole deck is dealt, with one spare
-  hand that nobody plays. The dealer may swap their hand for the spare one, unseen.
+  hand that nobody plays. The dealer may swap their hand for the spare one, unseen. With **Spare
+  Hand** set to Dealer May Swap or Sell, the dealer may instead auction it: from the dealer's left,
+  each player bids more chips than the last or passes for good, and the last bidder left pays the
+  dealer and swaps their hand for the spare one, unseen. If nobody bids, the dealer may still swap
+  or keep.
 - **Hearts.** Whoever holds a paying card (or combination) takes that stake. A stake nobody wins
   stays on the layout and grows.
 - **Poker.** One round of fixed-size betting (a bet and up to two raises more) on the best five
-  cards in each hand. The best hand still in takes the Pot and the bets.
+  cards in each hand. The best hand still in takes the Pot and the bets. With **Betting** set to
+  Any Amount to a Limit, a bet or raise can be any number of chips from 1 to the limit (5, 10 or
+  20), still with at most two raises after the bet.
 - **Michigan rummy.** The poker winner starts a suit with their lowest card of it; whoever holds
   the next card up plays it (the game does this for you), until the ace or a card in the spare hand
-  stops the run. The last to play starts again in a suit of the other colour. First out takes the
-  Kitty, and a chip from each player for every card they still hold.
+  stops the run. The last to play starts again in any suit but the one just played (lowest card
+  first); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
+  player for every card they still hold. If nobody can start another suit, nobody goes out: each
+  player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
+  winners: the one nearest the dealer's left starts.
 - **The end.** After the last deal whatever is left on the layout is shared out evenly (a house
   simplification: at a real table it is often played off with a final poker hand). Most chips wins.
 - **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
-  Before the cards are dealt the dealer may put one chip on one corner, and each other player in
-  turn may match with a chip or not: a blind side bet. Once the dealer has kept or swapped, a
-  bettor holding that Ace takes everything on its corner, chips from earlier deals included; if
-  the Ace is with someone who did not bet, or in the spare hand, the chips stay. Whatever is left
+  Before the cards are dealt each player in turn, from the dealer's left round to the dealer, may
+  put one chip on any one corner: a blind side bet. Once the dealer has kept or swapped, a bettor
+  holding that Ace takes everything on its corner, chips from earlier deals included; if the Ace
+  is with someone who did not bet on it, or in the spare hand, the chips stay. Whatever is left
   on the corners at the end is shared out with the rest of the layout.
 
 The table shows which of the three games is being played (Hearts, Poker, Rummy) above the prompt.
@@ -214,6 +239,9 @@ When the game ends the pile is shown as it finished, the cards the Shed was left
 out overlapping, as a hand is held, and the Shed's face-down cards, fixed since the deal and never
 seen, are turned over one at a time where they lie.
 
+Once you are out and only computer players are left in, **Finish the Game Now** plays every
+remaining turn at once and goes straight to the result.
+
 ### Rummy
 
 Two to six players, one pack. Two players are dealt 10 cards each, three or four are dealt 7,
@@ -234,8 +262,9 @@ five or six are dealt 6. This is basic Rummy as Pagat writes it up.
   the winner scores what the others are left holding and the first to the target wins, or everyone
   counts their own cards against them and the lowest score wins when someone reaches the target.
 
-Settings: the target, the scoring, aces, the rummy bonus, and whether you may go out by melding
-your last card or only by discarding it.
+Settings: the target, the scoring, aces, the rummy bonus, whether you may go out by melding
+your last card or only by discarding it, and **Jokers**: two wild Jokers added to the pack, each
+standing for any card in a meld and counting 15 if left in the hand.
 
 ### Kalooki
 
@@ -259,6 +288,11 @@ It is Rummy with these differences:
 - **The end.** By default the game ends when someone goes past 150 and the lowest score wins.
   As a setting, a player past the limit is out and the rest play on to the last one.
 
+**Buying** (a setting, off by default): when a player draws from the stock instead of taking the
+top discard, the others are offered that discard in turn (only those who could meld it or lay it
+off are asked). Whoever buys it takes the top card of the stock with it as a penalty, and the
+drawer then draws as they meant to.
+
 Left out for now: stakes and buying back in, the rule that only two cards may be added to one
 end of a run in a turn, and having to call when down to three cards or fewer.
 
@@ -273,16 +307,21 @@ Everyone plays their own hand against the dealer, who is always the computer. On
   into two hands with a bet on each. A hand is split once only, and split Aces get one card each.
   A 21 made on a split hand is not a blackjack.
 - **The dealer** turns over the hidden card when everyone has played and draws to 17. A blackjack
-  pays 3 to 2; a dealer's blackjack ends the hand before anyone plays.
+  pays 3 to 2; a dealer's blackjack ends the hand before anyone plays. As a setting the dealer
+  takes no hole card, as in Europe: the second card comes after everyone has played, and a dealer
+  blackjack then takes doubled and split bets too.
+- **Insurance** (a setting): when the dealer shows an Ace, everyone may stake half their bet that
+  the dealer has blackjack, paid 2 to 1, before the dealer looks. A player holding a blackjack may
+  take even money instead, paid at once whatever the dealer has.
 - **The end.** After the last hand, whoever is furthest ahead of what they were staked wins. The
   results list shows each player as so many chips ahead or behind.
 
 Settings: the number of decks (1, 2, 4 or 6; the shoe is shuffled again when it runs low),
 whether the dealer stands or hits on a soft 17, a blackjack paying 3 to 2 or 6 to 5, doubling on
 any first two cards or only on 9, 10 or 11, and Surrender (half the bet back on the first two
-cards).
+cards), insurance and the hole card.
 
-Left out for now: insurance and even money, splitting a hand more than once, and side bets.
+Left out for now: splitting a hand more than once, and side bets.
 
 ### Solitaire
 
@@ -403,6 +442,8 @@ deploy/         service unit, Caddy configuration, install script and Terraform 
 test/minify.js  the minifier: the language's corners, every file the page loads, and the engine
                 tests run again against minified engines
 test/sim.js     rule checks and whole-game simulations
+test/rules.js   every choice of every rule setting on the new-game page (read from js/app.js), and
+                random mixes of them, played to the end by the computer: no game may throw or stall
 test/room.js    a shared table when players leave or go quiet: replacement, turn limits, host hand-over
 test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage
 test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed

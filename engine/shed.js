@@ -406,6 +406,7 @@
   return {
     id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: 5, defaults, PRESETS, normalise,
     seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE,
+    stillIn: (s) => s.names.map((_, i) => i).filter((i) => isIn(s, i)), // who is still playing: the table can finish the game at once when they are all the computer's
     canPlay, topOf, fourOnTop, source, playable, challengeCards,
   };
 });

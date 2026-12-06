@@ -203,6 +203,50 @@ function run(game, s, check) {
       hearts.view(s, 0); hearts.view(s, -1);
     }
   });
+  // The Jack of Diamonds takes 10 off and is no part of the moon; the moon scored either way.
+  {
+    const hearts13 = '23456789TJQKA'.split('').map((r) => r + 'H');
+    const finish = (opts, taken) => {
+      const s = hearts.create(Object.assign({ players: 4 }, opts), names(4), C.seeded(2));
+      s.phase = 'play'; s.hands = [[], [], [], []]; s.taken = taken.map((t) => t.slice());
+      s.trick = [{ seat: 0, card: '2C' }, { seat: 1, card: '3C' }, { seat: 2, card: '4C' }, { seat: 3, card: '5C' }];
+      s.trickWinner = 2; s.auto = 1;
+      hearts.advance(s);
+      return s.handResult;
+    };
+    const moonTaken = [hearts13.concat('QS'), ['JD'], [], []];
+    assert.deepStrictEqual(finish({ jack: true, moon: true }, moonTaken).points, [0, 16, 26, 26], 'the moon is shot without the J♦; its taker still has 10 off');
+    assert.deepStrictEqual(finish({ jack: true, moon: true, moonScore: 'self' }, moonTaken).points, [-26, -10, 0, 0], 'or the shooter takes 26 off');
+    assert.deepStrictEqual(finish({ moon: true, moonScore: 'self' }, moonTaken).points, [-26, 0, 0, 0]);
+    assert.deepStrictEqual(finish({ jack: false, moon: true }, moonTaken).points, [0, 26, 26, 26], 'without the setting the J♦ is an ordinary card');
+    const split = [hearts13.slice(0, 6), hearts13.slice(6).concat('QS'), ['JD'], []];
+    assert.deepStrictEqual(finish({ jack: true }, split).points, [6, 20, -10, 0]);
+    const s = hearts.create({ players: 4, jack: true, safeFirstTrick: true }, names(4), C.seeded(2));
+    assert.strictEqual(hearts.points(s, 'JD'), -10);
+  }
+  // The computer players stop a moon: a player who tries to win every trick (highest card always,
+  // never giving a penalty card away) shot it in about a third of hands against the old computer
+  // players, and should seldom manage it now. They also go for the moon themselves with the hand for it.
+  let tries = 0, shot = 0, botShot = 0;
+  for (let g = 0; g < 100; g++) {
+    const s = hearts.create({ style: 'american', target: 100 }, names(4), C.seeded(700 + g));
+    let seen = 0;
+    for (;;) {
+      if (s.handResult && seen !== s.handNo) { seen = s.handNo; tries++; if (s.handResult.moon === 0) shot++; else if (s.handResult.moon != null) botShot++; }
+      if (s.phase === 'gameOver') break;
+      if (s.auto) { hearts.advance(s); continue; }
+      if (s.phase === 'handOver') { hearts.next(s); continue; }
+      const seat = hearts.pending(s)[0];
+      if (seat === 0 && s.phase === 'play') {
+        const cards = hearts.legal(s, 0), suit = s.trick.length ? s.trick[0].card[1] : null;
+        const card = !suit || cards[0][1] === suit ? cards.slice().sort((a, b) => C.rv(b) - C.rv(a))[0]
+          : (cards.filter((c) => hearts.points(s, c) <= 0).length ? cards.filter((c) => hearts.points(s, c) <= 0) : cards).sort((a, b) => C.rv(a) - C.rv(b))[0];
+        hearts.act(s, 0, { type: 'play', card });
+      } else hearts.act(s, seat, hearts.bot(s, seat));
+    }
+  }
+  assert(shot / tries < 0.1, `a player going for every trick shot the moon in ${shot} of ${tries} hands`);
+  console.log(`hearts   ok  the computer stops a moon: a player taking every trick they could shot it in ${shot} of ${tries} hands`);
   console.log(`hearts   ok  ${combos.length} rule sets, ${handsPlayed} hands, ${earlyEnds} ended early by a moon`);
 }
 
@@ -221,6 +265,17 @@ function run(game, s, check) {
   assert.strictEqual(sc(4, 'H', 1, false, 6), -800);
   assert.strictEqual(sc(4, 'H', 1, true, 7), -800);
   assert.strictEqual(sc(4, 'H', 2, false, 9), -200);
+  // Rubber scoring: contracted tricks below the line, the rest above; no game or part-score bonus.
+  const rs = (...a) => { const r = bridge.rubberScore(...a); return [r.below, r.above]; };
+  assert.deepStrictEqual(rs(4, 'S', 0, false, 10), [120, 0]);
+  assert.deepStrictEqual(rs(3, 'N', 0, true, 10), [100, 30]);
+  assert.deepStrictEqual(rs(2, 'H', 1, false, 8), [120, 50]);
+  assert.deepStrictEqual(rs(1, 'N', 2, true, 9), [160, 900]);
+  assert.deepStrictEqual(rs(6, 'N', 0, false, 12), [190, 500]);
+  assert.deepStrictEqual(rs(7, 'C', 0, true, 13), [140, 1500]);
+  assert.deepStrictEqual(rs(4, 'H', 0, true, 8), [0, 200], 'undertricks go above the line, to the defenders');
+  assert.deepStrictEqual(rs(4, 'H', 1, false, 6), [0, 800]);
+  assert.strictEqual(bridge.normalise({ style: 'singapore', scoring: 'rubber' }).scoring, 'chicago', 'rubber scoring is for contract bridge');
 
   { // three-handed Singapore: one chance each to swap for the face-down hand, and only one swap in a deal
     const fresh = (seed) => {
@@ -274,13 +329,15 @@ function run(game, s, check) {
   let weakPlayed = 0, secrets = 0;
   assert.strictEqual(bridge.normalise({ style: 'singapore' }).wash, false, 'weak hands are played as dealt unless the table says otherwise');
   assert.strictEqual(bridge.normalise({ style: 'contract', wash: true }).wash, false);
-  for (const cfg of [{ style: 'contract' }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
+  let rubbers = 0, games2 = 0, honoured = 0;
+  for (const cfg of [{ style: 'contract' }, { style: 'contract', scoring: 'rubber', rubbers: 2 }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
     const style = cfg.style, seats = bridge.seats(cfg);
     let deals = 0, made = 0, played = 0, levels = 0, doubled = 0, passedOut = 0, alone = 0;
     const strains = {};
     for (let g = 0; g < GAMES; g++) {
       const s = bridge.create(Object.assign({ deals: 16 }, cfg), names(seats), C.seeded(5000 + g));
       let seen = 0;
+      const sum = [0, 0];
       run(bridge, s, (st) => {
         if (st.phase === 'swap') assert(seats === 3 && st.swapped == null && !st.auction.length, 'swapping comes before the bidding, and stops at the first swap');
         if (st.phase === 'auction' && cfg.wash) assert(st.hands.every((h) => !bridge.weak(h)), 'dealt again: no hand under four points is bid on');
@@ -311,8 +368,29 @@ function run(game, s, check) {
             }
           }
         }
+        if (st.rubber && st.phase === 'auction' && !st.auction.length) {
+          const R = st.rubber;
+          assert.deepStrictEqual(st.vul, R.games.map((x) => x > 0), 'rubber: a side with a game is vulnerable');
+          assert(R.games.every((x) => x < 2) && R.below.every((x) => x < 100), 'a game is won at 100 below the line');
+          assert.strictEqual(st.dealt.length, 4);
+        }
         if ((st.phase === 'handOver' || st.phase === 'gameOver') && seen !== st.dealNo) {
           seen = st.dealNo; deals++;
+          if (st.rubber && !st.result.passedOut) {
+            const r = st.result, R = st.rubber, c = st.contract;
+            sum[0] += r.got[0]; sum[1] += r.got[1];
+            assert.deepStrictEqual(st.scores, sum, 'scores add up, deal by deal');
+            assert(r.got[r.team] >= r.points, 'the side that scores gets the points');
+            if (r.game != null) { games2++; assert.deepStrictEqual(R.below, [0, 0], 'a game wipes the part scores'); }
+            if (r.rubberWon != null) { rubbers++; assert.strictEqual(R.games[r.rubberWon], 2); assert.strictEqual(r.bonus, R.games[1 - r.rubberWon] ? 500 : 700); }
+            if (r.honours) {
+              honoured++;
+              const hand = st.dealt[r.honours.seat];
+              const k = c.strain === 'N' ? hand.filter((x) => x[0] === 'A').length : hand.filter((x) => x[1] === c.strain && 'AKQJT'.includes(x[0])).length;
+              assert(c.strain === 'N' ? k === 4 && r.honours.points === 150 : k >= 4 && r.honours.points === (k === 5 ? 150 : 100), 'honours as dealt');
+            }
+          }
+          if (st.phase === 'gameOver' && st.rubber) assert.strictEqual(st.rubbersDone, 2, 'the game ends with the rubbers played');
           if (st.result.passedOut) { passedOut++; return; }
           played++; levels += st.contract.level; if (st.contract.doubled) doubled++;
           strains[st.contract.strain] = (strains[st.contract.strain] || 0) + 1;
@@ -329,11 +407,13 @@ function run(game, s, check) {
       });
       bridge.view(s, 0); bridge.view(s, -1);
     }
-    console.log(`bridge   ok  ${style}${seats === 3 ? ' (3 players)' : ''}${cfg.wash ? ' (weak hands dealt again)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
+    console.log(`bridge   ok  ${style}${cfg.scoring === 'rubber' ? ' (rubber scoring)' : ''}${seats === 3 ? ' (3 players)' : ''}${cfg.wash ? ' (weak hands dealt again)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
       `${Math.round((100 * made) / played)}% made, ${doubled} doubled, strains ${JSON.stringify(strains)}` +
       (seats === 3 ? `, bidder alone in ${Math.round((100 * alone) / played)}%` : ''));
   }
   assert(weakPlayed > 0, 'played as dealt: weak hands do come up and are bid on');
+  assert(rubbers >= GAMES * 2 && games2 > rubbers && honoured > 10, `rubbers played through: ${rubbers} rubbers, ${games2} games, ${honoured} with honours`);
+  console.log(`bridge   ok  rubber scoring: ${rubbers} rubbers, ${games2} games, honours ${honoured} times`);
   assert(secrets > 100, 'the secrecy of the partner was looked at in many deals: ' + secrets);
 }
 // ---------- 52 pickup ----------
@@ -432,10 +512,10 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let deals = 0, stopped = 0, shared = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0;
+  let deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
-    const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0 }, names(n), C.seeded(seed));
+    const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: seed % 3 ? 'auction' : 'swap', betting: seed % 4 < 2 ? 'limit' : 'fixed', limit: [5, 10, 20][seed % 3] }, names(n), C.seeded(seed));
     assert.strictEqual(T.view(s, 0).corners === null, seed % 2 !== 0, 'the corners are only on the table when the setting is on');
     for (let guard = 0; s.phase !== 'gameOver'; guard++) {
       assert(guard < 5000, 'the game ends');
@@ -444,13 +524,26 @@ function run(game, s, check) {
       // The corners are bet on before any card is dealt.
       assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, s.phase === 'corner' ? 0 : 52, 'nor any card');
       if (s.phase === 'corner') assert(s.opts.corners && T.view(s, T.pending(s)[0]).hand.length === 0, 'a corner bet is blind');
-      if (s.phase === 'hearts' && s.corner && s.corner.suit && !s.corner.counted) {
-        s.corner.counted = true; cornerBets++;
-        const holder = s.hands.findIndex((h) => h.includes('A' + s.corner.suit));
-        if (s.corner.in.includes(holder)) { cornerWins++; assert.strictEqual(s.corner.won.seat, holder); assert.strictEqual(s.corners[s.corner.suit], 0); }
-        else { cornerStays++; assert.strictEqual(s.corner.won.seat, null); assert(s.corners[s.corner.suit] >= s.corner.in.length); }
+      if (s.phase === 'hearts' && s.corner && !s.corner.counted) {
+        s.corner.counted = true;
+        for (const su of C.SUITS) {
+          const bettors = s.corner.bets.map((b, i) => (b === su ? i : -1)).filter((i) => i >= 0);
+          if (!bettors.length) { assert(!s.corner.won[su], 'only a corner bet on this deal is settled'); continue; }
+          cornerBets++;
+          const holder = s.hands.findIndex((h) => h.includes('A' + su));
+          if (bettors.includes(holder)) { cornerWins++; assert.strictEqual(s.corner.won[su].seat, holder); assert.strictEqual(s.corners[su], 0); }
+          else { cornerStays++; assert.strictEqual(s.corner.won[su].seat, null); assert(s.corners[su] >= bettors.length); }
+        }
       }
-      if (s.phase === 'handOver') { deals++; T.next(s); continue; }
+      if (s.phase === 'showdown' && !s.poker.checked) {
+        // Tied winners in order from the dealer's left: the first of them starts the rummy.
+        s.poker.checked = true;
+        const from = (i) => (i - s.dealer - 1 + n) % n;
+        for (let k = 1; k < s.poker.winners.length; k++) assert(from(s.poker.winners[k - 1]) < from(s.poker.winners[k]));
+        if (s.poker.winners.length > 1) ties++;
+      }
+      if ((s.phase === 'hearts') && s.sale && !s.sale.counted) { s.sale.counted = true; if (s.sale.buyer != null) sold++; else if (s.sale.unsold) unsold++; }
+      if (s.phase === 'handOver') { deals++; if (s.result.blocked) blockedDeals++; T.next(s); continue; }
       const seat = T.pending(s)[0];
       if (seat == null) { assert(s.auto > 0, 'something is always due: ' + s.phase); if (s.stopped) stopped++; T.advance(s); continue; }
       const v = T.view(s, seat), other = T.view(s, (seat + 1) % n);
@@ -458,14 +551,26 @@ function run(game, s, check) {
       assert(!('hands' in other) && !('spare' in other && Array.isArray(other.spare)), 'no one sees another hand or the spare');
       if (s.phase === 'rummy') {
         assert(v.leads.length >= 1 && other.leads === null);
-        // Each lead is the lowest card held in its suit, and after the first run it changes colour.
+        // Each lead is the lowest card held in its suit, and after the first run any suit but the one just played.
         for (const c of v.leads) assert(!s.hands[seat].some((x) => x[1] === c[1] && C.rv(x) < C.rv(c)));
-        if (s.lastSuit && !v.leadAny) for (const c of v.leads) assert.notStrictEqual('HD'.includes(c[1]), 'HD'.includes(s.lastSuit));
+        if (s.lastSuit) for (const c of v.leads) assert.notStrictEqual(c[1], s.lastSuit);
         const high = s.hands[seat].find((c) => !v.leads.includes(c));
         if (high) assert.throws(() => T.act(s, seat, { type: 'lead', card: high }));
       }
       if (s.phase === 'bet') assert.throws(() => T.act(s, (seat + 1) % n, { type: 'check' }), 'out of turn');
+      if (s.phase === 'auction') {
+        assert(seat !== s.dealer && !s.sale.out.includes(seat) && seat !== s.sale.bidder, 'the dealer, those who passed and the high bidder are not asked');
+        assert.deepStrictEqual(v.mayBid, { min: s.sale.high + 1, max: s.chips[seat] });
+        assert.throws(() => T.act(s, seat, { type: 'bid', amount: s.sale.high }), /Bid more/);
+      }
+      if (s.phase === 'swap') assert.strictEqual(v.maySell, s.opts.spare === 'auction' && !s.sale);
       const move = T.bot(s, seat);
+      if (move.type === 'sell') sales++;
+      if (s.phase === 'bet' && move.type === 'raise' && s.opts.betting === 'limit') {
+        limitBets++;
+        assert(move.amount >= 1 && move.amount <= s.opts.limit);
+        assert.throws(() => T.act(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), seat, { type: 'raise', amount: s.opts.limit + 1 }), /1 to/);
+      }
       assert(typeof T.say(s, seat, move) === 'string');
       T.act(s, seat, move);
     }
@@ -476,64 +581,152 @@ function run(game, s, check) {
     if (s.result.shared) shared++;
   }
   assert(stopped > 100 && shared > 0);
+  assert(sales > 30 && sold > 10 && unsold > 0 && limitBets > 30, `spare hand sold ${sold} of ${sales} times (${unsold} unsold), ${limitBets} bets to a limit`);
+
+  // Selling the spare: bids go round from the dealer's left; a pass is final; the buyer pays the dealer.
+  {
+    const s = T.create({ players: 4, deals: 4, spare: 'auction' }, names(4), C.seeded(21));
+    const d = s.dealer, at = (k) => (d + k) % 4;
+    assert.throws(() => T.act(s, at(1), { type: 'sell' }), /Only the dealer/);
+    assert.strictEqual(T.say(s, d, { type: 'sell' }), 'Put the Spare Hand Up for Sale');
+    T.act(s, d, { type: 'sell' });
+    assert.strictEqual(s.phase, 'auction'); assert.deepStrictEqual(T.pending(s), [at(1)]);
+    assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'pass' });
+    T.act(s, at(1), { type: 'bid', amount: 3 });
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 3 }), /Bid more than 3/);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 9999 }), /that many chips/);
+    T.act(s, at(2), { type: 'pass' });
+    T.act(s, at(3), { type: 'bid', amount: 5 });
+    assert.deepStrictEqual(T.pending(s), [at(1)], 'round again to the first bidder, skipping the one who passed');
+    const spare = s.spare.slice(), old = s.hands[at(3)].slice(), before = s.chips.slice();
+    T.act(s, at(1), { type: 'pass' });
+    assert.strictEqual(s.phase, 'hearts', 'everyone else has passed: sold');
+    assert.deepStrictEqual(s.hands[at(3)], spare); assert.deepStrictEqual(s.spare, old);
+    assert.strictEqual(s.chips[at(3)] - before[at(3)] + (s.claims.filter((c) => c.seats.includes(at(3))).reduce((t, c) => t + c.amount, 0)), -5);
+    assert.strictEqual(s.chips[d] - before[d] - s.claims.filter((c) => c.seats.includes(d)).reduce((t, c) => t + c.amount, 0), 5, 'the dealer is paid');
+    assert.strictEqual(T.view(s, 0).sale.buyer, at(3));
+    assert.throws(() => T.act(s, d, { type: 'sell' }));
+  }
+  {
+    const s = T.create({ players: 3, deals: 4, spare: 'auction' }, names(3), C.seeded(22));
+    const d = s.dealer;
+    T.act(s, d, { type: 'sell' });
+    T.act(s, (d + 1) % 3, { type: 'pass' }); T.act(s, (d + 2) % 3, { type: 'pass' });
+    assert.strictEqual(s.phase, 'swap', 'nobody bid: back to the dealer');
+    assert(s.sale.unsold && !T.view(s, d).maySell, 'who may keep or swap, but not sell again');
+    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/);
+    T.act(s, d, { type: 'swap', take: true });
+    assert.strictEqual(s.phase, 'hearts');
+    assert.throws(() => T.act(T.create({ players: 3, deals: 4 }, names(3), C.seeded(22)), 0, { type: 'sell' }), 'not unless the table plays it');
+  }
+  {
+    // Bets to a limit: any amount from 1 to the limit, at most two raises.
+    const s = T.create({ players: 3, deals: 4, betting: 'limit', limit: 10 }, names(3), C.seeded(23));
+    T.act(s, s.dealer, { type: 'swap', take: false }); T.advance(s);
+    const a = s.turn, b = (a + 1) % 3, c = (a + 2) % 3;
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 11 }), /1 to 10/);
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 0 }), /1 to 10/);
+    assert.strictEqual(T.say(s, a, { type: 'raise', amount: 7 }), 'Bet 7');
+    T.act(s, a, { type: 'raise', amount: 7 });
+    assert.strictEqual(s.bet.current, 7);
+    assert.strictEqual(T.say(s, b, { type: 'raise', amount: 10 }), 'Raised to 17');
+    T.act(s, b, { type: 'raise', amount: 10 });
+    T.act(s, c, { type: 'raise', amount: 1 });
+    assert.strictEqual(s.bet.current, 18);
+    assert(!T.view(s, a).actions.canRaise, 'two raises at most');
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 1 }), /capped/);
+  }
+
+  // After a stop the lead passes left to someone holding another suit; if nobody does, nobody goes
+  // out and each player puts a chip in the Kitty for every card they hold.
+  {
+    const rig = () => {
+      const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(5));
+      for (let guard = 0; s.phase !== 'rummy'; guard++) {
+        assert(guard < 500);
+        const seat = T.pending(s)[0];
+        if (seat == null) T.advance(s); else T.act(s, seat, T.bot(s, seat));
+      }
+      s.turn = null; s.next = null; s.stopped = true; s.auto = 1000; s.lastSuit = 'S'; s.leader = 0;
+      return s;
+    };
+    let s = rig();
+    s.hands = [['2S'], ['3H', '4S'], ['9S']];
+    T.advance(s);
+    assert(s.phase === 'rummy' && s.next && s.next.seat === 1 && s.next.card === '3H', 'no other suit: the lead passes to the left');
+    s = rig();
+    s.hands = [['2S', '3S'], ['5S'], ['9S', 'TS']];
+    const chips = s.chips.slice(), kitty = s.layout.kitty;
+    T.advance(s);
+    assert.strictEqual(s.phase, 'handOver');
+    assert(s.result.blocked && s.result.winner === null, 'nobody goes out');
+    assert.strictEqual(s.layout.kitty, kitty + 5, 'a chip in the Kitty for each card left');
+    assert.deepStrictEqual(s.chips, [chips[0] - 2, chips[1] - 1, chips[2] - 2]);
+    assert(T.view(s, 0).result.blocked);
+  }
   assert(cornerBets > 40 && cornerWins > 5 && cornerStays > 5, `corner bets ${cornerBets}, won ${cornerWins}, left ${cornerStays}`);
 
-  // The corner Aces: bet blind before the deal, in turn from the dealer; a bettor dealt the Ace takes the corner.
+  // The corner Aces: bet blind before the deal, each player in turn from the dealer's left round to
+  // the dealer, a chip on any one corner or none; a bettor dealt that Ace takes the corner.
   {
     const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
-    const d = s.dealer, at = (k) => (d + k) % 4, before = s.chips.slice();
-    assert.strictEqual(s.phase, 'corner'); assert.deepStrictEqual(T.pending(s), [d]);
-    assert.deepStrictEqual(T.idleMove(s, d), { type: 'corner', suit: null }, 'a quiet dealer makes no bet');
-    assert.throws(() => T.act(s, at(1), { type: 'corner', match: true }), 'only the dealer opens a corner');
-    assert.throws(() => T.act(s, d, { type: 'swap', take: false }), 'nothing else can be done yet');
-    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'X' }));
+    const d = s.dealer, at = (k) => (d + k) % 4;
+    assert.strictEqual(s.phase, 'corner'); assert.deepStrictEqual(T.pending(s), [at(1)], 'the dealer\'s left is asked first');
+    assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'corner', suit: null }, 'a quiet player makes no bet');
+    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'S' }), 'in turn only');
+    assert.throws(() => T.act(s, at(1), { type: 'swap', take: false }), 'nothing else can be done yet');
+    assert.throws(() => T.act(s, at(1), { type: 'corner', suit: 'X' }));
+    assert.strictEqual(T.view(s, at(1)).hand.length, 0, 'blind: no cards yet');
     s.corners.S = 3; s.chips[0] -= 3; // chips left on the corner by earlier deals
+    const before = s.chips.slice();
+    assert.strictEqual(T.say(s, at(1), { type: 'corner', suit: 'S' }), 'Put a Chip on the A♠ Corner');
+    T.act(s, at(1), { type: 'corner', suit: 'S' });
+    T.act(s, at(2), { type: 'corner', suit: 'D' });
+    T.act(s, at(3), { type: 'corner', suit: null });
+    assert.strictEqual(s.phase, 'corner', 'the dealer is asked too, last');
+    assert.deepStrictEqual(T.pending(s), [d]);
     T.act(s, d, { type: 'corner', suit: 'S' });
-    assert.deepStrictEqual(T.pending(s), [at(1)]);
-    assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'corner', match: false }, 'nor does a quiet player match');
-    assert.strictEqual(T.say(s, at(1), { type: 'corner', match: true }), 'Matched the Corner Bet');
-    T.act(s, at(1), { type: 'corner', match: true });
-    T.act(s, at(2), { type: 'corner', match: false });
-    assert.strictEqual(s.phase, 'corner', 'everyone is asked');
-    T.act(s, at(3), { type: 'corner', match: false });
-    assert.strictEqual(s.phase, 'swap'); assert.strictEqual(s.corners.S, 5);
-    assert.deepStrictEqual(s.corner.in, [d, at(1)]);
-    // Put the Ace with a player who did not bet: the chips stay.
-    const place = (seat) => {
-      const all = s.hands.flat().concat(s.spare).filter((c) => c !== 'AS');
-      const hands = [0, 1, 2, 3].map((i) => all.slice(i * 10, i * 10 + 10));
-      s.spare = all.slice(40);
-      if (seat === 'spare') s.spare.push('AS'); else hands[seat].push('AS');
-      s.hands = hands;
-    };
-    place(at(2));
+    assert.strictEqual(s.phase, 'swap');
+    assert.strictEqual(s.corners.S, 5); assert.strictEqual(s.corners.D, 1);
+    assert.strictEqual(s.chips[at(1)], before[at(1)] - 1); assert.strictEqual(s.chips[at(3)], before[at(3)]);
+    assert.deepStrictEqual(s.corner.bets.map((b, i) => [i, b]).sort((x, y) => x[0] - y[0]).map((x) => x[1]),
+      [0, 1, 2, 3].map((i) => (i === at(1) || i === d ? 'S' : i === at(2) ? 'D' : null)));
+    // The A♠ with a player who did not bet on it (the D bettor): its chips stay. The A♦ with its bettor: paid.
+    const all = s.hands.flat().concat(s.spare).filter((c) => c !== 'AS' && c !== 'AD');
+    const hands = [0, 1, 2, 3].map((i) => all.slice(i * 10, i * 10 + 10));
+    s.spare = all.slice(40);
+    hands[at(2)].push('AS', 'AD');
+    s.hands = hands;
+    const mid = s.chips.slice();
     T.act(s, d, { type: 'swap', take: false });
-    assert.deepStrictEqual(s.corner.won, { seat: null, amount: 5 }); assert.strictEqual(s.corners.S, 5);
+    assert.deepStrictEqual(s.corner.won.S, { seat: null, amount: 5 }); assert.strictEqual(s.corners.S, 5);
+    assert.deepStrictEqual(s.corner.won.D, { seat: at(2), amount: 1 }); assert.strictEqual(s.corners.D, 0);
+    assert(s.chips[at(2)] - mid[at(2)] >= 1);
     assert(s.log.includes('Nobody Who Bet Holds the A♠: 5 Chips Stay on the Corner'));
-    assert.strictEqual(T.view(s, at(3)).corner.suit, 'S');
+    assert.strictEqual(T.view(s, at(3)).corner.bets[at(1)], 'S');
   }
-  for (const where of ['dealer', 'matcher', 'spare']) {
+  for (const where of ['dealer', 'bettor', 'spare']) {
     const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(11));
     const d = s.dealer, m = (d + 1) % 4;
+    T.act(s, m, { type: 'corner', suit: 'D' });
+    T.act(s, (d + 2) % 4, { type: 'corner', suit: null }); T.act(s, (d + 3) % 4, { type: 'corner', suit: null });
     T.act(s, d, { type: 'corner', suit: 'D' });
-    T.act(s, m, { type: 'corner', match: true });
-    T.act(s, (d + 2) % 4, { type: 'corner', match: false }); T.act(s, (d + 3) % 4, { type: 'corner', match: false });
     const all = s.hands.flat().concat(s.spare).filter((c) => c !== 'AD');
     s.hands = [0, 1, 2, 3].map((i) => all.slice(i * 10, i * 10 + 10)); s.spare = all.slice(40);
     // A dealer who swaps for the spare hand plays that hand, so its Ace counts for them.
-    if (where === 'matcher') s.hands[m].push('AD'); else s.spare.push('AD');
+    if (where === 'bettor') s.hands[m].push('AD'); else s.spare.push('AD');
     const before = s.chips.slice();
     T.act(s, d, { type: 'swap', take: where === 'dealer' });
-    const winner = where === 'dealer' ? d : where === 'matcher' ? m : null;
-    assert.strictEqual(s.corner.won.seat, winner, where);
+    const winner = where === 'dealer' ? d : where === 'bettor' ? m : null;
+    assert.strictEqual(s.corner.won.D.seat, winner, where);
     assert.strictEqual(s.corners.D, winner == null ? 2 : 0);
     if (winner != null) assert(s.chips[winner] - before[winner] >= 2);
   }
   {
-    // The dealer may leave the corners alone, and then nobody is asked.
+    // Nobody bets: the cards are dealt once the dealer has answered, and nothing is settled.
     const s = T.create({ players: 3, deals: 4, corners: true }, names(3), C.seeded(4));
-    T.act(s, s.dealer, { type: 'corner', suit: null });
-    assert.strictEqual(s.phase, 'swap'); assert.strictEqual(s.corner.suit, null);
+    for (let k = 1; k <= 3; k++) T.act(s, (s.dealer + k) % 3, { type: 'corner', suit: null });
+    assert.strictEqual(s.phase, 'swap'); assert.deepStrictEqual(s.corner.won, {});
     assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length, 52);
   }
 
@@ -559,7 +752,7 @@ function run(game, s, check) {
     assert.strictEqual(s.phase, 'bet');
     assert.deepStrictEqual(T.idleMove(s, s.turn), { type: 'check' });
   }
-  console.log(`tripoley ok  ${deals} deals: chips and cards always add up, leads follow the rules, ${cornerBets} corner bets (${cornerWins} won)`);
+  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times, ${limitBets} bets to a limit`);
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.
@@ -1013,6 +1206,48 @@ function run(game, s, check) {
     assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.clean], ['handOver', 1, true], 'nothing down before this turn: a Kalooki');
     assert.deepStrictEqual(s.scores, [2 * (7 + 7 + 7 + 2 + 3 + 4 + 5), 0], 'and it counts double');
   }
+  { // Rummy's Jokers: two in the pack when the table plays them, none otherwise
+    const cards = (st) => st.hands.flat().length + st.stock.length + st.discard.length;
+    const off = R.create({ players: 4 }, names(4), C.seeded(3)), on = R.create({ players: 4, jokers: true }, names(4), C.seeded(3));
+    assert.strictEqual(cards(off), 52); assert.strictEqual(cards(on), 54);
+    assert.strictEqual(on.hands.flat().concat(on.stock, on.discard).filter((c) => c === J).length, 2);
+    const s = setup(R, { players: 2, jokers: true }, [['5H', J, '9C', 'KS'], ['2C', '3D']], '7H', ['4S', '8D']);
+    R.act(s, 0, { type: 'draw', from: 'discard' });
+    R.act(s, 0, { type: 'meld', cards: ['5H', J, '7H'] });
+    assert.deepStrictEqual(s.melds[0].cards, ['5H', J, '7H'], 'the Joker stands for the 6');
+    assert.strictEqual(R.worth(J, s.opts), 15);
+  }
+  { // Kalooki buying: a discard passed over is offered in turn to whoever could use it (not the one who threw it)
+    const hands = [['2C', '3C', '4C', 'KD'], ['9C', '9S', '5H'], ['9H', '9S', 'QD'], ['JD', 'QS', 'AC']];
+    const s = setup(K, { players: 4, buying: true }, hands, '9D', ['2D', '6H', 'TH', '3S']);
+    s.discarder = 3; // seat 3 threw the 9♦
+    const off = setup(K, { players: 4 }, hands, '9D', ['2D', '6H', 'TH', '3S']);
+    K.act(off, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(off.phase, 'play', 'with buying off the draw is as it always was');
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.deepStrictEqual([s.phase, s.turn], ['buy', 1], 'the player on the drawer\'s left who can use it is asked first');
+    assert(K.view(s, 1).mayBuy && !K.view(s, 0).mayBuy && K.view(s, 0).buy.card === '9D');
+    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'stock' }), /not your turn/);
+    assert.throws(() => K.act(s, 1, { type: 'discard', card: '5H' }), /Buy the discard or let it go/);
+    assert.strictEqual(K.idleMove(s, 1).take, false, 'a quiet player does not buy');
+    K.act(s, 1, { type: 'buy', take: false });
+    assert.deepStrictEqual([s.phase, s.turn], ['buy', 2], 'then the next who can use it');
+    K.act(s, 2, { type: 'buy', take: true });
+    assert(s.hands[2].includes('9D') && s.hands[2].includes('3S') && s.hands[2].length === 5, 'the buyer takes it and the top of the stock');
+    assert.deepStrictEqual([s.phase, s.turn, s.hands[0].includes('TH'), s.buys[2]], ['play', 0, true, 1], 'and the drawer then draws as they asked');
+    assert.strictEqual(s.discard.length, 0);
+    assert(s.log.includes('Seat 3 Buys the 9♦, With a Penalty Card From the Stock') || s.log.some((l) => / Buys the 9♦, With a Penalty Card From the Stock$/.test(l)));
+    // Nobody who could use it: no one is asked.
+    const t = setup(K, { players: 3, buying: true }, [['2C', '3C', '4C'], ['5H', '8S', 'KD'], ['JD', 'QS', 'AC']], '9D', ['2D', '6H', 'TH']);
+    t.discarder = 2;
+    K.act(t, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(t.phase, 'play');
+    // Taking the discard itself is never offered round.
+    const u = setup(K, { players: 4, buying: true }, hands.map((x) => x.slice()), '9D', ['2D', '6H', 'TH', '3S']);
+    u.discarder = 3; u.opened[0] = true;
+    K.act(u, 0, { type: 'draw', from: 'discard' });
+    assert.strictEqual(u.phase, 'play');
+  }
   { // a card kept back for the discard; Joker and ace penalties; the limit
     const s = setup(K, { players: 3, double: false, limit: 100 }, [['QH', 'KH', 'AH', 'JH'], [J, 'AS', '5D'], ['2C']], '4S', ['2D', '6H', 'TH']);
     s.opened = [true, true, true]; s.down = [true, true, true]; s.scores = [0, 80, 100];
@@ -1055,15 +1290,25 @@ function run(game, s, check) {
 
   // Whole games with the computer players, checking after every move that no card has gone missing.
   const count = (s) => s.hands.reduce((t, h) => t + h.length, 0) + s.stock.length + s.discard.length + s.melds.reduce((t, m) => t + m.cards.length, 0);
-  for (const [G, total, sets] of [[R, 52, [{}, { players: 2, scoring: 'penalty', ace: 'both', lastDiscard: true }, { players: 6, double: false }, { players: 3, target: 250 }]],
-    [K, 106, [{}, { players: 2, ending: 'last', ace: 'both' }, { players: 5, ending: 'last', open: 51, limit: 100 }, { players: 3, limit: 300, double: false }]]]) {
-    let games = 0, hands = 0, out = 0, clean = 0, voids = 0, swaps = 0, took = 0;
+  for (const [G, sets] of [[R, [{}, { players: 2, scoring: 'penalty', ace: 'both', lastDiscard: true }, { players: 6, double: false }, { players: 3, target: 250 }, { players: 4, jokers: true }, { players: 2, jokers: true, ace: 'both' }]],
+    [K, [{}, { players: 2, ending: 'last', ace: 'both' }, { players: 5, ending: 'last', open: 51, limit: 100 }, { players: 3, limit: 300, double: false }, { players: 4, buying: true }, { players: 5, buying: true, ending: 'last' }]]]) {
+    let games = 0, hands = 0, out = 0, clean = 0, voids = 0, swaps = 0, took = 0, buys = 0, offers = 0;
     for (const opts of sets) {
       for (let seed = 1; seed <= Math.max(4, Math.ceil(GAMES / 4)); seed++) {
         const o = G.normalise(opts), s = G.create(opts, names(o.players), C.seeded(seed * 7 + games));
+        const total = G === K ? 106 : o.jokers ? 54 : 52;
         let was = 0;
         run(G, s, (st) => {
           assert.strictEqual(count(st), total, 'every card is somewhere');
+          if (st.phase === 'buy') {
+            assert(o.buying && st.turn !== st.buy.drawer && st.turn !== st.discarder && !st.gone[st.turn], 'only another player may buy, never the one who threw it');
+            assert(G.view(st, st.turn).mayBuy && !G.view(st, st.buy.drawer).mayBuy);
+            if (!st.buy.counted) { st.buy.counted = true; offers++; }
+          }
+          if (st.buys) { // bought this hand so far
+            const nb = st.buys.reduce((a, x) => a + x, 0), seen = st.seenBuys && st.seenBuys.hand === st.handNo ? st.seenBuys.n : 0;
+            buys += Math.max(0, nb - seen); st.seenBuys = { hand: st.handNo, n: nb };
+          }
           for (const m of st.melds) assert(G.shapes(m.cards, st.opts).some((w) => w.kind === m.kind && (w.kind === 'set' || w.lo === m.lo)), `a meld on the table is a meld: ${m.cards}`);
           if (st.phase === 'draw' || st.phase === 'play') {
             assert(!st.gone[st.turn], 'a player who is out has no turn');
@@ -1086,7 +1331,8 @@ function run(game, s, check) {
       }
     }
     assert(out > hands * 0.6, `most hands end with someone going out: ${out} of ${hands}`);
-    console.log(`${(G.id + '   ').slice(0, 8)} ok  ${games} games, ${hands} hands (${out} won by going out, ${clean} in one go${G === K ? `, ${voids} void, ${swaps} Jokers swapped` : ''}), ${took} discards taken`);
+    if (G === K) assert(offers > 50 && buys > 10, `discards offered for buying ${offers}, bought ${buys}`);
+    console.log(`${(G.id + '   ').slice(0, 8)} ok  ${games} games, ${hands} hands (${out} won by going out, ${clean} in one go${G === K ? `, ${voids} void, ${swaps} Jokers swapped, ${offers} discards offered for buying, ${buys} bought` : ''}), ${took} discards taken`);
   }
   console.log('rummy    ok  sets, runs and the ace; laying off; the card just taken; going out, doubling and both ways of scoring');
   console.log('kalooki  ok  Jokers and swapping them; the first meld of 40; taking cards back; penalties, the limit and the void hand');
@@ -1178,6 +1424,60 @@ function run(game, s, check) {
   B.next(s);
   assert.deepStrictEqual([s.chips[0], s.rebuys[0], B.net(s, 0)], [1000, 1, -1000]);
 
+  // Insurance: offered when the dealer shows an Ace, half the bet, paid 2 to 1 on a dealer blackjack.
+  s = hand({ insurance: true }, 100, 'TS', 'AH', '9D', 'KC');
+  assert.strictEqual(s.phase, 'insure', 'an Ace on show stops for insurance before the dealer looks');
+  assert.deepStrictEqual(B.pending(s), [0]);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /insurance/);
+  B.act(s, 0, { type: 'insure', take: true });
+  assert.strictEqual(s.chips[0], 850, 'insurance costs half the bet');
+  assert.strictEqual(s.phase, 'dealer', 'then the dealer looks, and a blackjack ends the hand');
+  finish(s);
+  assert.deepStrictEqual([s.chips[0], s.round[0]], [1000, 0], 'the insurance pays for the lost bet');
+  s = hand({ insurance: true }, 100, 'TS', 'AH', '9D', '7C');
+  B.act(s, 0, { type: 'insure', take: true });
+  assert.strictEqual(s.phase, 'play', 'no dealer blackjack: play on');
+  assert(s.log.includes('The Dealer Looked: No Blackjack'));
+  go(s, 'stand');
+  assert.deepStrictEqual([s.chips[0], s.round[0]], [1050, 50], 'the insurance is lost, the hand still wins');
+  assert.strictEqual(hand({ insurance: true }, 100, 'TS', 'KH', '9D', '7C').phase, 'play', 'not offered against a ten');
+  assert.strictEqual(hand({}, 100, 'TS', 'AH', '9D', '7C').phase, 'play', 'nor with insurance off');
+  // Even money for a blackjack against an Ace: paid 1 to 1 whatever the dealer has.
+  s = hand({ insurance: true }, 100, 'AS', 'AH', 'KD', 'KC');
+  B.act(s, 0, { type: 'insure', take: true });
+  finish(s);
+  assert.deepStrictEqual([s.chips[0], s.table[0][0].result], [1100, 'even']);
+  s = hand({ insurance: true }, 100, 'AS', 'AH', 'KD', '7C');
+  B.act(s, 0, { type: 'insure', take: false });
+  assert.strictEqual(finish(s).chips[0], 1150, 'turned down, the blackjack pays in full when the dealer has none');
+  // Two players: both are asked, the answers in any order.
+  s = B.create({ players: 2, insurance: true }, ['Ann', 'Bob'], C.seeded(3));
+  s.shoe = s.shoe.filter((c) => !['TS', '9S', 'AH', '8D', '7S', '7C'].includes(c)).concat(['TS', '9S', 'AH', '8D', '7S', '7C'].reverse());
+  B.act(s, 0, { type: 'bet', amount: 50 }); B.act(s, 1, { type: 'bet', amount: 50 });
+  assert.deepStrictEqual(B.pending(s), [0, 1]);
+  B.act(s, 1, { type: 'insure', take: false });
+  assert.throws(() => B.act(s, 1, { type: 'insure', take: true }), /already answered/);
+  B.act(s, 0, { type: 'insure', take: true });
+  assert.strictEqual(s.phase, 'play');
+
+  // No hole card: the dealer's second card comes after everyone has played, and a blackjack takes doubles too.
+  s = hand({ holeCard: 'none' }, 100, '5S', 'TH', '6D', '9C', 'AC');
+  assert.strictEqual(s.phase, 'play', 'no early look under a ten');
+  assert.deepStrictEqual(s.dealer.cards, ['TH'], 'the dealer has one card');
+  go(s, 'double');
+  assert.deepStrictEqual([s.dealer.cards.join(), s.chips[0], s.table[0][0].result], ['TH,AC', 800, 'lose'], 'the doubled bet goes to the dealer blackjack');
+  s = go(hand({ holeCard: 'none' }, 100, 'TS', '9H', '9D', '7C', '2C'), 'stand');
+  assert.deepStrictEqual([s.dealer.cards.join(), s.chips[0]], ['9H,7C,2C', 1100], 'drawn to 17 as usual');
+  s = go(hand({ holeCard: 'none' }, 100, 'TS', '9H', '6D', 'TC', '9D'), 'hit');
+  assert.strictEqual(s.dealer.cards.length, 2, 'the second card is dealt even with everyone bust');
+  s = hand({ holeCard: 'none', insurance: true }, 100, 'TS', 'AH', '9D', 'KC');
+  assert.strictEqual(s.phase, 'insure');
+  B.act(s, 0, { type: 'insure', take: true });
+  assert.strictEqual(s.phase, 'play', 'insured, then play on: the dealer cannot know yet');
+  go(s, 'stand');
+  assert.deepStrictEqual([s.chips[0], s.round[0]], [1000, 0], 'settled when the second card comes');
+  assert.strictEqual(B.view(hand({ holeCard: 'none' }, 100, 'TS', '9H', '8D', '7C'), 0).dealer.cards.length, 1);
+
   // Basic strategy, spot checks.
   const all = { hit: true, stand: true, double: true, split: true, surrender: false };
   const noSplit = Object.assign({}, all, { split: false });
@@ -1189,22 +1489,33 @@ function run(game, s, check) {
   assert.strictEqual(B.advise(['AS', '7D'], '9H', noSplit), 'hit');
   assert.strictEqual(B.advise(['AS', '7D'], '4H', noSplit), 'double');
   assert.strictEqual(B.advise(['TS', '6D'], 'TH', Object.assign({}, noSplit, { surrender: true })), 'surrender');
+  assert.strictEqual(B.advise(['5S', '6D'], 'TH', noSplit, true), 'hit', 'no hole card: no double against a ten');
+  assert.strictEqual(B.advise(['8S', '8D'], 'AH', all, true), 'hit', 'nor a split against an Ace');
+  assert.strictEqual(B.advise(['AS', 'AD'], 'TH', all, true), 'split', 'except Aces against a ten');
+  assert.strictEqual(B.advise(['8S', '8D'], '9H', all, true), 'split');
 
-  let games = 0, hands = 0, staked = 0, won = 0;
+  let games = 0, hands = 0, staked = 0, won = 0, insured = 0, evens = 0;
+  // The computer never insures; here it insures at random, to play the rule through.
+  const coin = C.seeded(77);
+  const BI = Object.assign({}, B, { bot: (st, i) => (st.phase === 'insure' ? { type: 'insure', take: coin() < 0.5 } : B.bot(st, i)) });
   for (let players = 1; players <= 5; players++) {
-    for (const o of [{}, { decks: 1, hands: 20 }, { soft17: 'hit', pays: '6:5', double: '9-11', surrender: true, hands: 40, chips: 500 }]) {
+    for (const o of [{}, { decks: 1, hands: 20 }, { soft17: 'hit', pays: '6:5', double: '9-11', surrender: true, hands: 40, chips: 500 },
+      { insurance: true, hands: 40 }, { insurance: true, holeCard: 'none', surrender: true, hands: 40 }]) {
       for (let k = 0; k < Math.max(2, GAMES / 10); k++) {
         s = B.create(Object.assign({ players }, o), names(players), C.seeded(players * 1000 + k));
-        run(B, s, (st) => {
+        run(o.insurance ? BI : B, s, (st) => {
           assert(st.chips.every((c) => c >= 0 && Number.isInteger(c)), `chips stay whole and never go below nought: ${st.chips}`);
           if (st.phase === 'handOver' || st.phase === 'gameOver') {
             hands++;
-            for (const seat of st.table) for (const x of seat) { staked += x.bet; won += x.won; assert(x.result, 'every hand is settled'); }
+            for (const seat of st.table) for (const x of seat) { staked += x.bet; won += x.won; assert(x.result, 'every hand is settled'); if (x.even) evens++; }
+            insured += st.insured.filter((x) => x).length;
+            assert.strictEqual(st.dealer.cards.length >= 2, true, 'the dealer always has two cards by the end');
             const d = B.total(st.dealer.cards).total;
             assert(d >= 17 || !st.table.some((seat) => seat.some((x) => ['win', 'lose', 'push'].includes(x.result) && !(st.dealer.cards.length === 2 && d === 21))) || d > 21, `the dealer draws to 17: ${st.dealer.cards}`);
           }
           const v = B.view(st, 0);
-          if (v.dealer.hidden && v.dealer.cards.length) assert.strictEqual(v.dealer.cards[1], null);
+          if (v.dealer.hidden && v.dealer.cards.length > 1) assert.strictEqual(v.dealer.cards[1], null);
+          assert(st.phase !== 'insure' || st.dealer.cards[0][0] === 'A', 'insurance only against an Ace');
         });
         assert.strictEqual(s.handNo, s.opts.hands);
         const best = Math.max(...s.names.map((_, i) => B.net(s, i)));
@@ -1213,7 +1524,8 @@ function run(game, s, check) {
       }
     }
   }
-  console.log(`blackjack ok  naturals, the dealer's hidden card, doubling, splitting, surrender, soft 17, bets and buying in again`);
+  assert(insured > 20 && evens > 0, `insurance was played through: ${insured} insured, ${evens} even money`);
+  console.log(`blackjack ok  naturals, the dealer's hidden card, doubling, splitting, surrender, soft 17, bets and buying in again, insurance, even money, no hole card`);
   console.log(`blackjack ok  ${games} games, ${hands} hands; the computer players got back ${(100 + (100 * won) / staked).toFixed(1)}% of what they staked`);
 }
 

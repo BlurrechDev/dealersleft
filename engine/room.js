@@ -409,6 +409,12 @@
           this.notice(`The Computer Has Taken ${s.name}'s Seat for the Rest of the Game`);
           break;
         }
+        case 'finish': { // play the rest of the game at once, when everyone still in it is the computer
+          if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only players can finish the game');
+          if (!this.canFinish()) throw new Error('The game can only be finished once everyone still playing is the computer');
+          this.finishNow();
+          break;
+        }
         case 'start': hostOnly(); lobbyOnly(); this.start(); break;
         case 'again':
           hostOnly();
@@ -520,6 +526,35 @@
     botControls(seat) {
       const s = this.seats[seat];
       return !!s && (s.kind === 'bot' || (s.kind === 'human' && this.cover && this.isAway(s.pid)));
+    }
+
+    // Can the rest of the game be played out at once? Only in a game that says who is still in it,
+    // and only when every one of them is the computer's.
+    canFinish() {
+      const s = this.state, g = this.game;
+      if (!s || !g.stillIn || s.phase === 'gameOver') return false;
+      const left = g.stillIn(s);
+      return left.length > 0 && left.every((i) => this.seats[i] && this.seats[i].kind === 'bot');
+    }
+
+    // Every remaining move made straight away, timed windows closed as if their time were up.
+    finishNow() {
+      const g = this.game, s = this.state;
+      clearTimeout(this.timer); this.timer = null;
+      if (this.windowTimer) { clearTimeout(this.windowTimer); this.windowTimer = null; }
+      for (let steps = 0; s.phase !== 'gameOver' && steps < 100000; steps++) {
+        if (s.auto) { s.auto = 0; g.advance(s); continue; }
+        if (s.phase === 'handOver') { g.next(s); continue; }
+        const pend = g.pending(s);
+        if (pend.length) {
+          const i = pend.find((k) => this.botControls(k));
+          if (i == null) break; // somebody who is not the computer has a say after all
+          this.playFor(i, g.bot(s, i));
+          continue;
+        }
+        if (g.timed && g.timed(s)) { g.timeUp(s); continue; }
+        break;
+      }
     }
 
     // Make a move for a seat. When the seat is a person's, what was done is kept in a few words, so
@@ -804,6 +839,7 @@
         clock, nextIn: this.nextAt ? Math.max(0, this.nextAt - now) : null,
         windowIn: this.windowAt && this.windowTimer ? Math.max(0, this.windowAt - now) : null,
         started: !!this.state, result: this.result,
+        canFinish: seat >= 0 && this.canFinish() && !(this.game.stillIn(this.state).includes(seat)), // out of the game, with only the computer left playing
         // The score sheet so far: one line for each hand finished, a number for each seat.
         rounds: this.state && this.sheet && this.sheet.rounds.length <= SHEET_MAX ? this.sheet.rounds : null,
         // For a player who is back: what the computer played for them, newest last.

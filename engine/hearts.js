@@ -8,8 +8,8 @@
   const { rv } = C;
 
   const PRESETS = {
-    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, moon: true, moonEnds: true, showTaken: false },
-    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, moon: false, moonEnds: true, showTaken: false },
+    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', showTaken: false },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, jack: false, moon: false, moonEnds: true, moonScore: 'others', showTaken: false },
   };
   const PASS_MODES = {
     rotate4: ['left', 'right', 'across', 'hold'],
@@ -33,17 +33,23 @@
     o.target = Math.max(10, Math.floor(o.target) || 100);
     o.showTaken = o.showTaken === true;
     o.moonEnds = o.moonEnds !== false;
+    o.jack = o.jack === true;
+    o.moonScore = o.moonScore === 'self' ? 'self' : 'others';
     return o;
   }
 
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
 
+  // What a card taken in a trick scores. The Jack of Diamonds, where the table plays it, takes 10
+  // off: it is a bonus, not a penalty card, and plays no part in shooting the moon.
   function points(s, card) {
     if (card[1] === 'H') return 1;
     if (card === 'QS') return 13;
     if (s.opts.spades) { if (card === 'KS') return 10; if (card === 'AS') return 7; }
+    if (card === 'JD' && s.opts.jack) return -10;
     return 0;
   }
+  const penalty = (s, card) => Math.max(0, points(s, card));
 
   function create(opts, names, rng) {
     opts = normalise(opts);
@@ -101,7 +107,7 @@
     const first = s.trickNo === 0;
     const clean = (cards) => { // no penalty cards on the first trick, unless there is nothing else
       if (!(first && o.safeFirstTrick)) return cards;
-      const safe = cards.filter((c) => !points(s, c));
+      const safe = cards.filter((c) => !penalty(s, c));
       return safe.length ? safe : cards;
     };
     if (!s.trick.length) {
@@ -172,7 +178,7 @@
       // The moon is shot the moment one player holds every penalty card. Where the table plays it
       // that way the hand ends there: the tricks left cannot change anything.
       const all = 26 + (s.opts.spades ? 17 : 0);
-      const shooter = s.opts.moon && s.opts.moonEnds === true ? handPoints(s).findIndex((p) => p === all) : -1;
+      const shooter = s.opts.moon && s.opts.moonEnds === true ? penPoints(s).findIndex((p) => p === all) : -1;
       if (shooter < 0) { s.leader = s.turn = w; return; }
       log(s, `${s.names[shooter]} Has Every Penalty Card: The Hand Ends There`);
       scoreHand(s);
@@ -183,14 +189,22 @@
   }
 
   function handPoints(s) { return s.taken.map((cards) => cards.reduce((t, c) => t + points(s, c), 0)); }
+  function penPoints(s) { return s.taken.map((cards) => cards.reduce((t, c) => t + penalty(s, c), 0)); }
 
   function scoreHand(s) {
-    let pts = handPoints(s);
-    const total = pts.reduce((a, b) => a + b, 0);
-    let moon = null;
+    const pen = penPoints(s);
+    const total = pen.reduce((a, b) => a + b, 0);
+    let pts = handPoints(s), moon = null;
     if (s.opts.moon) {
-      const shooter = pts.findIndex((p) => p === total && total > 0);
-      if (shooter >= 0) { moon = shooter; pts = pts.map((p, i) => (i === shooter ? 0 : total)); log(s, `${s.names[shooter]} Shoots the Moon!`); }
+      const shooter = pen.findIndex((p) => p === total && total > 0);
+      if (shooter >= 0) {
+        moon = shooter;
+        // Either everyone else takes the points, or the shooter takes them off their own score.
+        // The Jack of Diamonds' 10 off still goes to whoever took it.
+        const bonus = handPoints(s).map((p, i) => p - pen[i]);
+        pts = pen.map((_, i) => (s.opts.moonScore === 'self' ? (i === shooter ? -total : 0) : (i === shooter ? 0 : total)) + bonus[i]);
+        log(s, `${s.names[shooter]} Shoots the Moon!` + (s.opts.moonScore === 'self' ? ` ${total} Off Their Score` : ''));
+      }
     }
     pts.forEach((p, i) => { s.scores[i] += p; });
     s.handResult = { points: pts, moon };
@@ -230,7 +244,7 @@
       legal: mine && s.phase === 'play' && s.turn === seat ? legal(s, seat) : null,
       scores: s.scores, handPoints: handPoints(s), heartsBroken: s.heartsBroken,
       // Where the table plays it that way: the penalty cards each player has taken this hand, face up.
-      takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) > 0)) : null,
+      takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0)) : null,
       handResult: s.handResult, lastTrick: s.lastTrick, winners: s.winners || null,
       log: s.log.slice(-40),
     };
@@ -238,8 +252,53 @@
 
   // ---------- bot ----------
 
+  // Shooting the moon, where the table plays it. A computer player with a hand that can win nearly
+  // every trick (high hearts, the Queen of Spades or her guards, and Aces and Kings elsewhere) goes
+  // for it, and gives up the moment someone else takes a penalty card.
+  function moonHand(hand) {
+    const has = (c) => hand.includes(c);
+    const hearts = hand.filter((c) => c[1] === 'H');
+    const tops = hand.filter((c) => c[0] === 'A' || c[0] === 'K').length;
+    const lows = hand.filter((c) => rv(c) <= 6 && c[1] !== 'H').length;
+    return has('AH') && has('KH') && (has('QH') || hearts.length >= 6) && hearts.length >= 5
+      && (has('QS') ? has('AS') || has('KS') || hand.filter((c) => c[1] === 'S').length >= 4 : has('AS') && has('KS'))
+      && tops >= 5 && lows <= 2;
+  }
+  const allPen = (s) => 26 + (s.opts.spades ? 17 : 0);
+  // Is this player going for the moon? Planned on the hand they play with, kept while nobody else
+  // has taken a penalty card.
+  function shooting(s, seat) {
+    if (!s.opts.moon) return false;
+    if (!s.moonPlan || s.moonPlan.hand !== s.handNo) s.moonPlan = { hand: s.handNo };
+    const key = 'seat' + seat;
+    if (!(key in s.moonPlan)) s.moonPlan[key] = s.phase === 'play' && s.trickNo === 0 && !s.trick.some((t) => t.seat === seat) ? moonHand(s.hands[seat]) : false;
+    if (!s.moonPlan[key]) return false;
+    const pen = penPoints(s);
+    if (pen.some((p, i) => p > 0 && i !== seat)) { s.moonPlan[key] = false; return false; }
+    return true;
+  }
+  // Somebody else may be shooting the moon: one player has every penalty point taken so far, and
+  // enough of them to be worth stopping. Taking a heart oneself, or giving one to anybody else, stops it.
+  function moonThreat(s, seat) {
+    if (!s.opts.moon) return null;
+    const pen = penPoints(s), holders = pen.map((p, i) => (p > 0 ? i : -1)).filter((i) => i >= 0);
+    if (holders.length > 1) return null;
+    // Tricks won so far this hand, and who has won them all.
+    const won = s.taken.map((t) => t.length / s.n);
+    const runner = won.findIndex((w) => w > 0 && w === s.trickNo);
+    if (!holders.length) return runner >= 0 && runner !== seat && s.trickNo >= 3 ? runner : null; // nothing taken yet, but every trick to one player
+    const who = holders[0], got = pen[who];
+    if (who === seat) return null;
+    // The more they have taken, and the more tricks, the surer it is; late in the hand even a few points will do.
+    // The Queen alone is often taken unwillingly, so it counts for less than hearts.
+    const hearts = s.taken[who].filter((c) => c[1] === 'H').length;
+    return hearts >= 5 || (hearts >= 3 && s.trickNo >= 5) || (hearts >= 1 && s.trickNo >= 8) || (who === runner && s.trickNo >= 2) || (won[who] >= s.trickNo - 1 && s.trickNo >= 5) ? who : null;
+  }
+
   function botPass(s, seat) {
     const hand = s.hands[seat];
+    // Going for the moon: keep the high cards and pass the low ones.
+    if (s.opts.moon && moonHand(hand)) return hand.slice().sort((a, b) => (rv(a) + (a[1] === 'H' ? 20 : 0)) - (rv(b) + (b[1] === 'H' ? 20 : 0))).slice(0, s.opts.passCount);
     const len = {}; for (const c of hand) len[c[1]] = (len[c[1]] || 0) + 1;
     const lowSpades = hand.filter((c) => c[1] === 'S' && rv(c) < 12).length;
     const danger = (c) => {
@@ -263,6 +322,44 @@
     const played = new Set();
     for (const t of s.taken) for (const c of t) played.add(c);
     const queenOut = !played.has('QS') && !s.hands[seat].includes('QS');
+    const suitOf = s.trick.length ? s.trick[0].card[1] : null;
+    const winning = () => { const t = s.trick.filter((x) => x.card[1] === suitOf); return t.reduce((a, b) => (rv(b.card) > rv(a.card) ? b : a)); };
+
+    // Going for the moon: win everything. Lead and follow high; when void, throw away a low card
+    // that is not a penalty card, since a penalty card given away ends the attempt.
+    if (shooting(s, seat)) {
+      if (!s.trick.length) return cards.slice().sort((a, b) => rv(b) - rv(a))[0];
+      if (cards[0][1] === suitOf) return cards.slice().sort((a, b) => rv(b) - rv(a))[0];
+      const safe = cards.filter((c) => !penalty(s, c));
+      return (safe.length ? safe : cards).slice().sort((a, b) => rv(a) - rv(b))[0];
+    }
+
+    // Stopping somebody else's moon.
+    const threat = moonThreat(s, seat);
+    if (threat != null) {
+      if (!s.trick.length) {
+        // Lead the highest heart held: whoever wins it takes a heart, and if it is us, the moon is gone.
+        const hearts = cards.filter((c) => c[1] === 'H').sort((a, b) => rv(b) - rv(a));
+        if (hearts.length) return hearts[0];
+      } else {
+        const top = winning(), trickPen = s.trick.reduce((t, x) => t + penalty(s, x.card), 0);
+        if (cards[0][1] === suitOf) {
+          // Take a trick with points in it away from them, as cheaply as possible.
+          const over = cards.filter((c) => rv(c) > rv(top.card)).sort(byRank);
+          if (top.seat === threat && trickPen > 0 && over.length) return over[0];
+          // Cannot take it from them: keep the high cards, which may stop them later.
+          if (!over.length || s.trick.some((t) => t.seat === threat) === false) return cards.slice().sort(byRank)[0];
+        } else if (top.seat === threat || !s.trick.some((t) => t.seat === threat)) {
+          // They are winning this trick, or have still to play and may take it: give them nothing.
+          const safe = cards.filter((c) => !penalty(s, c));
+          if (safe.length) return safe.sort((a, b) => rv(b) - rv(a))[0];
+        } else {
+          // Somebody else is winning it and they have played: a penalty card on the winner stops the moon.
+          const pens = cards.filter((c) => penalty(s, c)).sort((a, b) => penalty(s, b) - penalty(s, a));
+          if (pens.length) return pens[0];
+        }
+      }
+    }
 
     if (!s.trick.length) {
       // Lead low. Low spades are good for drawing out the queen; high spades are not while she is out.
@@ -294,6 +391,7 @@
 
     // Void in the suit led: throw the most dangerous card.
     const dump = (c) => {
+      if (pen(c) < 0) return -1; // the Jack of Diamonds is worth keeping for a trick of one's own
       if (pen(c) > 1) return 100 + pen(c);
       if (c[1] === 'S' && rv(c) > 12 && queenOut) return 90;
       if (c[1] === 'H') return 50 + rv(c);

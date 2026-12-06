@@ -399,12 +399,14 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tstake { position: absolute; transform: translate(-50%, -50%); z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; text-align: center; }
 .tstake .tl { white-space: nowrap; color: var(--muted); font-weight: 600; }
 .tstake b { font-family: var(--serif); font-size: 1.3em; }
-.tstake.tpot { left: 50%; top: 50%; width: 44%; height: 44%; justify-content: center; border-radius: 50%; border: 2px solid rgba(228, 184, 92, .5); background: #0b281e; }
+.tstake.tpot { z-index: 0; left: 50%; top: 50%; width: 44%; height: 44%; justify-content: center; border-radius: 50%; border: 2px solid rgba(228, 184, 92, .5); background: #0b281e; }
 .tstake.tpot .tl { color: var(--gold); text-transform: uppercase; letter-spacing: .08em; font-size: .95em; }
 .tstake.tpot b { font-size: 1.7em; }
 .tstake.tpot.live { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(228, 184, 92, .55); }
 .tstake.live .tl, .tstake.paid .tl, .tstake.paid b { color: var(--gold); }
 .tstake small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); z-index: 2; margin-top: 1px; white-space: nowrap; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #10261d; background: var(--gold); }
+.tstake small.ante { background: #e8efe9; color: #10261d; } /* the ante just put on, apart from the gold of a stake won */
+.tstake.tpot small { position: static; transform: none; margin-top: 3px; } /* inside the Pot's circle, under its number */
 .tcorner {
   position: absolute; transform: translate(-50%, -50%); z-index: 1; width: 3.1em; height: 3.1em; display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1.05; border-radius: 9px; border: 1.5px solid rgba(228, 184, 92, .45); background: rgba(5, 22, 16, .8); box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
@@ -769,7 +771,7 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
-  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 1 0 auto; }
   .gametabs button { padding: 8px; min-height: 58px; }
   .gametabs b { font-size: 16px; }
   .gametabs small { font-size: 11px; }

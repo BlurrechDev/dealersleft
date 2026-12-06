@@ -321,7 +321,7 @@ tried: real phones, and more than two people at once.
       each on their own cards, with a bar for each player's cards home (first to finish wins,
       else the most cards home, else whoever got there first). Tested in `test/sim.js` (rule checks with rigged
       shoes and deals, undo round trips, whole games by the computer) and played in a browser at
-      desktop and phone sizes. Left out of Blackjack: insurance, splitting twice. Solitaire's cards
+      desktop and phone sizes. Left out of Blackjack: splitting twice (insurance was added on 6 Dec). Solitaire's cards
       can be dragged as well as tapped (pointer events, so mouse and touch alike; tried with a
       mouse and with made-up pointer events in a desktop browser, not yet with a finger on a
       real phone). The link-preview picture (`deploy/og.svg`, `og.png`) names all ten games.
@@ -433,9 +433,49 @@ tried: real phones, and more than two people at once.
       says "Dealer". Tripoley: the layout is drawn as the round board, the Pot in the middle
       and the other eight stakes in a ring. All checked in a browser against the computer at
       desktop width (the Tripoley board at phone width too); none on a real phone.
+- [x] **Tripoley rules corrected, 6 December 2026**, checked against Pagat ("Tripoli", the
+      three-in-one family) and Card Game Heaven's Tripoley page, which agree on these. After a
+      Michigan run stops, the next lead is any suit but the one just played (it had been the
+      other colour, a variant Pagat advises against); the lead passes left from a player with no
+      other suit, and if nobody has one the deal ends with nobody out, each player putting a chip
+      in the Kitty for each card held (before, the same player could lead anything). Tied poker
+      winners: the one nearest the dealer's left starts the rummy. Still simplified on purpose,
+      as the owner chose on 5 December: one fixed bet size with at most two raises (the sources
+      let players bet any amount up to an agreed limit, with no cap on raises), no auction of the
+      spare hand, and the layout shared out at the end instead of played for with a last poker
+      hand. `test/rules.js` (new) plays every rule setting of every game to the end.
+      Same day, at the owner's request: everyone antes the nine stakes at the start of each deal
+      (this always happened; the table now shows a "+n" on each stake and says so while waiting),
+      and the corner Aces were reworked so every player in turn, from the dealer's left with the
+      dealer last, may put one chip on any corner or pass.
+- [x] **Five missing rules added as settings, 6 December 2026** (owner's go-ahead), each off or
+      unchanged by default. Rummy: two wild Jokers. Kalooki: buying the discard a player passes
+      over, with a penalty card from the stock. Hearts: the Jack of Diamonds taking 10 off, and a
+      moon scored as the shooter going down instead of everyone else going up. Blackjack:
+      insurance and even money against a dealer's Ace, and the European no-hole-card dealer (a
+      dealer blackjack then takes doubles and splits; the computer plays it more cautiously).
+      Contract Bridge: rubber scoring (games of 100 below the line, honours, vulnerability by
+      games, the 700 or 500 rubber bonus, a game of 1, 2 or 3 rubbers). Tested in `test/sim.js`
+      and `test/rules.js`, and checked in the browser against the computer at phone width; not
+      at a shared table. The computer does not yet bid with a part score in mind at rubber
+      bridge, and never takes insurance (correct play).
+- [x] **Four more asked for on 6 December 2026.** Tripoley: the dealer may sell the spare hand
+      at auction (a setting, Dealer May Swap or Sell; bids from the dealer's left, a pass is
+      final, the buyer pays the dealer and swaps unseen, and an unsold hand leaves the dealer
+      free to swap or keep), and poker bets of any size up to a limit of 5, 10 or 20 (a setting;
+      a slider with Min and Max, still a bet and two raises at most). Hearts: the computer shoots
+      the moon with a strong enough hand and stops a player shooting it, leading high hearts,
+      winning a trick with points in it when it can and holding penalty cards back; a greedy
+      shooter got the moon in about 34% of hands against the old computer players and about 5%
+      against the new, and ordinary play scores the same (6.68 points a hand against 6.64).
+      A player named You no longer reads "You Discards": the verb and "Their" are put right in
+      the prompt line and the Log. Shed: once you are out and only computer players are left,
+      Finish the Game Now plays every remaining turn at once. Tested in `test/sim.js` and
+      `test/room.js`, and checked in the browser against the computer at phone width; not at a
+      shared table.
 - [x] **Tripoley corner Aces** (built 6 Dec 2026 to the owner's go-ahead; a setting, off by
-      default). Before the deal the dealer may put a chip on one of four corner Aces and the
-      others may match; a bettor dealt that Ace (after the dealer's keep or swap) takes the
+      default). Before the deal each player in turn, the dealer last, may put a chip on any one
+      of four corner Aces (at first only the dealer chose and the others matched); a bettor dealt that Ace (after the dealer's keep or swap) takes the
       corner, otherwise the chips stay; leftovers are shared out at the end. On a narrow screen
       the corners sit in the corners of the table instead of the board. Checked against the
       computer at desktop and phone width; not at a shared table, not on a real phone.

@@ -1,6 +1,7 @@
 // Bridge, in two styles (contract for four players, Singapore for four or three):
 //   contract  – partnership contract bridge (South/North v West/East), auction with doubles, a dummy,
-//               duplicate scoring with Chicago vulnerability.
+//               duplicate scoring with Chicago vulnerability, or rubber scoring: games of 100 below
+//               the line, honours and a bonus for the side that wins two games first.
 //   singapore – floating bridge: no fixed partners, the winning bidder calls a card and whoever holds
 //               it is the secret partner; no dummy, trumps cannot be led until broken.
 //               With three players a fourth hand is dealt face down and left out of play: the card
@@ -17,7 +18,7 @@
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];
   const SUITS = ['S', 'H', 'D', 'C'];
   const COMPASS = ['South', 'West', 'North', 'East'];
-  const defaults = { style: 'contract', deals: 8, players: 4, wash: false };
+  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1 };
 
   function normalise(opts) {
     const o = Object.assign({}, defaults, opts);
@@ -25,6 +26,8 @@
     o.players = o.style === 'singapore' && Number(o.players) === 3 ? 3 : 4; // contract bridge needs four
     o.wash = o.style === 'singapore' && o.wash === true; // deal again when a hand is worth under four points
     o.deals = Math.max(0, Math.floor(o.deals) || 0);
+    o.scoring = o.style === 'contract' && o.scoring === 'rubber' ? 'rubber' : 'chicago';
+    o.rubbers = [0, 1, 2, 3].includes(Number(o.rubbers)) ? Number(o.rubbers) : defaults.rubbers; // 0: endless
     return o;
   }
 
@@ -52,6 +55,7 @@
       dealer: Math.floor(rng() * n), dealNo: 0,
       scores: opts.style === 'contract' ? [0, 0] : new Array(n).fill(0),
     };
+    if (opts.scoring === 'rubber') s.rubber = newRubber(1);
     deal(s);
     return s;
   }
@@ -77,10 +81,12 @@
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
     s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false;
     s.result = null; s.auto = 0;
+    s.dealt = s.hands.map((h) => h.slice()); // for honours, counted as the cards were dealt
     // Chicago: nobody vulnerable, then the dealer's side twice, then everybody.
+    // Rubber: a side that has won a game is vulnerable.
     const k = (s.dealNo - 1) % 4, side = s.dealer % 2;
-    s.vul = s.style === 'contract'
-      ? [k === 3 || ((k === 1 || k === 2) && side === 0), k === 3 || ((k === 1 || k === 2) && side === 1)]
+    s.vul = s.rubber ? s.rubber.games.map((g) => g > 0)
+      : s.style === 'contract' ? [k === 3 || ((k === 1 || k === 2) && side === 0), k === 3 || ((k === 1 || k === 2) && side === 1)]
       : [false, false];
     log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals`);
     if (s.offers.length) { s.phase = 'swap'; s.turn = s.offers.shift(); }
@@ -270,7 +276,75 @@
     return sc;
   }
 
+  const newRubber = (no) => ({ no, games: [0, 0], below: [0, 0], above: [0, 0], won: [] });
+
+  // Honours, rubber scoring only: four of the top five trumps in one hand score 100, all five 150;
+  // at no-trumps all four Aces in one hand score 150. They go to whichever side holds them.
+  function honours(s) {
+    const c = s.contract;
+    for (let i = 0; i < 4; i++) {
+      const hand = s.dealt[i];
+      const n = c.strain === 'N' ? hand.filter((x) => x[0] === 'A').length : hand.filter((x) => x[1] === c.strain && 'AKQJT'.includes(x[0])).length;
+      if (c.strain === 'N' ? n === 4 : n >= 4) return { team: i % 2, seat: i, points: c.strain === 'N' || n === 5 ? 150 : 100, count: n };
+    }
+    return null;
+  }
+
+  // Rubber scoring: what each side writes above and below the line for this deal.
+  function rubberScore(level, strain, doubled, vul, tricks) {
+    const diff = tricks - (6 + level);
+    if (diff < 0) return { below: 0, above: -contractScore(level, strain, doubled, vul, tricks), made: false };
+    const per = strain === 'C' || strain === 'D' ? 20 : 30;
+    const below = (per * level + (strain === 'N' ? 10 : 0)) * [1, 2, 4][doubled];
+    let above = diff * (doubled ? (vul ? 200 : 100) * doubled : per) + 50 * doubled;
+    if (level === 6) above += vul ? 750 : 500;
+    if (level === 7) above += vul ? 1500 : 1000;
+    return { below, above, made: true };
+  }
+
+  function scoreRubber(s) {
+    const team = s.declarer % 2, c = s.contract, R = s.rubber;
+    const tricks = s.tricks[s.declarer] + s.tricks[s.dummy];
+    const diff = tricks - (6 + c.level);
+    const r = rubberScore(c.level, c.strain, c.doubled, s.vul[team], tricks);
+    const got = [0, 0];
+    const side = r.made ? team : 1 - team;
+    got[side] += r.above + r.below;
+    R.above[side] += r.above;
+    R.below[team] += r.below;
+    const hon = honours(s);
+    if (hon) { R.above[hon.team] += hon.points; got[hon.team] += hon.points; }
+    let game = null, rubberWon = null, bonus = 0;
+    if (R.below[team] >= 100) {
+      game = team;
+      R.games[team]++;
+      R.below = [0, 0]; // a game wipes out both sides' part scores
+      if (R.games[team] === 2) {
+        rubberWon = team;
+        bonus = R.games[1 - team] ? 500 : 700;
+        R.above[team] += bonus; got[team] += bonus;
+      }
+    }
+    s.scores[0] += got[0]; s.scores[1] += got[1];
+    const outcome = diff === 0 ? 'Made Exactly' : diff > 0 ? `Made With ${diff} Overtrick${diff > 1 ? 's' : ''}` : `Down ${-diff}`;
+    const text = `${contractText(s)} by ${s.names[s.declarer]}: ${outcome}`;
+    s.result = {
+      declarer: s.declarer, tricks, diff, score: r.made ? r.above + r.below : -r.above, team: side, points: r.above + r.below, text,
+      got, below: r.below, above: r.above, honours: hon, game, rubberWon, bonus, rubberNo: R.no,
+    };
+    log(s, `${text} (${r.made ? '+' : '-'}${r.above + r.below})`);
+    if (hon) log(s, `Honours: ${s.names[hon.seat]} Held ${c.strain === 'N' ? 'All Four Aces' : hon.count === 5 ? 'All Five Top Trumps' : 'Four of the Top Five Trumps'} (+${hon.points})`);
+    if (game != null) log(s, `${s.names[team]} and ${s.names[team + 2]} Won a Game`);
+    if (rubberWon != null) {
+      log(s, `${s.names[team]} and ${s.names[team + 2]} Won the Rubber, ${R.games[team]} Games to ${R.games[1 - team]} (+${bonus})`);
+      s.rubbersDone = (s.rubbersDone || 0) + 1;
+      R.won.push(team);
+    }
+    endDeal(s);
+  }
+
   function scoreContract(s) {
+    if (s.rubber) return scoreRubber(s);
     const team = s.declarer % 2, c = s.contract;
     const tricks = s.tricks[s.declarer] + s.tricks[s.dummy];
     const diff = tricks - (6 + c.level);
@@ -298,7 +372,9 @@
 
   function endDeal(s) {
     s.turn = null;
-    if (s.opts.deals && s.dealNo >= s.opts.deals) {
+    // Rubber scoring plays a number of rubbers rather than of deals.
+    const done = s.rubber ? s.opts.rubbers && (s.rubbersDone || 0) >= s.opts.rubbers : s.opts.deals && s.dealNo >= s.opts.deals;
+    if (done) {
       const best = Math.max(...s.scores);
       const top = s.scores.map((x, i) => (x === best ? i : -1)).filter((i) => i >= 0);
       s.winners = s.style === 'contract' ? [0, 1, 2, 3].filter((i) => top.includes(i % 2)) : top;
@@ -310,6 +386,7 @@
 
   function next(s) {
     if (s.phase !== 'handOver') return;
+    if (s.rubber && s.result && s.result.rubberWon != null) s.rubber = newRubber(s.rubber.no + 1);
     s.dealer = (s.dealer + 1) % s.n;
     deal(s);
   }
@@ -328,7 +405,8 @@
     const need = s.contract ? 6 + s.contract.level : null;
     const over = s.phase === 'handOver' || s.phase === 'gameOver';
     return {
-      game: 'bridge', style: s.style, n: s.n, phase: s.phase, dealNo: s.dealNo, deals: s.opts.deals,
+      game: 'bridge', style: s.style, n: s.n, phase: s.phase, dealNo: s.dealNo, deals: s.rubber ? 0 : s.opts.deals,
+      rubber: s.rubber ? Object.assign({ of: s.opts.rubbers }, s.rubber) : null,
       need, defenceNeed: need == null ? null : s.total - need + 1,
       dealer: s.dealer, vul: s.vul, auction: s.auction, turn: s.turn, actor: who == null ? null : who,
       hand: mine ? s.hands[seat] : [], counts: s.hands.map((h) => h.length),
@@ -689,6 +767,6 @@
   return {
     id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    legalCalls, legalPlays, contractScore, callText, isBid, bidRank, hcp, washPoints, weak,
+    legalCalls, legalPlays, contractScore, rubberScore, callText, isBid, bidRank, hcp, washPoints, weak,
   };
 });

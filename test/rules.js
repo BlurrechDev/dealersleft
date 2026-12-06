@@ -1,0 +1,110 @@
+// Every rule a host can set, played: each choice of each setting on the new-game page, on its own
+// and in random mixes, is played to the end by the computer in every seat. A game must never throw,
+// stall with nobody to move, or give a view that cannot be drawn, whatever the rules chosen.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const C = require('../engine/cards.js');
+
+const GAMES = {};
+for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
+  GAMES[id] = require(`../engine/${id}.js`);
+}
+
+// The settings as the new-game page lists them, taken from the page's own code so that a setting
+// added there is played here without anyone remembering to add it.
+const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+const from = app.indexOf('const SCHEMA = {');
+const to = app.indexOf('\n  };', from);
+assert(from > 0 && to > from, 'the rule settings were not found in js/app.js');
+const SCHEMA = new Function(`${app.slice(from, to + 5)}; return SCHEMA;`)();
+assert.deepStrictEqual(Object.keys(SCHEMA).sort(), Object.keys(GAMES).sort(), 'a rule list for each game, and a game for each rule list');
+
+const MAX_STEPS = 60000; // moves in one game before it counts as stuck
+const MAX_HANDS = 60;    // hands played before a long game (Poker, Endless Bridge, Blackjack's 40) is called enough
+
+// The rules set by one choice: a preset brings its whole set with it, as on the page.
+function withChoice(G, base, key, value) {
+  const next = Object.assign({}, base, { [key]: value });
+  if (key === 'style' && G.PRESETS && G.PRESETS[value]) Object.assign(next, G.PRESETS[value]);
+  return next;
+}
+
+function play(id, opts, seed) {
+  const G = GAMES[id];
+  const rng = C.seeded(seed);
+  const o = G.normalise ? G.normalise(opts) : Object.assign({}, G.defaults, opts);
+  const n = id === 'poker' ? Math.min(4, G.seats(o)) : G.seats ? G.seats(o) : o.players || 4;
+  const s = G.create(opts, Array.from({ length: n }, (_, i) => 'P' + (i + 1)), rng);
+  let steps = 0, hands = 0;
+  const look = (seat) => { const v = G.view(s, seat); JSON.stringify(v); return v; };
+  while (s.phase !== 'gameOver') {
+    if (++steps > MAX_STEPS) throw new Error(`no end after ${MAX_STEPS} moves (phase ${s.phase})`);
+    look(steps % n); // everyone's view, in turn, as the game goes
+    if (s.phase === 'handOver') {
+      for (let i = -1; i < n; i++) look(i);
+      if (++hands >= MAX_HANDS) return { steps, hands, ended: false };
+      G.next(s);
+      continue;
+    }
+    if (s.auto) { G.advance(s); continue; }
+    const pend = G.pending(s);
+    if (!pend.length) {
+      if (G.timed && G.timed(s)) { G.timeUp(s); continue; } // Shed's ten seconds to challenge, run out
+      throw new Error(`nobody to move and nothing timed (phase ${s.phase})`);
+    }
+    const seat = pend[Math.floor(rng() * pend.length)];
+    const move = G.bot(s, seat);
+    if (move == null) {
+      if (G.realtime) { if (G.timed && G.timed(s)) G.timeUp(s); else if (s.auto != null) G.advance(s); continue; }
+      throw new Error(`the computer had no move for seat ${seat} (phase ${s.phase})`);
+    }
+    G.act(s, seat, move);
+  }
+  for (let i = -1; i < n; i++) look(i);
+  return { steps, hands, ended: true };
+}
+
+let total = 0;
+const failures = [];
+for (const id of Object.keys(SCHEMA)) {
+  const G = GAMES[id];
+  const fields = SCHEMA[id];
+  const sets = [];
+  // Each choice of each setting on its own, the rest as they come.
+  for (const f of fields) {
+    for (const c of f.choices) sets.push({ why: `${f.label}: ${c[1]}`, opts: withChoice(G, G.defaults, f.key, c[0]) });
+    for (const c of f.shared || []) sets.push({ why: `${f.label}: ${c[1]} (shared)`, opts: withChoice(G, G.defaults, f.key, c[0]) });
+  }
+  // And random mixes of all of them.
+  const pick = C.seeded(id.length * 7919);
+  for (let k = 0; k < 40; k++) {
+    let o = Object.assign({}, G.defaults);
+    const why = [];
+    for (const f of fields) {
+      if (f.when && !f.when(o)) continue;
+      const c = f.choices[Math.floor(pick() * f.choices.length)];
+      o = withChoice(G, o, f.key, c[0]);
+      why.push(`${f.key}=${JSON.stringify(c[0])}`);
+    }
+    sets.push({ why: 'mix ' + why.join(' '), opts: o });
+  }
+  let ended = 0, cut = 0, steps = 0;
+  for (const [k, set] of sets.entries()) {
+    total++;
+    try {
+      const r = play(id, set.opts, 1000 + k);
+      steps += r.steps; r.ended ? ended++ : cut++;
+    } catch (e) {
+      failures.push(`${id}: ${set.why}: ${e.message}\n    ${(e.stack || '').split('\n').slice(1, 4).join('\n    ')}`);
+    }
+  }
+  console.log(`${(id + '        ').slice(0, 9)} ${sets.length} rule sets: ${ended} played to the end, ${cut} stopped after ${MAX_HANDS} hands, ${steps} moves`);
+}
+if (failures.length) {
+  console.error(`\n${failures.length} of ${total} rule sets failed:\n` + failures.join('\n'));
+  process.exit(1);
+}
+console.log(`rules    ok  every setting's every choice, and random mixes: ${total} games`);
+console.log('all good');

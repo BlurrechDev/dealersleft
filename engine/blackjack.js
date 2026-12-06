@@ -7,7 +7,7 @@
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { players: 3, hands: 10, decks: 6, soft17: 'stand', pays: '3:2', double: 'any', surrender: false, chips: 1000 };
+  const defaults = { players: 3, hands: 10, decks: 6, soft17: 'stand', pays: '3:2', double: 'any', surrender: false, insurance: false, holeCard: 'peek', chips: 1000 };
   const MIN = 10, MAX = 500;
   const BETS = [10, 20, 50, 100, 200, 500]; // every bet is a multiple of ten, so a blackjack always pays whole chips
   const STEP = 800; // the pause between the dealer's cards, in milliseconds
@@ -21,6 +21,8 @@
     o.pays = o.pays === '6:5' ? '6:5' : '3:2';
     o.double = o.double === '9-11' ? '9-11' : 'any';
     o.surrender = o.surrender === true;
+    o.insurance = o.insurance === true;
+    o.holeCard = o.holeCard === 'none' ? 'none' : 'peek';
     o.chips = [500, 1000, 2000].includes(o.chips) ? o.chips : defaults.chips;
     return o;
   }
@@ -70,6 +72,8 @@
     s.bets = s.names.map(() => null);
     s.table = s.names.map(() => []);
     s.round = s.names.map(() => 0);
+    s.insured = s.names.map(() => 0);
+    s.insure = null;
     s.dealer = { cards: [], hidden: true };
     s.turn = null; s.hi = 0;
     s.phase = 'bet';
@@ -79,17 +83,32 @@
   function dealOut(s) {
     s.deal++;
     for (let i = 0; i < s.n; i++) s.table[i] = [{ cards: [], bet: s.bets[i], done: false }];
+    // With no hole card (the European way) the dealer takes one card now and the second after everyone has played.
     for (let k = 0; k < 2; k++) {
       for (let i = 0; i < s.n; i++) s.table[i][0].cards.push(draw(s));
-      s.dealer.cards.push(draw(s));
+      if (k === 0 || s.opts.holeCard === 'peek') s.dealer.cards.push(draw(s));
     }
     s.dealer.hidden = true;
     for (let i = 0; i < s.n; i++) {
       const hand = s.table[i][0];
       if (isNatural(hand)) { hand.done = true; hand.natural = true; s.log.push(`${s.names[i]} Has Blackjack`); }
     }
-    // The dealer looks at the hidden card when an Ace or a ten is showing: a blackjack ends the hand at once.
-    if (total(s.dealer.cards).total === 21) return toDealer(s);
+    // An Ace on show: everyone may insure against a dealer blackjack, or take even money on their own.
+    if (s.opts.insurance && s.dealer.cards[0][0] === 'A') {
+      const asked = s.names.map((_, i) => i).filter((i) => s.table[i][0].natural || s.chips[i] >= s.table[i][0].bet / 2);
+      if (asked.length) {
+        s.insure = { asked, answers: s.names.map(() => null) };
+        s.phase = 'insure';
+        return;
+      }
+    }
+    startPlay(s);
+  }
+
+  // The dealer looks at the hidden card when an Ace or a ten is showing: a blackjack ends the hand at once.
+  function startPlay(s) {
+    if (s.opts.holeCard === 'peek' && total(s.dealer.cards).total === 21) return toDealer(s);
+    if (s.opts.holeCard === 'peek' && s.insure) s.log.push('The Dealer Looked: No Blackjack');
     s.phase = 'play';
     s.turn = -1; s.hi = 0;
     nextTurn(s);
@@ -123,7 +142,7 @@
   }
 
   // Is there a hand the dealer still has to beat? Busts, surrenders and blackjacks are already settled.
-  const contested = (s) => s.table.some((hands) => hands.some((x) => !x.bust && !x.surrendered && !x.natural));
+  const contested = (s) => s.table.some((hands) => hands.some((x) => !x.bust && !x.surrendered && !x.natural && !x.even));
   function dealerDraws(s) {
     const t = total(s.dealer.cards);
     if (!contested(s)) return false;
@@ -135,8 +154,9 @@
     if (s.phase !== 'dealer') return;
     if (s.dealer.hidden) {
       s.dealer.hidden = false;
+      if (s.dealer.cards.length < 2) s.dealer.cards.push(draw(s)); // no hole card: the second card comes now
       const t = total(s.dealer.cards);
-      s.log.push(t.total === 21 ? 'The Dealer Has Blackjack' : `The Dealer Turned Over ${C.label(s.dealer.cards[1])}: ${t.total}`);
+      s.log.push(t.total === 21 ? 'The Dealer Has Blackjack' : `The Dealer ${s.opts.holeCard === 'none' ? 'Drew' : 'Turned Over'} ${C.label(s.dealer.cards[1])}: ${t.total}`);
       s.auto = STEP;
       return;
     }
@@ -157,7 +177,8 @@
       for (const hand of s.table[i]) {
         const t = total(hand.cards).total;
         let back; // what comes back for the bet: nothing, the bet, or the bet and winnings
-        if (hand.surrendered) { hand.result = 'surrender'; back = hand.bet / 2; }
+        if (hand.even) { hand.result = 'even'; back = hand.bet * 2; }
+        else if (hand.surrendered) { hand.result = 'surrender'; back = hand.bet / 2; }
         else if (hand.bust) { hand.result = 'bust'; back = 0; }
         else if (hand.natural) { hand.result = dealerNatural ? 'push' : 'blackjack'; back = dealerNatural ? hand.bet : hand.bet * (1 + bonus); }
         else if (dealerNatural) { hand.result = 'lose'; back = 0; }
@@ -167,6 +188,12 @@
         hand.won = back - hand.bet;
         s.chips[i] += back;
         s.round[i] += hand.won;
+      }
+      // Insurance pays 2 to 1 when the dealer has blackjack, and is lost otherwise.
+      if (s.insured && s.insured[i]) {
+        const back = dealerNatural ? s.insured[i] * 3 : 0;
+        s.chips[i] += back;
+        s.round[i] += back - s.insured[i];
       }
       const r = s.round[i];
       s.log.push(`${s.names[i]} ${r > 0 ? 'Won ' + r : r < 0 ? 'Lost ' + -r : 'Got the Bet Back'}`);
@@ -186,6 +213,7 @@
   }
 
   const pending = (s) => (s.phase === 'bet' ? s.names.map((_, i) => i).filter((i) => s.bets[i] == null)
+    : s.phase === 'insure' ? s.insure.asked.filter((i) => s.insure.answers[i] == null)
     : s.phase === 'play' && s.turn != null ? [s.turn] : []);
 
   // What the hand whose turn it is may do.
@@ -216,6 +244,23 @@
       return;
     }
     if (a.type === 'bet') throw new Error('Your bet is already down');
+    if (s.phase === 'insure') {
+      if (a.type !== 'insure') throw new Error('Say whether to take insurance first');
+      if (!s.insure.asked.includes(seat) || s.insure.answers[seat] != null) throw new Error('You have already answered');
+      const hand = s.table[seat][0], take = a.take === true;
+      s.insure.answers[seat] = take;
+      if (hand.natural) {
+        // Even money: a blackjack paid 1 to 1 now, whatever the dealer has.
+        if (take) { hand.even = true; s.log.push(`${s.names[seat]} Took Even Money`); }
+      } else if (take) {
+        s.insured[seat] = hand.bet / 2;
+        s.chips[seat] -= hand.bet / 2;
+        s.log.push(`${s.names[seat]} Took Insurance for ${hand.bet / 2}`);
+      }
+      if (!pending(s).length) startPlay(s);
+      return;
+    }
+    if (a.type === 'insure') throw new Error('Insurance is not on offer now');
     if (s.phase !== 'play' || seat !== s.turn) throw new Error('It is not your turn');
     const hand = liveHand(s), can = legal(s), name = s.names[seat];
     const which = s.table[seat].length > 1 ? (s.hi ? ' on the Second Hand' : ' on the First Hand') : '';
@@ -269,8 +314,10 @@
   // ---------- computer players ----------
 
   // Basic strategy: the best play for a hand against the dealer's card on show.
-  function advise(cards, up, can) {
+  function advise(cards, up, can, noHole) {
     const t = total(cards), d = points(up), two = cards.length === 2;
+    // With no hole card a dealer blackjack would take a double or a split as well: hold back against a ten or an Ace.
+    if (noHole && d >= 10) can = Object.assign({}, can, { double: false, split: can.split && cards[0][0] === 'A' && d === 10 });
     const dbl = (other) => (can.double ? 'double' : other);
     if (can.split) {
       const p = points(cards[0]);
@@ -299,21 +346,23 @@
   }
 
   function bot(s, seat) {
+    if (s.phase === 'insure') return { type: 'insure', take: false }; // basic strategy never insures
     if (s.phase === 'bet') {
       // About a twentieth of the stack, a little more or less from hand to hand.
       const want = s.chips[seat] * (0.03 + Math.random() * 0.04);
       const fits = BETS.filter((b) => b <= s.chips[seat] && b <= Math.max(MIN, want));
       return { type: 'bet', amount: fits.length ? fits[fits.length - 1] : MIN };
     }
-    return { type: advise(liveHand(s).cards, s.dealer.cards[0], legal(s)) };
+    return { type: advise(liveHand(s).cards, s.dealer.cards[0], legal(s), s.opts.holeCard === 'none') };
   }
 
   // A player whose time ran out: the smallest bet, or stand.
-  const idleMove = (s) => (s.phase === 'bet' ? { type: 'bet', amount: MIN } : { type: 'stand' });
+  const idleMove = (s) => (s.phase === 'bet' ? { type: 'bet', amount: MIN } : s.phase === 'insure' ? { type: 'insure', take: false } : { type: 'stand' });
 
   // What the computer did in an absent player's name, in a few words.
   function say(s, seat, move) {
     if (move.type === 'bet') return `Bet ${move.amount}`;
+    if (move.type === 'insure') return s.table[seat][0].natural ? (move.take ? 'Took Even Money' : 'Turned Down Even Money') : move.take ? 'Took Insurance' : 'Turned Down Insurance';
     const t = total(liveHand(s).cards).total;
     return { hit: `Hit on ${t}`, stand: `Stood on ${t}`, double: `Doubled on ${t}`, split: 'Split the Pair', surrender: `Surrendered on ${t}` }[move.type];
   }
@@ -324,7 +373,7 @@
     const show = (hand) => {
       const t = total(hand.cards);
       const o = { cards: hand.cards.slice(), bet: hand.bet, total: t.total, soft: t.soft && t.total <= 21 };
-      for (const k of ['done', 'bust', 'natural', 'doubled', 'split', 'surrendered', 'result', 'won']) if (hand[k] != null) o[k] = hand[k];
+      for (const k of ['done', 'bust', 'natural', 'doubled', 'split', 'surrendered', 'even', 'result', 'won']) if (hand[k] != null) o[k] = hand[k];
       return o;
     };
     const dealerCards = s.dealer.hidden ? s.dealer.cards.map((c, i) => (i === 1 ? null : c)) : s.dealer.cards.slice();
@@ -333,7 +382,8 @@
     return {
       game: 'blackjack', phase: s.phase, deal: s.deal, handNo: s.handNo, hands: s.opts.hands,
       chips: s.chips, net: s.names.map((_, i) => net(s, i)), rebuys: s.rebuys, stake: s.opts.chips,
-      bets: s.bets, last: s.last, round: s.round, table: s.table.map((hands) => hands.map(show)),
+      bets: s.bets, last: s.last, round: s.round, insured: s.insured || s.names.map(() => 0),
+      insure: s.phase === 'insure' ? { asked: s.insure.asked, answered: s.insure.answers.map((x) => x != null) } : null, table: s.table.map((hands) => hands.map(show)),
       turn: s.phase === 'play' ? s.turn : null, hi: s.hi,
       dealer: { cards: dealerCards, total: seen.length ? d.total : 0, soft: d.soft, hidden: s.dealer.hidden, natural: !s.dealer.hidden && s.dealer.cards.length === 2 && d.total === 21 },
       can: seat >= 0 && s.phase === 'play' && seat === s.turn ? legal(s) : {},

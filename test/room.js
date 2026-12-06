@@ -528,6 +528,49 @@ async function main() {
     r.close();
   }
   console.log('room     ok  computer speed: Normal, Fast and Instant');
+
+  // ---------- finishing Shed at once ----------
+  {
+    // Against the computer: once out, the rest of the game is played straight away.
+    const r = new Room({ gameId: 'shed', hosted: false, speed: 1, quick: false });
+    join(r, 'me', 'Ann');
+    r.handle('me', { type: 'configure', options: { players: 4 } });
+    r.handle('me', { type: 'start' });
+    assert(!r.viewFor('me').canFinish, 'not while still playing');
+    assert.throws(() => r.handle('me', { type: 'finish' }), /only be finished/);
+    // Put the player out by hand, as if their last card had gone.
+    const s = r.state;
+    if (s.phase === 'swap') for (let i = 0; i < 4; i++) if (!s.ready[i]) GAMES.shed.act(s, i, GAMES.shed.bot(s, i));
+    s.hands[0] = []; s.up[0] = []; s.down[0] = []; s.out.push(0);
+    if (s.turn === 0) s.turn = 1;
+    r.changed();
+    assert(r.viewFor('me').canFinish, 'out, with only the computer left: the game can be finished');
+    const t0 = Date.now();
+    r.handle('me', { type: 'finish' });
+    assert.strictEqual(r.state.phase, 'gameOver', 'every remaining turn is played at once');
+    assert(Date.now() - t0 < 2000);
+    assert.strictEqual(r.state.out[0], 0, 'and the player stays first out');
+    assert.strictEqual(r.state.out.length, 3);
+    assert(!r.viewFor('me').canFinish);
+    clearTimeout(r.timer); r.close && r.close();
+  }
+  {
+    // A shared table: not while another person is still playing.
+    const r = table('shed');
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', options: { players: 3 } });
+    r.handle('p1', { type: 'start' });
+    const s = r.state;
+    if (s.phase === 'swap') for (let i = 0; i < 3; i++) if (!s.ready[i]) GAMES.shed.act(s, i, GAMES.shed.bot(s, i));
+    s.hands[0] = []; s.up[0] = []; s.down[0] = []; s.out.push(0);
+    if (s.turn === 0) s.turn = 1;
+    r.changed();
+    assert(!r.viewFor('p1').canFinish, 'Bob is still playing');
+    assert.throws(() => r.handle('p1', { type: 'finish' }), /only be finished/);
+    r.handle('p1', { type: 'leave' }); r.handle('p2', { type: 'leave' });
+  }
+  assert.strictEqual(Room.prototype.canFinish.call({ state: { phase: 'play' }, game: GAMES.hearts }), false, 'only a game that says who is still in it');
+  console.log('room     ok  Shed: a player who is out can finish a game of computer players at once, but not while a person is still playing');
   console.log('all good');
 }
 

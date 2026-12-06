@@ -32,6 +32,24 @@
   const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
   const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 
+  // A player who has not given a name plays as "You", and a log line written for a name then reads
+  // "You Discards the 9♥". Put the verb after "You" in the right form, and "Their" with it in that line.
+  const YOU_VERB = { Has: 'Have', Is: 'Are', Was: 'Were', Does: 'Do', Goes: 'Go' };
+  function youLine(text) {
+    if (!/\bYou [A-Z]/.test(text)) return text;
+    let out = text.replace(/\bYou ([A-Z][a-z]+)\b/g, (all, w) => {
+      if (YOU_VERB[w]) return 'You ' + YOU_VERB[w];
+      if (/ies$/.test(w)) return 'You ' + w.slice(0, -3) + 'y';
+      if (/(ss|sh|ch|x|z)es$/.test(w)) return 'You ' + w.slice(0, -2);
+      if (/[^su]s$/.test(w)) return 'You ' + w.slice(0, -1);
+      return all;
+    });
+    if (/^You /.test(out)) out = out.replace(/\bTheir\b/g, 'Your');
+    return out;
+  }
+  // A log line, put right for a player named "You" when there is one at the table.
+  const logLine = (T, text) => (T.v.seats && T.v.seats.some((x) => x && x.name === 'You') ? youLine(text) : text);
+
   // Text with suit marks coloured, e.g. log lines and option labels.
   function rich(text) {
     const frag = document.createDocumentFragment();
@@ -502,7 +520,7 @@
       const moon = g.handResult.moon;
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Hand ${g.handNo}`),
-        moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the Moon!`) : null,
+        moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the Moon!` + (g.opts.moonScore === 'self' ? ` ${moon === v.you ? 'Your' : 'Their'} Score Goes Down Instead` : '')) : null,
         g.handResult.early ? h('p', null, `Every Penalty Card Was Taken, So the Hand Ended With ${plural(g.handResult.early, 'Trick')} Unplayed`) : null,
         over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
         standings(T, rows, 'Pts'));
@@ -613,6 +631,8 @@
     const { g, v, me, seated, ctx } = T;
     const sg = g.style === 'singapore', c = g.contract;
     const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo}${g.deals ? ' of ' + g.deals : ''}`], prompt: '', controls: null, hand: null, panel: null };
+    const rb = g.rubber;
+    if (rb) out.info = [`Rubber ${rb.no}${rb.of ? ' of ' + rb.of : ''}`];
     const order = suitOrder(g.trump);
     const myAct = seated && g.actor === me;
     const teamName = (t) => (seated ? (me % 2 === t ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
@@ -661,7 +681,12 @@
       }
       out.felt.push(h('div', { class: 'chipbox' }, lines));
     }
-    if (!sg) out.info.push(`${teamName(seated ? me % 2 : 0)} ${fmt(g.scores[seated ? me % 2 : 0])} · ${teamName(seated ? 1 - (me % 2) : 1)} ${fmt(g.scores[seated ? 1 - (me % 2) : 1])}`);
+    if (!sg) {
+      const a = seated ? me % 2 : 0, b = 1 - a;
+      out.info.push(`${teamName(a)} ${fmt(g.scores[a])} · ${teamName(b)} ${fmt(g.scores[b])}`);
+      // Rubber: games won, and the part scores towards the next game.
+      if (rb) out.info.push(`Games ${rb.games[a]}–${rb.games[b]}`, rb.below[a] || rb.below[b] ? `Below the Line ${rb.below[a]}–${rb.below[b]}` : null);
+    }
 
     // Three-handed Singapore: the fourth hand, face down and out of play until the deal is over.
     if (g.spare && g.phase !== 'handOver' && g.phase !== 'gameOver') {
@@ -730,10 +755,19 @@
       const over = g.phase === 'gameOver', r = g.result;
       let rows;
       if (sg) rows = v.seats.map((s, i) => ({ label: T.name(i), value: plural(g.scores[i], 'Win'), win: over ? g.winners.includes(i) : r.winners && r.winners.includes(i), n: g.scores[i] })).sort((a, b) => b.n - a.n);
-      else rows = [0, 1].map((t) => ({ label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.team === t && r.points ? '+' + r.points : '' }));
+      else rows = [0, 1].map((t) => ({ label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.got ? (r.got[t] ? '+' + r.got[t] : '') : r.team === t && r.points ? '+' + r.points : '' }));
+      // Rubber: what went above and below the line this deal, any honours, and the games.
+      const pair = (t) => `${T.name(t)} & ${T.name(t + 2)}`;
+      const rubberLines = rb && !r.passedOut ? [
+        r.diff >= 0 ? h('p', { class: 'dimtx' }, `${r.below} Below the Line${r.above ? `, ${r.above} Above` : ''}`) : h('p', { class: 'dimtx' }, `${r.above} Above the Line to the Defenders`),
+        r.honours ? h('p', null, `Honours: ${T.name(r.honours.seat)} Held ${c.strain === 'N' ? 'All Four Aces' : r.honours.count === 5 ? 'All Five Top Trumps' : 'Four of the Top Five Trumps'}, ${r.honours.points} Above the Line`) : null,
+        r.rubberWon != null ? h('p', { class: 'gold' }, `${pair(r.rubberWon)} Won Rubber ${r.rubberNo}, ${rb.games[r.rubberWon]} Games to ${rb.games[1 - r.rubberWon]}: ${r.bonus} Bonus`)
+          : r.game != null ? h('p', { class: 'gold' }, `${pair(r.game)} Won a Game`) : null,
+      ] : null;
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
         h('p', null, rich(r.text)),
+        rubberLines,
         r.alone && g.spareHand ? h('p', { class: 'gold' }, 'The ', cardText(g.partnerCard), ' Was in the Face-Down Hand') : null,
         g.spareHand ? h('div', { class: 'sleft' }, h('div', { class: 'sgroup' },
           'The Face-Down Hand' + (g.swapped != null ? ` (${g.swapped === v.you ? 'Your' : T.name(g.swapped) + '\u2019s'} Old Hand)` : ''),
@@ -1093,6 +1127,23 @@
   const C_NAME = { S: 'Ace of Spades', H: 'Ace of Hearts', D: 'Ace of Diamonds', C: 'Ace of Clubs' };
   const RING = ['TH', 'JH', 'QH', 'KH', 'AH', 'KQ', 'run', 'kitty']; // round the board, clockwise from the top
 
+  // Choosing an amount: a slider with Min and Max beside it, and the button that makes the move.
+  // key: when it changes the slider starts again at start.
+  function amountControls(T, key, min, max, start, label, go, before) {
+    const ui = T.ctx.ui;
+    if (ui.amtKey !== key) { ui.amtKey = key; ui.amt = start; }
+    const clamp = (x) => Math.max(min, Math.min(max, Math.round(x)));
+    ui.amt = clamp(ui.amt);
+    const goBtn = button(label(ui.amt), () => go(ui.amt), 'primary');
+    const set = (x) => { ui.amt = clamp(x); T.ctx.rerender(); };
+    return [
+      max > min ? h('div', { class: 'raise' },
+        h('input', { type: 'range', min, max, step: 1, value: ui.amt, 'aria-label': 'Amount', oninput: (e) => { ui.amt = clamp(Number(e.target.value)); goBtn.textContent = label(ui.amt); } }),
+        h('div', { class: 'presets' }, button('Min', () => set(min), 'small'), button('Max', () => set(max), 'small'))) : null,
+      h('div', { class: 'actions' }, before, goBtn),
+    ];
+  }
+
   function tripoleyUI(T) {
     const { g, v, me, seated, ctx, n } = T;
     const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo} of ${g.deals}`], prompt: '', controls: null, hand: null, panel: null };
@@ -1101,9 +1152,9 @@
     const ended = g.phase === 'handOver' || g.phase === 'gameOver';
     const names = (list) => list.map(T.name).join(' and ');
     const verb = (list, one, many) => (list.length > 1 || list[0] === v.you ? many : one);
-    // The corner Aces, where the table plays them: this deal's bet, shown until the hearts are paid.
-    const cn = g.corners ? g.corner : null;
-    const onCorner = cn && cn.suit && ['corner', 'swap', 'hearts'].includes(g.phase);
+    // The corner Aces, where the table plays them: this deal's bets, shown until the hearts are paid.
+    const cn = g.corners && g.corner && g.corner.bets ? g.corner : null;
+    const onCorner = !!cn && ['corner', 'swap', 'hearts'].includes(g.phase);
     const choosing = seated && g.phase === 'corner' && g.turn === me;
 
     for (let i = 0; i < n; i++) {
@@ -1112,8 +1163,10 @@
         sub: folded ? 'Folded' : fmt(g.chips[i]),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [
-          i === g.dealer && g.swapped === true && !ended ? swappedTag() : null,
-          onCorner && cn.in.includes(i) ? h('div', { class: 'pill', title: 'Has a Chip on This Corner' }, 'A' + SYM[cn.suit]) : null,
+          (i === g.dealer && g.swapped === true) || (g.sale && g.sale.buyer === i) ? (!ended ? swappedTag() : null) : null,
+          g.phase === 'auction' && g.sale.bidder === i ? h('div', { class: 'pill', title: 'Highest Bid for the Spare Hand' }, 'Bid ' + fmt(g.sale.high)) : null,
+          g.phase === 'auction' && g.sale.out.includes(i) ? h('div', { class: 'made' }, 'Passed') : null,
+          onCorner && cn.bets[i] ? h('div', { class: 'pill', title: 'Has a Chip on This Corner' }, 'A' + SYM[cn.bets[i]]) : null,
           betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
           backsEl(g.counts[i]),
         ],
@@ -1126,6 +1179,8 @@
     const feltEl = document.querySelector('.felt');
     const fw = feltEl ? feltEl.clientWidth : window.innerWidth, fh = feltEl ? feltEl.clientHeight : window.innerHeight * 0.6;
     const size = Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), fh * 0.38))); // a full table sits closer in
+    // At the start of each deal every player antes a chip on each stake: shown on the board until the cards are played.
+    const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction';
     const board = h('div', { class: 'tboard', style: { width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' } });
     for (const [id, label] of STAKE_UI) {
       const claim = g.phase === 'hearts' ? g.claims.find((c) => c.stake === id) : null;
@@ -1137,15 +1192,16 @@
         class: 'tstake' + (k < 0 ? ' tpot' : '') + (claim ? ' paid' : '') + (live ? ' live' : ''),
         style: k < 0 ? null : { left: (50 + 34.5 * Math.cos(a)).toFixed(2) + '%', top: (50 + 34.5 * Math.sin(a)).toFixed(2) + '%' },
       }, h('span', { class: 'tl' }, label()), h('b', null, fmt(amount)),
-      claim ? h('small', null, `${names(claim.seats)} +${fmt(claim.amount)}`) : null));
+      claim ? h('small', null, `${names(claim.seats)} +${fmt(claim.amount)}`)
+        : anteing ? h('small', { class: 'ante', title: 'The Ante: a Chip From Each Player' }, `+${n}`) : null));
     }
     if (g.corners) {
       // One corner for each Ace: at the corners of the board, or on a narrow screen (where the
       // players sit close in beside the board) out in the corners of the table.
       const far = fw < 560, corners = [];
       for (const [su, x, y] of [['S', 3, 3], ['H', 97, 3], ['D', 3, 97], ['C', 97, 97]]) {
-        const on = onCorner && cn.suit === su, won = on && cn.won && g.phase === 'hearts' ? cn.won : null;
-        const pick = choosing && !cn.suit;
+        const on = onCorner && cn.bets.includes(su), won = on && g.phase === 'hearts' ? cn.won[su] || null : null;
+        const pick = choosing;
         const place = (el) => (far ? corners.push(el) : board.append(el));
         const corner = h('div', {
           class: 'tcorner' + (far ? ' far' : '') + (on ? ' on' : '') + (won && won.seat != null ? ' paid' : '') + (pick ? ' pick' : ''),
@@ -1180,37 +1236,53 @@
     const hand = seated ? g.hand : null;
     const mineLeads = seated && rummy && g.turn === me ? g.leads : null;
     if (g.phase === 'corner') {
-      const ace = cn.suit ? 'A' + SYM[cn.suit] : '';
-      if (choosing && !cn.suit) {
-        out.prompt = 'You Deal: Put a Chip on a Corner Ace?';
+      if (choosing) {
+        out.prompt = 'Put a Chip on a Corner Ace?';
         out.controls = [h('div', { class: 'actions' },
           ['S', 'H', 'D', 'C'].map((su) => button(cardText('A' + su), () => ctx.act({ type: 'corner', suit: su }))),
           button('No Corner Bet', () => ctx.act({ type: 'corner', suit: null }), 'primary'))];
-      } else if (choosing) {
-        out.prompt = `${T.name(g.dealer)} Put a Chip on the ${ace} Corner: Match It?`;
-        out.controls = [button('Match With 1 Chip', () => ctx.act({ type: 'corner', match: true })), button('No Thanks', () => ctx.act({ type: 'corner', match: false }), 'primary')];
-      } else out.prompt = cn.suit ? `Waiting for ${v.seats[g.turn].name} to Match on the ${ace} Corner or Not` : `Waiting for ${v.seats[g.dealer].name} to Bet on a Corner or Not`;
+      } else out.prompt = `Everyone Anted ${STAKE_UI.length} Chips. Waiting for ${v.seats[g.turn].name} to Bet on a Corner or Not`;
       if (seated) {
-        out.hand = h('div', { class: 'handnote' }, cn.suit
-          ? `The cards are dealt once everyone has answered. Whoever has a chip on the ${ace} corner and is dealt that Ace takes everything on it; otherwise the chips stay.`
-          : 'The cards are dealt after the corner bets. If you bet and are dealt that Ace, you take everything on its corner; otherwise the chips stay for a later deal.');
+        out.hand = h('div', { class: 'handnote' }, 'Everyone in turn may put a chip on one corner, the dealer last; then the cards are dealt. If you bet on a corner and are dealt its Ace, you take everything on it; otherwise the chips stay for a later deal.');
       }
     } else if (g.phase === 'swap') {
       if (seated && g.turn === me) {
-        out.prompt = 'You Deal: Keep Your Hand, or Swap It Unseen for the Spare';
-        out.controls = [button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'), button('Swap for the Spare Hand', () => ctx.act({ type: 'swap', take: true }))];
-      } else out.prompt = `Waiting for ${v.seats[g.dealer].name} to Keep or Swap`;
+        out.prompt = g.sale && g.sale.unsold ? 'Nobody Bid: Keep Your Hand, or Swap It Unseen for the Spare'
+          : g.maySell ? 'You Deal: Keep Your Hand, Swap It Unseen for the Spare, or Sell the Spare' : 'You Deal: Keep Your Hand, or Swap It Unseen for the Spare';
+        out.controls = [button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'), button('Swap for the Spare Hand', () => ctx.act({ type: 'swap', take: true })),
+          g.maySell ? button('Sell the Spare Hand', () => ctx.act({ type: 'sell' })) : null];
+      } else out.prompt = `Everyone Anted ${STAKE_UI.length} Chips. Waiting for ${v.seats[g.dealer].name} to ${g.opts.spare === 'auction' && !g.sale ? 'Keep, Swap or Sell' : 'Keep or Swap'}`;
+    } else if (g.phase === 'auction') {
+      const sale = g.sale, top = sale.bidder != null ? `${T.name(sale.bidder)} ${sale.bidder === v.you ? 'Bid' : 'Bids'} ${fmt(sale.high)}` : 'No Bids Yet';
+      if (g.mayBid) {
+        const M = g.mayBid;
+        out.prompt = `${v.seats[g.dealer].name} Is Selling the Spare Hand, Unseen: ${top}. Bid, or Pass for Good`;
+        out.controls = M.max >= M.min
+          ? amountControls(T, `sale${g.dealNo}/${sale.high}`, M.min, Math.min(M.max, M.min + 40), M.min, (x) => `Bid ${fmt(x)}`, (x) => ctx.act({ type: 'bid', amount: x }), button('Pass', () => ctx.act({ type: 'pass' })))
+          : [h('div', { class: 'actions' }, button('Pass', () => ctx.act({ type: 'pass' }), 'primary'))];
+      } else out.prompt = `${g.dealer === v.you ? 'You Are' : v.seats[g.dealer].name + ' Is'} Selling the Spare Hand: ${top}. Waiting for ${v.seats[g.turn].name}`;
     } else if (g.phase === 'hearts') {
-      if (g.swapped === true) out.felt.push(swapNote(T, g.dealer, swapTitle(T, g.dealer), g.dealer === v.you ? 'You took the spare hand, unseen.' : 'The dealer took the spare hand, unseen.'));
+      if (g.sale && g.sale.buyer != null) {
+        const by = g.sale.buyer;
+        out.felt.push(swapNote(T, by, by === v.you ? 'You Bought the Spare Hand' : `${v.seats[by].name} Bought the Spare Hand`,
+          `${by === v.you ? 'You paid' : 'They paid'} ${plural(g.sale.price, 'chip')} to ${g.dealer === v.you ? 'you' : v.seats[g.dealer].name} and took it, unseen.`));
+      } else if (g.swapped === true) out.felt.push(swapNote(T, g.dealer, swapTitle(T, g.dealer), g.dealer === v.you ? 'You took the spare hand, unseen.' : 'The dealer took the spare hand, unseen.'));
       else if (g.swapped === false) out.felt.push(swapNote(T, null, g.dealer === v.you ? 'You Kept Your Hand' : `${v.seats[g.dealer].name} Kept Their Hand`, 'Nobody swapped: the spare hand stays face down.'));
-      const cw = cn && cn.suit ? cn.won : null;
-      const corner = !cw ? '' : cw.seat != null ? `${T.name(cw.seat)} ${cw.seat === v.you ? 'Take' : 'Takes'} the A${SYM[cn.suit]} Corner. ` : `Nobody Who Bet Holds the A${SYM[cn.suit]}. `;
+      const corner = !cn ? '' : Object.keys(cn.won).map((su) => {
+        const cw = cn.won[su];
+        return cw.seat != null ? `${T.name(cw.seat)} ${cw.seat === v.you ? 'Take' : 'Takes'} the A${SYM[su]} Corner. ` : `Nobody Who Bet Holds the A${SYM[su]}. `;
+      }).join('');
       out.prompt = corner + (g.claims.length ? 'Paying the Hearts Stakes' : 'No Paying Hearts: The Stakes Stay');
     } else if (betting) {
       const L = g.actions;
       if (L) {
         out.prompt = L.toCall ? `Poker: ${fmt(L.toCall)} to Call` : 'Poker: Your Turn';
-        out.controls = [h('div', { class: 'actions' },
+        const stay = [L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
+          L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' }))];
+        if (!L.fixed && L.canRaise) {
+          out.controls = amountControls(T, `tp${g.dealNo}/${L.current}`, L.current + L.min, L.current + L.max, L.current + Math.min(L.max, Math.max(1, Math.round(L.max / 2))),
+            (x) => `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(x)}`, (x) => ctx.act({ type: 'raise', amount: x - L.current }), stay);
+        } else out.controls = [h('div', { class: 'actions' },
           L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
           L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' })),
           L.canRaise ? button(`${L.isBet ? 'Bet' : 'Raise to'} ${fmt(L.raiseTo)}`, () => ctx.act({ type: 'raise' }), 'primary') : null)];
@@ -1218,9 +1290,8 @@
     } else if (show) {
       out.prompt = `${names(pk.winners)} ${verb(pk.winners, 'Wins', 'Win')} the Pot: ${fmt(pk.amount)}${pk.winners.length > 1 ? ' Each' : ''}${pk.shown.length ? ' With ' + pk.hands[pk.winners[0]].text : ''}`;
     } else if (rummy) {
-      const other = g.lastSuit && !g.leadAny ? (g.lastSuit === 'H' || g.lastSuit === 'D' ? 'Black ' : 'Red ') : '';
       if (mineLeads) {
-        out.prompt = `Your Lead: Start a ${other}Suit With Its Lowest Card`;
+        out.prompt = g.lastSuit ? `Your Lead: Start Any Suit but ${SYM[g.lastSuit]} With Its Lowest Card` : 'Your Lead: Start a Suit With Its Lowest Card';
         out.play = { legal: mineLeads, go: (card) => ctx.act({ type: 'lead', card }) };
       } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name} to Lead`;
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
@@ -1229,12 +1300,14 @@
       const rows = v.seats.map((s, i) => ({
         label: T.name(i), n: g.chips[i], value: fmt(g.chips[i]),
         extra: i === res.winner ? 'Out' : plural(res.left[i], 'Card') + ' Left',
-        win: over ? g.winners.includes(i) : i === res.winner,
+        win: over ? g.winners.includes(i) : res.winner != null && i === res.winner,
       }));
       if (over) rows.sort((x, y) => y.n - x.n);
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
-        h('p', null, `${T.name(res.winner)} Went Out: ${fmt(res.kitty)} From the Kitty and ${fmt(res.paid)} for the Cards Left`),
+        h('p', null, res.blocked
+          ? `Nobody Could Start Another Suit, So Nobody Went Out: ${plural(res.paid, 'Chip')} Went Into the Kitty, One for Each Card Left`
+          : `${T.name(res.winner)} Went Out: ${fmt(res.kitty)} From the Kitty and ${fmt(res.paid)} for the Cards Left`),
         over && res.shared ? h('p', null, `The Rest of the Layout Was Shared Out: ${fmt(res.shared)} Each`) : null,
         over ? h('p', { class: 'gold' }, `${names(g.winners)} ${verb(g.winners, 'Wins', 'Win')} With the Most Chips`) : null,
         standings(T, rows, 'Chips'));
@@ -1258,7 +1331,7 @@
     if (hand && g.phase !== 'corner') {
       // Marked: the cards that are paying this player now, or the five that make their poker hand.
       const paying = g.phase === 'hearts' ? g.claims.filter((c) => c.seats.includes(me)).flatMap((c) => c.cards || []) : null;
-      if (paying && cn && cn.won && cn.won.seat === me) paying.push('A' + cn.suit);
+      if (paying && cn) for (const su of Object.keys(cn.won)) if (cn.won[su].seat === me) paying.push('A' + su);
       const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
       out.hand = handEl(hand, {
         order: 'SHCD', marks, legal: mineLeads, selected: mineLeads ? ctx.ui.sel : null,
@@ -1448,7 +1521,7 @@
             g.opts.jack && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
             g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
         swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken ? ' bad' : '') }, burned ? 'Burned' : taken ? `${T.name(pk.seat)} ${how}` : need),
-        g.log.length && !swapping ? h('div', { class: 'slast', style: sizes.narrow && n > 3 ? { maxWidth: Math.round(sizes.w - 2 * (Math.max(3 * otherW + 6, 108) + 10)) + 'px' } : null }, rich(g.log[g.log.length - 1])) : null));
+        g.log.length && !swapping ? h('div', { class: 'slast', style: sizes.narrow && n > 3 ? { maxWidth: Math.round(sizes.w - 2 * (Math.max(3 * otherW + 6, 108) + 10)) + 'px' } : null }, rich(logLine(T, g.log[g.log.length - 1]))) : null));
     }
 
     if (!g.grace) ctx.ui.graceNow = null;
@@ -1549,6 +1622,11 @@
         else tableOpts = { cls: 'me', legal: opts.legal, selected: opts.selected, onUp: opts.on };
       }
     } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}: ${need}`;
+    // Out already, with only the computer still playing: the rest can be played at once.
+    if (v.canFinish && !over && !out.controls) {
+      out.prompt = [`You Are ${ordinal(place(me))} Out. `, out.prompt];
+      out.controls = [button('Finish the Game Now', () => ctx.send({ type: 'finish' }), 'primary')];
+    }
 
     if (seated) {
       // What each card in the hand does at this table, in a word. ("Miss A Go" has its capital A on
@@ -1591,6 +1669,7 @@
   }
   function bjTag(hand) {
     if (!hand.result) return hand.surrendered ? h('span', { class: 'bjres bad' }, 'Surrendered') : hand.doubled ? h('span', { class: 'bjres' }, 'Doubled') : null;
+    if (hand.result === 'even') return h('span', { class: 'bjres good' }, `Even Money: Won ${fmt(hand.won)}`);
     return h('span', { class: 'bjres ' + (hand.won > 0 ? 'good' : hand.won < 0 ? 'bad' : '') }, hand.won > 0 ? `Won ${fmt(hand.won)}` : hand.won < 0 ? `Lost ${fmt(-hand.won)}` : 'Push');
   }
 
@@ -1608,8 +1687,8 @@
             h('div', { class: 'bjhand' + (g.turn === i && g.hi === k ? ' live' : '') + (hand.bust || hand.surrendered ? ' dead' : '') },
               h('div', { class: 'holes' }, hand.cards.map((c) => cardEl(c, 'mini'))),
               h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand)), h('span', { class: 'pill', title: 'Bet' }, fmt(hand.bet))),
-              bjTag(hand))))],
-        cls: ((betting ? g.bets[i] == null : g.turn === i) ? 'turn ' : '') + (over && g.round[i] > 0 ? 'won' : ''),
+              bjTag(hand))), g.insured[i] ? h('div', { class: 'pill', title: 'Insurance' }, `Insured ${fmt(g.insured[i])}`) : null)],
+        cls: ((betting ? g.bets[i] == null : g.insure ? g.insure.asked.includes(i) && !g.insure.answered[i] : g.turn === i) ? 'turn ' : '') + (over && g.round[i] > 0 ? 'won' : ''),
       };
     }
 
@@ -1620,7 +1699,8 @@
       h('div', { class: 'bjcards' + (d.cards.length > 3 ? ' many' : '') }, d.cards.length ? d.cards.map((c, i) => cardEl(c, T.isNew(`bjd${g.deal}.${i}.${c || 'x'}`) ? 'enter' : ''))
         : [h('div', { class: 'card slot' }), h('div', { class: 'card slot' })]),
       h('div', { class: 'bjsays' }, d.cards.length && !d.hidden ? h('span', { class: 'bjt' + (d.total > 21 ? ' bad' : '') }, d.total > 21 ? 'Bust' : d.natural ? 'Blackjack' : (d.soft && d.total < 21 ? 'Soft ' : '') + d.total) : null),
-      h('div', { class: 'bjrule' }, `Blackjack Pays ${g.opts.pays === '6:5' ? '6 to 5' : '3 to 2'}`, h('br'), g.opts.soft17 === 'hit' ? 'Dealer Hits Soft 17' : 'Dealer Stands on 17')));
+      h('div', { class: 'bjrule' }, `Blackjack Pays ${g.opts.pays === '6:5' ? '6 to 5' : '3 to 2'}`, h('br'), g.opts.soft17 === 'hit' ? 'Dealer Hits Soft 17' : 'Dealer Stands on 17',
+        g.opts.holeCard === 'none' ? [h('br'), 'No Hole Card'] : null, g.opts.insurance ? [h('br'), 'Insurance Pays 2 to 1'] : null)));
 
     // The player's own hand, or both of them after a split.
     if (seated) {
@@ -1634,7 +1714,7 @@
           h('div', { class: 'bjrow', style: { '--step': step + 'px' } }, hand.cards.map((c, i) => cardEl(c, T.isNew(`bjm${g.deal}.${k}.${i}`) ? 'arrive' : ''))),
           h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand)), h('span', { class: 'pill', title: 'Bet' }, fmt(hand.bet)), bjTag(hand)));
       }));
-      out.mine = `${fmt(g.chips[me])} Chips`;
+      out.mine = `${fmt(g.chips[me])} Chips` + (g.insured[me] ? ` · Insured ${fmt(g.insured[me])}` : '');
     }
 
     const act = (type) => () => ctx.act({ type });
@@ -1644,6 +1724,19 @@
         out.prompt = 'Place Your Bet';
         out.controls = g.betSizes.map((b) => button(fmt(b), () => ctx.act({ type: 'bet', amount: b }), 'betbtn', b > g.chips[me]));
       } else out.prompt = 'Waiting for the Other Bets';
+    } else if (g.phase === 'insure') {
+      const hand = seated ? g.table[me][0] : null;
+      if (seated && g.insure.asked.includes(me) && !g.insure.answered[me]) {
+        out.asked = true;
+        const half = hand.bet / 2;
+        if (hand.natural) {
+          out.prompt = 'You Have Blackjack Against an Ace: Take Even Money?';
+          out.controls = [button(`Take ${fmt(hand.bet)} Now`, () => ctx.act({ type: 'insure', take: true })), button('Play On', () => ctx.act({ type: 'insure', take: false }), 'primary')];
+        } else {
+          out.prompt = 'The Dealer Shows an Ace: Take Insurance?';
+          out.controls = [button(`Insure ${fmt(half)} to Win ${fmt(half * 2)}`, () => ctx.act({ type: 'insure', take: true })), button('No Insurance', () => ctx.act({ type: 'insure', take: false }), 'primary')];
+        }
+      } else out.prompt = 'Waiting for the Others to Decide on Insurance';
     } else if (g.phase === 'play') {
       if (seated && g.turn === me) {
         const hand = g.table[me][g.hi];
@@ -2120,7 +2213,7 @@
             g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused ? 'Stock Gone' : 'To Be Shuffled')),
           h('button', { type: 'button', class: 'rtop' + (canDraw && g.top ? ' ok' : ''), disabled: !(canDraw && g.top), 'aria-label': 'Take the Top Discard', onclick: take },
             g.top ? cardEl(g.top, T.isNew('rtop' + g.handNo + ':' + g.pile + g.top) ? 'enter' : '') : h('div', { class: 'card slot' }), h('span', null, 'Discards'))),
-        g.log.length ? h('div', { class: 'slast' }, rich(g.log[g.log.length - 1])) : null,
+        g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
         g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) =>
           h('button', { type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''), disabled: !targets.includes(i),
             title: `Laid by ${v.seats[m.by].name}`, onclick: () => put(i) }, m.cards.map((c) => chipEl(c)))))
@@ -2156,7 +2249,15 @@
 
     if (!over) {
       if (seated && g.gone[me]) out.prompt = 'You Are Out: The Others Play On';
-      else if (!myTurn) out.prompt = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : '';
+      else if (g.phase === 'buy' && g.buy) {
+        // Kalooki buying: the discard passed over is offered round the table before the draw.
+        if (g.mayBuy) {
+          out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), ': Buy It?'];
+          out.controls = [button(['Buy the ', ct(g.buy.card)], () => send({ type: 'buy', take: true })),
+            button('Let It Go', () => send({ type: 'buy', take: false }), 'primary')];
+          out.hand = out.hand ? h('div', null, h('div', { class: 'handnote' }, 'Buying it out of turn costs a penalty card: the top of the stock comes with it.'), out.hand) : out.hand;
+        } else out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), `: ${v.seats[g.turn].name} May Buy It`];
+      } else if (!myTurn) out.prompt = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : '';
       else if (g.phase === 'draw') {
         out.prompt = 'Your Turn: Draw a Card';
         out.controls = [button('Draw From the Stock', () => send({ type: 'draw', from: 'stock' }), 'primary'),
@@ -2241,7 +2342,7 @@
           h('div', { class: 'pref' }, h('span', null, label),
             h('div', { class: 'seg', role: 'group', 'aria-label': label }, choices.map(([val, text]) =>
               h('button', { type: 'button', class: (key === 'sound' ? ctx.prefs.sound !== false : !!ctx.prefs[key]) === val ? 'on' : '', 'aria-pressed': String((key === 'sound' ? ctx.prefs.sound !== false : !!ctx.prefs[key]) === val), onclick: () => ctx.setPref(key, val) }, text)))))) : null,
-      h('section', null, h('h4', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(line))))));
+      h('section', null, h('h4', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(logLine(T, line)))))));
   }
 
   function renderTable(v, ctx) {

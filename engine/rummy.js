@@ -7,6 +7,8 @@
 // left in the other hands. Kalooki is the British game ("Kalookie" on Pagat): two packs and two
 // Jokers, thirteen cards each, the ace high; a player's first melds must come to 40 points; the
 // hand ends on a discard; and everyone else takes what they are left holding as penalty points.
+// Settings add two wild Jokers to Rummy, and buying to Kalooki: a discard the next player passes
+// over may be bought out of turn by another, who takes a penalty card from the stock with it.
 //
 // Both games are one engine. `make('rummy')` and `make('kalooki')` give the two.
 (function (root, factory) {
@@ -123,12 +125,12 @@
   const VARIANTS = {
     rummy: {
       name: 'Rummy', min: 2, max: 6,
-      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false },
+      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false, jokers: false },
       aces: ['low', 'both'], targets: [50, 100, 150, 250],
     },
     kalooki: {
       name: 'Kalooki', min: 2, max: 5,
-      base: { players: 4, limit: 150, open: 40, ace: 'high', double: true, ending: 'first' },
+      base: { players: 4, limit: 150, open: 40, ace: 'high', double: true, ending: 'first', buying: false },
       aces: ['high', 'both'], limits: [100, 150, 300],
     },
   };
@@ -147,7 +149,9 @@
         o.open = Number(o.open) === 51 ? 51 : 40;
         if (!['first', 'last'].includes(o.ending)) o.ending = 'first';
         o.lastDiscard = true; o.scoring = 'penalty';
+        o.buying = o.buying === true;
       } else {
+        o.jokers = o.jokers === true;
         o.target = V.targets.includes(Number(o.target)) ? Number(o.target) : V.base.target;
         if (!['winner', 'penalty'].includes(o.scoring)) o.scoring = 'winner';
         o.lastDiscard = o.lastDiscard === true;
@@ -188,7 +192,7 @@
 
     function deal(s) {
       s.handNo++;
-      const deck = kal ? C.deck().concat(C.deck(), [JOKER, JOKER]) : C.deck();
+      const deck = kal ? C.deck().concat(C.deck(), [JOKER, JOKER]) : s.opts.jokers ? C.deck().concat([JOKER, JOKER]) : C.deck();
       C.shuffle(deck, s.rng);
       const size = handSize(inPlay(s).length);
       s.hands = s.names.map((_, i) => (s.gone[i] ? [] : deck.splice(0, size)));
@@ -198,6 +202,7 @@
       s.opened = s.names.map(() => !kal); // Kalooki: has made a first meld of 40 or more
       s.down = s.names.map(() => false);  // has put cards on the table in an earlier turn of this hand
       s.reused = 0; s.handResult = null; s.auto = 0;
+      s.discarder = null; s.buys = s.names.map(() => 0);
       s.phase = 'draw'; s.turn = after(s, s.dealer);
       clearTurn(s);
       log(s, `${handName(s)}: ${s.names[s.dealer]} Deals`);
@@ -211,6 +216,8 @@
       s.turnPts = 0;   // Kalooki: what this turn's first melds come to so far
       s.loose = 0;     // Jokers taken off the table this turn, which must go straight back into a meld
       s.pass = false;  // the computer has given up on melding this turn
+      s.bought = false; // Kalooki: the discard passed over at the start of this turn has been offered for buying
+      s.buy = null;     // Kalooki: the offer in progress, { card, drawer, queue }
     }
     const snapshot = (s, seat) => { s.snap = clone({ hand: s.hands[seat], melds: s.melds, opened: s.opened[seat] }); s.dirty = false; };
 
@@ -247,7 +254,52 @@
       return true;
     }
 
+    // Kalooki buying: who may be offered the discard the drawer has passed over, in turn from the
+    // drawer's left. Not the drawer, nor whoever threw it; and only a player it could help (it
+    // makes a meld with two of their cards, or goes on a meld once they have opened), so that
+    // nobody is asked about every card.
+    function buyers(s, drawer) {
+      const top = s.discard[s.discard.length - 1], o = s.opts;
+      if (!top || s.stock.length < 2) return [];
+      const thrower = s.discarder;
+      const out = [];
+      for (let k = 1; k < s.n; k++) {
+        const i = (drawer + k) % s.n;
+        if (s.gone[i] || i === thrower || i === drawer) continue;
+        if (helps(s, i, top)) out.push(i);
+      }
+      return out;
+    }
+    function helps(s, seat, card) {
+      const hand = s.hands[seat], o = s.opts;
+      for (let a = 0; a < hand.length; a++) for (let b = a + 1; b < hand.length; b++) {
+        if (shapes([hand[a], hand[b], card], o).length) return true;
+      }
+      return s.opened[seat] && s.melds.some((m) => place(m, [card], o));
+    }
+    // The drawer goes on with the stock draw they asked for, once the offer is settled.
+    function resumeDraw(s) {
+      const drawer = s.buy.drawer;
+      s.buy = null; s.bought = true; s.phase = 'draw'; s.turn = drawer;
+      return act(s, drawer, { type: 'draw', from: 'stock' });
+    }
+
     function act(s, seat, a) {
+      if (s.phase === 'buy') {
+        if (seat !== s.turn) throw new Error('It is not your turn to buy');
+        if (!a || a.type !== 'buy') throw new Error('Buy the discard or let it go');
+        const b = s.buy, name = s.names[seat];
+        if (a.take === true) {
+          const card = s.discard.pop(), penalty = s.stock.pop();
+          s.hands[seat].push(card, penalty);
+          s.buys[seat]++;
+          log(s, `${name} Buys the ${label(card)}, With a Penalty Card From the Stock`);
+          return resumeDraw(s);
+        }
+        log(s, `${name} Lets the ${label(b.card)} Go`);
+        if (b.queue.length) { s.turn = b.queue.shift(); return; }
+        return resumeDraw(s);
+      }
       if (s.phase !== 'draw' && s.phase !== 'play') throw new Error('The hand is over');
       if (seat !== s.turn) throw new Error('It is not your turn');
       const hand = s.hands[seat], o = s.opts, name = s.names[seat];
@@ -255,6 +307,16 @@
       if (type === 'draw') {
         if (s.phase !== 'draw') throw new Error('You have already drawn');
         let card;
+        if (a.from !== 'discard' && kal && o.buying && !s.bought) {
+          // The discard is passed over: it is offered to whoever could use it, before the draw.
+          const queue = buyers(s, seat);
+          s.bought = true;
+          if (queue.length) {
+            s.buy = { card: s.discard[s.discard.length - 1], drawer: seat, queue: queue.slice(1) };
+            s.phase = 'buy'; s.turn = queue[0];
+            return;
+          }
+        }
         if (a.from === 'discard') {
           if (!s.discard.length) throw new Error('There is no card to take');
           card = s.discard.pop(); s.took = card;
@@ -331,7 +393,7 @@
         const card = String(a.card || ''), why = blocked(s, seat, card);
         if (why) throw new Error(why);
         hand.splice(hand.indexOf(card), 1);
-        s.discard.push(card);
+        s.discard.push(card); s.discarder = seat;
         log(s, `${name} Discards the ${label(card)}`);
         if (!hand.length) return goOut(s, seat);
         if (s.turnPts >= o.open) s.opened[seat] = true;
@@ -400,7 +462,7 @@
       deal(s);
     }
 
-    const pending = (s) => ((s.phase === 'draw' || s.phase === 'play') && s.turn != null ? [s.turn] : []);
+    const pending = (s) => ((s.phase === 'draw' || s.phase === 'play' || s.phase === 'buy') && s.turn != null ? [s.turn] : []);
 
     function view(s, seat) {
       const mine = seat >= 0 && seat < s.n, myTurn = mine && s.turn === seat, playing = s.phase === 'play';
@@ -414,6 +476,9 @@
         open: mine ? isOpen(s, seat) : false, turnPts: playing ? s.turnPts : 0, loose: playing ? s.loose : 0,
         canUndo: myTurn && playing && (s.dirty || (kal && !!s.took && !s.opened[seat])), dirty: playing && s.dirty,
         handResult: s.handResult, winners: s.winners || null,
+        buy: s.phase === 'buy' && s.buy ? { card: s.buy.card, drawer: s.buy.drawer } : null,
+        mayBuy: mine && s.phase === 'buy' && s.turn === seat,
+        buys: s.buys || null,
         log: s.log.slice(-40),
       };
     }
@@ -522,8 +587,19 @@
       return pool.reduce((a, b) => (keep(b) < keep(a) ? b : a));
     }
 
+    // Kalooki buying: worth a penalty card only if the discard makes a new meld worth having with
+    // what the computer holds, and its hand is not already long.
+    function wantsBuy(s, seat) {
+      const o = s.opts, card = s.buy.card, hand = s.hands[seat];
+      if (hand.length > 13) return false;
+      const plan = bestMelds(hand.concat(card), o, 0);
+      // Worth it for a new meld that gets rid of a good few points more than the hand could before.
+      return plan.melds.some((m) => m.cards.includes(card)) && plan.pts - bestMelds(hand, o, 0).pts >= 20;
+    }
+
     function bot(s, seat) {
       const o = s.opts, hand = s.hands[seat];
+      if (s.phase === 'buy') return { type: 'buy', take: wantsBuy(s, seat) };
       if (s.phase === 'draw') return { type: 'draw', from: wantsTop(s, seat) ? 'discard' : 'stock' };
       const back = o.lastDiscard ? 1 : 0; // cards that must stay in the hand for the discard
       if (!s.pass) {
@@ -560,6 +636,7 @@
 
     // What is played for someone who has run out of time: draw, and throw away the dearest card.
     function idleMove(s, seat) {
+      if (s.phase === 'buy') return { type: 'buy', take: false };
       if (s.phase === 'draw') return { type: 'draw', from: 'stock' };
       const o = s.opts, hand = s.hands[seat];
       const pool = hand.filter((c) => !blocked(s, seat, c));
@@ -568,6 +645,7 @@
     }
 
     function say(s, seat, a) {
+      if (a.type === 'buy') return a.take ? 'Bought the Discard' : 'Let the Discard Go';
       if (a.type === 'draw') return a.from === 'discard' ? 'Took the Top Discard' : 'Drew a Card';
       if (a.type === 'meld') return 'Melded ' + labels(a.cards || []);
       if (a.type === 'layoff') return 'Laid Off the ' + label((a.cards || [a.card])[0]);
