@@ -326,12 +326,12 @@
 
     for (let i = 0; i < T.n; i++) {
       const badges = [];
-      if (g.phase === 'auction' && i === g.dealer) badges.push({ t: 'D', title: 'Dealer' });
+      if ((g.phase === 'auction' || g.phase === 'swap') && i === g.dealer) badges.push({ t: 'D', title: 'Dealer' });
       if (g.declarer === i) badges.push({ t: '★', title: 'Declarer', cls: 'gold' });
       if (g.dummy === i && g.phase !== 'auction') badges.push({ t: 'Dm', title: 'Dummy' });
       if (sg && g.partner === i) badges.push({ t: 'P', title: "Declarer's Partner", cls: 'gold' });
       let sub;
-      if (sg) sub = g.phase === 'auction' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
+      if (sg) sub = g.phase === 'auction' || g.phase === 'swap' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '');
       out.plates[i] = {
         sub, badges, cls: (g.turn === i ? 'turn ' : '') + (!sg && g.vul[i % 2] ? 'vul' : ''),
@@ -344,7 +344,7 @@
       const lines = [h('div', { class: 'big' }, contractEl(), ' ', h('small', null, 'by ' + T.name(g.declarer)))];
       if (sg) {
         if (g.partnerCard) lines.push(h('div', null, 'Partner: ', cardText(g.partnerCard), g.partner != null && g.partner !== g.declarer ? ` (${T.name(g.partner)})` : ''));
-        if (T.n === 3) lines.push(h('div', null, 'Plays Alone'));
+        if (g.spare && g.partnerCard && g.partner == null) lines.push(h('div', { class: 'dimtx' }, 'It May Be in the Face-Down Hand'));
         lines.push(h('div', null, `Needs ${g.need} Tricks, Defence ${g.defenceNeed}`));
         if (g.trump && g.phase === 'play') lines.push(h('div', { class: 'dimtx' }, g.trumpBroken ? 'Trumps Broken' : 'Trumps Not Broken'));
       } else {
@@ -356,7 +356,23 @@
     }
     if (!sg) out.info.push(`${teamName(seated ? me % 2 : 0)} ${fmt(g.scores[seated ? me % 2 : 0])} · ${teamName(seated ? 1 - (me % 2) : 1)} ${fmt(g.scores[seated ? 1 - (me % 2) : 1])}`);
 
-    if (g.phase === 'auction') {
+    // Three-handed Singapore: the fourth hand, face down and out of play until the deal is over.
+    if (g.spare && g.phase !== 'handOver' && g.phase !== 'gameOver') {
+      out.felt.push(h('div', { class: 'fdhand' }, h('span', { class: 'card back tiny' }),
+        h('span', null, 'Face-Down Hand', g.swapped != null ? h('small', null, g.swapped === v.you ? ' · Your Old Hand' : ` · ${T.name(g.swapped)} Swapped`) : null)));
+    }
+
+    if (g.phase === 'swap') {
+      out.felt.push(h('div', { class: 'note wrap' }, 'Before the bidding each player in turn may swap their whole hand for the face-down one, unseen. Only one swap is allowed.'));
+      if (myAct) {
+        out.prompt = 'Keep Your Hand, or Swap It for the Face-Down Hand?';
+        out.controls = [
+          button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'),
+          button('Swap Hands', () => ctx.act({ type: 'swap', take: true })),
+        ];
+      } else out.prompt = `Waiting for ${v.seats[g.turn].name} to Keep or Swap`;
+      if (seated) out.hand = handEl(g.hand, { order });
+    } else if (g.phase === 'auction') {
       out.felt.push(auctionEl(T));
       if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`;
       if (seated) out.hand = handEl(g.hand, { order });
@@ -392,6 +408,10 @@
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
         h('p', null, rich(r.text)),
+        r.alone && g.spareHand ? h('p', { class: 'gold' }, 'The ', cardText(g.partnerCard), ' Was in the Face-Down Hand') : null,
+        g.spareHand ? h('div', { class: 'sleft' }, h('div', { class: 'sgroup' },
+          'The Face-Down Hand' + (g.swapped != null ? ` (${g.swapped === v.you ? 'Your' : T.name(g.swapped) + '\u2019s'} Old Hand)` : ''),
+          h('div', { class: 'scards' }, C.sortHand(g.spareHand.slice(), order).map((x) => cardEl(x, 'mini' + (x === g.partnerCard ? ' called' : '')))))) : null,
         standings(T, rows));
       out.prompt = over ? 'Game Over' : 'Deal Finished';
       let tell = null;
@@ -404,7 +424,7 @@
       } else if (seated && c && c.level >= 6 && !r.passedOut) { // a slam bid and made is worth telling people about
         const ours = sg ? g.declarer === me || g.partner === me : g.declarer % 2 === me % 2;
         if (ours && (sg ? r.made : r.diff >= 0)) {
-          tell = `${sg && T.n === 3 ? 'I' : 'We'} bid and made a ${c.level === 7 ? 'grand ' : ''}slam at Bridge: ${c.level}${{ S: '♠', H: '♥', D: '♦', C: '♣', N: 'NT' }[c.strain]}.`;
+          tell = `${sg && r.alone ? 'I' : 'We'} bid and made a ${c.level === 7 ? 'grand ' : ''}slam at Bridge: ${c.level}${{ S: '♠', H: '♥', D: '♦', C: '♣', N: 'NT' }[c.strain]}.`;
         }
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);

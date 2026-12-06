@@ -163,18 +163,73 @@ function run(game, s, check) {
   assert.strictEqual(sc(4, 'H', 1, true, 7), -800);
   assert.strictEqual(sc(4, 'H', 2, false, 9), -200);
 
-  for (const cfg of [{ style: 'contract' }, { style: 'singapore' }, { style: 'singapore', players: 3 }]) {
+  { // three-handed Singapore: one chance each to swap for the face-down hand, and only one swap in a deal
+    const fresh = (seed) => {
+      for (;; seed++) { // a deal with no weak hand, so nothing is dealt again
+        const s = bridge.create({ style: 'singapore', players: 3 }, names(3), C.seeded(seed));
+        if (s.hands.every((h) => !bridge.weak(h)) && !bridge.weak(s.spare)) return s;
+      }
+    };
+    let s = fresh(1);
+    const d = s.dealer, before = s.hands.map((h) => h.slice()), spare = s.spare.slice();
+    assert.strictEqual(s.phase, 'swap'); assert.deepStrictEqual(bridge.pending(s), [d]);
+    assert.strictEqual(bridge.view(s, d).maySwap, true); assert.strictEqual(bridge.view(s, (d + 1) % 3).maySwap, false);
+    assert.throws(() => bridge.act(s, (d + 1) % 3, { type: 'swap', take: true }), 'only in turn');
+    assert.throws(() => bridge.act(s, d, { type: 'call', call: '1S' }), 'no bidding until the swapping is done');
+    bridge.act(s, d, { type: 'swap', take: false });
+    assert.deepStrictEqual(bridge.pending(s), [(d + 1) % 3]);
+    bridge.act(s, (d + 1) % 3, { type: 'swap', take: true });
+    assert.deepStrictEqual(s.hands[(d + 1) % 3], spare, 'the swapper holds what was the face-down hand');
+    assert.deepStrictEqual(s.spare, before[(d + 1) % 3], 'and their old hand now lies face down');
+    assert.strictEqual(s.phase, 'auction', 'one swap ends the offer: the third player is not asked');
+    assert.strictEqual(s.turn, d); assert.strictEqual(s.swapped, (d + 1) % 3);
+    assert.throws(() => bridge.act(s, (d + 2) % 3, { type: 'swap', take: true }));
+    assert.strictEqual(bridge.view(s, (d + 2) % 3).swapped, (d + 1) % 3, 'everyone is told who swapped');
+
+    s = fresh(50);
+    const kept = s.hands.map((h) => h.slice());
+    for (let k = 0; k < 3; k++) bridge.act(s, (s.dealer + k) % 3, { type: 'swap', take: false });
+    assert.strictEqual(s.phase, 'auction'); assert.deepStrictEqual(s.hands, kept, 'everyone may keep their hand');
+    assert.deepStrictEqual(bridge.idleMove(fresh(9), 0), { type: 'swap', take: false }, 'a quiet player keeps the hand dealt');
+
+    // the called card lying face down: the bidder is alone, and nobody is told until the deal ends
+    const b = s.dealer;
+    bridge.act(s, b, { type: 'call', call: '1S' });
+    bridge.act(s, (b + 1) % 3, { type: 'call', call: 'P' }); bridge.act(s, (b + 2) % 3, { type: 'call', call: 'P' });
+    assert.strictEqual(s.phase, 'partner');
+    bridge.act(s, b, { type: 'partner', card: s.spare[0] });
+    assert.strictEqual(s.partner, null); assert.strictEqual(s.phase, 'play');
+    for (let i = -1; i < 3; i++) assert.strictEqual(bridge.view(s, i).partner, null);
+    assert.strictEqual(s.turn, (b + 1) % 3, "the bidder's left leads to a suit contract");
+  }
+
+  let weakPlayed = 0;
+  assert.strictEqual(bridge.normalise({ style: 'singapore' }).wash, false, 'weak hands are played as dealt unless the table says otherwise');
+  assert.strictEqual(bridge.normalise({ style: 'contract', wash: true }).wash, false);
+  for (const cfg of [{ style: 'contract' }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
     const style = cfg.style, seats = bridge.seats(cfg);
-    let deals = 0, made = 0, played = 0, levels = 0, doubled = 0, passedOut = 0;
+    let deals = 0, made = 0, played = 0, levels = 0, doubled = 0, passedOut = 0, alone = 0;
     const strains = {};
     for (let g = 0; g < GAMES; g++) {
       const s = bridge.create(Object.assign({ deals: 16 }, cfg), names(seats), C.seeded(5000 + g));
       let seen = 0;
       run(bridge, s, (st) => {
+        if (st.phase === 'swap') assert(seats === 3 && st.swapped == null && !st.auction.length, 'swapping comes before the bidding, and stops at the first swap');
+        if (st.phase === 'auction' && cfg.wash) assert(st.hands.every((h) => !bridge.weak(h)), 'dealt again: no hand under four points is bid on');
+        if (st.phase === 'auction' && style === 'singapore' && !cfg.wash && st.hands.some(bridge.weak)) weakPlayed++;
         if (st.phase === 'play') {
-          assert(st.hands.reduce((t, h) => t + h.length, 0) + st.played.length === (seats === 3 ? 51 : 52), 'all cards accounted for');
+          assert(st.hands.reduce((t, h) => t + h.length, 0) + st.played.length + (st.spare ? st.spare.length : 0) === 52, 'all cards accounted for');
           if (style === 'singapore' && seats === 4) assert(st.partner !== st.declarer && st.partner >= 0, 'partner is someone else');
-          if (seats === 3) assert(st.partner == null, 'three-handed: the bidder plays alone');
+          if (seats === 3) {
+            assert.strictEqual(st.spare.length, 13, 'three-handed: a fourth hand lies face down all through the deal');
+            assert.strictEqual(st.partner == null, st.spare.includes(st.partnerCard), 'alone exactly when the called card is face down');
+            if (st.partner != null) assert(st.partner !== st.declarer && st.hands[st.partner].concat(st.played).includes(st.partnerCard));
+            for (let i = -1; i < 3; i++) {
+              const w = bridge.view(st, i);
+              assert(w.spare === 13 && w.spareHand === null, 'nobody sees the face-down hand during play');
+              if (!st.partnerRevealed && i !== st.partner) assert.strictEqual(w.partner, null, 'nobody else knows who the partner is, or whether there is one');
+            }
+          }
         }
         if ((st.phase === 'handOver' || st.phase === 'gameOver') && seen !== st.dealNo) {
           seen = st.dealNo; deals++;
@@ -185,13 +240,20 @@ function run(game, s, check) {
             assert.strictEqual(st.tricks.reduce((a, b) => a + b, 0), 13);
             if (st.result.diff >= 0) made++;
           } else if (st.result.made) made++;
+          if (seats === 3) {
+            if (st.result.alone) alone++;
+            assert.deepStrictEqual(bridge.view(st, -1).spareHand, st.spare, 'the face-down hand is shown when the deal is over');
+            assert.strictEqual(st.result.winners.length, st.result.made ? (st.result.alone ? 1 : 2) : (st.result.alone ? 2 : 1));
+          }
         }
       });
       bridge.view(s, 0); bridge.view(s, -1);
     }
-    console.log(`bridge   ok  ${style}${seats === 3 ? ' (3 players)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
-      `${Math.round((100 * made) / played)}% made, ${doubled} doubled, strains ${JSON.stringify(strains)}`);
+    console.log(`bridge   ok  ${style}${seats === 3 ? ' (3 players)' : ''}${cfg.wash ? ' (weak hands dealt again)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
+      `${Math.round((100 * made) / played)}% made, ${doubled} doubled, strains ${JSON.stringify(strains)}` +
+      (seats === 3 ? `, bidder alone in ${Math.round((100 * alone) / played)}%` : ''));
   }
+  assert(weakPlayed > 0, 'played as dealt: weak hands do come up and are bid on');
 }
 // ---------- 52 pickup ----------
 {

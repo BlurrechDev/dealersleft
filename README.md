@@ -87,11 +87,17 @@ the target score, and three or four players (with three, one low card is set asi
   Duplicate scoring per deal with Chicago vulnerability (none, dealer's side twice, both).
 - **Singapore (floating):** no fixed partners. The winning bidder calls a card and whoever holds it
   is the secret partner until that card is played. No dummy, no doubles. Trumps cannot be led until
-  broken. The player on declarer's left leads, except in no-trumps where declarer leads. A hand
-  worth under four points is redealt. Each player on the winning side scores a win.
-- **Singapore with three players:** a house rule, since there is no single standard. The 2♣ is set
-  aside, each player holds 17 cards, and the winning bidder plays alone against the other two,
-  needing six tricks plus the bid out of seventeen.
+  broken. The player on declarer's left leads, except in no-trumps where declarer leads. Each
+  player on the winning side scores a win. Weak hands are played as dealt; a table can instead
+  choose **Dealt Again**, the "wash" some groups play, where a hand worth under four points
+  means the cards are thrown in and dealt again.
+- **Singapore with three players:** four hands are dealt as usual and the fourth lies face down,
+  out of play, so each trick has three cards. Before the bidding each player in turn (the dealer
+  first, the order they will bid in) may swap their whole hand for the face-down one, unseen;
+  their old hand then lies face down, and only one swap is allowed in a deal. The winning bidder
+  still calls a card: if one of the others holds it they are the secret partner, and if it is in
+  the face-down hand the bidder is alone, which nobody learns until the deal ends, when the
+  face-down hand is shown. The bidder's side needs six tricks plus the bid out of thirteen.
 
 The computer players bid a simple natural system and play by rule of thumb. They are opponents for
 a casual game, not experts.

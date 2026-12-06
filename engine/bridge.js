@@ -1,9 +1,12 @@
-// Bridge for four players, in two styles:
+// Bridge, in two styles (contract for four players, Singapore for four or three):
 //   contract  – partnership contract bridge (South/North v West/East), auction with doubles, a dummy,
 //               duplicate scoring with Chicago vulnerability.
 //   singapore – floating bridge: no fixed partners, the winning bidder calls a card and whoever holds
 //               it is the secret partner; no dummy, trumps cannot be led until broken.
-//               With three players the 2♣ is set aside (17 cards each) and the bidder plays alone.
+//               With three players a fourth hand is dealt face down and left out of play: the card
+//               called may be lying in it, and then the bidder turns out to be alone. Before the
+//               bidding each player in turn may swap their whole hand, unseen, for the face-down
+//               one; only one swap is allowed in a deal.
 // Seats run clockwise: 0 South, 1 West, 2 North, 3 East.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
@@ -14,12 +17,13 @@
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];
   const SUITS = ['S', 'H', 'D', 'C'];
   const COMPASS = ['South', 'West', 'North', 'East'];
-  const defaults = { style: 'contract', deals: 8, players: 4 };
+  const defaults = { style: 'contract', deals: 8, players: 4, wash: false };
 
   function normalise(opts) {
     const o = Object.assign({}, defaults, opts);
     o.style = o.style === 'singapore' ? 'singapore' : 'contract';
     o.players = o.style === 'singapore' && Number(o.players) === 3 ? 3 : 4; // contract bridge needs four
+    o.wash = o.style === 'singapore' && o.wash === true; // deal again when a hand is worth under four points
     o.deals = Math.max(0, Math.floor(o.deals) || 0);
     return o;
   }
@@ -34,6 +38,7 @@
   const lens = (hand) => { const l = { S: 0, H: 0, D: 0, C: 0 }; for (const c of hand) l[c[1]]++; return l; };
   const lengthPts = (l) => SUITS.reduce((t, x) => t + Math.max(0, l[x] - 4), 0);
   const washPoints = (hand) => hcp(hand) + lengthPts(lens(hand));
+  const weak = (hand) => washPoints(hand) < 4;
   const balanced = (l) => { const v = SUITS.map((x) => l[x]); return Math.min(...v) >= 2 && v.filter((x) => x === 2).length <= 1 && Math.max(...v) <= 5; };
 
   // ---------- deal and auction ----------
@@ -54,13 +59,19 @@
   function deal(s) {
     s.dealNo++;
     for (;;) {
-      const deck = C.shuffle(s.n === 3 ? C.deck().filter((c) => c !== '2C') : C.deck(), s.rng);
-      s.total = deck.length / s.n; // tricks in the deal
-      s.hands = Array.from({ length: s.n }, (_, i) => C.sortHand(deck.slice(i * s.total, (i + 1) * s.total)));
-      // Singapore "wash": a hand worth under four points is thrown in and redealt.
-      if (s.style !== 'singapore' || s.hands.every((h) => washPoints(h) >= 4)) break;
+      const deck = C.shuffle(C.deck(), s.rng);
+      s.total = 13; // tricks in the deal
+      s.hands = Array.from({ length: s.n }, (_, i) => C.sortHand(deck.slice(i * 13, (i + 1) * 13)));
+      // Three-handed: the fourth hand stays face down, unseen and unplayed, until the deal is over.
+      s.spare = s.n === 3 ? C.sortHand(deck.slice(39)) : null;
+      // The Singapore "wash", where the table has chosen it: a hand worth under four points is thrown
+      // in and redealt. Three-handed that waits until everyone has had the chance to swap.
+      if (!s.opts.wash || s.spare || s.hands.every((h) => !weak(h))) break;
     }
     s.auction = []; s.phase = 'auction'; s.turn = s.dealer;
+    // Three-handed: each player in turn, in the order they will bid, may take the face-down hand.
+    s.swapped = null;
+    s.offers = s.spare ? Array.from({ length: s.n }, (_, k) => (s.dealer + k) % s.n) : [];
     s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
     s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
@@ -72,6 +83,7 @@
       ? [k === 3 || ((k === 1 || k === 2) && side === 0), k === 3 || ((k === 1 || k === 2) && side === 1)]
       : [false, false];
     log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals`);
+    if (s.offers.length) { s.phase = 'swap'; s.turn = s.offers.shift(); }
   }
 
   function lastBid(s) {
@@ -147,11 +159,26 @@
       }
       return;
     }
+    if (a.type === 'swap') {
+      if (s.phase !== 'swap' || s.turn !== seat) throw new Error('There is no hand for you to swap');
+      if (a.take) { // the old hand becomes the face-down one, and nobody else may swap
+        const old = s.hands[seat];
+        s.hands[seat] = s.spare; s.spare = old; s.swapped = seat; s.offers = [];
+        log(s, `${name} Swaps Hands With the Face-Down Hand`);
+      }
+      if (s.offers.length) s.turn = s.offers.shift();
+      else if (s.opts.wash && s.hands.some(weak)) { // the wash, once the swapping is done
+        log(s, 'A Hand Worth Under Four Points: Dealing Again');
+        s.dealNo--; deal(s);
+      } else { s.phase = 'auction'; s.turn = s.dealer; }
+      return;
+    }
     if (a.type === 'partner') {
       if (s.phase !== 'partner' || s.declarer !== seat) throw new Error('Only the declarer calls a partner');
       if (!C.deck().includes(a.card) || s.hands[seat].includes(a.card)) throw new Error('Call a card you do not hold');
       s.partnerCard = a.card;
-      s.partner = s.hands.findIndex((h) => h.includes(a.card));
+      const holder = s.hands.findIndex((h) => h.includes(a.card));
+      s.partner = holder < 0 ? null : holder; // nobody: the card is in the face-down hand
       // The player on declarer's left leads, except in no-trumps where declarer leads.
       s.leader = s.turn = s.contract.strain === 'N' ? seat : (seat + 1) % s.n;
       s.phase = 'play';
@@ -190,10 +217,6 @@
       s.declarer = s.auction.find((a) => isBid(a.call) && a.call[1] === strain && a.seat % 2 === lb.seat % 2).seat;
       s.dummy = (s.declarer + 2) % 4;
       s.leader = s.turn = (s.declarer + 1) % 4;
-      s.phase = 'play';
-    } else if (s.n === 3) { // three-handed: no partner to call, the bidder plays the other two
-      s.declarer = lb.seat;
-      s.leader = s.turn = strain === 'N' ? s.declarer : (s.declarer + 1) % s.n;
       s.phase = 'play';
     } else {
       s.declarer = lb.seat;
@@ -258,9 +281,11 @@
     const bidders = s.partner == null ? [s.declarer] : [s.declarer, s.partner];
     const side = made ? bidders : s.names.map((_, i) => i).filter((i) => !bidders.includes(i));
     for (const i of side) s.scores[i]++;
-    const text = `${contractText(s)} by ${s.names[s.declarer]}${s.partner == null ? '' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
-    s.result = { declarer: s.declarer, partner: s.partner, made, winners: side, text };
+    const alone = s.partner == null;
+    const text = `${contractText(s)} by ${s.names[s.declarer]}${alone ? ' Alone' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
+    s.result = { declarer: s.declarer, partner: s.partner, alone, made, winners: side, text };
     s.partnerRevealed = true;
+    if (alone) log(s, `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
     log(s, text);
     endDeal(s);
   }
@@ -284,7 +309,7 @@
   }
 
   function pending(s) {
-    if (s.phase === 'auction' || s.phase === 'partner' || s.phase === 'play') {
+    if (s.phase === 'swap' || s.phase === 'auction' || s.phase === 'partner' || s.phase === 'play') {
       const a = actor(s);
       return a == null ? [] : [a];
     }
@@ -307,6 +332,8 @@
       legalCalls: mine && s.phase === 'auction' && s.turn === seat ? legalCalls(s) : null,
       legal: mine && s.phase === 'play' && who === seat ? legalPlays(s) : null,
       partnerCard: s.partnerCard,
+      spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
+      swapped: s.swapped == null ? null : s.swapped, maySwap: mine && s.phase === 'swap' && s.turn === seat,
       partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,
       scores: s.scores, result: s.result, lastTrick: s.lastTrick, winners: s.winners || null,
       log: s.log.slice(-40),
@@ -501,16 +528,16 @@
     return t;
   }
 
-  const SOLO_HELP = 2.1; // tuned by simulation so about two contracts in three make
+  // What the bidder can count on from the card they call. With three it is worth less: one time in
+  // three the card is in the face-down hand. Tuned by simulation so about two contracts in three make.
+  const HELP = { 3: 5.1, 4: 4.2 };
   function botCallSingapore(s, seat) {
     const legal = legalCalls(s), hand = s.hands[seat], L = lens(hand);
     const options = [];
     for (const st of STRAINS) {
       if (st === 'N' ? !(balanced(L) && hcp(hand) >= 14) : L[st] < 5 && !(L[st] === 4 && hcp(hand) >= 15)) continue;
       // The partner you call brings the card you most need, and a fair share of what is left.
-      // With four, the partner you call brings the card you most need and a fair share of the rest.
-      const help = s.n === 3 ? SOLO_HELP : 4.2;
-      options.push({ st, level: Math.floor(ownTricks(hand, st) + help + (s.rng() - 0.5) * 0.6 - 6) });
+      options.push({ st, level: Math.floor(ownTricks(hand, st) + HELP[s.n] + (s.rng() - 0.5) * 0.6 - 6) });
     }
     options.sort((a, b) => b.level - a.level);
     for (const o of options) {
@@ -539,7 +566,6 @@
     if (me === other) return true;
     if (s.style === 'contract') return me % 2 === other % 2;
     const d = s.declarer, p = s.partner;
-    if (s.n === 3) return me !== d && other !== d; // the two defenders know each other
     if (me === d) return s.partnerRevealed && other === p;
     if (me === p) return other === d;
     if (other === d) return false;
@@ -599,7 +625,7 @@
     const lead = s.trick[0].card[1];
     const win = C.trickWinner(s.trick, trump);
     const partnerWinning = allies(s, seat, win.seat);
-    const last = s.trick.length === 3;
+    const last = s.trick.length === s.n - 1;
     const beating = cards.filter((c) => C.beats(c, win.card, trump));
 
     if (cards[0][1] === lead) {
@@ -626,20 +652,24 @@
   }
 
   function bot(s, seat) {
+    // Thirteen unseen cards are worth ten points on average: give up a hand well short of that.
+    if (s.phase === 'swap') return { type: 'swap', take: washPoints(s.hands[seat]) < 8 };
     if (s.phase === 'auction') return { type: 'call', call: s.style === 'contract' ? botCallContract(s, seat) : botCallSingapore(s, seat) };
     if (s.phase === 'partner') return { type: 'partner', card: botPartner(s, seat) };
     return { type: 'play', card: botPlay(s) };
   }
 
   // The move made for a player whose time has run out: a pass in the auction, so the computer never
-  // bids a contract in their name; otherwise the card the computer would play.
+  // bids a contract in their name, and the hand they were dealt; otherwise the card the computer would play.
   function idleMove(s, seat) {
+    if (s.phase === 'swap') return { type: 'swap', take: false };
     return s.phase === 'auction' ? { type: 'call', call: 'P' } : bot(s, seat);
   }
 
   // A move in a few words, for telling a returning player what was played in their name.
   function say(s, seat, a) {
     if (a.type === 'call') return a.call === 'P' ? 'Passed' : a.call === 'X' ? 'Doubled' : a.call === 'XX' ? 'Redoubled' : 'Bid ' + callText(a.call);
+    if (a.type === 'swap') return a.take ? 'Swapped Hands With the Face-Down Hand' : 'Kept the Hand Dealt';
     if (a.type === 'partner') return `Called the ${C.label(a.card)} as Partner`;
     if (a.type === 'play') return 'Played ' + C.label(a.card) + (s.turn !== seat ? ' From Dummy' : '');
     return null;
@@ -652,6 +682,6 @@
   return {
     id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    legalCalls, legalPlays, contractScore, callText, isBid, bidRank, hcp, washPoints,
+    legalCalls, legalPlays, contractScore, callText, isBid, bidRank, hcp, washPoints, weak,
   };
 });

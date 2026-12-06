@@ -43,7 +43,10 @@
     ],
     bridge: [
       { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['singapore', 'Singapore (Floating Partner)']] },
-      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']], when: (o) => o.style === 'singapore' },
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']], when: (o) => o.style === 'singapore',
+        hint: 'With 3, a fourth hand is dealt face down and left out of play, so the card you call may be in it. Before the bidding each player in turn may swap their whole hand for it, unseen; only one swap is allowed.' },
+      { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
+        hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']] },
     ],
     tripoley: [

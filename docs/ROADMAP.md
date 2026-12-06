@@ -123,8 +123,8 @@ tried: real phones, and more than two people at once.
 - [x] **Tripoley.** Built: Hearts stakes on the layout, a round of poker betting, then Michigan
       rummy, for chips over 4, 8 or 12 deals, three to seven players (rules in the README). Tested
       in `test/sim.js` and played against the computer in a browser, at desktop and phone widths;
-      not yet played at a shared table with other people. Choices made that the owner may want
-      changed: the dealer swaps for the spare hand unseen (no auction of it); one betting round
+      and one deal at a shared table with a second person. Choices made in the build, which the
+      owner confirmed on 5 Dec 2026: the dealer swaps for the spare hand unseen (no auction of it); one betting round
       with a fixed bet; cards that must be played in the rummy are played automatically, so the
       only rummy decision is which suit to start; after the last deal the layout is shared out
       evenly rather than played off.
@@ -149,6 +149,21 @@ tried: real phones, and more than two people at once.
       - Play goes on until one player is left: the Shed.
       Checked in a browser against the computer at desktop and phone widths, and at a shared
       table with a second person. Not tried on real phones.
+      Three details the owner did not rule on at first and confirmed on 5 Dec 2026: a 3 lying
+      among four real cards of one rank does not stop them burning; two 8s with three players
+      come back round to the player; face-up cards cannot be added to the last cards from a hand.
+- [x] **Three-player Singapore Bridge, as the owner plays it** (6 Dec 2026). A fourth hand is
+      dealt face down and stays out of play; each player in turn gets one chance to swap their
+      whole hand for it before the bidding, and only one swap is allowed in a deal (both from the
+      owner). This replaced a made-up version (2♣ set aside, 17 cards each, bidder always alone).
+      No written rules were found online, so these details are the builder's and are open to
+      correction: the swap goes in bidding order from the dealer; the bidder still calls a
+      partner card, and is alone if it lies face down, known only at the end; a player whose
+      clock runs out keeps their hand. The redeal of a hand under four points (the "wash",
+      which the owner does not play) is now a setting, off unless a table turns it on, for
+      three and four players alike.
+      Tested in `test/sim.js`; one deal played against the computer in a browser (swap, bidding,
+      play, the face-down hand shown at the end). Not tried at a shared table or on a phone.
 - [x] 52 Pickup: Mystery Cards (ten land face down and score a hidden amount, shown when picked
       up) and the Daily Scatter (one fixed scatter a day for everyone, played alone against the
       clock; best time kept on the device, result can be shared). Both checked in a browser.
