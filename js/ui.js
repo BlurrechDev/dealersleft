@@ -1283,6 +1283,7 @@
           (i === g.dealer && g.swapped === true) || (g.sale && g.sale.buyer === i) ? (!ended ? swappedTag() : null) : null,
           (g.phase === 'auction' || g.phase === 'bidding') && g.sale.bidder === i ? h('div', { class: 'pill', title: 'Highest Bid for the Spare Hand' }, 'Bid ' + fmt(g.sale.high)) : null,
           g.phase === 'auction' && g.sale.out.includes(i) ? h('div', { class: 'made' }, 'Passed') : null,
+          g.phase === 'bidding' && (g.sale.folded || []).includes(i) ? h('div', { class: 'made' }, 'Folded') : null,
           onCorner && cn.bets[i] ? h('div', { class: 'pill', title: 'Has Chips on This Corner' }, 'A' + SYM[cn.bets[i]] + (cn.amounts && cn.amounts[i] > 1 ? ' ' + fmt(cn.amounts[i]) : '')) : null,
           betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
           backsEl(g.counts[i]),
@@ -1381,15 +1382,8 @@
     const chains = mineLeads ? mineLeads.map((start) => { const run = [start]; for (let c = nextUp(start); c && hand.includes(c); c = nextUp(c)) run.push(c); return run; }) : null;
     const upTo = (card) => { const run = chains.find((x) => x.includes(card)); return run ? run.slice(0, run.indexOf(card) + 1) : null; };
     const playTo = (card) => { const cards = upTo(card); if (!cards) return; ctx.ui.sel = []; ctx.act({ type: mustPlay ? 'play' : 'lead', cards }); };
-    const tapRun = (card) => {
-      if (!isTouch()) return playTo(card);
-      const cards = upTo(card), same = ctx.ui.sel.length === cards.length && ctx.ui.sel[cards.length - 1] === card;
-      ctx.ui.sel = same ? [] : cards;
-      ctx.rerender();
-    };
-    const runText = (cards) => cards.map((c, k) => [k ? ' ' : '', cardText(c)]);
-    // In turn, the card wanted is lifted ready, once for each card asked for.
-    if (mustPlay && !g.open && ctx.ui.liftFor !== mustPlay + g.pile.length) { ctx.ui.liftFor = mustPlay + g.pile.length; ctx.ui.sel = [mustPlay]; }
+    // A tap plays at once, on a touch screen too: only the cards that may go next are lit, so there is nothing to confirm.
+    const tapRun = (card) => playTo(card);
     const playClock = rummy && v.windowIn != null && (g.turn != null || g.open) ? clockEl(v.at + v.windowIn, g.turn === me ? 'mine' : '') : null;
     if (g.phase === 'corner') {
       // Everyone answers at once, each on their own clock.
@@ -1440,10 +1434,12 @@
       const top = sale.bidder == null ? 'No Bids Yet' : sale.bidder === v.you ? `Yours Is the High Bid: ${fmt(sale.high)}` : `High Bid: ${T.name(sale.bidder)}, ${fmt(sale.high)}`;
       const head = seated && g.dealer === me ? 'You Kept Your Hand: The Others Are Bidding for the Spare Hand'
         : `${v.seats[g.dealer].name} Kept Their Hand: ${M ? 'Bid' : 'The Others Are Bidding'} for the Spare Hand`;
-      out.prompt = [head, '. ', top, clock];
+      const iFolded = seated && (sale.folded || []).includes(me);
+      out.prompt = iFolded ? ['You Folded. ', top, clock] : [head, '. ', top, clock];
       if (M && M.max >= M.min) {
         out.asked = true; // not a turn, but the table would take a bid from us
-        out.controls = amountControls(T, { key: `bid${g.dealNo}`, min: M.min, max: M.max, start: M.min, label: (x) => `Bid ${fmt(x)}`, go: (x) => ctx.act({ type: 'bid', amount: x }) });
+        out.controls = amountControls(T, { key: `bid${g.dealNo}`, min: M.min, max: M.max, start: M.min, label: (x) => `Bid ${fmt(x)}`, go: (x) => ctx.act({ type: 'bid', amount: x }),
+          before: button('Fold', () => ctx.act({ type: 'fold' })) });
       }
     } else if (g.phase === 'hearts') {
       if (g.sale && g.sale.buyer != null) {
@@ -1479,9 +1475,6 @@
       // Played by hand, too slow: the card stays in the hand and the run stops, or the lead passes on.
       const ms = g.missed, slow = ms ? (ms.seat == null ? null : ms.seat === v.you ? 'You' : T.name(ms.seat)) : null;
       const missedLead = ms && ms.lead ? `${slow} Missed ${ms.seat === v.you ? 'Your' : 'Their'} Lead. ` : '';
-      const chosen = () => ctx.ui.sel.filter((c) => chains && chains.flat().includes(c));
-      // (The touch Play button clears the choice before it plays, so it hands over the cards chosen.)
-      if (mineLeads) out.play = { legal: chains.flat(), go: (card, sel) => playTo(sel[sel.length - 1]), label: (sel) => ['Play ', runText(sel)] };
       if (g.open) {
         // Anyone can jump in: everyone is told which card is wanted, nobody whose it is (its holder sees it lit).
         // Not yours: you may pass, and once everyone has, it is missed at once (nobody else is told who passed).
@@ -1490,8 +1483,7 @@
         if (g.mayPass) out.controls = [h('div', { class: 'actions' }, button(['Pass: I Don\u2019t Have the ', cardText(g.wanted)], () => ctx.act({ type: 'pass' }), 'primary big passbtn'))];
       } else if (mustPlay) {
         out.prompt = ['Your Card: Play the ', cardText(mustPlay), ' ', playClock];
-        const sel = chosen().length ? chosen() : [mustPlay];
-        out.controls = [button(['Play ', runText(sel)], () => playTo(sel[sel.length - 1]), 'primary playbtn')];
+        out.controls = [button(['Play the ', cardText(mustPlay)], () => playTo(mustPlay), 'primary playbtn')];
       } else if (mineLeads) {
         out.prompt = [missedLead, g.opts.lead === 'any' ? (g.notSuit ? `Your Lead: Start Any Suit but ${SYM[g.notSuit]}, With Any Card of It` : 'Your Lead: Start Any Suit, With Any Card of It')
           : g.notSuit ? `Your Lead: Start Any Suit but ${SYM[g.notSuit]} With Its Lowest Card` : 'Your Lead: Start Any Suit With Its Lowest Card', playClock ? ' ' : null, playClock];
@@ -1551,7 +1543,7 @@
       if (paying && cn) for (const su of Object.keys(cn.won)) if (cn.won[su].seat === me) paying.push('A' + su);
       const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
       out.hand = handEl(hand, {
-        order: 'SHCD', marks, legal: chains ? chains.flat() : null, selected: mineLeads ? ctx.ui.sel : null,
+        order: 'SHCD', marks, legal: chains ? chains.flat() : null,
         onTap: mineLeads ? tapRun : null,
       });
       out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];

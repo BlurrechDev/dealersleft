@@ -224,13 +224,17 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
 - [x] **Tripoley: corners bet all at once and in any amount, any next suit, and the last player passed for, 7 December 2026** (asked
-      for by the owner; tested, not yet live). Rummy Next Suit: Any Suit (the default; the suit just
+      for by the owner; live in df617c6). Rummy Next Suit: Any Suit (the default; the suit just
       played may start the next run) or A Different Suit. Corner Bets: Any Amount (the default) or One Chip.
       The Corner Aces are bet by everyone at once, each on
       the table's turn clock, the cards dealt when all have answered (a game saved mid-round in turn
       carries on). In the rummy, whoever played the last card and lacks the next is passed for.
-- [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; tried in the browser,
-      not yet live). A button above your cards in Poker and Tripoley's poker opens the hands in
+- [x] **Tripoley: Fold in the spare-hand bidding, and a tap plays at once in the rummy, 7 December 2026**
+      (asked for by the owner; tested, not yet live). A player who does not want the spare folds and
+      is out of that bidding; once nobody may bid it closes at once. A computer that has not bid and
+      does not want it folds straight away. In the rummy a tap on a lit card plays it (and the cards
+      below it in a run) on a touch screen too, with no Play to confirm.
+- [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
       for by the owner; tested, not yet live). Hearts and Bridge offer Claim on your lead only when

@@ -283,10 +283,14 @@
   // any of them at any moment, any whole number of chips above the high bid up to all they have.
   // Each bid opens a fresh fifteen seconds (bidNo is the window's id). When the time runs out with
   // no higher bid, the highest bidder pays the dealer and swaps for the spare; if nobody bid at all,
-  // nobody does. Who may bid: everyone but the dealer and the high bidder, with chips enough.
-  const openBidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && i !== s.sale.bidder && s.chips[i] > s.sale.high);
+  // nobody does. A player not wanting it may fold, and is out of this bidding; once nobody is left
+  // who may bid, it closes at once. Who may bid: everyone but the dealer, the high bidder and those
+  // who folded, with chips enough. (folded and bid, the seats that have bid, are missing from a
+  // game saved before folding: nobody has folded.)
+  const folded = (s) => s.sale.folded || [];
+  const openBidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && i !== s.sale.bidder && !folded(s).includes(i) && s.chips[i] > s.sale.high);
   function openBidding(s) {
-    s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false };
+    s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false, folded: [], bid: [] };
     if (!openBidders(s).length) return toHearts(s); // nobody else has a chip to bid with
     log(s, `The Others May Bid for the Spare Hand, Unseen`);
     s.phase = 'bidding'; s.turn = null; s.auto = 0;
@@ -294,20 +298,29 @@
   }
   function openBid(s, seat, a) {
     const sale = s.sale;
-    if (a.type !== 'bid') throw new Error('Bid for the spare hand, or let it go');
+    if (a.type !== 'bid' && a.type !== 'fold') throw new Error('Bid for the spare hand, or fold');
     if (seat === s.dealer) throw new Error('The dealer kept their hand: the others bid for the spare');
     if (seat === sale.bidder) throw new Error('Yours is already the highest bid');
+    if (folded(s).includes(seat)) throw new Error('You have folded');
+    if (a.type === 'fold') {
+      sale.folded = [...folded(s), seat];
+      log(s, `${s.names[seat]} Folds`);
+      if (!openBidders(s).length) bidsClosed(s);
+      return;
+    }
     const amount = Number(a.amount);
     if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid more than ${sale.high}`);
     if (amount > s.chips[seat]) throw new Error('You do not have that many chips');
     sale.high = amount; sale.bidder = seat;
+    if (!(sale.bid || []).includes(seat)) sale.bid = [...(sale.bid || []), seat];
     s.bidNo++;
     log(s, `${s.names[seat]} Bids ${chipsText(amount)} for the Spare Hand`);
+    if (!openBidders(s).length) bidsClosed(s); // everyone else has folded, or cannot go higher
   }
   function bidsClosed(s) {
     if (s.sale.bidder != null) return sold(s);
     s.sale.unsold = true;
-    log(s, 'Nobody Bid for the Spare Hand: It Stays Face Down');
+    log(s, folded(s).length && !openBidders(s).length ? 'Everyone Folded: the Spare Hand Stays Face Down' : 'Nobody Bid for the Spare Hand: It Stays Face Down');
     toHearts(s);
   }
 
@@ -700,9 +713,12 @@
   function bot(s, seat) {
     if (s.phase === 'bidding') {
       // In the open, asked once for each fresh window: no move (null) is letting it go for now.
-      // Now and then it sits a window out, and now and then it jumps by more than one chip.
+      // Now and then it sits a window out, and now and then it jumps by more than one chip. One
+      // that has not bid and does not want the spare folds at once, so nobody waits on it.
       const sale = s.sale, most = spareOffer(s, seat);
-      if (seat === s.dealer || seat === sale.bidder || most <= sale.high || Math.random() < 0.2) return null;
+      if (seat === s.dealer || seat === sale.bidder || folded(s).includes(seat)) return null;
+      if (most <= sale.high) return (sale.bid || []).includes(seat) ? null : { type: 'fold' };
+      if (Math.random() < 0.2) return null;
       const jump = most > sale.high + 2 && Math.random() < 0.35 ? 1 + Math.floor(Math.random() * Math.min(3, most - sale.high - 1)) : 0;
       return { type: 'bid', amount: sale.high + 1 + jump };
     }
@@ -784,6 +800,7 @@
     if (a.type === 'sell') return 'Put the Spare Hand Up for Sale';
     if (a.type === 'bid') return `Bid ${a.amount} for the Spare Hand`;
     if (a.type === 'pass') return 'Passed';
+    if (a.type === 'fold' && s.phase === 'bidding') return 'Folded on the Spare Hand';
     if (a.type === 'lead' || a.type === 'play') return (s.next && !s.next.lead ? 'Played ' : 'Led ') + (Array.isArray(a.cards) ? a.cards : [a.card]).map(C.label).join(' ');
     if (s.phase !== 'bet') return null;
     const L = betLimits(s, seat);

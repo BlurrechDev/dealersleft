@@ -616,7 +616,7 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0, noLimitBets = 0, noLimitAllIn = 0, anyLeads = 0, passes = 0, passedOut = 0, autoPassed = 0, sameSuitLeads = 0, playedStops = 0, openBids = 0, openSold = 0, openUnsold = 0;
+  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0, noLimitBets = 0, noLimitAllIn = 0, anyLeads = 0, passes = 0, passedOut = 0, autoPassed = 0, sameSuitLeads = 0, playedStops = 0, openBids = 0, openSold = 0, openUnsold = 0, openFolds = 0, openClosedByFolds = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
     const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: ['swap', 'auction', 'bid'][(seed >> 1) % 3], betting: ['limit', 'fixed', 'nolimit'][(seed >> 2) % 3], limit: [5, 10, 20][seed % 3],
@@ -687,14 +687,27 @@ function run(game, s, check) {
         assert.strictEqual(T.view(s, s.dealer).mayBid, null, 'the dealer kept their hand: no bid');
         for (const i of pend) assert.deepStrictEqual(T.view(s, i).mayBid, { min: s.sale.high + 1, max: s.chips[i] });
         assert.strictEqual(T.idleMove(s, pend[0] == null ? (s.dealer + 1) % n : pend[0]), null);
-        const bidder = pend.find((i) => { const m = T.bot(s, i); if (!m) return false; s.botBid = m; return true; });
+        // One that has not bid and does not want the spare folds; once nobody may bid, it closes at once.
+        let bidder = null, m = null;
+        for (const i of pend) {
+          const x = T.bot(s, i);
+          if (!x) continue;
+          if (x.type === 'fold') {
+            assert(!(s.sale.bid || []).includes(i), 'only a computer that has not bid folds');
+            T.act(s, i, x); openFolds++;
+            assert(!T.pending(s).includes(i) && s.sale.folded.includes(i));
+            if (s.phase !== 'bidding') break;
+            continue;
+          }
+          bidder = i; m = x; break;
+        }
+        if (s.phase !== 'bidding') { openClosedByFolds++; continue; }
         if (bidder == null) { T.timeUp(s); continue; }
-        const m = s.botBid, id = T.timed(s).id;
-        delete s.botBid;
+        const id = T.timed(s).id;
         assert(m.type === 'bid' && Number.isInteger(m.amount) && m.amount > s.sale.high && m.amount <= s.chips[bidder]);
         assert.strictEqual(T.say(s, bidder, m), `Bid ${m.amount} for the Spare Hand`);
         T.act(s, bidder, m);
-        assert(T.timed(s).id !== id && s.sale.bidder === bidder, 'a bid opens a fresh window');
+        assert(s.phase !== 'bidding' || (T.timed(s).id !== id && s.sale.bidder === bidder), 'a bid opens a fresh window');
         openBids++;
         continue;
       }
@@ -813,6 +826,7 @@ function run(game, s, check) {
   assert(sameSuitLeads > 20, `the suit just played could start the next run ${sameSuitLeads} times`);
   assert(passes > 50 && passedOut > 50 && playedStops > 50, `${passes} passes on a card wanted, ${passedOut} cards in the spare passed on by everyone, ${playedStops} runs stopped by a card already played`);
   assert(openBids > 20 && openSold > 10 && openUnsold > 10, `open bidding: ${openBids} bids, sold ${openSold} times, ${openUnsold} with no bid`);
+  assert(openFolds > 20, `open bidding: ${openFolds} folds`);
 
   // Selling the spare: bids go round from the dealer's left; a pass is final; the buyer pays the dealer.
   {
@@ -925,6 +939,54 @@ function run(game, s, check) {
     assert.strictEqual(u.phase, 'hearts', 'nobody can bid: play goes on');
   }
   {
+    // Folding: a player not wanting the spare folds and is out of this bidding. When nobody is left
+    // who may bid, it closes at once: sold to the high bid, or, with none, the spare stays face down.
+    const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(29));
+    const d = s.dealer, at = (k) => (d + k) % 4;
+    T.act(s, d, { type: 'swap', take: false });
+    assert.throws(() => T.act(s, d, { type: 'fold' }), /dealer/);
+    T.act(s, at(1), { type: 'bid', amount: 3 });
+    assert.throws(() => T.act(s, at(1), { type: 'fold' }), /already the highest/);
+    const id = T.timed(s).id;
+    T.act(s, at(2), { type: 'fold' });
+    assert.strictEqual(s.log[s.log.length - 1], `${s.names[at(2)]} Folds`);
+    assert.strictEqual(T.say(s, at(2), { type: 'fold' }), 'Folded on the Spare Hand');
+    assert(!T.pending(s).includes(at(2)) && T.view(s, at(2)).mayBid === null, 'folded: no more bids');
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /folded/);
+    assert.strictEqual(T.timed(s).id, id, 'a fold does not start the time again');
+    const before = s.chips.slice();
+    T.act(s, at(3), { type: 'fold' });
+    assert.strictEqual(s.phase, 'hearts', 'nobody left to bid: sold at once');
+    assert.strictEqual(s.sale.buyer, at(1)); assert.strictEqual(s.chips[at(1)] - before[at(1)], -3);
+    // Everyone folds with no bid: nobody buys it.
+    const t = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(30));
+    const chips = t.chips.slice(), spare = t.spare.slice();
+    T.act(t, t.dealer, { type: 'swap', take: false });
+    T.act(t, (t.dealer + 1) % 3, { type: 'fold' });
+    assert.strictEqual(t.phase, 'bidding');
+    T.act(t, (t.dealer + 2) % 3, { type: 'fold' });
+    assert(t.phase === 'hearts' && t.sale.unsold && t.sale.buyer === null);
+    assert.deepStrictEqual(t.chips, chips); assert.deepStrictEqual(t.spare, spare);
+    assert.strictEqual(t.log[t.log.length - 2], 'Everyone Folded: the Spare Hand Stays Face Down');
+    // A bid that leaves nobody able to go higher closes it at once too.
+    const u = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(31));
+    T.act(u, u.dealer, { type: 'swap', take: false });
+    const a1 = (u.dealer + 1) % 3, a2 = (u.dealer + 2) % 3;
+    u.chips[a2] = 5;
+    T.act(u, a1, { type: 'bid', amount: 5 });
+    assert.strictEqual(u.phase, 'hearts', 'the other has no more than the high bid'); assert.strictEqual(u.sale.buyer, a1);
+    // A game saved before folding (no folded or bid lists) bids and folds as before.
+    const o = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(32));
+    T.act(o, o.dealer, { type: 'swap', take: false });
+    delete o.sale.folded; delete o.sale.bid;
+    const back = JSON.parse(JSON.stringify(o));
+    assert.strictEqual(T.pending(back).length, 3);
+    T.act(back, (back.dealer + 1) % 4, { type: 'fold' });
+    T.act(back, (back.dealer + 2) % 4, { type: 'bid', amount: 2 });
+    assert.deepStrictEqual(back.sale.folded, [(back.dealer + 1) % 4]); assert.deepStrictEqual(back.sale.bid, [(back.dealer + 2) % 4]);
+    assert.deepStrictEqual(T.pending(back), [(back.dealer + 3) % 4]);
+  }
+  {
     // The computer bids for a spare worth more than its own hand, up to what that difference is
     // worth to it and never more than it has; sometimes it lets a window go.
     const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(28));
@@ -937,9 +999,11 @@ function run(game, s, check) {
     assert(bids.length > 100 && bids.length < 200, 'bids, mostly: ' + bids.length);
     assert(bids.every((m) => m.type === 'bid' && m.amount >= 1 && m.amount <= 4), 'a step or a small jump above the high bid');
     s.sale.high = 50;
-    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'not past what it is worth');
-    s.sale.high = 2; s.chips[seat] = 2;
-    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'nor past its chips');
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m && m.type === 'fold'), 'not past what it is worth: not having bid, it folds');
+    s.sale.bid = [seat];
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'having bid, it lets the time run');
+    s.sale.high = 2; s.chips[seat] = 2; s.sale.bid = [];
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m && m.type === 'fold'), 'nor past its chips');
   }
   {
     // Bets to a limit: any amount from 1 to the limit, at most two raises.
@@ -1263,7 +1327,7 @@ function run(game, s, check) {
     for (let guard = 0; t2.next; guard++) { assert(guard < 10); T.advance(t2); }
     assert.deepStrictEqual(t2.claims, [], 'two players between them: nobody');
   }
-  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times in turn and ${openSold} in the open (${openBids} open bids, ${openUnsold} times none), ${limitBets} bets to a limit, ${noLimitBets} with no limit (${noLimitAllIn} as high as the shortest stack)`);
+  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times in turn and ${openSold} in the open (${openBids} open bids, ${openFolds} folds, ${openUnsold} times none, ${openClosedByFolds} closed early), ${limitBets} bets to a limit, ${noLimitBets} with no limit (${noLimitAllIn} as high as the shortest stack)`);
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.

@@ -269,7 +269,10 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   spare up for open bidding: any other player may bid at any moment, any number of chips above the
   high bid up to all they have, and each bid starts fifteen seconds again (no turn clock runs). When
   they run out the highest bidder pays the dealer and swaps their hand for the spare, unseen; if
-  nobody bids, nobody buys it. The bid is made with the same control as every bet (see Choosing
+  nobody bids, nobody buys it. A player who does not want it may **Fold**, and is out of that
+  bidding; once nobody is left who may bid (all folded, or none with more chips than the high bid)
+  it closes at once. A computer player that has not bid and does not want the spare folds straight
+  away. The bid is made with the same control as every bet (see Choosing
   an Amount, below), running up to all the player's chips. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
   that way.
 - **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
@@ -295,8 +298,8 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   Too slow and they miss their chance: a card that comes next stays in their hand and the run stops
   there, as if the card were in the spare hand, so whoever played last starts again; a missed lead
   passes to the left. A paying heart missed wins nothing. A player holding cards that follow on
-  from the one wanted may play them all at once: a click on the highest plays it and those below
-  it (on a touch screen a tap lifts them, and Play plays them). **Rummy Order** decides who is
+  from the one wanted may play them all at once: a click or tap on the highest plays it and those below
+  it at once, with nothing to confirm. **Rummy Order** decides who is
   told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: the 7♥,
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
   a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
