@@ -104,7 +104,7 @@
     },
     {
       id: 'rummy', path: 'rummy', name: 'Rummy', players: [2, 8],
-      settings: 'Two to eight players, one deck or two (seven or eight need two), the score to play to, whether the winner scores the others’ cards or everyone counts their own, aces low or high and low, a bonus for going rummy, going out only on a discard, and two wild Jokers.',
+      settings: 'Two to eight players, one deck or two (seven or eight need two), the score to play to, whether the winner scores the others’ cards or everyone counts their own, aces low, high and low, or round the corner, a bonus for going rummy, laying off only once you have melded, the stock reshuffled once or every time, going out only on a discard, and two wild Jokers.',
       blurb: 'Sets and Runs. First Out of Cards Wins the Hand.',
       cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'], // a run of four and a set of three
       about: 'Play Rummy free online: draw, meld sets and runs, and be first out of cards. Against the computer or with friends, in your browser, no account.',
@@ -122,7 +122,7 @@
         ['Can More Than Six Play Rummy?', 'Yes: up to eight here. Seven or eight players need two decks shuffled together, and the Decks setting turns to Two by itself. Two of the same card can both be in runs, but never in the same set.'],
         ['Is This Gin Rummy?', 'No. This is basic Rummy, where melds go down on the table as you make them and anyone can add to them. In Gin Rummy, which is on this site as a game of its own for two, melds stay in your hand until someone knocks.'],
         ['What Does Going Rummy Mean?', 'Going out in a single turn, having put nothing down before it. By default it scores double; a host can choose No Bonus.'],
-        ['Is the Ace High or Low in Rummy?', 'Low by default: A 2 3 is a run, Q K A is not. A host can let aces be high or low, and then an ace left in your hand counts 15. A run never goes round the corner, K A 2.'],
+        ['Is the Ace High or Low in Rummy?', 'Low by default: A 2 3 is a run, Q K A is not. A host can let aces be high or low, and then an ace left in your hand counts 15, or let runs go round the corner, so that Q K A 2 is a run too.'],
         ['Can I Play Rummy Against the Computer?', 'Yes. Start a game on your own and the computer plays every other seat, or host a table and let it fill whichever seats your friends leave empty.'],
       ],
       tips: [
@@ -259,7 +259,7 @@
     {
       id: 'kalooki', path: 'kalooki', name: 'Kalooki', aka: ['Kaluki', 'Kalookie'], players: [2, 5],
       title: 'Play Kalooki (Kaluki) Online, Free',
-      settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, and buying the discard.',
+      settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, buying back in once, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, buying the discard, two cards at most on one end of a run in a turn, calling your last three cards, and the stock reshuffled once or every time.',
       blurb: 'Two Packs, Two Jokers and a First Meld of 40',
       cards: ['QS', 'XX', 'AS'], // a Joker standing in for the King
       about: 'Play Kalooki (Kaluki) free online: two packs, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',

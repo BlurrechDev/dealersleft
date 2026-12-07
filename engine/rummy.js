@@ -29,19 +29,36 @@
   };
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
   const clone = (x) => JSON.parse(JSON.stringify(x));
+  const RESHUFFLES = 10; // the most times one hand's stock is remade, where it is remade every time
 
   // ---------- melds ----------
   // A run is kept as its suit, the place of its lowest card and its cards in order; a Joker in it
   // stands for the card that belongs in its place. Places run from 1 (a low ace) to 14 (a high ace).
 
   // Where a card can sit in a run: an ace is low, high, or either, as the table plays it.
-  const spots = (card, o) => (card[0] !== 'A' ? [C.rv(card)] : o.ace === 'low' ? [1] : o.ace === 'high' ? [14] : [1, 14]);
-  // A run may not go round the corner (King, Ace, Two).
-  const inRange = (lo, top, o) => lo >= (o.ace === 'high' ? 2 : 1) && top <= (o.ace === 'low' ? 13 : 14) && !(lo === 1 && top === 14);
-  const cardAt = (place, suit) => (place === 1 || place === 14 ? 'A' : C.RANKS[place - 2]) + suit;
+  // Round the corner (Rummy's `ace: 'round'`), a run may go on past the ace to the 2 (Q K A 2):
+  // places then run on from 15 (the 2) to 26 (the Queen again), every card has two places 13
+  // apart, and a run is kept by the place of its lowest card, 1 to 13, and is 13 cards at most.
+  const round = (o) => o.ace === 'round';
+  const spots = (card, o) => (round(o) ? (card[0] === 'A' ? [1, 14] : [C.rv(card), C.rv(card) + 13])
+    : card[0] !== 'A' ? [C.rv(card)] : o.ace === 'low' ? [1] : o.ace === 'high' ? [14] : [1, 14]);
+  // A run may not go round the corner (King, Ace, Two), unless the table plays it so.
+  const inRange = (lo, top, o) => (round(o) ? lo >= 1 && lo <= 13 && top - lo <= 12
+    : lo >= (o.ace === 'high' ? 2 : 1) && top <= (o.ace === 'low' ? 13 : 14) && !(lo === 1 && top === 14));
+  const cardAt = (place, suit) => (place === 1 || place === 14 ? 'A' : C.RANKS[(place > 14 ? place - 13 : place) - 2]) + suit;
+  // Round the corner: where a run of these cards, in this order, starts (its lowest place), or null.
+  function runAt(list, o) {
+    const k = list.findIndex((c) => !isJoker(c));
+    if (k < 0 || list.length > 13) return null;
+    for (const p of spots(list[k], o)) {
+      const lo = p - k;
+      if (lo >= 1 && lo <= 13 && list.every((c, i) => isJoker(c) || spots(c, o).includes(lo + i))) return lo;
+    }
+    return null;
+  }
 
   // What a melded card counts towards a first meld in Kalooki: a Joker counts as the card it stands for.
-  const placePts = (place) => (place === 14 ? 11 : place >= 10 ? 10 : place);
+  const placePts = (place) => (place === 14 ? 11 : place > 14 ? placePts(place - 13) : place >= 10 ? 10 : place);
   function meldPts(m) {
     if (m.kind === 'set') return placePts(C.rv(m.rank + 'S')) * m.cards.length;
     return m.cards.reduce((t, _, i) => t + placePts(m.lo + i), 0);
@@ -53,7 +70,20 @@
     const out = [], nat = cards.filter((c) => !isJoker(c)), jok = cards.length - nat.length;
     if (cards.length < 3 || !nat.length) return out;
     const suit = nat[0][1];
-    if (nat.every((c) => c[1] === suit) && nat.filter((c) => c[0] === 'A').length <= 1) {
+    if (round(o) && nat.every((c) => c[1] === suit) && cards.length <= 13) {
+      // Round the corner: every card has one place in a window of this many starting at lo.
+      for (let lo = 1; lo <= 13; lo++) {
+        const list = new Array(cards.length).fill(null);
+        const ok = nat.every((c) => {
+          const i = spots(c, o).map((p) => p - lo).find((x) => x >= 0 && x < list.length);
+          if (i == null || list[i]) return false;
+          list[i] = c;
+          return true;
+        });
+        if (ok) out.push({ kind: 'run', suit, lo, cards: list.map((c) => c || JOKER) });
+      }
+      out.sort((a, b) => b.lo - a.lo);
+    } else if (nat.every((c) => c[1] === suit) && nat.filter((c) => c[0] === 'A').length <= 1) {
       const hasAce = nat.some((c) => c[0] === 'A');
       for (const acePlace of hasAce ? spots('A' + suit, o) : [0]) {
         const ps = nat.map((c) => (c[0] === 'A' ? acePlace : C.rv(c))).sort((a, b) => a - b);
@@ -96,8 +126,19 @@
     }
     if (cards.length !== 1) return null;
     const c = cards[0], top = m.lo + m.cards.length - 1;
-    const above = () => ({ how: 'layoff', meld: Object.assign({}, m, { cards: m.cards.concat(c) }) });
-    const below = () => ({ how: 'layoff', meld: Object.assign({}, m, { lo: m.lo - 1, cards: [c].concat(m.cards) }) });
+    // `end`: which end of the run the card went on (Kalooki may limit how many go on one end in a turn).
+    const above = () => ({ how: 'layoff', end: 'hi', meld: Object.assign({}, m, { cards: m.cards.concat(c) }) });
+    const below = () => ({ how: 'layoff', end: 'lo', meld: Object.assign({}, m, { lo: m.lo - 1, cards: [c].concat(m.cards) }) });
+    if (round(o)) {
+      if (!isJoker(c) && c[1] !== m.suit) return null;
+      if (runAt(m.cards.concat(c), o) != null) return above();
+      const lo = runAt([c].concat(m.cards), o);
+      if (lo != null) return { how: 'layoff', end: 'lo', meld: Object.assign({}, m, { lo, cards: [c].concat(m.cards) }) };
+      const i = isJoker(c) ? -1 : m.cards.findIndex((x, k) => isJoker(x) && spots(c, o).includes(m.lo + k));
+      if (i < 0) return null;
+      const list = m.cards.slice(); list[i] = c;
+      return { how: 'swap', meld: Object.assign({}, m, { cards: list }) };
+    }
     if (isJoker(c)) return inRange(m.lo, top + 1, o) ? above() : inRange(m.lo - 1, top, o) ? below() : null;
     if (c[1] !== m.suit) return null;
     for (const p of spots(c, o)) {
@@ -128,12 +169,12 @@
   const VARIANTS = {
     rummy: {
       name: 'Rummy', min: 2, max: 8, oneDeck: 6, // one deck deals to six at most; seven or eight need two
-      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false, jokers: false, decks: 1 },
-      aces: ['low', 'both'], targets: [50, 100, 150, 250],
+      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false, jokers: false, decks: 1, layoff: 'any', reshuffle: 'once' },
+      aces: ['low', 'both', 'round'], targets: [50, 100, 150, 250],
     },
     kalooki: {
       name: 'Kalooki', min: 2, max: 5,
-      base: { players: 4, limit: 150, open: 40, ace: 'high', double: true, ending: 'first', buying: false },
+      base: { players: 4, limit: 150, open: 40, ace: 'high', double: true, ending: 'first', buying: false, reshuffle: 'once', buyBack: false, twoEnds: false, call: false },
       aces: ['high', 'both'], limits: [100, 150, 300],
     },
   };
@@ -149,12 +190,16 @@
       o.players = Math.max(V.min, Math.min(V.max, Math.round(Number(o.players)) || V.base.players));
       if (!V.aces.includes(o.ace)) o.ace = V.base.ace;
       o.double = o.double !== false;
+      // Settings added later (7 December 2026). A game saved before them has none in its rules, and
+      // the rules below test for the new choice itself, so a missing one plays as it always did.
+      o.reshuffle = o.reshuffle === 'always' ? 'always' : 'once';
       if (kal) {
         o.limit = V.limits.includes(Number(o.limit)) ? Number(o.limit) : V.base.limit;
         o.open = Number(o.open) === 51 ? 51 : 40;
         if (!['first', 'last'].includes(o.ending)) o.ending = 'first';
         o.lastDiscard = true; o.scoring = 'penalty';
         o.buying = o.buying === true;
+        o.buyBack = o.buyBack === true; o.twoEnds = o.twoEnds === true; o.call = o.call === true;
       } else {
         o.jokers = o.jokers === true;
         // A game saved before there was a choice has no decks: it was one.
@@ -164,6 +209,7 @@
         o.target = V.targets.includes(Number(o.target)) ? Number(o.target) : V.base.target;
         if (!['winner', 'penalty'].includes(o.scoring)) o.scoring = 'winner';
         o.lastDiscard = o.lastDiscard === true;
+        o.layoff = o.layoff === 'melded' ? 'melded' : 'any';
         o.open = 0;
       }
       return o;
@@ -174,7 +220,7 @@
     function worth(c, o) {
       if (isJoker(c)) return 15;
       const r = C.rv(c);
-      if (r === 14) return kal ? 11 : o.ace === 'both' ? 15 : 1;
+      if (r === 14) return kal ? 11 : o.ace === 'both' || o.ace === 'round' ? 15 : 1;
       return r >= 10 ? 10 : r;
     }
     const handWorth = (hand, o) => hand.reduce((t, c) => t + worth(c, o), 0);
@@ -212,6 +258,7 @@
       s.down = s.names.map(() => false);  // has put cards on the table in an earlier turn of this hand
       s.reused = 0; s.handResult = null; s.auto = 0;
       s.discarder = null; s.buys = s.names.map(() => 0);
+      s.uncalled = s.names.map(() => false); // Kalooki, calling: ended their last turn on three cards or fewer without saying so
       s.phase = 'draw'; s.turn = after(s, s.dealer);
       clearTurn(s);
       log(s, `${handName(s)}: ${s.names[s.dealer]} Deals`);
@@ -227,21 +274,30 @@
       s.pass = false;  // the computer has given up on melding this turn
       s.bought = false; // Kalooki: the discard passed over at the start of this turn has been offered for buying
       s.buy = null;     // Kalooki: the offer in progress, { card, drawer, queue }
+      s.ends = {};      // Kalooki, two cards an end: cards laid off this turn on each end of each run ('3hi')
     }
     const snapshot = (s, seat) => { s.snap = clone({ hand: s.hands[seat], melds: s.melds, opened: s.opened[seat] }); s.dirty = false; };
 
     // Has this player made their first meld, counting what they have put down this turn?
     function isOpen(s, seat) {
+      // Rummy: open from the start, unless laying off waits for a meld of the player's own.
+      if (!kal) return s.opts.layoff !== 'melded' || s.melds.some((m) => m.by === seat);
       if (s.opened[seat]) return true;
       if (s.turn !== seat || s.phase !== 'play' || s.turnPts < s.opts.open) return false;
       // A card taken from the discard pile before a first meld has to be part of that meld.
       return !s.took || s.melds.slice(s.snap.melds.length).some((m) => m.cards.includes(s.took));
     }
 
+    // Kalooki, calling: a player who ended their last turn on three cards or fewer without saying so
+    // may not go out on this one.
+    const barred = (s, seat) => s.opts.call === true && !!s.uncalled && !!s.uncalled[seat];
+    const NOT_CALLED = 'You did not call your last cards, so you cannot go out this turn';
+
     // Why the turn cannot end on this discard yet, or null if it can.
     function blocked(s, seat, card) {
       const hand = s.hands[seat], o = s.opts;
       if (!hand.includes(card)) return 'You do not hold that card';
+      if (hand.length === 1 && barred(s, seat)) return NOT_CALLED;
       if (s.loose > 0) return 'The Joker you took has to go into a meld this turn';
       if (kal && !s.opened[seat]) {
         if (s.turnPts > 0 && s.turnPts < o.open) return `Your first melds must come to ${o.open} or more: these come to ${s.turnPts}`;
@@ -253,9 +309,11 @@
     }
 
     // When the stock is gone the discard pile, all but its top card, is shuffled to make a new
-    // one. That happens once a hand; the second time the stock runs out, the hand is over.
+    // one. That happens once a hand; the second time the stock runs out, the hand is over. Where
+    // the table reshuffles every time, it is remade as often as it runs out, up to RESHUFFLES times
+    // (so that a hand nobody can go out of still ends), and then the hand is over as before.
     function refill(s) {
-      if (s.reused >= 1 || s.discard.length < 2) return false;
+      if (s.reused >= (s.opts.reshuffle === 'always' ? RESHUFFLES : 1) || s.discard.length < 2) return false;
       const top = s.discard.pop();
       s.stock = C.shuffle(s.discard, s.rng);
       s.discard = [top];
@@ -350,6 +408,7 @@
         const m = a.kind ? ways.find((w) => w.kind === a.kind && (w.kind === 'set' || a.lo == null || w.lo === a.lo)) : ways[0];
         if (!m) throw new Error('Those cards do not make that meld');
         if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
+        if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
         s.hands[seat] = rest;
         m.by = seat; s.melds.push(m); s.dirty = true;
         s.loose = Math.max(0, s.loose - cards.filter(isJoker).length);
@@ -362,11 +421,15 @@
         const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
         if (!rest || !cards.length) throw new Error('You do not hold those cards');
         if (!m) throw new Error('There is no such meld');
-        if (!isOpen(s, seat)) throw new Error(`Lay down melds of your own worth ${o.open} or more first`);
+        if (!isOpen(s, seat)) throw new Error(kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
         const r = place(m, cards, o);
         if (!r) throw new Error(cards.length > 1 ? 'Those cards do not go there' : 'That card does not go there');
+        const end = r.end && o.twoEnds === true ? a.meld + r.end : null;
+        if (end && (s.ends || {})[end] >= 2) throw new Error('Two cards at most go on one end of a run in a turn');
         if (r.how === 'swap') rest.push(JOKER);
         if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
+        if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
+        if (end) { s.ends = s.ends || {}; s.ends[end] = (s.ends[end] || 0) + 1; }
         s.hands[seat] = rest;
         s.melds[a.meld] = r.meld; s.dirty = true;
         s.opened[seat] = true;
@@ -385,7 +448,7 @@
           s.hands[seat] = s.snap.hand.slice();
           s.melds = clone(s.snap.melds);
           s.opened[seat] = s.snap.opened;
-          s.turnPts = 0; s.loose = 0; s.dirty = false;
+          s.turnPts = 0; s.loose = 0; s.dirty = false; s.ends = {};
           log(s, `${name} Takes Their Cards Back`);
         } else if (kal && s.took && !s.opened[seat]) {
           // A discard taken for a first meld that did not come off goes back where it was.
@@ -406,6 +469,14 @@
         s.discard.push(card); s.discarder = seat;
         log(s, `${name} Discards the ${label(card)}`);
         if (!hand.length) return goOut(s, seat);
+        if (o.call === true) {
+          // Down to three cards or fewer: the player says so, or may not go out on their next turn.
+          if (s.uncalled) s.uncalled[seat] = false; else s.uncalled = s.names.map(() => false);
+          if (hand.length <= 3) {
+            if (a.call === true) log(s, `${name} Calls: ${hand.length === 1 ? 'One Card' : hand.length === 2 ? 'Two Cards' : 'Three Cards'} Left`);
+            else { s.uncalled[seat] = true; log(s, `${name} Did Not Call, and Cannot Go Out Next Turn`); }
+          }
+        }
         if (s.turnPts >= o.open) s.opened[seat] = true;
         if (s.dirty) s.down[seat] = true;
         s.turn = after(s, seat); s.phase = 'draw';
@@ -444,20 +515,32 @@
         log(s, `The Stock Has Run Out Again: ${lowest.map((i) => s.names[i]).join(' and ')} ${lowest.length > 1 ? 'Hold' : 'Holds'} the Least`);
       }
       gained.forEach((g, i) => { s.scores[i] += g; });
-      const out = [];
+      const out = [], back = [];
       let over = false;
       const best = (pick) => { const v = pick(...live.map((i) => s.scores[i])); return live.filter((i) => s.scores[i] === v); };
       if (kal) {
         const past = live.filter((i) => s.scores[i] > o.limit);
         if (past.length && o.ending === 'first') { over = true; s.winners = best(Math.min); }
         else if (past.length) {
-          const rest = live.filter((i) => !past.includes(i));
-          past.forEach((i) => { out.push(i); log(s, `${s.names[i]} Is Past ${o.limit} and Is Out`); });
-          if (rest.length <= 1) { over = true; s.winners = rest.length ? rest : best(Math.min); }
-          past.forEach((i) => { s.gone[i] = true; });
+          let rest = live.filter((i) => !past.includes(i));
+          // Buying back in: once each, a player past the limit comes back in on the highest score
+          // of those still within it (if anyone is).
+          if (o.buyBack === true && rest.length) {
+            const top = Math.max(...rest.map((i) => s.scores[i]));
+            s.boughtBack = s.boughtBack || s.names.map(() => false);
+            past.filter((i) => !s.boughtBack[i]).forEach((i) => {
+              s.boughtBack[i] = true; s.scores[i] = top; back.push(i);
+              log(s, `${s.names[i]} Is Past ${o.limit} and Buys Back In on ${top}`);
+            });
+          }
+          const gone = past.filter((i) => !back.includes(i));
+          rest = live.filter((i) => !gone.includes(i));
+          gone.forEach((i) => { out.push(i); log(s, `${s.names[i]} Is Past ${o.limit} and Is Out`); });
+          if (gone.length && rest.length <= 1) { over = true; s.winners = rest.length ? rest : best(Math.min); }
+          gone.forEach((i) => { s.gone[i] = true; });
         }
       } else if (live.some((i) => s.scores[i] >= o.target)) { over = true; s.winners = best(penalty ? Math.min : Math.max); }
-      s.handResult = { winner, clean: winner != null && !!clean, double, void: voided, lowest, left, gained, out, hands: s.hands.map((h) => h.slice()) };
+      s.handResult = { winner, clean: winner != null && !!clean, double, void: voided, lowest, left, gained, out, back, hands: s.hands.map((h) => h.slice()) };
       if (over) log(s, `${s.winners.map((i) => s.names[i]).join(' and ')} ${s.winners.length > 1 ? 'Win' : 'Wins'} the Game`);
       s.phase = over ? 'gameOver' : 'handOver';
       s.turn = null;
@@ -489,6 +572,8 @@
         buy: s.phase === 'buy' && s.buy ? { card: s.buy.card, drawer: s.buy.drawer } : null,
         mayBuy: mine && s.phase === 'buy' && s.turn === seat,
         buys: s.buys || null,
+        ends: playing && myTurn && s.ends ? s.ends : null,
+        barred: mine ? barred(s, seat) : false,
         log: s.log.slice(-40),
       };
     }
@@ -512,8 +597,9 @@
       for (const suit of C.SUITS) {
         const have = new Set();
         for (const c of nat) if (c[1] === suit) for (const p of spots(c, o)) have.add(p);
-        for (let lo = 1; lo <= 12; lo++) {
-          for (let top = lo; top <= 14 && have.has(top); top++) {
+        // (Round the corner a run may start at any card and go on 12 places past it.)
+        for (let lo = 1; lo <= (round(o) ? 13 : 12); lo++) {
+          for (let top = lo; top <= (round(o) ? 26 : 14) && have.has(top); top++) {
             if (top - lo >= 2 && inRange(lo, top, o)) {
               const cards = [];
               for (let p = lo; p <= top; p++) cards.push(cardAt(p, suit));
@@ -611,7 +697,8 @@
       const o = s.opts, hand = s.hands[seat];
       if (s.phase === 'buy') return { type: 'buy', take: wantsBuy(s, seat) };
       if (s.phase === 'draw') return { type: 'draw', from: wantsTop(s, seat) ? 'discard' : 'stock' };
-      const back = o.lastDiscard ? 1 : 0; // cards that must stay in the hand for the discard
+      // Cards that must stay in the hand for the discard (two, when it may not go out this turn).
+      const back = (o.lastDiscard ? 1 : 0) + (barred(s, seat) ? 1 : 0);
       if (!s.pass) {
         const open = isOpen(s, seat);
         const plan = bestMelds(hand, o, open ? 0 : o.open - s.turnPts);
@@ -626,14 +713,14 @@
           for (const c of order) {
             for (let i = 0; i < s.melds.length; i++) {
               const r = place(s.melds[i], [c], o);
-              if (!r) continue;
+              if (!r || (r.end && o.twoEnds === true && (s.ends || {})[i + r.end] >= 2)) continue;
               // Swapping for a Joker is only worth it if the Joker can go straight back down.
               const home = r.how === 'layoff' || s.melds.some((m, j) => place(j === i ? r.meld : m, [JOKER], o));
               if (home) return { type: 'layoff', cards: [c], meld: i };
             }
           }
           if (hand.includes(JOKER) && (s.loose > 0 || hand.length <= 3)) {
-            const i = s.melds.findIndex((m) => place(m, [JOKER], o));
+            const i = s.melds.findIndex((m, k) => { const r = place(m, [JOKER], o); return r && !(r.end && o.twoEnds === true && (s.ends || {})[k + r.end] >= 2); });
             if (i >= 0) return { type: 'layoff', cards: [JOKER], meld: i };
           }
         }
@@ -641,7 +728,7 @@
       const card = pickDiscard(s, seat);
       // Left unable to end the turn (a first meld that fell short, say): take it all back and just discard.
       if (blocked(s, seat, card)) return { type: 'undo', pass: true };
-      return { type: 'discard', card };
+      return o.call === true ? { type: 'discard', card, call: true } : { type: 'discard', card };
     }
 
     // What is played for someone who has run out of time: draw, and throw away the dearest card.

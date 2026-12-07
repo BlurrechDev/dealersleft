@@ -60,9 +60,10 @@ The rest, by game:
 - **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
   split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
 - **Solitaire:** any card in an empty column (S to M).
-- **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
+- [x] **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
-  most on one end of a run, calling at three cards (S to M each).
+  most on one end of a run, calling at three cards (S to M each). Built 7 December 2026, tested,
+  not yet live (entry below).
 - **Tripoley:** the sequence stake 7-8-9 or 6-7-8 (S); Nobody Swaps (S); the Rummoli layout
   (M, and a `/rummoli` page).
 - **Bridge:** Singapore, calling your own card to play alone (S); trumps led at any time (S);
@@ -366,6 +367,17 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
+- [x] **Rummy and Kalooki house rules, 7 December 2026** (from the house-rules review; tested, not
+      yet live). Rummy: Aces, Round the Corner (Q K A 2, K A 2 3; thirteen cards at most); Laying
+      Off, Only Once You Have Melded (a meld of your own down, earlier or the same turn). Rummy and
+      Kalooki: When the Stock Runs Out, Reshuffled Every Time (ten times at most in one hand, so a
+      hand always ends; then as the second time with Reshuffled Once). Kalooki, from Pagat's
+      Kalookie page: Going Past the Limit, Buy Back In Once (on the highest score still within the
+      limit; automatic, as there are no stakes; Pagat allows twice), Adding to a Run, Two at Most
+      on One End in a Turn, and Three Cards or Fewer, Must Be Called (the Discard button calls for
+      you; a discard made when the time runs out does not, and bars going out next turn). Every
+      default is as it was, the engine was checked move for move against the old one on 105 games,
+      and a game saved before the settings plays as before (`test/sim.js`).
 - [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock

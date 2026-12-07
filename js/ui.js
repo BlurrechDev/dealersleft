@@ -2686,7 +2686,8 @@
 
     // The middle of the table: the stock, the discard pile, and every meld that has been laid.
     const canDraw = myTurn && g.phase === 'draw';
-    const places = picked.length && g.open ? g.melds.map((m) => E.place(m, picked, o)) : [];
+    // (Where only two cards may go on one end of a run in a turn, an end that has had two is no place.)
+    const places = picked.length && g.open ? g.melds.map((m, i) => { const r = E.place(m, picked, o); return r && r.end && g.ends && g.ends[i + r.end] >= 2 ? null : r; }) : [];
     const targets = places.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
     const put = (i) => send({ type: 'layoff', cards: picked, meld: i });
     const take = () => send({ type: 'draw', from: 'discard' });
@@ -2694,7 +2695,7 @@
       out.felt.push(h('div', { class: 'rmid' + (n >= 7 ? ' crowd' : '') },
         h('div', { class: 'rrow' },
           h('button', { type: 'button', class: 'rstock' + (canDraw ? ' ok' : ''), disabled: !canDraw, 'aria-label': 'Draw From the Stock', onclick: () => send({ type: 'draw', from: 'stock' }) },
-            g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused ? 'Stock Gone' : 'To Be Shuffled')),
+            g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused && o.reshuffle !== 'always' ? 'Stock Gone' : 'To Be Shuffled')),
           h('button', { type: 'button', class: 'rtop' + (canDraw && g.top ? ' ok' : ''), disabled: !(canDraw && g.top), 'aria-label': 'Take the Top Discard', onclick: take },
             g.top ? cardEl(g.top, T.isNew('rtop' + g.handNo + ':' + g.pile + g.top) ? 'enter' : '') : h('div', { class: 'card slot' }), h('span', null, 'Discards'))),
         g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
@@ -2751,20 +2752,23 @@
         const first = kal && !g.opened[me];
         const short = first && g.turnPts > 0 && g.turnPts < o.open; // a first meld that has not reached its points
         const owes = first && !!g.took && !g.open;                  // the discard taken has not been melded yet
-        const place = (p, suit) => ct((p === 1 || p === 14 ? 'A' : C.RANKS[p - 2]) + suit);
+        const place = (p, suit) => ct((p === 1 || p === 14 ? 'A' : C.RANKS[(p > 14 ? p - 13 : p) - 2]) + suit); // (past 14: round the corner)
         const way = (m) => (m.kind === 'set' ? `a Set of ${rankName(m.rank)}s` : [place(m.lo, m.suit), ' to ', place(m.lo + m.cards.length - 1, m.suit)]);
         const ctl = ways.map((m, k) => button(ways.length > 1 ? ['Meld as ', way(m)] : `Meld ${plural(picked.length, 'Card')}`,
           () => send({ type: 'meld', cards: picked, kind: m.kind, lo: m.lo }), k ? '' : 'primary'));
         if (targets.length === 1 && !ways.length) {
           ctl.push(button(places[targets[0]].how === 'swap' ? 'Swap for the Joker' : ['Lay Off the ', ct(picked[0])], () => put(targets[0]), 'primary'));
         }
-        if (picked.length === 1) ctl.push(button(['Discard the ', ct(picked[0])], () => send({ type: 'discard', card: picked[0] }), targets.length ? '' : 'primary', short || owes || g.loose > 0));
+        // Kalooki, calling: down to three cards or fewer, the discard says so for the player.
+        const calls = o.call === true && g.hand.length >= 2 && g.hand.length <= 4;
+        if (picked.length === 1) ctl.push(button(['Discard the ', ct(picked[0]), calls ? ' and Call' : ''], () => send({ type: 'discard', card: picked[0], call: calls }), targets.length ? '' : 'primary', short || owes || g.loose > 0 || (g.barred && g.hand.length === 1)));
         if (!picked.length) ctl.push(button('Tap Cards to Choose Them', null, 'primary', true));
         else if (!ctl.length) ctl.push(button(picked.length === 2 ? 'Two Cards Are Not a Meld' : 'Not a Set or a Run', null, '', true));
         if (g.canUndo) ctl.push(button(g.dirty ? 'Take Cards Back' : ['Put the ', ct(g.took), ' Back'], () => send({ type: 'undo' })));
         out.controls = ctl;
         out.prompt = targets.length > 1 ? 'Tap a Meld on the Table to Add to It'
           : g.loose ? 'The Joker Must Go Into a Meld This Turn'
+            : g.barred ? 'You Did Not Call Your Last Cards: You Cannot Go Out This Turn'
             : short ? `Your First Melds Come to ${g.turnPts}: You Need ${o.open}`
               : owes ? ['Meld the ', ct(g.took), ` in a First Meld of ${o.open}, or Put It Back`]
                 : first && !g.open ? `Meld ${o.open} Points or More, or Discard` : 'Meld, Lay Off, or Discard';
@@ -2777,9 +2781,10 @@
       const won = done ? g.winners : [];
       out.panel = h('div', { class: 'panel' },
         h('h2', null, done ? 'Game Over' : `Hand ${g.handNo}`),
-        r.void ? h('p', null, 'The Stock Ran Out Twice: The Hand Is Void and Will Be Dealt Again') : null,
+        r.void ? h('p', null, o.reshuffle === 'always' ? 'The Stock Ran Out Too Often: The Hand Is Void and Will Be Dealt Again' : 'The Stock Ran Out Twice: The Hand Is Void and Will Be Dealt Again') : null,
         r.winner != null ? h('p', { class: r.clean ? 'gold' : '' }, `${T.name(r.winner)} Went Out${r.clean ? (kal ? ' in One Go: A Kalooki' : ' in One Go: Rummy') : ''}${r.double ? ', So the Hand Counts Double' : ''}`) : null,
-        r.lowest ? h('p', null, `The Stock Ran Out Twice: ${names(r.lowest)} Held the Least`) : null,
+        r.lowest ? h('p', null, `The Stock Ran Out ${o.reshuffle === 'always' ? 'Too Often' : 'Twice'}: ${names(r.lowest)} Held the Least`) : null,
+        r.back && r.back.length ? h('p', null, `${names(r.back)} Went Past ${o.limit} and ${r.back.length > 1 || r.back[0] === v.you ? 'Buy' : 'Buys'} Back In`) : null,
         r.out.length ? h('p', null, `${names(r.out)} Went Past ${o.limit} and ${r.out.length > 1 || r.out[0] === v.you ? 'Are' : 'Is'} Out`) : null,
         done ? h('p', null, `${names(won)} ${won.length > 1 || won[0] === v.you ? 'Win' : 'Wins'} ${low ? 'With the Fewest Points' : `With ${g.scores[won[0]]} Points`}`) : null,
         h('table', { class: 'scores rscores' }, rows.map((i) => h('tr', { class: won.includes(i) ? 'win' : '' },

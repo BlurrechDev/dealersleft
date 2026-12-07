@@ -486,6 +486,21 @@ share a set, and a card taken from the discard pile may be discarded the same tu
 player already held one just like it. With Jokers on there are still two. A game saved before Decks
 was a setting has none, and is one deck.
 
+House rules added on 7 December 2026 (tested, not yet live), each off by default:
+
+- **Aces: Round the Corner (Q K A 2).** A run may go on past the ace to the 2: Q K A 2 3 and K A 2
+  are runs, and a King can go below a low ace (K A 2 3). A run still holds each rank once, so
+  thirteen cards at most. An ace left in the hand counts 15, as where aces can be high.
+- **Laying Off: Only Once You Have Melded.** Cards may be added to the melds on the table only by a
+  player with a meld of their own down, laid earlier in the hand or earlier in the same turn (a meld
+  taken back does not count).
+- **When the Stock Runs Out: Reshuffled Every Time.** The discard pile, all but its top card, is
+  shuffled to make a new stock as often as the stock runs out. So that a hand nobody can go out of
+  still ends, the eleventh time it runs out in one hand ends the hand as the second time does with
+  Reshuffled Once (Rummy: the lowest hand wins it).
+
+A game saved before these settings has none of them in its rules, and plays as it always did.
+
 ### Kalooki
 
 British Kalooki ("Kalookie" on Pagat). Two to five players, two packs and two Jokers, 13 cards each.
@@ -513,8 +528,24 @@ top discard, the others are offered that discard in turn (only those who could m
 off are asked). Whoever buys it takes the top card of the stock with it as a penalty, and the
 drawer then draws as they meant to.
 
-Left out for now: stakes and buying back in, the rule that only two cards may be added to one
-end of a run in a turn, and having to call when down to three cards or fewer.
+House rules added on 7 December 2026 (tested, not yet live), each off by default, from Pagat's
+Kalookie page:
+
+- **Going Past the Limit: Buy Back In Once** (offered when the game ends When One Player Is Left).
+  The first time a player goes past the limit they come straight back in, on the highest score of
+  the players still within it; the second time they are out. There are no stakes here, so it is not
+  a choice: everyone buys back in once (Pagat allows twice, for a stake).
+- **Adding to a Run: Two at Most on One End in a Turn.** In one turn no more than two cards may go
+  on the same end of a run, anyone's; the other end is counted apart, and swapping a card for a
+  Joker is not adding one. Cards taken back are taken off the count.
+- **Three Cards or Fewer: Must Be Called.** A player who ends their turn with one, two or three
+  cards must say so. The Discard button does it for you ("Discard the 9♦ and Call") and the
+  computer always calls, so in practice it is missed only when a turn's time runs out and the
+  discard is made for the player: they then may not go out on their next turn, as Pagat has it.
+- **When the Stock Runs Out: Reshuffled Every Time**, as in Rummy above; the eleventh time in one
+  hand voids the hand.
+
+A game saved before these settings plays as it always did. Left out for now: stakes.
 
 ### Gin Rummy
 
