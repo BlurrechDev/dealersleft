@@ -342,7 +342,7 @@ A reminder of all this is in the table's menu under How to Play.
 
 ### Shed
 
-Get rid of every card; the last player left holding any is the Shed. Two to five players.
+Get rid of every card; the last player left holding any is the Shed. Two to eight players.
 
 - **The cards.** Everyone has three face-down cards, three face-up cards on top of them, and a
   hand of three, topped up from the stock after each turn while it lasts.
@@ -370,6 +370,16 @@ Get rid of every card; the last player left holding any is the Shed. Two to five
 - Before play everyone may swap cards between hand and face-up cards. The dealer's left starts.
 - Stuck on your face-up cards, you take up the pile and the face-up cards you tried.
 
+**Decks** is One or Two, and is not part of either preset. One deck deals nine cards each to five
+players at most, so six to eight play with two decks shuffled together: choosing six or more
+players turns Decks to Two by itself, and One cannot be chosen until there are fewer again. Going
+back down to five or fewer turns it back to One, unless the player chose Decks themselves, when it
+goes back to what they chose (kept with the rules as `decksChosen`; the rule is `deckChoice` in
+`engine/room.js`). A smaller table may choose Two for a longer game. With two decks there are
+eight of every rank and every card twice: two of the same card can be played together, four of a
+kind is any four of one rank in a row on the pile, and of two of the same card on the table the one
+tapped is the one played. A game saved before Decks was a setting has none, and is one deck.
+
 **Standard** is the game as it is most often written up online (Wikipedia and Pagat agree on it):
 none of the 3, 7, 8 and Jack rules, the lowest card starts (a 3 showing face up, failing that a 3
 in a hand, then 4s and so on), you may pick the pile up even when you could play, and stuck on
@@ -387,8 +397,8 @@ remaining turn at once and goes straight to the result.
 
 ### Rummy
 
-Two to six players, one pack. Two players are dealt 10 cards each, three or four are dealt 7,
-five or six are dealt 6. This is basic Rummy as Pagat writes it up.
+Two to eight players. Two players are dealt 10 cards each, three or four are dealt 7, five or
+more are dealt 6. This is basic Rummy as Pagat writes it up.
 
 - **A turn.** Take one card, from the face-down stock or the top of the discard pile. Lay down
   any melds you can. Discard one card.
@@ -406,8 +416,15 @@ five or six are dealt 6. This is basic Rummy as Pagat writes it up.
   counts their own cards against them and the lowest score wins when someone reaches the target.
 
 Settings: the target, the scoring, aces, the rummy bonus, whether you may go out by melding
-your last card or only by discarding it, and **Jokers**: two wild Jokers added to the pack, each
-standing for any card in a meld and counting 15 if left in the hand.
+your last card or only by discarding it, **Jokers**: two wild Jokers added to the pack, each
+standing for any card in a meld and counting 15 if left in the hand, and **Decks**: One or Two.
+One deck serves up to six players; seven or eight play with two shuffled together, and Decks turns
+to Two by itself and back to One as the player count goes up and down, as in Shed (unless the
+player chose Decks themselves). A smaller table may choose Two for a longer stock. With two decks
+every card is there twice: a set is still three or four cards of different suits, so the two never
+share a set, and a card taken from the discard pile may be discarded the same turn only if the
+player already held one just like it. With Jokers on there are still two. A game saved before Decks
+was a setting has none, and is one deck.
 
 ### Kalooki
 

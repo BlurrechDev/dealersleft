@@ -17,9 +17,11 @@
   const suitOf = (card) => card[1];
   const label = (card) => (RANK_NAME[card[0]] || card[0]) + SYM[card[1]];
 
-  function deck() {
+  // One pack, or several shuffled together (Shed and Rummy for a crowd, Kalooki). Two of the same
+  // card are the same string: the games count them, as a hand can hold both.
+  function deck(packs) {
     const d = [];
-    for (const s of SUITS) for (const r of RANKS) d.push(r + s);
+    for (let k = 0; k < (packs || 1); k++) for (const s of SUITS) for (const r of RANKS) d.push(r + s);
     return d;
   }
 

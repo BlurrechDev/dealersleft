@@ -90,7 +90,9 @@
         hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
     ],
     rummy: [
-      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or six are dealt 6.' },
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or more are dealt 6.' },
+      { key: 'decks', label: 'Decks', choices: [[1, 'One'], [2, 'Two']],
+        hint: 'Seven or eight players need two decks shuffled together, and Decks turns to Two by itself; a smaller table can choose two for a longer stock. A set is still three or four cards of different suits, so two of the same card never go in one set.' },
       { key: 'target', label: 'Play To', choices: [[50, '50'], [100, '100'], [150, '150'], [250, '250']] },
       { key: 'scoring', label: 'Scoring', choices: [['winner', 'The Winner Scores the Others\u2019 Cards'], ['penalty', 'Everyone Counts Their Own Cards']],
         hint: 'Face cards count 10, aces 1 and the rest their number. Either the winner of a hand scores what everyone else is left holding and the first to the target wins, or what you are left holding counts against you, the game ends when someone reaches the target, and the lowest score wins.' },
@@ -112,7 +114,9 @@
     shed: [
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
         hint: 'Always: a 2 goes on anything and anything follows it, a 10 burns the pile, and four of a kind burns the pile. Standard is the game as most often written up online.' },
-      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills.' },
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']], hint: 'The computer takes any seat nobody fills.' },
+      { key: 'decks', label: 'Decks', choices: [[1, 'One'], [2, 'Two']],
+        hint: 'Six or more players need two decks shuffled together, and Decks turns to Two by itself; a smaller table can choose two for a longer game. Four of a kind is still four, and any four of the same rank in a row burn the pile.' },
       { key: 'three', label: 'Threes', choices: [['power', 'Copy the Card Beneath and What It Does'], ['value', 'Copy the Card Beneath Only'], ['none', 'Ordinary']] },
       { key: 'seven', label: 'Sevens', choices: [[true, 'Next Player Goes 7 or Lower'], [false, 'Ordinary']] },
       { key: 'eight', label: 'Eights', choices: [[true, 'Next Player Misses a Go'], [false, 'Ordinary']] },
@@ -192,7 +196,8 @@
     opts: Object.fromEntries(Object.keys(GAMES).map((id) => {
       const mine = Object.assign({}, saved[id]), preset = GAMES[id].PRESETS && GAMES[id].PRESETS[mine.style];
       if (id === 'tripoley' && mine.spare === 'auction') mine.spare = 'bid'; // the sale is no longer offered: the open bidding is
-      return [id, Object.assign({}, GAMES[id].defaults, mine, preset || null)];
+      // Decks as the player count needs them (rules saved before Decks was a setting have none).
+      return [id, CT.room.deckChoice(id, Object.assign({}, GAMES[id].defaults, mine, preset || null), 'players')];
     })),
     bots: store.get('bots', 4),
     quick: store.get('quick', false),
@@ -212,7 +217,8 @@
   // Apply one changed field, keeping the preset name honest: a preset sets its rules, and a
   // hand-edited rule either lands on a preset again or becomes "Custom".
   function applyOption(gameId, opts, key, value) {
-    const next = Object.assign({}, opts, { [key]: value });
+    // Decks follow the player count where a game has a choice of them (CT.room.deckChoice).
+    const next = CT.room.deckChoice(gameId, Object.assign({}, opts, { [key]: value }), key);
     const presets = GAMES[gameId].PRESETS;
     // Three-player Hearts has no passing across: the pattern chosen becomes the same one without it.
     const fit = (o) => { if (gameId === 'hearts' && o.players === 3 && CT.hearts.THREE_PASS[o.passMode]) o.passMode = CT.hearts.THREE_PASS[o.passMode]; return o; };
@@ -258,11 +264,12 @@
     return GAMES[gameId].name;
   }
 
-  function field(f, value, onChange, disabled) {
+  // `off`: choices not on offer just now (One deck for more players than one deck deals to).
+  function field(f, value, onChange, disabled, off) {
     // Every choice is a row of our own buttons: no browser dropdowns.
     const tight = f.choices.every((c) => String(c[1]).length <= 2);
     const control = h('div', { class: 'seg' + (tight ? ' tight' : ''), role: 'group', 'aria-label': f.label }, f.choices.map(([v, text]) =>
-      h('button', { type: 'button', class: v === value ? 'on' : '', disabled, 'aria-pressed': String(v === value), onclick: () => onChange(v) }, rich(text))));
+      h('button', { type: 'button', class: v === value ? 'on' : off && off.includes(v) ? 'off' : '', disabled: disabled || (!!off && off.includes(v)), 'aria-pressed': String(v === value), onclick: () => onChange(v) }, rich(text))));
     return h('div', { class: 'field' }, h('span', { class: 'flabel' }, f.label), control, f.hint ? h('p', { class: 'hint' }, f.hint) : null);
   }
 
@@ -270,13 +277,15 @@
   function optionsPanel(gameId, opts, onChange, disabled, shared) {
     const fields = fieldsFor(gameId, opts).map((f) => (shared && f.shared ? Object.assign({}, f, { choices: f.shared, hint: f.sharedHint || f.hint }) : f));
     const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
-    if (!fields[0].preset) return h('div', { class: 'options' }, fields.map((f) => field(f, opts[f.key], set(f.key), disabled)));
+    const G = GAMES[gameId], need = G.decksFor ? G.decksFor(G.normalise(opts).players) : 1;
+    const one = (f) => field(f, opts[f.key], set(f.key), disabled, f.key === 'decks' && need > 1 ? [1] : null);
+    if (!fields[0].preset) return h('div', { class: 'options' }, fields.map(one));
     const custom = opts.style === 'custom';
     return h('div', { class: 'options' },
       field(fields[0], opts.style, set('style'), disabled),
       h('details', { class: 'custom', open: custom || app.ui.customOpen, ontoggle: (e) => { app.ui.customOpen = e.target.open; } },
         h('summary', null, custom ? 'Custom Rules' : 'Customise the Rules'),
-        fields.slice(1).map((f) => field(f, opts[f.key], set(f.key), disabled))));
+        fields.slice(1).map(one)));
   }
 
   // ---------- results ----------

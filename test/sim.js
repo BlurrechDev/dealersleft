@@ -1913,6 +1913,190 @@ function run(game, s, check) {
   console.log('kalooki  ok  Jokers and swapping them; the first meld of 40; taking cards back; penalties, the limit and the void hand');
 }
 
+// ---------- two decks (Shed and Rummy) ----------
+{
+  const S = shed, R = rummy, K = kalooki;
+  const { deckChoice } = require('../engine/room.js');
+  const count = (list, c) => list.filter((x) => x === c).length;
+
+  // How many decks: enough for the players, or two by choice; a game saved before has none, and is one.
+  assert.deepStrictEqual([4, 5, 6, 8].map((n) => S.normalise({ players: n }).decks), [1, 1, 2, 2], 'Shed: six or more need two');
+  assert.deepStrictEqual([6, 7, 8].map((n) => R.normalise({ players: n }).decks), [1, 2, 2], 'Rummy: seven or more need two');
+  assert.strictEqual(S.normalise({ players: 3, decks: 2 }).decks, 2, 'two by choice');
+  assert.strictEqual(S.normalise({ players: 7, decks: 1 }).decks, 2, 'one cannot deal to seven');
+  assert.strictEqual(S.normalise({ style: 'house', players: 4 }).decks, 1, 'old rules: one deck');
+  assert.strictEqual(R.normalise({ players: 4 }).decks, 1);
+  assert.strictEqual(S.normalise({ players: 9 }).players, 8, 'eight at most');
+  assert.strictEqual(R.normalise({ players: 12 }).players, 8);
+  assert.strictEqual(K.normalise({}).decks, undefined, 'Kalooki has no choice: always two');
+  assert.strictEqual(S.normalise({ decksChosen: 2 }).decksChosen, 2, 'the player’s own choice is kept with the rules');
+  assert.strictEqual(S.normalise({ decksChosen: 'x' }).decksChosen, undefined);
+  assert.strictEqual(S.decksFor(5), 1); assert.strictEqual(R.decksFor(7), 2); assert.strictEqual(K.decksFor, null);
+  // The setting on the new-game page: two by itself when the players need it, back to one when
+  // they do not, unless the player chose the decks themselves.
+  const page = (id, steps) => {
+    let o = Object.assign({}, (id === 'shed' ? S : R).defaults);
+    return steps.map(([key, value]) => { o = deckChoice(id, Object.assign({}, o, { [key]: value }), key); return `${o.players}/${o.decks}`; });
+  };
+  assert.deepStrictEqual(page('shed', [['players', 7], ['players', 3], ['decks', 2], ['players', 8], ['players', 2], ['decks', 1], ['players', 6], ['decks', 1], ['players', 4]]),
+    ['7/2', '3/1', '3/2', '8/2', '2/2', '2/1', '6/2', '6/2', '4/1'], 'Shed: auto, back, chosen Two kept, chosen One restored, One refused at six');
+  assert.deepStrictEqual(page('rummy', [['players', 6], ['players', 7], ['players', 6], ['decks', 2], ['players', 8], ['players', 5]]),
+    ['6/1', '7/2', '6/1', '6/2', '8/2', '5/2'], 'Rummy: the same at seven');
+  assert.deepStrictEqual(page('shed', [['three', 'none'], ['players', 6]]), ['4/1', '6/2'], 'other settings leave the decks alone');
+  assert.deepStrictEqual(deckChoice('hearts', { players: 4 }, 'players'), { players: 4 }, 'a game with no choice of decks is untouched');
+  assert.deepStrictEqual(deckChoice('kalooki', { players: 5 }, 'players'), { players: 5 });
+
+  // ---- Shed with two decks ----
+  const table = (opts, hand, pile, n) => {
+    const s = S.create(Object.assign({ players: n || 3, decks: 2, swap: false, challenge: false }, opts), names(n || 3), C.seeded(11));
+    s.turn = 0; s.dir = 1; s.pile = pile.slice(); s.stock = [];
+    s.hands = s.names.map((_, i) => (i === 0 ? hand.slice() : ['4C', '5C', '6C'].map((c) => c[0] + 'CDHS'[i])));
+    s.up = s.names.map(() => []); s.down = s.names.map(() => ['9C']);
+    s.laid = s.up.map((u) => u.slice()); s.under = s.down.map((d) => d.slice());
+    return s;
+  };
+  const play = (s, cards, at) => S.act(s, s.turn, Object.assign({ type: 'play', cards }, at ? { at } : null));
+  let s = S.create({ players: 8 }, names(8), C.seeded(4));
+  assert.strictEqual(s.opts.decks, 2);
+  const all = s.hands.concat(s.up, s.down, [s.stock]).flat();
+  assert.strictEqual(all.length, 104, 'eight players: nine each from 104 cards, 32 left in the stock');
+  assert(C.deck().every((c) => count(all, c) === 2), 'every card twice');
+  // Two of the same card go together, and must both be held.
+  s = table({}, ['7H', '7H', 'KD'], ['4C']);
+  play(s, ['7H', '7H']); assert.deepStrictEqual([s.hands[0], s.pile.slice(-2)], [['KD'], ['7H', '7H']]);
+  s = table({}, ['7H', 'KD'], ['4C']);
+  assert.throws(() => play(s, ['7H', '7H']), /do not hold/, 'one 7♥ cannot be played twice');
+  // Four of a kind is any four of a rank in a row, the same card twice included; and with eight of a rank, more.
+  s = table({}, ['9H', '9H', 'KD'], ['4C', '9C', '9C']);
+  play(s, ['9H', '9H']); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'four 9s burn, two of them the same card');
+  s = table({}, ['5S', '5S', '5H', '5H', '5D', 'KD'], ['4C']);
+  play(s, ['5S', '5S', '5H', '5H', '5D']); assert.deepStrictEqual([s.pile.length, s.hands[0]], [0, ['KD']], 'five of a rank at once burn too');
+  s = table({}, ['8S', '8S', 'KD'], ['4C'], 5);
+  play(s, ['8S', '8S']); assert.strictEqual(s.turn, 3, 'two 8s, the same card twice, still miss two goes');
+  // Of two of the same face-up card, the one tapped is the one played; the other keeps its place.
+  s = table({}, [], ['4C']); s.up[0] = ['5S', '9H', '5S']; s.laid[0] = ['5S', '9H', '5S'];
+  play(s, ['5S'], [2]);
+  assert.deepStrictEqual([s.up[0], S.view(s, 0).upAt[0]], [['5S', '9H'], [0, 1]], 'the right-hand 5♠ went');
+  s = table({}, [], ['4C']); s.up[0] = ['5S', '9H', '5S']; s.laid[0] = ['5S', '9H', '5S'];
+  play(s, ['5S']);
+  assert.deepStrictEqual(S.view(s, 0).upAt[0], [1, 2], 'without saying which, the first');
+  s = table({}, [], ['4C']); s.up[0] = ['5S', '9H', '5S']; s.laid[0] = ['5S', '9H', '5S'];
+  play(s, ['5S'], [1]);
+  assert.deepStrictEqual(S.view(s, 0).upAt[0], [1, 2], 'a place that does not hold the card is not believed');
+  s = table({}, [], ['4C']); s.up[0] = ['5S', '9H', '5S']; s.laid[0] = ['5S', '9H', '5S'];
+  play(s, ['5S', '5S']); assert.deepStrictEqual(S.view(s, 0).upAt[0], [1], 'both');
+  s = table({}, [], ['KC']); s.up[0] = ['5S', '5S', '6S']; s.laid[0] = s.up[0].slice();
+  S.act(s, 0, { type: 'pickup', cards: ['5S'], at: [1] });
+  assert.deepStrictEqual([s.hands[0].sort(), S.view(s, 0).upAt[0]], [['5S', 'KC'], [0, 2]], 'stuck: the 5♠ tried is the one tapped');
+  // Face-down: the place turned over is the one that empties.
+  s = table({}, [], ['2C']); s.down[0] = ['5S', '5S', 'AS']; s.under[0] = s.down[0].slice();
+  S.act(s, 0, { type: 'flip', i: 0 });
+  assert.deepStrictEqual(S.view(s, 0).downAt[0], [1, 2], 'the first 5♠ turned over, the second keeps its place');
+  s = table({}, [], ['2C']); s.down[0] = ['5S', '5S', 'AS']; s.under[0] = s.down[0].slice();
+  S.act(s, 0, { type: 'flip', i: 1 });
+  assert.deepStrictEqual(S.view(s, 0).downAt[0], [0, 2]);
+  // A game saved before places were marked: the played cards are still in them, and with one deck it reads as before.
+  s = table({ decks: 1 }, [], ['4C']); s.up[0] = ['5S', '6S', '7S']; s.laid[0] = ['5S', '6S', '7S'];
+  s.up[0] = ['7S']; // as an old save leaves it: played cards gone from up, still in laid
+  assert.deepStrictEqual(S.view(s, 0).upAt[0], [2]);
+  // Before play: three face-up cards set at once from six that hold a card twice; and a swap by place.
+  s = S.create({ players: 3, decks: 2 }, names(3), C.seeded(9));
+  s.hands[0] = ['TS', 'TS', '2C']; s.up[0] = ['3C', '4C', 'TS'];
+  S.act(s, 0, { type: 'ready', up: ['TS', 'TS', 'TS'] });
+  assert.deepStrictEqual([s.up[0], s.hands[0].sort()], [['TS', 'TS', 'TS'], ['2C', '3C', '4C']], 'three of the same card face up');
+  s = S.create({ players: 3, decks: 2 }, names(3), C.seeded(9));
+  s.hands[1] = ['TS', '2C', '3C']; s.up[1] = ['TS', '4C', 'TS'];
+  assert.throws(() => S.act(s, 1, { type: 'ready', up: ['2C', '2C', '3C'] }), /three of your cards/, 'a card held once cannot be chosen twice');
+  S.act(s, 1, { type: 'swap', hand: '2C', up: 'TS', upAt: 2 });
+  assert.deepStrictEqual([s.up[1], s.hands[1]], [['TS', '4C', '2C'], ['TS', 'TS', '3C']], 'the face-up card tapped is the one swapped');
+
+  // Whole games, two to eight players, one deck or two: no card made or lost, the places on the
+  // table always one card each, and everyone but the Shed gets out.
+  let games = 0, turns = 0;
+  for (let seed = 1; seed <= 140; seed++) {
+    const n = 2 + (seed % 7), opts = { players: n, decks: seed % 3 ? 2 : 1 };
+    if (seed % 4 === 0) Object.assign(opts, { style: 'standard' });
+    s = S.create(opts, names(n), C.seeded(500 + seed));
+    const total = 52 * s.opts.decks;
+    assert.strictEqual(s.opts.decks, n > 5 || opts.decks === 2 ? 2 : 1);
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 30000, 'the game ends');
+      const held = s.hands.concat(s.up, s.down).reduce((a, x) => a + x.length, 0);
+      assert.strictEqual(held + s.stock.length + s.pile.length + s.burnt, total, 'every card is somewhere');
+      const pend = S.pending(s);
+      if (!pend.length) { S.timeUp(s); continue; }
+      const seat = pend[0];
+      S.act(s, seat, S.bot(s, seat));
+      const v = S.view(s, seat);
+      for (const [cards, at] of [[s.up, v.upAt], [s.down, v.downAt]]) {
+        cards.forEach((c, i) => assert(at[i].length === c.length && at[i].every((k) => k >= 0) && new Set(at[i]).size === at[i].length, 'each card on the table in a place of its own'));
+      }
+      turns++;
+    }
+    assert.strictEqual(s.out.length, n - 1);
+    games++;
+  }
+  console.log(`twodecks ok  Shed: ${games} games of two to eight with one deck or two, ${turns} turns; the same card twice, played together, burning, and keeping its place on the table`);
+
+  // ---- Rummy with two decks ----
+  s = R.create({ players: 8 }, names(8), C.seeded(3));
+  assert.deepStrictEqual([s.opts.decks, s.hands.map((x) => x.length)], [2, [6, 6, 6, 6, 6, 6, 6, 6]], 'eight players, six cards each');
+  assert.strictEqual(s.hands.flat().length + s.stock.length + s.discard.length, 104);
+  s = R.create({ players: 3, decks: 2, jokers: true }, names(3), C.seeded(3));
+  assert.strictEqual(s.hands.flat().length + s.stock.length + s.discard.length, 106, 'two decks and two Jokers');
+  // The card just taken may go straight back only if the player held one just like it.
+  const turn = (hand, top) => {
+    const t = R.create({ players: 3, decks: 2 }, names(3), C.seeded(5));
+    t.turn = 0; t.hands[0] = hand.slice(); t.discard = [top]; t.phase = 'draw';
+    R.act(t, 0, { type: 'draw', from: 'discard' });
+    return t;
+  };
+  let t = turn(['7H', '2C', 'KD'], '7H');
+  R.act(t, 0, { type: 'discard', card: '7H' });
+  assert.deepStrictEqual([t.discard.slice(-1), count(t.hands[0], '7H')], [['7H'], 1], 'one 7♥ back, the other kept');
+  t = turn(['2C', 'KD', '4S'], '7H');
+  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/);
+  // Two of the same card never make a set, but can each be in a run; and laying off counts them.
+  assert.deepStrictEqual(R.shapes(['7H', '7H', '7S'], R.normalise({ decks: 2 })), [], 'not a set');
+  t = turn(['5H', '6H', '7H', '6H', '8H', '9C'], '4C');
+  R.act(t, 0, { type: 'meld', cards: ['5H', '6H', '7H'] });
+  R.act(t, 0, { type: 'layoff', cards: ['8H'], meld: 0 });
+  assert.throws(() => R.act(t, 0, { type: 'layoff', cards: ['6H', '6H'], meld: 0 }), /do not hold|do not go/, 'the 6♥ held once is not two');
+  assert.deepStrictEqual(t.hands[0].sort(), ['4C', '6H', '9C']);
+
+  let rg = 0, rh = 0;
+  for (let seed = 1; seed <= 36; seed++) {
+    const n = 2 + (seed % 7);
+    s = R.create({ players: n, decks: seed % 2 ? 2 : 1, jokers: seed % 3 === 0, scoring: seed % 4 ? 'winner' : 'penalty', target: 50 }, names(n), C.seeded(900 + seed));
+    const total = 52 * s.opts.decks + (s.opts.jokers ? 2 : 0);
+    let hand = 0;
+    run(R, s, (st) => {
+      if (st.phase === 'draw' || st.phase === 'play') {
+        assert.strictEqual(st.hands.flat().length + st.stock.length + st.discard.length + st.melds.reduce((a, m) => a + m.cards.length, 0), total, 'every card is somewhere');
+      }
+      if (st.handNo !== hand) { hand = st.handNo; rh++; }
+    });
+    rg++;
+  }
+  console.log(`twodecks ok  Rummy: ${rg} games of two to eight with one deck or two, ${rh} hands; the card just taken, sets of different suits, laying off a card held once`);
+  // A game saved before Decks was a setting: its rules have none, and it plays on as one deck,
+  // Rummy's next hands included; through the table, as a server restart brings it back, too.
+  for (const G of [S, R]) {
+    const st = G.create({ players: 4 }, names(4), C.seeded(77));
+    for (let k = 0; k < 6 && G.pending(st).length; k++) G.act(st, G.pending(st)[0], G.bot(st, G.pending(st)[0]));
+    delete st.opts.decks;
+    const old = JSON.parse(JSON.stringify(Object.assign({}, st, { rng: undefined })));
+    old.rng = C.seeded(78);
+    let hands = 0;
+    run(G, old, (x) => { if (x.phase === 'handOver') hands++; if (G === R && x.phase === 'draw') assert(x.hands.flat().length + x.stock.length + x.discard.length + x.melds.reduce((a, m) => a + m.cards.length, 0) === 52, 'one deck, hand after hand'); });
+    assert.strictEqual(G.normalise(old.opts).decks, 1);
+    const room = Room.restore({ v: 1, code: 'OLD' + G.id, gameId: G.id, options: { players: 4 }, seats: names(4).map((name) => ({ kind: 'bot', name })), members: [], state: JSON.parse(JSON.stringify(Object.assign({}, st, { rng: undefined }))) }, { grace: 0 });
+    assert(room && room.viewFor('nobody').options.decks === 1, 'a table restored from before shows one deck');
+    room.close && room.close();
+  }
+  console.log('twodecks ok  the Decks setting follows the player count unless the player chose it, and saved games without it are one deck');
+}
+
 // ---------- blackjack ----------
 {
   const B = blackjack;

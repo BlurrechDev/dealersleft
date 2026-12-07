@@ -80,6 +80,7 @@ input[type=text] {
 .seg button.on { background: var(--gold); border-color: var(--gold); color: #1d1608; font-weight: 600; }
 .seg button.on span { color: inherit; }
 .seg button:disabled { cursor: default; }
+.seg button.off { opacity: .4; } /* not on offer just now: One deck for more players than one deck deals to */
 
 /* ---------- home and lobby ---------- */
 
@@ -801,6 +802,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sneed.bad { background: var(--red); color: #2a0b08; }
 .stook { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 3px; padding: 2px 6px; border-radius: 8px; background: rgba(0, 0, 0, .3); font-size: 10.5px; color: var(--muted); white-space: nowrap; --mw: 22px; }
 .stook .card { box-shadow: 0 0 0 2px var(--red); }
+.plate.took { z-index: 4; } /* what was tried stays readable over a seat just below (seats stacked at the side of a big table) */
 /* A word under each card in the hand that does something. */
 .hand.noted { padding-bottom: 3px; min-height: 0; }
 .cnotes { position: relative; margin: 1px auto 0; height: 22px; }
@@ -963,6 +965,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 
 /* Rummy and Kalooki: the stock and discards in the middle, with every meld laid out beneath them. */
 .rmid { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 2; width: min(80%, 600px); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* Seven or eight (two decks): the seats either side of the top and bottom come further in, so the melds keep between them. */
+@media (min-width: 640px) { .rmid.crowd { width: min(48%, 600px); } }
 .rrow { display: flex; align-items: flex-end; justify-content: center; gap: 16px; }
 .rstock, .rtop { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rstock .card, .rtop .card { --w: var(--tw); }
