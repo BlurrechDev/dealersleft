@@ -110,11 +110,11 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 /* Under a finger a tile lights once the finger has rested on it a tenth of a second. A finger that is
    starting a scroll has moved on by then (the browser lets go of :active as the page moves), so a
    tile never flashes as the list scrolls past. It goes out at once when the finger lifts. */
-@media (hover: none) {
-  .gamecard:active { border-color: var(--gold); background: #153d2f; transition: background-color 0s .1s, border-color 0s .1s; }
-  .tip:active { border-color: var(--gold); transition: border-color 0s .1s; }
-  .rsort:active { color: var(--gold); border-color: var(--gold); transition: color 0s .1s, border-color 0s .1s; }
-}
+/* On a touch screen these light only once a tap is confirmed (see pressed in js/app.js), never as a
+   finger starts a scroll: a tile then waits a moment before it opens, so the light is seen. */
+.gamecard.pressed { border-color: var(--gold); background: #153d2f; }
+.tip.pressed { border-color: var(--gold); }
+.rsort.pressed { color: var(--gold); border-color: var(--gold); }
 .gamecard .logo { margin-bottom: 8px; }
 /* Shed: a hand of exactly three, fanned */
 .gamecard.g-shed .l1, .gamecard.g-kalooki .l1 { left: 0; transform: rotate(-15deg); }
@@ -172,10 +172,24 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .guide .cta { display: block; margin: 18px 0; }
 .guide .cta a { display: inline-flex; align-items: center; text-decoration: none; }
 .guide a { color: var(--gold); }
+.guide h3 { font-size: 17px; margin: 16px 0 6px; }
+.guide ul:not(.glist) { margin: 0 0 10px; padding-left: 20px; line-height: 1.5; }
+.guide ol.glist { list-style: decimal; padding-left: 24px; }
 .glist { padding: 0; list-style: none; }
 .glist li { margin: 0 0 8px; }
 .glist a { font-family: var(--serif); font-size: 18px; }
 .glist span { color: var(--muted); font-size: 13px; }
+/* The same lists and words in the app's own pages (see guideSheets). */
+.sheet h2:not(:first-child) { margin-top: 20px; }
+.sheet .glist { margin: 0; }
+.sheet .glist li:last-child { margin-bottom: 0; }
+.sheet .glist a { color: var(--gold); }
+.sheet > p.howto:last-child { margin-bottom: 0; }
+.faq h3 { font-size: 15px; margin: 14px 0 4px; }
+.faq h2 + h3 { margin-top: 0; }
+ul.howto { margin: 0; padding-left: 18px; }
+ul.howto li { margin: 0 0 6px; }
+ul.howto li:last-child { margin-bottom: 0; }
 body > noscript { display: block; max-width: 720px; margin: 0 auto; padding: 0 18px 40px; line-height: 1.5; }
 /* The lobby's tabs (see hostGameSheet): three across, and whatever one opens under them. */
 .ltabs button { flex: 1 1 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
@@ -528,6 +542,22 @@ a.tip { color: var(--gold); font-weight: 600; }
   text-shadow: 0 2px 12px rgba(0, 0, 0, .7); animation: shout 2.4s ease-out both;
 }
 .shout b { font-family: var(--serif); font-size: clamp(34px, 11vw, 64px); color: var(--gold); }
+/* 52 Pickup's 3, 2, 1 holds still (it is redrawn each second); its Go! bursts and is gone */
+.shout.count { animation: none; }
+.shout.count b { font-size: clamp(56px, 18vw, 110px); font-variant-numeric: tabular-nums; }
+.shout.go { animation: shoutgo .7s ease-out both; }
+.shout.go b { font-size: clamp(56px, 18vw, 110px); }
+@keyframes shoutgo {
+  0% { transform: translate(-50%, -50%) scale(.6); opacity: 0; }
+  20% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+}
+/* A Flutter card picked out of order shakes and stays put */
+.pcard.nope { animation: nope .35s ease-in-out; }
+@keyframes nope {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; }
+}
 @keyframes shout {
   0% { transform: translate(-50%, -50%) scale(.4) rotate(-6deg); opacity: 0; }
   12% { transform: translate(-50%, -50%) scale(1.08) rotate(-3deg); opacity: 1; }
@@ -603,15 +633,12 @@ a.tip { color: var(--gold); font-weight: 600; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 8px 10px 0; }
 .actions { display: flex; gap: 8px; width: 100%; max-width: 520px; }
 .actions .btn { flex: 1; padding: 8px 6px; }
-.raise { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 520px; }
-.raise input { flex: 1; min-width: 0; height: 34px; accent-color: var(--gold); }
+/* Choosing an amount (see amountControls): the slider across the whole width, and under it a row of
+   Min, ½ Pot, Pot and Max, and a row of steps, the buttons sharing each row. */
+.raise { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 520px; }
+.raise input { width: 100%; min-width: 0; height: 34px; margin: 0; accent-color: var(--gold); }
 .presets { display: flex; gap: 4px; }
-.presets .btn { padding: 4px 8px; }
-/* With +1 to +50 as well, the slider takes the whole width and the buttons share the row under it. */
-.raise.stepped { flex-wrap: wrap; gap: 6px; }
-.raise.stepped input { flex-basis: 100%; }
-.raise.stepped .presets { flex: 1 1 100%; }
-.raise.stepped .presets .btn { flex: 1; padding: 4px 0; min-width: 0; }
+.presets .btn { flex: 1; padding: 4px 0; min-width: 0; }
 
 .hand { display: flex; justify-content: center; padding: 12px 10px calc(8px + env(safe-area-inset-bottom)); min-height: calc(var(--cw) * 1.4 + 20px); }
 .hand .card { transition: transform .12s ease-out, filter .12s; }
@@ -791,6 +818,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 .pday .pdate { font-weight: 600; }
 .pday .ptime { color: var(--gold); font-weight: 700; }
 .pday .pnone { color: var(--muted); font-size: 13px; }
+.pdays li.open .pday { border-color: var(--gold); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.pdetail { padding: 4px 14px 14px; border: 1px solid var(--gold); border-top: 0; border-radius: 0 0 12px 12px; background: rgba(255, 255, 255, .03); }
+.pdetail .bhead { margin-top: 10px; }
+.pdetail .cta { margin-top: 12px; }
 
 /* Shed, at the end: what the Shed was left with, the face-down cards turning over one by one */
 .sleft { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 12px; }
@@ -799,6 +830,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .scards { display: flex; flex-wrap: wrap; gap: 4px; }
 .sleft .card.mini { --w: max(30px, calc(var(--mw) * .86)); }
 .sgroup.wide { flex: 1 1 100%; min-width: 0; }
+.claimrow { flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.claimrow .hint { margin: 0; font-size: 12.5px; }
 .scards.fan { flex-wrap: nowrap; gap: 0; --fw: max(30px, calc(var(--mw) * .86)); }
 .scards.fan .fc { flex: 1 1 0; min-width: 0; max-width: calc(var(--fw) + 4px); }
 .scards.fan .fc:last-child { flex: 0 0 var(--fw); max-width: none; }

@@ -72,6 +72,8 @@ const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
 const daily = {
   pickup: new Daily({ dir: DATA_DIR, saving: results.saving }),
   solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
+  // The Daily Flutter: 52 Pickup a suit at a time, Ace to King, so slower than the Scatter.
+  flutter: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-flutter.jsonl', minMs: 12000, maxMs: 30 * 60000 }),
 };
 
 // ---------- per-address limits ----------
@@ -171,9 +173,10 @@ function onResult(r, room) {
   if (r.listed) results.add(r);
   // A Daily Scatter or Daily Solitaire run played here from start to finish goes on the day's
   // board for that game, and the player is told where it leaves them.
-  if (r.daily && daily[r.game] && room && room.seats[0]) {
+  const board = r.flutter ? 'flutter' : r.game;
+  if (r.daily && daily[board] && room && room.seats[0]) {
     const p = r.players[0];
-    r.board = daily[r.game].add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
+    r.board = daily[board].add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
   }
 }
 const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult });
@@ -404,10 +407,10 @@ async function api(req, res, url) {
     return r ? send(res, 200, { result: r }) : send(res, 404, { error: 'That result is no longer kept' });
   }
 
-  if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal
+  if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal, ?game=flutter the Flutter
     if (!allow('page', addr)) return slowDown(res);
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
-    const game = url.searchParams.get('game') === 'solitaire' ? 'solitaire' : 'pickup';
+    const game = ['solitaire', 'flutter'].includes(url.searchParams.get('game')) ? url.searchParams.get('game') : 'pickup';
     return send(res, 200, Object.assign({ today, game }, daily[game].top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
   }
 
@@ -659,6 +662,7 @@ function guidePage(html, origin, g) {
   const title = GUIDE.title(g), url = `${origin}/${g.path}`;
   const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
   const others = GUIDE.GAMES.filter((x) => x !== game);
+  const tips = g.tips || game.tips || [], faq = g.faq || game.faq || []; // a way of playing without its own has its game's
   return html
     .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>`)
     .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
@@ -668,7 +672,7 @@ function guidePage(html, origin, g) {
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
     .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
-    .replace(LD, () => ldBlock(gameData(origin, g)))
+    .replace(LD, () => ldBlock(gameData(origin, g)) + (faq.length ? '\n' + ldBlock(faqData(faq)) : ''))
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
 <p class="crumb"><a href="./">Dealer's Left</a>${variant ? ` › <a href="${game.path}">${esc(game.name)}</a>` : ''}</p>
 <h1>Play ${esc(g.name)} Online</h1>
@@ -676,9 +680,13 @@ function guidePage(html, origin, g) {
 ${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
 <p class="cta"><a class="btn primary big" href="#/${g.id}${alone ? '' : '/new'}">Play ${esc(g.name)}</a></p>
-${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}<h2>How to Play ${esc(g.name)}</h2>
+${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
-${alone ? '' : `<h2>Play With Friends</h2>
+${tips.length ? `<h2>Tips for Winning at ${esc(g.name)}</h2>
+<ul>${tips.map((t) => `<li>${suited(t)}</li>`).join('')}</ul>
+` : ''}${faq.length ? `<h2>Questions About ${esc(g.name)}</h2>
+${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
+` : ''}${alone ? '' : `<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
 `}${!alone && game.settings ? `<h2>Set Your Own Rules</h2>
 <p>${suited(game.settings)}</p>
@@ -687,6 +695,26 @@ ${alone ? '' : `<h2>Play With Friends</h2>
 ` : ''}<h2>More Card Games</h2>
 <ul class="glist">${others.map(item).join('')}</ul>
 </article></main>`);
+}
+
+// The questions on a game's page, as structured data.
+const faqData = (faq) => ({ '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
+
+// The Daily Solitaire's page (/daily-solitaire) has today's deal in it: the date and the day's fastest
+// times so far, so the page says something new each day. (pageFor writes a page again when what it
+// would say has changed, so a new time or a new day shows within a second.) The day is the server's,
+// UTC, as the board's is; each player's own deal arrives at their midnight.
+const DAILY_PAGES = { 'daily-solitaire': 'solitaire' };
+const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
+function todayBoard(g) {
+  const game = DAILY_PAGES[g.path];
+  if (!game) return '';
+  const day = GAMES.pickup.today(), d = daily[game].top(day, 10);
+  const date = new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+  return `<h2>Today’s ${esc(g.name)}: ${esc(date)}</h2>
+${d.top.length ? `<p class="facts">${d.count === 1 ? 'One player has' : `${d.count.toLocaleString('en-GB')} players have`} solved today’s deal. The fastest so far:</p>
+<ol class="glist">${d.top.map((e) => `<li>${esc(e.name)} <span>${dayTime(e.ms)}</span></li>`).join('')}</ol>` : '<p class="facts">Nobody has solved today’s deal yet. Be the first.</p>'}
+`;
 }
 
 // The day the pages' words last changed: the page itself, or engine/guide.js, where the words are.
@@ -778,7 +806,7 @@ const server = http.createServer((req, res) => {
     return fileFor('/robots.txt').then((f) => {
       const text = rel === '/robots.txt'
         ? (f ? f.body.raw.toString() : 'User-agent: *\nDisallow: /api/\n').trimEnd() + (origin ? `\n\nSitemap: ${origin}/sitemap.xml\n` : '\n')
-        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${wordsChanged()}</lastmod></url>\n`).join('')}</urlset>\n`;
+        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
       res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
       res.end(req.method === 'HEAD' ? undefined : text);
     }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });

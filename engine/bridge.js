@@ -80,7 +80,7 @@
     s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
     s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false;
-    s.result = null; s.auto = 0;
+    s.result = null; s.auto = 0; s.claim = null;
     s.dealt = s.hands.map((h) => h.slice()); // for honours, counted as the cards were dealt
     // Chicago: nobody vulnerable, then the dealer's side twice, then everybody.
     // Rubber: a side that has won a game is vulnerable.
@@ -213,7 +213,29 @@
       }
       return;
     }
+    if (a.type === 'claim') {
+      // Every trick left, at once: only offered when it cannot fail. The hand on lead goes face up
+      // (declarer claims with dummy's cards when dummy is on lead).
+      if (!mayClaim(s, seat)) throw new Error('You cannot claim the rest yet');
+      const who = s.turn, left = s.hands[who].length;
+      s.claim = { seat: who, by: seat, hand: s.hands[who].slice(), tricks: left };
+      for (let i = 0; i < s.n; i++) { s.played.push(...s.hands[i]); s.hands[i] = []; }
+      s.tricks[who] += left; s.turn = null;
+      log(s, `${s.names[seat]} Claims the Last ${left} Tricks` + (who !== seat ? ' With Dummy\u2019s Cards' : ''));
+      if (s.style === 'contract') return scoreContract(s);
+      const got = s.tricks[s.declarer] + (s.partner == null ? 0 : s.tricks[s.partner]);
+      return scoreSingapore(s, got >= 6 + s.contract.level);
+    }
     throw new Error('Unknown action');
+  }
+
+  // A claim is offered on the claimer's lead, with at least two tricks left, when the cards on lead
+  // must take every one of them.
+  function mayClaim(s, seat) {
+    if (s.phase !== 'play' || s.turn == null || actor(s) !== seat || s.trick.length || s.calling || s.trickWinner != null) return false;
+    const hand = s.hands[s.turn];
+    if (hand.length < 2) return false;
+    return C.winsAll(hand, s.played, s.trump, !(s.style === 'singapore' && !s.trumpBroken));
   }
 
   function finalize(s, lb) {
@@ -415,6 +437,7 @@
       trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, tricks: s.tricks,
       legalCalls: mine && s.phase === 'auction' && s.turn === seat ? legalCalls(s) : null,
       legal: mine && s.phase === 'play' && who === seat ? legalPlays(s) : null,
+      mayClaim: mine && mayClaim(s, seat), claim: s.claim,
       partnerCard: s.partnerCard, calling: !!s.calling, swapShow: !!s.swapShow, // swapShow: a swap (or that nobody swapped) is being shown before the bidding
       // calling: the card has just been called and is being shown
       spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
@@ -755,6 +778,7 @@
   function say(s, seat, a) {
     if (a.type === 'call') return a.call === 'P' ? 'Passed' : a.call === 'X' ? 'Doubled' : a.call === 'XX' ? 'Redoubled' : 'Bid ' + callText(a.call);
     if (a.type === 'swap') return a.take ? 'Swapped Hands With the Face-Down Hand' : 'Kept the Hand Dealt';
+    if (a.type === 'claim') return 'Claimed the Rest';
     if (a.type === 'partner') return `Called the ${C.label(a.card)} as Partner`;
     if (a.type === 'play') return 'Played ' + C.label(a.card) + (s.turn !== seat ? ' From Dummy' : '');
     return null;

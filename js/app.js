@@ -66,20 +66,22 @@
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], hint: 'The computer takes any seat nobody fills.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
-      { key: 'betting', label: 'Poker Betting', choices: [['fixed', 'Fixed Bets'], ['limit', 'Any Amount to a Limit']],
-        hint: 'Fixed: every bet and raise is the same size. To a limit: each bet or raise can be any number of chips up to the limit. Either way there are at most two raises.' },
-      { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']], when: (o) => o.betting !== 'limit' },
+      { key: 'betting', label: 'Poker Betting', choices: [['nolimit', 'No-Limit'], ['fixed', 'Fixed Bets'], ['limit', 'Any Amount to a Limit']],
+        hint: 'No-limit: each bet or raise can be any number of chips, up to what the shortest stack still in can match, raised as often as you like. Fixed: every bet and raise is the same size. To a limit: any number of chips up to the limit. Fixed or to a limit, there are at most two raises.' },
+      { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']], when: (o) => o.betting === 'fixed' },
       { key: 'limit', label: 'Betting Limit', choices: [[5, '5 Chips'], [10, '10 Chips'], [20, '20 Chips']], when: (o) => o.betting === 'limit' },
       { key: 'spare', label: 'The Spare Hand', choices: [['swap', 'Dealer May Swap'], ['bid', 'Dealer May Swap, or Keep and the Others Bid']],
         // (A game saved when the dealer could sell the spare, the others bidding in turn, still plays that way.)
         old: { auction: 'Dealer May Swap or Sell' },
         hint: 'Either way the dealer looks at their hand and keeps it or swaps it, unseen, for the spare hand. Others bid: if the dealer keeps their hand, the other players may bid for the spare, unseen, any of them at any moment, any number of chips above the high bid, up to all they have. Each bid starts fifteen seconds again, and when they run out the highest bidder pays the dealer and swaps their hand for the spare. If nobody bids, nobody buys it.' },
       { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
-        hint: 'A blind side bet. Before the cards are dealt each player in turn, the dealer last, may put a chip on one of four corners, one for each Ace. A bettor dealt that Ace takes everything on its corner; otherwise the chips stay.' },
+        hint: 'A blind side bet. Before the cards are dealt each player in turn, the dealer last, may put a chip on one of four corners, one for each Ace. A bettor who plays that Ace in the rummy takes everything on its corner; otherwise the chips stay.' },
       { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']],
         hint: 'Played in the rummy: a paying card\u2019s stake goes to whoever plays it in the rummy, the K\u2665 and Q\u2665 stake to whoever plays both, and the 8, 9 and 10 stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
       { key: 'play', label: 'Rummy Play', choices: [['manual', 'Play Each Card Yourself'], ['auto', 'Automatic']],
-        hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, within ten seconds, with any cards that follow on from it. Too slow and you miss your chance: the card stays in your hand and the run stops there, as if the card were in the spare hand, or your lead passes to the left. Automatic: the cards in sequence play themselves, and only a lead with a choice of suit waits for you.' },
+        hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, within ten seconds, with any cards that follow on from it. Too slow and you miss your chance: the card stays in your hand and the run stops there, as if the card were in the spare hand, or your lead passes to the left. Automatic: the cards in sequence play themselves, and only a lead with a choice waits for you.' },
+      { key: 'lead', label: 'Rummy Leads', choices: [['lowest', 'Your Lowest Card of the Suit'], ['any', 'Any Card']],
+        hint: 'Starting a suit in the rummy. Lowest: the lowest card you hold in it, as the game is usually played. Any: any card of it, so you can hold low cards back; the cards below the one led wait until that suit is started again lower down.' },
       { key: 'order', label: 'Rummy Order', choices: [['open', 'Anyone Can Jump In'], ['turns', 'In Turn']], when: (o) => o.play !== 'auto',
         hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
     ],
@@ -147,8 +149,10 @@
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
         hint: 'One plays alone, and the game is kept on this device to come back to. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
         sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
-      { key: 'draw', label: 'Turn From the Stock', choices: [[1, 'One Card'], [3, 'Three Cards']] },
+      { key: 'draw', label: 'Draw', choices: [[1, 'Draw One'], [3, 'Draw Three']] },
       { key: 'passes', label: 'Times Through the Stock', choices: [[0, 'No Limit'], [3, 'Three'], [1, 'Once']] },
+      { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
+        hint: 'Say so: once you have turned through the whole stock with nothing moved, and nothing in it or on the columns can be played, you are told, and can take back your last move or give up. Always on for the Daily Solitaire.' },
     ],
   };
 
@@ -176,7 +180,8 @@
     store.set('optsV', 2);
   }
   const app = {
-    boards: {}, // the day's boards as the server last gave them, by game
+    boards: {}, // the day's boards as the server last gave them, by daily game (pickup, flutter, solitaire)
+    dayBoards: {}, // any day's board as the server gave it, by daily game and day ('flutter/2026-12-07')
     name: store.get('name', ''),
     gameId: GAMES[store.get('game')] ? store.get('game') : 'hearts',
     // A saved preset is taken afresh from the game, so a preset that changes reaches everyone using it.
@@ -191,7 +196,7 @@
     res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false, shared: null, sharedId: null }, // the Results page (open: results whose score sheet is showing)
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
-    past: { open: null, shown: 14 }, // the list of previous days on a daily game's page: whose is open, and how many days of it
+    past: { open: null, shown: 14, day: null }, // the list of previous days on a daily game's page: whose is open, how many days of it, and the day opened up
     conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
@@ -334,10 +339,11 @@
     // A Daily Scatter or Daily Solitaire run has just finished at the server: note which line of the board is ours, and fetch the board.
     const res = view.result;
     // (A previous day played again is not on its board, but is shown beside it.)
-    if (res && DAILY[res.game] && res.day && (res.daily || (view.game && view.game.past)) && app.dailyFor !== res.id) {
+    const dk = res ? dailyKey(res) : null;
+    if (res && DAILY[dk] && res.day && (res.daily || (view.game && view.game.past)) && app.dailyFor !== res.id) {
       app.dailyFor = res.id;
-      if (res.daily && res.board && res.board.improved) store.set(DAILY[res.game].mine, { day: res.day, id: res.id });
-      loadDaily(res.game, res.day);
+      if (res.daily && res.board && res.board.improved) store.set(DAILY[dk].mine, { day: res.day, id: res.id });
+      loadDaily(dk, res.day);
     }
     if (was && was.started !== view.started) { app.ui = { sel: [], drawer: false }; app.seen = null; }
     render();
@@ -561,8 +567,8 @@
     const shared = new URLSearchParams(location.search).get('r');
     app.joinCode = null;
     if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
-    else if (at) { app.page = 'game'; app.gameId = at.id; if (DAILY[at.id]) loadDaily(at.id); }
-    else if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; if (DAILY[game[1]]) loadDaily(game[1]); }
+    else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
+    else if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; dailiesOf(game[1]).forEach((k) => loadDaily(k)); }
     else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about') app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
@@ -588,27 +594,41 @@
     history.pushState(null, '', pageUrl());
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
-    if (page === 'game' && DAILY[app.gameId]) loadDaily(app.gameId);
+    if (page === 'game') dailiesOf(app.gameId).forEach((k) => loadDaily(k));
     render();
   }
 
-  // The two daily games: one fixed scatter of 52 Pickup a day and one fixed deal of Solitaire, each
-  // the same for everyone, alone against the clock. `best` and `mine` are where this device keeps
-  // its best time of the day and which line of the board is its own; `time` is how a time reads.
+  // The daily games: two of 52 Pickup a day, the Scatter and the Flutter, and one deal of Solitaire,
+  // each the same for everyone, alone against the clock. `game` is the game it is played at, and
+  // `since` its first day; `best` and `mine` are where this device keeps its best time of the day
+  // and which line of the board is its own; `time` is how a time reads in a sentence, `short` in a list.
+  const secsShort = (ms) => `${(ms / 1000).toFixed(1)} Seconds`;
   const DAILY = {
     pickup: {
-      name: 'Daily Scatter', today: 'Today\u2019s Scatter', opts: { scoring: 'one', players: 1, rounds: 1, daily: true }, best: 'daily', mine: 'dailyMine',
+      game: 'pickup', since: GAMES.pickup.since,
+      name: 'Daily Scatter', today: 'Today\u2019s Scatter', that: 'This Scatter', opts: { scoring: 'one', players: 1, rounds: 1, daily: true }, best: 'daily', mine: 'dailyMine',
       lead: 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.',
       none: 'Nobody has cleared today\u2019s scatter yet. Be the first.',
-      time: (ms) => `${(ms / 1000).toFixed(1)} seconds`,
+      time: (ms) => `${(ms / 1000).toFixed(1)} seconds`, short: secsShort,
+    },
+    flutter: {
+      game: 'pickup', since: GAMES.pickup.flutterSince,
+      name: 'Daily Flutter', today: 'Today\u2019s Flutter', that: 'This Flutter', opts: { players: 1, rounds: 1, daily: true, flutter: true }, best: 'dailyFlutter', mine: 'dailyFlutterMine',
+      lead: 'The deck flutters down, Kings first, the same way for everyone, new every day. Pick it up a suit at a time, any suit first, from the Ace to the King, as fast as you can.',
+      none: 'Nobody has cleared today\u2019s Flutter yet. Be the first.',
+      time: (ms) => `${(ms / 1000).toFixed(1)} seconds`, short: secsShort,
     },
     solitaire: {
-      name: 'Daily Solitaire', today: 'Today\u2019s Solitaire', opts: { players: 1, daily: true }, best: 'dailySol', mine: 'dailySolMine',
+      game: 'solitaire', since: GAMES.solitaire.since,
+      name: 'Daily Solitaire', today: 'Today\u2019s Solitaire', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailySol', mine: 'dailySolMine',
       lead: 'The same deal for everyone, new every day, and one that can always be solved. Get every card home as fast as you can.',
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
-      time: (ms) => UI.dayTime(ms),
+      time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
   };
+  // The daily games played at a game (52 Pickup has two), and which one a result was.
+  const dailiesOf = (gameId) => Object.keys(DAILY).filter((k) => DAILY[k].game === gameId);
+  const dailyKey = (r) => (r.game === 'pickup' && r.flutter ? 'flutter' : r.game);
 
   // The day's game: with a server it is played at a table of one there, so the server times it and
   // the result can go on the day's board. Without one it is played here and only this device
@@ -618,13 +638,13 @@
     // previous day picked from the list is played again: timed, but off that day's board.
     const past = !!day && day < UI.localDay();
     const D = DAILY[id], opts = Object.assign({}, D.opts, past ? { day, past: true } : { day: UI.localDay() });
-    app.gameId = id;
+    app.gameId = D.game;
     if (!app.server) return startLocal(opts);
     askName(past ? `${D.name}, ${dayText(day)}` : D.today, 'Play', async () => {
       if (app.busy) return;
       app.busy = true;
       let code = null;
-      try { code = (await post('api/create', { gameId: id, options: opts, public: false })).code; } catch (e) { /* played here instead */ }
+      try { code = (await post('api/create', { gameId: D.game, options: opts, public: false })).code; } catch (e) { /* played here instead */ }
       try {
         if (code) {
           await enterTable(code);
@@ -646,7 +666,8 @@
     try {
       const data = await (await fetch(`api/daily?day=${/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : UI.localDay()}${id === 'pickup' ? '' : '&game=' + id}`)).json();
       if (!data || !Array.isArray(data.top)) return;
-      app.boards[id] = data;
+      app.dayBoards[`${id}/${data.day}`] = data;
+      if (data.day === UI.localDay() || !day) app.boards[id] = data; // (another day's is kept beside it, not in its place)
       if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
     } catch (e) { app.boardAsked = null; /* server away: keep what we had */ }
   }
@@ -895,6 +916,20 @@
   }
 
   // Step one: nothing but the games. Adding a game is one more card here.
+  // A touch screen has no hover, and lighting a tile while a finger is down lights it at the start of
+  // every scroll. So it lights only on a click, which the browser sends for a tap and never for a
+  // scroll, and a tile waits a tenth of a second before it opens, so the light is seen. (With a mouse
+  // the hover lights it, and it opens at once.) go: what the tap does, if anything.
+  const TOUCH = matchMedia('(hover: none)');
+  function pressed(el, go) {
+    if (!TOUCH.matches) { if (go) go(); return; }
+    if (el.classList.contains('pressed') && go) return; // (a second tap while the first is opening)
+    el.classList.add('pressed');
+    setTimeout(() => { if (go) go(); el.classList.remove('pressed'); }, go ? 110 : 350);
+  }
+  // The tip link and the Results page's sort buttons light the same way; what they do happens at once.
+  document.addEventListener('click', (e) => { const el = e.target.closest && e.target.closest('.tip, .rsort'); if (el) pressed(el); });
+
   function homeScreen() {
     // Each tile takes two of the grid's tracks, so a short last row can start half a tile in and sit centred.
     const count = GAME_LIST.length, cols = gridColumns(count), over = count % cols;
@@ -904,7 +939,7 @@
         const open = app.rooms.filter((r) => r.gameId === g.id).length, alone = Math.max(0, Math.floor(Number(app.solo[g.id]) || 0));
         // A link (a click with a key held, or the middle button, opens it the browser's way).
         return h('a', { class: 'gamecard g-' + g.id, href: gameUrl(g), style: over && i === count - over ? { gridColumn: `${cols - over + 1} / span 2` } : null,
-          onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); nav('game', g.id); } },
+          onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); pressed(e.currentTarget, () => nav('game', g.id)); } },
           h('span', { class: 'logo', 'aria-hidden': 'true' }, g.cards.map((c, i) => UI.cardEl(c, 'l' + (i + 1)))),
           h('b', null, g.name), h('small', null, g.blurb),
           open || alone ? h('span', { class: 'gcounts' },
@@ -912,6 +947,12 @@
             alone ? h('span', { class: 'solocount' }, `${alone.toLocaleString()} Playing Solo`) : null) : null);
       })),
       app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
+      // As the server writes the game list's page, for search engines (see guidePage in server.js).
+      h('div', { class: 'sheet' },
+        h('h2', null, 'More Ways to Play'),
+        pageLinks(GUIDE.VARIANTS),
+        h('h2', null, 'Play With Friends'),
+        h('p', { class: 'howto' }, GUIDE.FRIENDS)),
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); }), button('About and Privacy', () => nav('about'))),
       tipLine() ? h('p', { class: 'foot' }, tipLine()) : null);
   }
@@ -960,7 +1001,7 @@
         h('h2', null, 'New Game'),
         h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
         h('div', { class: 'cta' }, button('Start a New Game', () => { if (way && way.options) app.opts[game.id] = Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]); nav('new'); }, kept ? 'big' : 'primary big'))),
-      DAILY[game.id] ? dailySheet(game.id) : null,
+      dailiesOf(game.id).map(dailySheet),
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
@@ -971,7 +1012,48 @@
         h('p', { class: 'hint lead' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
         shown.aka ? h('p', { class: 'hint' }, GUIDE.akaText(shown)) : null,
         shown.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
+      guideSheets(game, shown),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
+  }
+
+  // The rest of what the server writes into a game's page (see guidePage in server.js): tips, questions,
+  // playing with friends, the rules that can be chosen, and links to the site's other pages. The page
+  // the app draws takes the place of the server's, and search engines read the page as drawn, so it
+  // says all the same things and links to all the same pages. A way of playing (/british-hearts)
+  // without tips or questions of its own has its game's.
+  function guideSheets(game, shown) {
+    const alone = shown.players[1] === 1, tips = shown.tips || game.tips, faq = shown.faq || game.faq;
+    const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== shown);
+    return [
+      tips && tips.length ? h('div', { class: 'sheet' },
+        h('h2', null, `Tips for Winning at ${shown.name}`),
+        h('ul', { class: 'howto tips' }, tips.map((t) => h('li', null, rich(t))))) : null,
+      faq && faq.length ? h('div', { class: 'sheet faq' },
+        h('h2', null, `Questions About ${shown.name}`),
+        faq.map(([q, a]) => [h('h3', null, q), h('p', { class: 'howto' }, rich(a))])) : null,
+      alone ? null : h('div', { class: 'sheet' },
+        h('h2', null, 'Play With Friends'),
+        h('p', { class: 'howto' }, GUIDE.FRIENDS),
+        game.settings ? [h('h2', null, 'Set Your Own Rules'), h('p', { class: 'howto' }, rich(game.settings))] : null),
+      h('div', { class: 'sheet' },
+        ways.length ? [h('h2', null, `More Ways to Play ${game.name}`), pageLinks(ways)] : null,
+        h('h2', null, 'More Card Games'),
+        pageLinks(GAME_LIST.filter((x) => x !== game))),
+    ];
+  }
+  // Links to the site's pages for games and ways of playing: real links, so they can be opened in a
+  // new tab and followed by search engines, that open in place when clicked.
+  function pageLinks(list) {
+    return h('ul', { class: 'glist' }, list.map((x) => h('li', null,
+      h('a', { href: gameUrl(x), onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); openPage(x); } }, x.name),
+      ' ', h('span', null, x.blurb))));
+  }
+  // A game's page, or a way of playing one at its own address.
+  function openPage(x) {
+    app.ask = null; app.ui.sharing = null; app.res.menu = false;
+    app.gameId = x.id; saveSetup();
+    history.pushState(null, '', gameUrl(x));
+    route(); window.scrollTo(0, 0); render();
   }
 
   // Solitaire for one, left unfinished on this device.
@@ -989,7 +1071,7 @@
     if (!sv) return null;
     return h('div', { class: 'sheet' },
       h('h2', null, 'Your Game in Progress'),
-      h('p', { class: 'hint lead' }, [`${sv.home} of 52 Cards Home`, `${sv.moves} ${sv.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, sv.draw === 3 ? 'Turning Three' : 'Turning One', sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ')),
+      h('p', { class: 'hint lead' }, [`${sv.home} of 52 Cards Home`, `${sv.moves} ${sv.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, sv.draw === 3 ? 'Draw Three' : 'Draw One', sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'cta' }, button('Resume Your Game', resumeGame, 'primary big')),
       h('p', { class: 'hint' }, 'Kept on this device only. A new game for one player takes its place once you make a move in it.'));
   }
@@ -1001,7 +1083,7 @@
     const D = DAILY[id], times = UI.dailyTimes(D.best), day = UI.localDay();
     const best = times[day] > 0 ? times[day] : 0;
     // The days before today, back to the first one, newest first: any can be played again.
-    const before = [], since = GAMES[id].since, back = (n) => new Date(Date.parse(day + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+    const before = [], since = D.since, back = (n) => new Date(Date.parse(day + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     for (let n = 1; n <= 3660 && back(n) >= since; n++) before.push(back(n));
     const open = app.past.open === id, shown = before.slice(0, open ? app.past.shown : 0);
     // The board in hand may be another day's (a previous day just played again, or midnight has
@@ -1019,12 +1101,20 @@
       ],
       !before.length ? null : [
         h('h3', { class: 'bhead' }, 'Previous Days', h('small', null, plural(before.length, 'Day'))),
-        open ? null : h('div', { class: 'more' }, button('Show Previous Days', () => { app.past = { open: id, shown: 14 }; render(); }, 'small')),
-        open ? h('p', { class: 'hint' }, 'Any earlier day can be played again. Your best time on each is kept on this device; it does not go on that day\u2019s board.') : null,
-        open ? h('ul', { class: 'pdays' }, shown.map((past) => h('li', null,
-          h('button', { type: 'button', class: 'pday', onclick: () => playDaily(id, past) },
-            h('span', { class: 'pdate' }, weekdayText(past)),
-            times[past] > 0 ? h('span', { class: 'ptime' }, id === 'pickup' ? `${(times[past] / 1000).toFixed(1)} Seconds` : UI.dayTime(times[past])) : h('span', { class: 'pnone' }, 'Not Played'))))) : null,
+        open ? null : h('div', { class: 'more' }, button('Show Previous Days', () => { app.past = { open: id, shown: 14, day: null }; render(); }, 'small')),
+        open ? h('p', { class: 'hint' }, 'Any earlier day can be played again. Open one to see that day\u2019s fastest. Your best time on each is kept on this device; it does not go on that day\u2019s board.') : null,
+        open ? h('ul', { class: 'pdays' }, shown.map((past) => {
+          // A day opened up: that day's board, and a button to play it.
+          const opened = app.past.day === past, pd = app.dayBoards[`${id}/${past}`];
+          return h('li', { class: opened ? 'open' : '' },
+            h('button', { type: 'button', class: 'pday', 'aria-expanded': String(opened), onclick: () => { app.past.day = opened ? null : past; if (!opened && !pd) loadDaily(id, past); render(); } },
+              h('span', { class: 'pdate' }, weekdayText(past)),
+              times[past] > 0 ? h('span', { class: 'ptime' }, D.short(times[past])) : h('span', { class: 'pnone' }, 'Not Played')),
+            opened ? h('div', { class: 'pdetail' },
+              !app.server ? null : pd && pd.count ? [h('h3', { class: 'bhead' }, 'That Day\u2019s Fastest', h('small', null, plural(pd.count, 'Player'))), UI.boardEl(pd, null, 10, id)]
+                : h('p', { class: 'hint' }, pd ? 'Nobody went on the board that day.' : 'Loading the board\u2026'),
+              h('div', { class: 'cta' }, button(`Play ${D.that}`, () => playDaily(id, past), 'primary'))) : null);
+        })) : null,
         open && shown.length < before.length ? h('div', { class: 'more' }, button('Show Earlier Days', () => { app.past.shown += 28; render(); }, 'small')) : null,
       ]);
   }
@@ -1059,7 +1149,7 @@
     const place = (p) => (p.won ? 1 : 1 + order.filter((q) => q.won || better(q, p)).length);
     const took = r.secs ? `Took ${r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
-    const where = !mine ? null : r.day ? `${(DAILY[r.game] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
+    const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
       : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
       : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
@@ -1230,7 +1320,7 @@
           button(playLabel, playLocal, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', hostTable, 'big', !app.server)),
         app.server || solo ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
-      DAILY[app.gameId] && !app.server ? dailySheet(app.gameId) : null);
+      !app.server ? dailiesOf(app.gameId).map(dailySheet) : null);
   }
 
   // Arriving by an invitation link.
@@ -1386,7 +1476,7 @@
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
         howTo: (v) => (GUIDE.byId(v.gameId) || {}).how || null,
-        daily: (id) => app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
+        daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);
     else if (app.joinCode) screen = joinScreen();

@@ -275,7 +275,7 @@ async function main() {
       const pids = names.map((n) => 'pid-' + n.toLowerCase() + '-' + code);
       for (let i = 0; i < names.length; i++) await post('/api/action', { room: code, pid: pids[i], action: { type: 'join', name: names[i], key: 'key-' + i } });
       await post('/api/action', { room: code, pid: pids[0], action: { type: 'start' } });
-      await sleep(2600); // the cards are in the air
+      await sleep(5600); // the cards are in the air, then 3, 2, 1, Go
       for (let i = 0; i < cards.length; i++) await post('/api/action', { room: code, pid: pids[i % pids.length], action: { type: 'game', action: { type: 'grab', card: cards[i] } } });
       await sleep(100);
     };
@@ -488,7 +488,7 @@ async function main() {
     // One person clears today's scatter at a table of their own, taking at least `ms`.
     const go = async ([code, pid, w], ms, first) => {
       await post('/api/action', { room: code, pid, action: { type: first ? 'start' : 'again' } });
-      await sleep(2600);
+      await sleep(5600); // the throw and the countdown
       const t0 = Date.now();
       for (const c of cards.slice(0, 51)) await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: c } } });
       await sleep(Math.max(0, ms - (Date.now() - t0)));

@@ -221,6 +221,9 @@ async function main() {
   const dataB = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-'));
   require('fs').writeFileSync(path.join(dataB, 'results.jsonl'), JSON.stringify({ v: 1, id: 'abc123def456', game: 'tripoley', at: Date.now(), unit: 'Chips',
     players: [{ name: 'Ada', score: 180, won: false }, { name: 'Tom & "Jo" <b>', score: 268, won: true }] }) + '\n');
+  // And a time on today's Daily Solitaire board, for that game's page.
+  const today = new Date().toISOString().slice(0, 10);
+  require('fs').writeFileSync(path.join(dataB, 'daily-solitaire.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k1', name: '<i>Ada</i>', ms: 185300, at: Date.now(), id: 'd1' }) + '\n');
   child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1', DATA_DIR: dataB });
   try {
     const html = await (await fetch(B + '/')).text();
@@ -276,7 +279,7 @@ async function main() {
     const gameList = homeLd.find((d) => d['@type'] === 'ItemList');
     assert(gameList && gameList.itemListElement.some((x) => x.url === 'https://cards.example/52-pickup') && gameList.itemListElement.some((x) => x.url === 'https://cards.example/british-hearts'), 'and its games');
     const tripLd = lds(tripText);
-    assert.strictEqual(tripLd.length, 1, 'one block of structured data on a game\'s page');
+    assert.deepStrictEqual(tripLd.map((d) => d['@type'] || 'graph'), ['graph', 'FAQPage'], 'the game, then its questions, as structured data on its page');
     const tripGame = tripLd[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
     assert(tripGame && tripGame.name === 'Tripoley' && tripGame.url === 'https://cards.example/tripoley' && tripGame.isAccessibleForFree === true);
     assert.deepStrictEqual([tripGame.numberOfPlayers.minValue, tripGame.numberOfPlayers.maxValue], [3, 7]);
@@ -299,6 +302,23 @@ async function main() {
       assert(g.name === v.name && g.url === 'https://cards.example/' + v.path && g.numberOfPlayers.maxValue === v.players[1], 'its structured data: ' + v.path);
       assert(/src="js\/app\.js\?v=\w+"/.test(text), 'and the app, to play: ' + v.path);
     }
+    // Each game's page has tips for winning it and questions about it (a way of playing without its
+    // own has its game's), the questions in structured data too.
+    for (const g of GUIDE.GAMES) {
+      assert(g.tips && g.tips.length >= 3 && g.faq && g.faq.length >= 3, 'tips and questions for ' + g.id);
+      const text = await fetch(B + '/' + g.path).then((r) => r.text());
+      assert(text.includes(`<h2>Tips for Winning at ${g.name}</h2>`) && text.includes(`<h2>Questions About ${g.name}</h2>`), 'tips and questions on ' + g.path);
+      assert.strictEqual((text.match(/<h3>/g) || []).length, g.faq.length, 'a heading per question on ' + g.path);
+      const faq = lds(text).find((x) => x['@type'] === 'FAQPage');
+      assert(faq && faq.mainEntity.length === g.faq.length && faq.mainEntity[0].name === g.faq[0][0], 'the questions as structured data on ' + g.path);
+    }
+    // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
+    const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
+    const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+    assert(dayText.includes(`<h2>Today’s Daily Solitaire: ${dateText}</h2>`), 'today\'s date on the daily page');
+    assert(dayText.includes('One player has solved today’s deal.') && dayText.includes('<li>&lt;i&gt;Ada&lt;/i&gt; <span>3:05.3</span></li>'), 'today\'s times on the daily page');
+    assert(!(await fetch(B + '/solitaire').then((r) => r.text())).includes('<h2>Today’s Daily Solitaire:'), 'and only there');
+    assert(mapText.includes(`<loc>https://cards.example/daily-solitaire</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'the sitemap says the daily page changes daily');
     // Every page's title and description are its own.
     const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path)].map((p) => fetch(B + '/' + p).then((r) => r.text())));
     const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);

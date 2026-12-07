@@ -223,6 +223,28 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
+- [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
+      for by the owner; tested, not yet live). Hearts and Bridge offer Claim on your lead only when
+      your cards must take every trick left, from what you can see; the tricks are given at once and
+      the hand claimed with is shown. Tripoley's rummy has Pass for a card you do not hold (everyone
+      passing stops the run), and a run stopped by a card already played says so. Solitaire says
+      No More Moves (a setting, on by default, always on for the daily) with Undo Last Move and
+      Give Up. 52 Pickup counts 3, 2, 1, Go before the clock starts; the Daily Flutter (Kings
+      first, picked up a suit at a time, Ace to King) has its own board; a previous day opens to
+      show that day's fastest and a button to play it.
+- [x] **Tripoley corners paid in the rummy, any-card leads, and taps that light, 7 December 2026**
+      (asked for by the owner; tested, not yet live). A Corner Ace is taken by a bettor who plays
+      that Ace in the rummy, not by whoever is dealt it. Rummy Leads: Your Lowest Card of the Suit
+      (the default) or Any Card. On a touch screen the game tiles, the tip link and the Results
+      sort buttons light only once a tap is confirmed (the browser's click, which a scroll never
+      sends), and a tile opens a tenth of a second later so the light is seen; with a mouse,
+      hover lights them as before. Tried at phone size in the browser, not on a real phone.
+- [x] **No-limit poker in Tripoley, and one way to choose an amount, 7 December 2026** (asked for
+      by the owner; tested, not yet live). Tripoley's Poker Betting has No-Limit, the default for a
+      new game: any bet up to what the shortest stack still in can match, raised as often as
+      anyone likes; Fixed Bets and Any Amount to a Limit stay. Every bet and bid (Poker, Tripoley's
+      poker, the spare hand) uses the same control: a slider; Min, ½ Pot, Pot, Max; a row of steps
+      (chips in Tripoley, big blinds in Poker); and the move's button.
 - [x] **Tripoley hearts paid in the rummy, and the rummy played by hand, 6 December 2026** (asked
       for by the owner; both new settings, both on by default). Hearts Stakes: Paid When Played
       in the Rummy (a stake goes to whoever plays its card; K♥ with Q♥ to whoever plays both, the
@@ -276,6 +298,11 @@ Things to do before, and after, putting Dealer's Left on the public internet.
         Karma, Tripoli, Michigan Rummy, Kaluki, Klondike, Patience) on the pages and in
         `alternateName`; `/omnibus-hearts`; a share picture for each page; IndexNow
         (`deploy/indexnow.js`); the app's game screen has its heading, and the game tiles are links.
+      - [x] Third SEO pass (7 December 2026, tested, not yet live): Tips for Winning and Questions
+        About each game (with `FAQPage` data); the app's game screen keeps the server's sections and
+        links (other ways of playing, other games), and the game list links every way of playing;
+        `/daily-solitaire` carries the day's date and fastest times. Solitaire's Turning One is now
+        Draw One (and Draw Three), the words people search for.
       - [ ] After a few weeks, read Search Console for what people search to find the site and
         what it fails on.
 - [x] **Shareable results, 6 December 2026.** Every result has a Share button; a public game has

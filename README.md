@@ -103,6 +103,16 @@ the page's description and an "Also Known As" line, on the app's game screen too
 structured data as `alternateName`. In the app a game's screen has its name as the page's heading,
 and the game list's tiles are links to each game's address, so they open in a new tab like any link.
 
+**Tips, questions and the page as drawn.** Every game's page has Tips for Winning and Questions
+About it, a heading for each question, the questions in `FAQPage` structured data too (`tips` and
+`faq` in `engine/guide.js`; a way of playing without its own has its game's). The app replaces the
+page the server wrote as it starts, and search engines read the page as drawn, so the app's game
+screen says all the same things (tips, questions, Play With Friends, Set Your Own Rules) and has the
+same links, to the game's other ways of playing and the other games, and the game list links every
+way of playing. The links are real addresses, opened in place when clicked. `/daily-solitaire` has
+the day's date and fastest times written in (the server's day, UTC), so it says something new each
+day; the sitemap gives it today's `lastmod` and `changefreq` daily.
+
 **Share pictures.** Each game and way of playing has its own link-preview picture, `og/<page>.png`
 (the game's name, its line and its cards on the felt), so a link to `/tripoley` shared in a chat
 shows Tripoley; the game list keeps `og.png`. They are drawn by `node deploy/og.js` (Node 22 and
@@ -145,6 +155,19 @@ is not a score. Games finished before this was added have no sheet.
 ## The games
 
 Each game has presets, and every rule behind a preset can be changed on its own.
+
+### Choosing an Amount
+
+Every bet and bid is chosen the same way (`amountControls` in `js/ui.js`): Poker's raises,
+Tripoley's poker and the bids for Tripoley's spare hand. A slider across the width; under it Min,
+½ Pot, Pot and Max (the pot buttons only where there is a pot); under those, buttons that add to
+the amount chosen: +1, +5, +10, +25 and +50 chips in Tripoley, and 1, 2, 5, 10 and 25 big blinds
+in Poker (+20 to +500 at 10/20); and the button that makes the move, beside Fold and Call or Pass.
+The amount is what the bet comes to in all (Raise to 40). A pot-sized raise is a call and then a
+raise by everything in the pot after the call, as in pot-limit poker; ½ Pot is half that raise. A
+pot button that would come to less than Min or more than Max is greyed out. The button says
+All-In when the amount is everything the player has. Blackjack's bets are the table's bet sizes,
+as buttons.
 
 ### Poker
 
@@ -191,6 +214,19 @@ with points in it when they can, and hold their penalty cards back rather than h
 Against a player trying for the moon on purpose, this cut how often it succeeds from about a third
 of hands to about one in twenty, without changing how well they play an ordinary hand.
 
+### Claiming the rest (Hearts and Bridge)
+
+On your lead, a **Claim the Last N Tricks** button appears once your cards (or dummy's, when
+declarer leads from it) must take every trick left, whatever anyone else holds. It is worked out
+only from what the claimer can see, their hand and the cards played (`winsAll` in
+`engine/cards.js`): trumps still out must be drawn first, so the claimer needs at least as many as
+remain (and in Singapore Bridge, trumps must already be broken); then in each suit the cards are led
+from the top, and a card wins if it beats every unseen card of the suit, or if the others must have
+run out of the suit by then (anyone holding it has to follow, so each lead takes at least one).
+Pressing it gives the claimer every trick left at once, shows the hand they claimed with in the
+deal's result, and scores the deal. Never on the first trick of a Hearts hand, and only with two or
+more tricks to go. `test/sim.js` plays each claim offered out against random defence.
+
 ### Bridge
 
 - **Contract:** fixed partnerships, auction with doubles and redoubles, declarer plays dummy.
@@ -229,9 +265,8 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   spare up for open bidding: any other player may bid at any moment, any number of chips above the
   high bid up to all they have, and each bid starts fifteen seconds again (no turn clock runs). When
   they run out the highest bidder pays the dealer and swaps their hand for the spare, unseen; if
-  nobody bids, nobody buys it. The bid is made with the same slider as poker's Any Amount to a
-  Limit, running up to all the player's chips, with +1, +5, +10, +25 and +50 buttons between Min
-  and Max, on a row under the slider, that add to the amount chosen. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
+  nobody bids, nobody buys it. The bid is made with the same control as every bet (see Choosing
+  an Amount, below), running up to all the player's chips. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
   that way.
 - **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
   card's stake goes to whoever plays that card in the rummy: the K♥ with Q♥ stake to whoever plays
@@ -239,11 +274,17 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   the spare hand wins nothing. Set to Paid to Whoever Holds Them, the stakes are paid as soon as
   the dealer has kept, swapped or sold, to whoever holds the cards. Either way a stake nobody wins
   stays on the layout and grows.
-- **Poker.** One round of fixed-size betting (a bet and up to two raises more) on the best five
-  cards in each hand. The best hand still in takes the Pot and the bets. With **Betting** set to
-  Any Amount to a Limit, a bet or raise can be any number of chips from 1 to the limit (5, 10 or
-  20), still with at most two raises after the bet.
-- **Michigan rummy.** The poker winner starts a suit with their lowest card of it; whoever holds
+- **Poker.** One round of betting on the best five cards in each hand; the best hand still in
+  takes the Pot and the bets. With **Poker Betting** set to No-Limit (the default), a bet or raise
+  can be any number of chips up to what the shortest stack still in the hand can match (what that
+  player has, with what they have put in already), so nobody is bet out of a deal and there is
+  never a side pot, and it can be raised any number of times. Fixed Bets makes every bet and raise
+  the table's bet size (1, 2 or 5); Any Amount to a Limit, any number from 1 to the limit (5, 10
+  or 20). Either of those allows a bet and at most two raises more. A game saved before No-Limit
+  keeps the betting it was started with.
+- **Michigan rummy.** The poker winner starts a suit with their lowest card of it (with **Rummy
+  Leads** set to Any Card, any card of it, so low cards can be held back; the cards below the one
+  led wait until that suit is started again lower down); whoever holds
   the next card up plays it, until the ace or a card in the spare hand stops the run. With **Rummy
   Play** set to Play Each Card Yourself (the default), whoever's card is next, or whoever leads,
   has ten seconds to play it (the card is lifted ready, and the clock shows beside the prompt).
@@ -255,10 +296,13 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: the 7♥,
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
   a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
-  it was there;
+  it was there. Anyone who does not hold the card may say so with **Pass**; once every player has
+  passed (the computer players pass at once when they cannot play it), the run stops without
+  waiting for the clock, as a miss. A run that reaches a card already played stops there, and the
+  table says so ("Stopped: the 9♣ Has Already Been Played");
   In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only
-  a lead with a choice of suit waits. The last to play starts again in any suit but the one just played (lowest card
-  first); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
+  a lead with a choice waits. The last to play starts again in any suit but the one just played (its lowest
+  card, unless any card may lead); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
   player for every card they still hold. If nobody can start another suit, nobody goes out: each
   player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
   winners: the one nearest the dealer's left starts.
@@ -266,10 +310,12 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   simplification: at a real table it is often played off with a final poker hand). Most chips wins.
 - **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
   Before the cards are dealt each player in turn, from the dealer's left round to the dealer, may
-  put one chip on any one corner: a blind side bet. Once the dealer has kept or swapped, a bettor
-  holding that Ace takes everything on its corner, chips from earlier deals included; if the Ace
-  is with someone who did not bet on it, or in the spare hand, the chips stay. Whatever is left
-  on the corners at the end is shared out with the rest of the layout.
+  put one chip on any one corner: a blind side bet. A bettor who plays that Ace in the rummy takes
+  everything on its corner, chips from earlier deals included; if the Ace is played by someone who
+  did not bet on it, or stays in a hand or the spare hand, the chips stay for a later deal. The
+  corners stay lit all through the deal, with a tag at each bettor's seat. Whatever is left on the
+  corners at the end is shared out with the rest of the layout. (A game saved when corners were
+  paid to whoever was dealt the Ace plays on as it was.)
 
 The table shows which of the three games is being played (Hearts, Poker, Rummy) above the prompt.
 The ante shows on each stake as it goes on ("+4" with four players), and a stake won during the
@@ -420,6 +466,11 @@ fills an empty column.
   column, and a card let go anywhere else goes back.
 - **The stock** turns one card at a time or three, and can be gone through without limit, three
   times, or once.
+- **No More Moves** (a setting, on by default, and always on for the Daily Solitaire): once the
+  stock has been gone through with nothing played, and nothing on the columns can usefully move,
+  the table says No More Moves and offers **Undo Last Move** and **Give Up**. The check errs
+  towards "there is still a move": `test/sim.js` searches every position it calls stuck for a way
+  on and has never found one.
 - **Undo** takes back one move at a time (the last 400). **Finish** appears when every card is
   face up and the stock is used up, and plays out the rest.
 - **Solved.** When the last card goes home the four piles fly apart, kings first, each card
@@ -444,7 +495,7 @@ fills an empty column.
   for themselves they finish quickly. A shared Solitaire table always has at least two seats.
 - **Daily Solitaire:** one deal a day, the same cards for everyone on that date (the day changes
   at midnight where the player is: see the Daily Scatter below), played alone against the clock
-  from the Solitaire page: turning one card, as often as
+  from the Solitaire page: drawing one card, as often as
   you like. The day's deal can always be solved. It is made from the date: shuffles are tried
   one after another until the computer player, which never looks ahead, gets one out, so a
   person can too. The result can be shared.
@@ -471,8 +522,15 @@ decides who got there first.
 - **Mystery Cards** (two or more players): ten cards land face down and score a hidden amount in
   place of their own, shown to everyone as they are picked up. Most are worth extra (up to +5), two
   are worth nothing and two cost points (−2, −3); seven times those when cards score their value.
+- **The countdown:** once the cards have landed the table counts 3, 2, 1, Go!, and the clock
+  starts on Go. Nothing can be picked up before it.
 - **Daily Scatter:** one fixed scatter a day, the same cards in the same places for everyone.
   It is played alone against the clock from the 52 Pickup page, and the result can be shared.
+- **Daily Flutter** (from 7 December 2026): the deck flutters down Kings first, in a loose grid
+  so the Aces land on top and nothing is hidden, the same way for everyone that day. It is picked
+  up a suit at a time, Ace to King, in any order of suits; a card out of order shakes and stays.
+  Its own board (`data/daily-flutter.jsonl`, nothing under twelve seconds), its own best times on
+  the device, and its own previous days.
 - **Which day it is:** the date where the player is, so the new day's game arrives at their own
   midnight and 6 December's is the same cards for everyone, whenever their 6 December falls. The
   page gives its date when it asks for the game (and again for Play Again); the server believes
@@ -486,6 +544,7 @@ decides who got there first.
   engine), and any can be played again. It is that day's own cards, timed, and the best time on
   each day is kept on the device (shown in the list), but a day played again does not go on
   that day's board: the board is for those who played on the day. A day to come is never dealt.
+  A day opens to show that day's fastest and a button to play it.
 - **The days' games are pinned.** They are made from the date by the code, so a restart or a new
   version changes nothing, unless the version changes the code that makes them (the shuffle,
   the numbers drawn from a date, the computer's Solitaire, the scatter's layout). `test/sim.js`

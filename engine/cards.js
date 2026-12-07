@@ -66,6 +66,28 @@
     return !!trump && card[1] === trump;
   }
 
+  // A claim: can the hand on lead take every trick left, whatever the others hold? Worked out from
+  // what that player can see (their hand and the cards played) and nothing else. Trumps outstanding
+  // are drawn first, so there must be enough to draw them all; then in each suit the cards are led
+  // from the top. A card wins if it beats every card of its suit not yet seen, or if the others must
+  // have run out of the suit by then: anyone holding it has to follow, so each lead takes at least
+  // one of them. `trumpsFirst` false: trumps may not be led yet (Singapore, before they are broken).
+  function winsAll(hand, played, trump, trumpsFirst) {
+    const gone = new Set(hand.concat(played));
+    const others = deck().filter((c) => !gone.has(c));
+    const ranks = (cards, su) => cards.filter((c) => c[1] === su).map(rv).sort((a, b) => b - a);
+    if (trump) {
+      const theirs = others.filter((c) => c[1] === trump).length, mine = hand.filter((c) => c[1] === trump).length;
+      const side = hand.length > mine;
+      if (theirs && side && (mine < theirs || trumpsFirst === false)) return false;
+    }
+    for (const su of SUITS) {
+      const mine = ranks(hand, su), theirs = ranks(others, su);
+      for (let i = 0; i < mine.length && i < theirs.length; i++) if (mine[i] < theirs[0]) return false;
+    }
+    return true;
+  }
+
   const lowest = (cards) => cards.reduce((a, b) => (rv(b) < rv(a) ? b : a));
   const highest = (cards) => cards.reduce((a, b) => (rv(b) > rv(a) ? b : a));
 
@@ -115,5 +137,5 @@
   // The same through a whole log, in place; a line already put right stays as it is.
   function youLog(log) { if (Array.isArray(log)) for (let i = 0; i < log.length; i++) if (typeof log[i] === 'string') log[i] = youLine(log[i]); }
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest, dayFor, pastDay, youLine, youLog };
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, youLine, youLog };
 });

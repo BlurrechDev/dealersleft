@@ -1,13 +1,20 @@
 // 52 Pickup: the deck is thrown across the table and everyone grabs what they can.
 // Unlike the other games there are no turns. Every seat may act at any moment, first grab wins.
+// Once the cards have landed the table counts down, 3, 2, 1, Go, and only then may anyone grab (and,
+// alone, the clock starts).
+//
+// The Daily Flutter: one player, one fixed layout a day, like the Daily Scatter, but the cards flutter
+// down from the Kings to the Aces, so the low cards land on top, and they are picked up one suit at a
+// time, any suit first, from the Ace up to the King. Only the next card can be taken; it is not marked.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).pickup = factory(root.CT.cards);
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { scoring: 'one', players: 4, rounds: 1, pace: 'normal', mystery: false, daily: false };
-  const THROW_MS = 2400; // how long the cards take to land before anyone may grab
+  const defaults = { scoring: 'one', players: 4, rounds: 1, pace: 'normal', mystery: false, daily: false, flutter: false };
+  const THROW_MS = 2400; // how long the cards take to land
+  const COUNT_MS = 3000; // then 3, 2, 1, and Go: nobody may grab until it is over
   // How long a computer player takes over each card, in milliseconds.
   const PACE = { slow: [1500, 2600], normal: [850, 1500], fast: [420, 800] };
   const RANKS = 'A23456789TJQK';
@@ -23,6 +30,8 @@
     if (!PACE[o.pace]) o.pace = 'normal';
     o.mystery = o.mystery === true && o.players > 1; // alone it is a race against the clock, not for points
     o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
+    o.flutter = o.flutter === true && o.players === 1; // picked up a suit at a time, Ace to King (alone only)
+    if (o.flutter) { o.mystery = false; o.scoring = 'one'; o.rounds = 1; }
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's scatter, played again: it stays off that day's board
     return o;
@@ -39,17 +48,43 @@
   // The day a daily scatter belongs to when the page has not said: the date in Greenwich.
   const today = () => C.dayFor();
   const DAILY_SINCE = '2026-12-05'; // the first Daily Scatter: previous days can be played again back to here
+  const FLUTTER_SINCE = '2026-12-07'; // the first Daily Flutter
   function hash(text) { // a number from a string, to seed the day's scatter
     let x = 2166136261;
     for (let i = 0; i < text.length; i++) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
     return x >>> 0;
   }
 
+  // The Flutter's layout: the cards spread over the table in a loose grid, so each can be seen, and in
+  // the order they fall, Kings first and Aces last, each rank landing on those above it.
+  function flutterLayout(rng) {
+    const cells = [];
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 8; c++) cells.push([c, r]);
+    const spots = C.shuffle(cells, rng);
+    const order = C.shuffle(C.deck(), rng).sort((a, b) => RANKS.indexOf(b[0]) - RANKS.indexOf(a[0]));
+    return order.map((card, i) => {
+      const [col, row] = spots[i];
+      return {
+        card, i, owner: null,
+        x: round1(9 + col * 11.7 + (rng() - 0.5) * 5), y: round1(19 + row * 11 + (rng() - 0.5) * 4), r: Math.round(rng() * 50 - 25),
+        mx: round1(10 + rng() * 80), my: round1(5 + rng() * 15),
+      };
+    });
+  }
+  // What the Flutter allows next: the card after the last one taken in the suit begun, or, with no
+  // suit begun, the Ace of any suit not yet done.
+  function flutterNext(s, seat) {
+    const taken = { S: 0, H: 0, D: 0, C: 0 };
+    for (const c of s.cards) if (c.owner === seat) taken[c.card[1]]++;
+    const going = C.SUITS.find((su) => taken[su] > 0 && taken[su] < 13);
+    return going ? [RANKS[taken[going]] + going] : C.SUITS.filter((su) => !taken[su]).map((su) => 'A' + su);
+  }
+
   function scatter(s) {
     // The daily scatter is laid out from the date alone, so everyone gets the same one.
-    const rng = s.opts.daily ? C.seeded(hash(`${s.day}/${s.roundNo}/${s.opts.mystery ? 'm' : ''}`)) : s.rng;
+    const rng = s.opts.daily ? C.seeded(hash(`${s.day}/${s.roundNo}/${s.opts.mystery ? 'm' : ''}${s.opts.flutter ? 'flutter' : ''}`)) : s.rng;
     // x and y are percentages of the table; (mx, my) is a point each card tumbles through on its way.
-    s.cards = C.shuffle(C.deck(), rng).map((card, i) => ({
+    s.cards = s.opts.flutter ? flutterLayout(rng) : C.shuffle(C.deck(), rng).map((card, i) => ({
       card, i, owner: null,
       x: round1(7 + rng() * 86), y: round1(17 + rng() * 70), r: Math.round(rng() * 360 - 180),
       mx: round1(10 + rng() * 80), my: round1(20 + rng() * 60),
@@ -68,7 +103,7 @@
     s.deal = Math.floor(Math.random() * 1e9); // tells one throw from the next, so each plays its opening once
     s.phase = 'throw';
     s.auto = THROW_MS;
-    s.log.push(`Round ${s.roundNo}: ${s.names[s.thrower]} Threw the Whole Deck in the Air`);
+    s.log.push(s.opts.flutter ? 'The Deck Fluttered Down, Kings First' : `Round ${s.roundNo}: ${s.names[s.thrower]} Threw the Whole Deck in the Air`);
   }
 
   function create(opts, names, rng) {
@@ -83,9 +118,10 @@
     return s;
   }
 
-  // The cards have landed: the scramble starts.
+  // The cards have landed: the count down, then the scramble starts.
   function advance(s) {
-    if (s.phase !== 'throw') return;
+    if (s.phase === 'throw') { s.phase = 'count'; s.auto = COUNT_MS; return; }
+    if (s.phase !== 'count') return;
     s.auto = 0;
     s.phase = 'play';
     s.t0 = Date.now();
@@ -94,11 +130,12 @@
   const pending = (s) => (s.phase === 'play' ? s.names.map((_, i) => i) : []);
 
   function act(s, seat, a) {
-    if (s.phase !== 'play') throw new Error('The cards are still in the air');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The cards are still in the air');
     if (!a || a.type !== 'grab') throw new Error('Unknown move');
     const c = s.cards.find((x) => x.card === a.card);
     if (!c) throw new Error('No such card');
     if (c.owner != null) return; // somebody else got there first: not an error, just too slow
+    if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: a Suit at a Time, Ace to King');
     c.owner = seat;
     s.counts[seat]++;
     s.round[seat] += worth(s.opts, c);
@@ -133,6 +170,7 @@
 
   // A computer player reaches for a card. Quick hands also go for the valuable ones.
   function bot(s, seat) {
+    if (s.opts.flutter) { const want = flutterNext(s, seat); return { type: 'grab', card: want[Math.floor(Math.random() * want.length)] }; }
     const loose = s.cards.filter((c) => c.owner == null);
     const looks = { slow: 1, normal: 3, fast: 8 }[s.opts.pace];
     let pick = null;
@@ -159,7 +197,7 @@
     for (const c of mine) if (c.down) bonus[c.card] = c.worth;
     return {
       game: 'pickup', phase: s.phase, deal: s.deal, roundNo: s.roundNo, rounds: s.opts.rounds, scoring: s.opts.scoring,
-      mystery: s.opts.mystery, day: s.day, past: !!s.past,
+      mystery: s.opts.mystery, day: s.day, past: !!s.past, flutter: !!s.opts.flutter,
       cards: s.cards.filter((c) => c.owner == null).map((c) => {
         const o = { card: c.card, i: c.i, x: c.x, y: c.y, r: c.r, mx: c.mx, my: c.my };
         if (c.down) o.down = true;
@@ -174,6 +212,6 @@
 
   return {
     id: 'pickup', name: '52 Pickup', realtime: true, defaults, normalise, seats, create, act, advance, next, pending, view, bot, botDelay,
-    value, total, today, since: DAILY_SINCE, MYSTERY, THROW_MS,
+    value, total, today, since: DAILY_SINCE, flutterSince: FLUTTER_SINCE, MYSTERY, THROW_MS, COUNT_MS, flutterNext,
   };
 });

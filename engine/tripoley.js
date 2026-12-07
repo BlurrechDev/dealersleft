@@ -6,32 +6,42 @@
 // Every deal each player puts one chip on each of the nine stakes. A stake nobody wins stays on
 // the layout and grows. One spare hand is dealt that nobody plays, so sequences get stopped.
 // Corner Aces (a setting): before the cards are dealt each player in turn, from the dealer's left
-// round to the dealer, may put a chip on one of four corners, one for each Ace. A bettor dealt
-// that Ace takes everything on its corner.
+// round to the dealer, may put a chip on one of four corners, one for each Ace. A bettor who plays
+// that Ace in the rummy takes everything on its corner; an Ace left in a hand or in the spare, or
+// played by someone who did not bet on it, leaves the chips there for a later deal. (A game saved
+// before 7 Dec 2026 with the corners already paid to whoever was dealt the Ace plays on as it was.)
 // The spare hand (a setting): the dealer may keep or swap; or keep or swap, and if they keep, the
 // others bid for the spare, unseen, any of them at any moment, each bid opening a fresh fifteen
 // seconds (see `timed`). When the time runs out the highest bidder pays the dealer and swaps for it;
 // if nobody bids, nobody does. (A game saved when the dealer could instead sell the spare, the
 // others bidding in turn, plays on that way: 'auction'.)
-// Poker bets (a setting): a fixed size, or any amount up to an agreed limit.
+// Poker bets (a setting): any amount, no limit; a fixed size; or any amount up to an agreed limit.
+// With no limit a bet can go as high as the shortest stack still in the hand can match (what that
+// player has, with what they have already put in), so nobody is bet out of a deal they cannot
+// afford and there is never a side pot; and there is no cap on how many times it is raised.
 // The hearts stakes (a setting): paid in the rummy, to whoever plays the card (the King and Queen
 // to whoever plays both, the 8, 9 and 10 to whoever plays all three of one suit), so a paying
 // card left in a hand or in the spare wins nothing; or paid at once to whoever holds the cards.
 // Rummy play (a setting): each card played by hand, with ten seconds to play it (timed by the
 // table, see `timed`); a player too slow misses their chance (see timeUp). A player holding the
 // cards that follow on may play them all at once. Or the cards in sequence play themselves.
+// Rummy leads (a setting): a suit is started with the lowest card held in it, as the game is
+// usually played; or with any card, so a player may hold back low cards (and a card below the one
+// led can only be played if that suit is started again lower down).
 // Rummy order (a setting, when played by hand): anyone can jump in, so nobody is told who holds
 // the next card (the table only says which card is wanted, and its holder has ten seconds to play
 // it). A card in the spare hand is asked for the same way, and its ten seconds run out like any
 // other missed card, so nobody learns where it is. Or in turn, so the table waits on that player by
-// name (and a card in the spare stops the run at once). Leads are always in turn.
+// name (and a card in the spare stops the run at once). Leads are always in turn. Jumping in, a
+// player without the card wanted may pass, and nobody else is told; when everyone has passed (the
+// computer passes at once on a card it does not hold), the card is missed as if its time had run out.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'), require('./poker.js'));
   else (root.CT = root.CT || {}).tripoley = factory(root.CT.cards, root.CT.poker);
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'fixed', limit: 10, hearts: 'rummy', play: 'manual', order: 'open' };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest' };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
   const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
@@ -56,8 +66,9 @@
     o.chips = [100, 200, 500].includes(o.chips) ? o.chips : defaults.chips;
     o.bet = [1, 2, 5].includes(o.bet) ? o.bet : defaults.bet;
     o.corners = o.corners === true;
+    o.lead = o.lead === 'any' ? 'any' : 'lowest';
     o.spare = ['bid', 'auction'].includes(o.spare) ? o.spare : 'swap';
-    o.betting = o.betting === 'limit' ? 'limit' : 'fixed';
+    o.betting = ['nolimit', 'fixed', 'limit'].includes(o.betting) ? o.betting : defaults.betting;
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
     o.hearts = o.hearts === 'held' ? 'held' : 'rummy';
     o.play = o.play === 'auto' ? 'auto' : 'manual';
@@ -165,21 +176,30 @@
   // The corners bet on this deal, in the order of the four Aces.
   const cornersBet = (c) => (c && c.bets ? C.SUITS.filter((su) => c.bets.includes(su)) : []); // (a game saved before 6 Dec 2026 has none)
 
-  // Once the dealer has kept or swapped: on each corner bet on this deal, a bettor holding its Ace
-  // takes everything on it, chips from earlier deals included; otherwise the chips stay.
-  function payCorner(s) {
+  // An Ace played in the rummy: if a corner was bet on for it this deal, and whoever played it bet
+  // on that corner, they take everything on it, chips from earlier deals included. Played by
+  // someone who did not bet on it, the chips stay. (won: for each corner bet on this deal, who took
+  // it, seat null for nobody; a corner not yet in it is still to be played for.)
+  function payCorner(s, seat, card) {
+    const c = s.corner, su = card[1];
+    if (card[0] !== 'A' || !cornersBet(c).includes(su) || c.won[su]) return;
+    const amount = s.corners[su];
+    if (c.bets[seat] !== su) {
+      c.won[su] = { seat: null, amount };
+      log(s, `${s.names[seat]} Plays the ${C.label(card)} Without a Chip on Its Corner: ${chipsText(amount)} Stay There`.replace('1 Chip Stay', '1 Chip Stays'));
+      return;
+    }
+    s.corners[su] = 0; s.chips[seat] += amount;
+    c.won[su] = { seat, amount, played: card };
+    log(s, `${s.names[seat]} Plays the ${C.label(card)}: Takes the Corner (${chipsText(amount)})`);
+  }
+  // The deal is over: a corner whose Ace nobody who bet on it played keeps its chips.
+  function cornersLeft(s) {
     const c = s.corner;
     for (const su of cornersBet(c)) {
-      const ace = 'A' + su, amount = s.corners[su];
-      const seat = c.bets.findIndex((b, i) => b === su && s.hands[i].includes(ace));
-      if (seat < 0) {
-        c.won[su] = { seat: null, amount };
-        log(s, `Nobody Who Bet Holds the ${C.label(ace)}: ${chipsText(amount)} Stay on the Corner`.replace('1 Chip Stay', '1 Chip Stays'));
-        continue;
-      }
-      s.corners[su] = 0; s.chips[seat] += amount;
-      c.won[su] = { seat, amount };
-      log(s, `${s.names[seat]} Holds the ${C.label(ace)}: Takes the Corner (${chipsText(amount)})`);
+      if (c.won[su]) continue;
+      c.won[su] = { seat: null, amount: s.corners[su] };
+      log(s, `Nobody Who Bet on It Played the ${C.label('A' + su)}: ${chipsText(s.corners[su])} Stay on the Corner`.replace('1 Chip Stay', '1 Chip Stays'));
     }
   }
 
@@ -188,11 +208,11 @@
   // The dealer has kept, swapped or sold: the corners are paid, and the hearts stakes, unless they
   // wait for the rummy.
   function toHearts(s) {
-    payCorner(s);
+    if (cornersBet(s.corner).length) log(s, 'The Corners Wait for the Rummy: a Bettor Who Plays Their Ace Takes Its Corner');
     if (inRummy(s)) log(s, 'The Hearts Stakes Wait for the Rummy: Whoever Plays a Paying Card Takes Its Stake');
     else payStakes(s);
     s.phase = 'hearts'; s.turn = null;
-    s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + (cornersBet(s.corner).length ? 1300 : 0) + 1600; // (the dealer's swap, keep or sale is shown to the table meanwhile)
+    s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + 1600; // (the dealer's swap, keep or sale is shown to the table meanwhile)
   }
 
   // Selling the spare: from the dealer's left, each player in turn bids more than the last bid or
@@ -343,12 +363,15 @@
     log(s, `Poker: ${chipsText(s.layout.pot)} in the Pot`);
   }
 
-  // Fixed bets: every bet or raise is the table's bet size. To a limit: any amount from 1 up to the limit.
+  // Fixed bets: every bet or raise is the table's bet size. To a limit: any amount from 1 up to the
+  // limit. No limit: any amount up to the shortest stack still in. pot: what the Pot holds now.
   function betLimits(s, seat) {
-    const b = s.bet, toCall = b.current - b.paid[seat], fixed = s.opts.betting !== 'limit';
+    const b = s.bet, toCall = b.current - b.paid[seat], open = s.opts.betting === 'nolimit', fixed = s.opts.betting === 'fixed';
+    const cap = open ? Math.min(...b.live.map((x, i) => (x ? b.paid[i] + s.chips[i] : Infinity))) - b.current : 0;
+    const max = open ? Math.max(0, cap) : fixed ? s.opts.bet : s.opts.limit;
     return {
-      toCall, canCheck: toCall === 0, canRaise: b.raises < RAISE_CAP, isBet: b.current === 0, fixed,
-      unit: fixed ? s.opts.bet : null, raiseTo: b.current + (fixed ? s.opts.bet : 1), min: 1, max: fixed ? s.opts.bet : s.opts.limit, current: b.current,
+      toCall, canCheck: toCall === 0, canRaise: open ? max >= 1 : b.raises < RAISE_CAP, isBet: b.current === 0, fixed,
+      unit: fixed ? s.opts.bet : null, raiseTo: b.current + (fixed ? s.opts.bet : 1), min: 1, max, current: b.current, pot: s.layout.pot + b.total,
     };
   }
 
@@ -394,14 +417,15 @@
     const mine = hand.filter((c) => c[1] === suit);
     return mine.length ? mine.reduce((a, b) => (C.rv(b) < C.rv(a) ? b : a)) : null;
   };
-  // The cards a player may start a sequence with: the lowest they hold in each suit they may lead.
-  // After the first sequence the new suit must be any suit but the one just played.
+  // The cards a player may start a sequence with: the lowest they hold in each suit they may lead,
+  // or, where the table allows it, any card of those suits. After the first sequence the new suit
+  // must be any suit but the one just played.
   function leadsFor(s, seat) {
     const out = [];
     for (const suit of C.SUITS) {
       if (s.lastSuit && suit === s.lastSuit) continue;
-      const c = lowest(s.hands[seat], suit);
-      if (c) out.push(c);
+      if (s.opts.lead === 'any') out.push(...s.hands[seat].filter((c) => c[1] === suit));
+      else { const c = lowest(s.hands[seat], suit); if (c) out.push(c); }
     }
     return out;
   }
@@ -427,7 +451,7 @@
   // Played by hand: it is this player's turn to play a card, the one that must come next (next), or
   // a lead of their choice, and the table gives them ten seconds (see `timed`).
   function askToPlay(s, seat, next) {
-    s.turn = seat; s.next = next; s.auto = 0;
+    s.turn = seat; s.next = next; s.auto = 0; s.passes = [];
     s.playNo = (s.playNo || 0) + 1;
   }
 
@@ -441,6 +465,7 @@
     s.leader = seat;
     s.turn = null; s.next = null; s.missed = null;
     if (inRummy(s)) payPlayed(s, seat, card);
+    if (s.corner && s.corner.won) payCorner(s, seat, card);
     if (!hand.length) return endRummy(s, seat);
     const up = after(card);
     const holder = up ? s.hands.findIndex((h) => h.includes(up)) : -1;
@@ -451,6 +476,8 @@
     // Stopped: this was the ace, the next card was played in an earlier run, or it is in the spare hand.
     s.stopped = true; s.auto = 1000;
     s.stopWhy = !up ? 'ace' : s.played.includes(up) ? 'played' : 'spare';
+    s.stopCard = up || null;
+    if (s.stopWhy === 'played') { log(s, `The ${C.label(up)} Has Already Been Played: the Run Stops`); s.auto = 1800; } // (time to read why)
   }
 
   function endRummy(s, winner) {
@@ -479,6 +506,7 @@
   }
 
   function endDeal(s, winner) {
+    if (s.corner && s.corner.won) cornersLeft(s);
     s.auto = 0; s.turn = null; s.next = null; s.stopped = false;
     if (s.dealNo >= s.opts.deals) {
       // The last deal: whatever is still on the layout is shared out, any odd chips to the last winner.
@@ -548,13 +576,21 @@
       afterBet(s, seat);
       return;
     }
+    if (a.type === 'pass' && s.phase === 'rummy') {
+      if (!jumping(s)) throw new Error('There is no card to pass on');
+      if (!s.passes) s.passes = [];
+      if (s.passes.includes(seat)) throw new Error('You have passed already');
+      s.passes.push(seat);
+      if (s.passes.length >= s.n) missCard(s, true);
+      return;
+    }
     if (a.type === 'lead' || a.type === 'play') {
       // One card, or several that follow on from it in sequence (cards), played together.
       if (s.phase !== 'rummy' || s.turn !== seat) throw new Error('It is not your turn to play');
       const cards = Array.isArray(a.cards) ? a.cards : [a.card];
       if (!cards.length || cards.length > 13) throw new Error('Play a card');
       if (s.next) { if (cards[0] !== s.next.card) throw new Error(`Play the ${C.label(s.next.card)}`); }
-      else if (!leadsFor(s, seat).includes(cards[0])) throw new Error('Lead the lowest card of a suit you may start');
+      else if (!leadsFor(s, seat).includes(cards[0])) throw new Error(s.opts.lead === 'any' ? 'Lead a card of a suit you may start' : 'Lead the lowest card of a suit you may start');
       const run = chain(s.hands[seat], cards[0]);
       if (!cards.every((c, k) => run[k] === c)) throw new Error('Play cards that follow on in sequence, lowest first');
       for (const c of cards) { playCard(s, seat, c); if (s.phase !== 'rummy') break; }
@@ -590,20 +626,25 @@
     if (!timed(s)) return;
     if (s.phase === 'bidding') return bidsClosed(s);
     const seat = s.turn, name = seat == null ? null : s.names[seat];
-    if (s.next && !s.next.lead) {
-      s.missed = { seat, card: s.next.card, lead: false };
-      // (Jumping in, nobody is told who held it.)
-      log(s, jumpIn(s) ? `Nobody Played the ${C.label(s.next.card)} in Time: the Run Stops` : `${name} Missed the ${C.label(s.next.card)}: the Run Stops`);
-      s.turn = null; s.next = null; s.stopped = true; s.auto = 1600;
-      return;
-    }
+    if (s.next && !s.next.lead) return missCard(s, false);
     s.missed = { seat, card: null, lead: true };
     log(s, `${name} Missed Their Lead: It Passes to the Left`);
     s.turn = null; s.next = null;
     setLeader(s, (seat + 1) % s.n);
   }
+  // The card wanted in the rummy is not played: its time ran out, or everyone passed on it. It stays
+  // where it is, and the run stops. (Jumping in, nobody is told who held it.)
+  function missCard(s, passed) {
+    const seat = s.turn, card = s.next.card;
+    s.missed = passed ? { seat, card, lead: false, passed: true } : { seat, card, lead: false };
+    log(s, passed ? `Everyone Passed on the ${C.label(card)}: the Run Stops`
+      : jumpIn(s) ? `Nobody Played the ${C.label(card)} in Time: the Run Stops` : `${s.names[seat]} Missed the ${C.label(card)}: the Run Stops`);
+    s.turn = null; s.next = null; s.stopped = true; s.auto = 1600;
+  }
   function pending(s) {
     if (s.phase === 'bidding') return openBidders(s);
+    // Jumping in, anyone who has not passed may answer: its holder by playing it, anyone by passing.
+    if (jumping(s)) return s.names.map((_, i) => i).filter((i) => !(s.passes || []).includes(i));
     return s.turn != null && ['corner', 'swap', 'auction', 'bet', 'rummy'].includes(s.phase) ? [s.turn] : [];
   }
 
@@ -655,18 +696,24 @@
     if (s.phase === 'bet') {
       const L = betLimits(s, seat), cat = bestOf(s, seat).sc[0], r = Math.random();
       const pot = s.layout.pot + s.bet.total;
-      // To a limit: the stronger the hand, the more it bets.
-      const raise = { type: 'raise', amount: L.fixed ? L.unit : Math.max(1, Math.round(L.max * (cat >= 6 ? 1 : cat === 5 ? 0.6 : 0.3))) };
+      // To a limit: the stronger the hand, the more it bets; with no limit, measured against the Pot.
+      const share = cat >= 6 ? 1 : cat === 5 ? 0.6 : 0.3;
+      const raise = { type: 'raise', amount: L.fixed ? L.unit : Math.min(L.max, Math.max(1, Math.round((s.opts.betting === 'nolimit' ? pot : L.max) * share))) };
       if (L.canCheck) return cat >= 6 || (cat === 5 && r < 0.7) || (cat === 4 && r < 0.3) ? (L.canRaise ? raise : { type: 'check' }) : { type: 'check' };
       if (cat >= 6 && L.canRaise && r < 0.8) return raise;
       if (cat >= 5 || (cat === 4 && r < 0.75) || (cat >= 2 && pot >= L.toCall * 8 && r < 0.6)) return { type: 'call' };
       return { type: 'fold' };
     }
+    // Jumping in, a card it does not hold: it passes.
+    if (jumping(s) && seat !== s.turn) return { type: 'pass' };
     // The card that must come next, played by hand, with any that follow on from it.
     if (s.next && s.next.seat === seat) return { type: 'play', cards: chain(s.hands[seat], s.next.card) };
     // Leading: start the suit this hand can run furthest in, so more cards go at once, and where the
     // hearts stakes are paid in the rummy, one that runs into a paying heart of its own.
-    const hand = s.hands[seat], leads = leadsFor(s, seat);
+    // Where any card may lead, a lower start plays more of the suit, so a higher one counts for less.
+    // A corner bet on: a run that ends on its own Ace takes the corner.
+    const hand = s.hands[seat], leads = leadsFor(s, seat), c = s.corner;
+    const myCorner = c && c.won && c.bets[seat] && !c.won[c.bets[seat]] ? c.bets[seat] : null;
     const reach = (card) => {
       let k = 1, r = C.RANKS.indexOf(card[0]), paid = 0;
       while (r + k < C.RANKS.length && hand.includes(C.RANKS[r + k] + card[1])) {
@@ -674,7 +721,9 @@
         k++;
       }
       if (inRummy(s) && s.layout[card]) paid += s.layout[card];
-      return k + hand.filter((c) => c[1] === card[1]).length / 20 + paid / 4;
+      if (card[1] === myCorner && hand.includes('A' + card[1]) && r + k === C.RANKS.length) paid += s.corners[myCorner];
+      const below = hand.filter((x) => x[1] === card[1] && C.rv(x) < C.rv(card)).length;
+      return k + hand.filter((x) => x[1] === card[1]).length / 20 + paid / 4 - below * 0.6;
     };
     const best = leads.reduce((a, b) => (reach(b) > reach(a) ? b : a));
     return byHand(s) ? { type: 'lead', cards: chain(hand, best) } : { type: 'lead', card: best };
@@ -709,7 +758,8 @@
   }
   const handName = (s) => 'Deal ' + s.dealNo;
   // How long the computer takes over a bid in the open bidding, so a person can follow it and get a word in.
-  const botWait = (s) => (s.phase === 'bidding' ? 900 + Math.random() * 2600 : null);
+  // And jumping in, how long it takes to pass on a card it does not hold: quickly, as a person would.
+  const botWait = (s, seat) => (s.phase === 'bidding' ? 900 + Math.random() * 2600 : jumping(s) && seat !== s.turn ? 250 + Math.random() * 450 : null);
 
   // ---------- what a seat may see ----------
 
@@ -738,6 +788,10 @@
       // the player who missed it is told it was theirs.
       missed: s.missed ? (jumpIn(s) && !s.missed.lead && s.missed.seat !== seat ? Object.assign({}, s.missed, { seat: null }) : s.missed) : null,
       leading: s.phase === 'rummy' && s.turn != null && (!s.next || !!s.next.lead),
+      // Jumping in: whether this player may pass on the card wanted, or has.
+      mayPass: mine && jumping(s) && seat !== s.turn && !(s.passes || []).includes(seat),
+      passed: mine && jumping(s) && (s.passes || []).includes(seat),
+      stopCard: s.stopped ? s.stopCard || null : null,
       mustPlay: mine && s.phase === 'rummy' && s.turn === seat && s.next && !s.next.lead ? s.next.card : null,
       result: s.result, winners: s.winners, log: s.log,
     };

@@ -81,7 +81,7 @@
     for (let i = 0; i < s.n; i++) s.hands.push(C.sortHand(deck.slice(i * per, (i + 1) * per)));
     s.taken = s.hands.map(() => []);
     s.trick = []; s.trickNo = 0; s.trickWinner = null; s.lastTrick = null;
-    s.heartsBroken = false; s.handResult = null; s.auto = 0;
+    s.heartsBroken = false; s.handResult = null; s.auto = 0; s.claim = null;
     s.received = s.hands.map(() => null);
     s.passDir = passDirection(s);
     if (s.passDir === 'hold') {
@@ -148,7 +148,25 @@
       }
       return;
     }
+    if (a.type === 'claim') {
+      // Every trick left, at once: only offered when it cannot fail. The claimer's hand goes face up.
+      if (!mayClaim(s, seat)) throw new Error('You cannot claim the rest yet');
+      const left = s.hands[seat].length;
+      s.claim = { seat, hand: s.hands[seat].slice(), tricks: left };
+      for (let i = 0; i < s.n; i++) { s.taken[seat].push(...s.hands[i]); s.hands[i] = []; }
+      s.trickNo += left; s.turn = null;
+      log(s, `${s.names[seat]} Claims the Last ${left} Tricks`);
+      scoreHand(s);
+      return;
+    }
     throw new Error('Unknown action');
+  }
+
+  // A claim is offered on the claimer's lead (not on the first trick, which has its own rules), with
+  // at least two tricks left, when their cards must take every one of them.
+  function mayClaim(s, seat) {
+    if (s.phase !== 'play' || s.turn !== seat || s.trick.length || s.trickNo === 0 || s.hands[seat].length < 2) return false;
+    return C.winsAll(s.hands[seat], [].concat(...s.taken), null);
   }
 
   function exchange(s) {
@@ -242,6 +260,7 @@
       received: mine && s.phase === 'play' && s.trickNo === 0 ? s.received[seat] : null,
       trick: s.trick, trickWinner: s.trickWinner, leader: s.leader, turn: s.turn,
       legal: mine && s.phase === 'play' && s.turn === seat ? legal(s, seat) : null,
+      mayClaim: mine && mayClaim(s, seat), claim: s.claim,
       scores: s.scores, handPoints: handPoints(s), heartsBroken: s.heartsBroken,
       // Where the table plays it that way: the penalty cards each player has taken this hand, face up.
       takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0)) : null,
@@ -411,6 +430,7 @@
       const c = (a.cards || []).map(C.label);
       return 'Passed ' + (c.length > 1 ? c.slice(0, -1).join(', ') + ' and ' + c[c.length - 1] : c.join(''));
     }
+    if (a.type === 'claim') return 'Claimed the Rest';
     return a.type === 'play' ? 'Played ' + C.label(a.card) : null;
   }
   const handName = (s) => 'Hand ' + s.handNo;

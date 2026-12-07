@@ -9,13 +9,17 @@
 //
 // The Daily Solitaire is one deal a day, the same for everyone, played alone against the clock:
 // turning one card, as often as you like. It can always be solved.
+//
+// No more moves (a setting, on unless turned off, and always on for the daily deal): once a player
+// has turned through the whole stock with nothing moved, and nothing in the stock, the waste or on
+// the columns can help (see stuck), they are told, and may take back their last move or give up.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).solitaire = factory(root.CT.cards);
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { players: 1, draw: 1, passes: 0, daily: false };
+  const defaults = { players: 1, draw: 1, passes: 0, stuck: true, daily: false };
   const SUITS = ['S', 'H', 'D', 'C'];
   const ORDER = 'A23456789TJQK'; // Ace low
   const UNDO = 400; // moves that can be taken back
@@ -26,8 +30,9 @@
     o.players = Math.max(1, Math.min(MAX_PLAYERS, Math.round(Number(o.players)) || 1));
     o.draw = o.draw === 3 ? 3 : 1;
     o.passes = [0, 1, 3].includes(o.passes) ? o.passes : 0; // times through the stock; 0 is as often as you like
+    o.stuck = o.stuck !== false;
     o.daily = o.daily === true; // the day's deal: one player, and the same rules for everyone
-    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; }
+    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; o.stuck = true; }
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's deal, played again: it stays off that day's board
     return o;
@@ -129,6 +134,70 @@
     cols.sort((x, y) => (colOf(b, y).up.length ? 1 : 0) - (colOf(b, x).up.length ? 1 : 0));
     return out.concat(cols);
   }
+
+  // ---------- no more moves ----------
+
+  // May `card` go onto `onto` on a column? (Down a rank, the other colour.)
+  const fitsOnto = (onto, card) => red(onto) !== red(card) && rank(onto) === rank(card) + 1;
+  // The cards the stock and waste would bring to the top of the waste, turned through as they are
+  // now with nothing else changing: the waste's top card, then each card turned up, round again as
+  // often as the passes allow. (Twice round covers every card that can ever come up.)
+  function reachable(s, b) {
+    const stock = b.stock.slice(), waste = b.waste.slice(), seen = new Set();
+    if (waste.length) seen.add(top(waste));
+    let passes = b.passes;
+    for (let k = 0; k < 120; k++) {
+      if (stock.length) {
+        for (let n = Math.min(s.opts.draw, stock.length); n > 0; n--) waste.push(stock.pop());
+        seen.add(top(waste));
+      } else {
+        if (!waste.length || (s.opts.passes && passes >= s.opts.passes)) break;
+        stock.push(...waste.reverse()); waste.length = 0; passes++;
+      }
+    }
+    return Array.from(seen);
+  }
+  // Is there nothing left that could help? Nothing the stock or waste can bring up goes home or onto
+  // a column; no column's top card goes home; no run moves to uncover a face-down card; no run moved
+  // aside leaves a card that could go home or take a card waiting for it, or empties a column a King
+  // is waiting for; and no card brought back down from a foundation would take one. It errs towards
+  // "there is still a move": it says stuck only when there is no way on.
+  function stuck(s, b) {
+    const R = reachable(s, b);
+    if (R.some((c) => fitsFound(b, c) || b.tab.some((col) => fitsColumn(col, c)))) return false;
+    // A King that an empty column would let move to some use: from the stock, or heading cards that
+    // cover others.
+    const kingWaits = (except) => R.some((c) => c[0] === 'K') || b.tab.some((col, j) => j !== except && col.up.some((x, k) => x[0] === 'K' && (k > 0 || col.down.length)));
+    // A run that could move onto `under` to some use: one with a face-down card beneath it.
+    const runFor = (under, except) => b.tab.some((col, j) => j !== except && col.up.length && col.down.length && fitsOnto(under, col.up[0]));
+    for (let c = 0; c < 7; c++) {
+      const col = b.tab[c];
+      if (col.up.length && fitsFound(b, top(col.up))) return false;
+      for (let k = 0; k < col.up.length; k++) {
+        if (!b.tab.some((o, j) => j !== c && fitsColumn(o, col.up[k]))) continue;
+        if (k === 0) {
+          if (col.down.length) return false; // turns a card over
+          if (col.up[0][0] !== 'K' && kingWaits(c)) return false; // empties a column for a King
+          continue;
+        }
+        const under = col.up[k - 1];
+        if (fitsFound(b, under) || R.some((x) => fitsOnto(under, x)) || runFor(under, c)) return false;
+      }
+    }
+    for (const su of SUITS) {
+      const f = top(b.found[su]);
+      if (!f || !b.tab.some((col) => fitsColumn(col, f))) continue;
+      if (R.some((x) => fitsOnto(f, x)) || runFor(f, -1) || b.tab.some((col) => col.up.some((x, k) => k > 0 && fitsOnto(f, x)))) return false;
+    }
+    return true;
+  }
+  // How many turns of the stock it takes to see every card in it once: each turn, and turning the
+  // waste over.
+  const tripTurns = (s, b) => Math.ceil((b.stock.length + b.waste.length) / s.opts.draw) + 1;
+  // Should this player be told there are no more moves? Only once they have been through the stock
+  // with nothing moved (or have nothing left to turn).
+  const noMoves = (s, b) => !!s.opts.stuck && s.phase === 'play' && !b.out
+    && (b.idle >= tripTurns(s, b) || !(b.stock.length || (b.waste.length && !(s.opts.passes && b.passes >= s.opts.passes)))) && stuck(s, b);
 
   const allFaceUp = (b) => b.tab.every((col) => !col.down.length);
   const canFinish = (b) => !b.out && allFaceUp(b) && !b.stock.length && !b.waste.length;
@@ -237,8 +306,17 @@
         return;
       }
       case 'undo': {
+        // back: 'move', everything since the last card moved, and that move too (turning the stock
+        // back as it was): what the No More Moves notice offers.
+        if (a.back === 'move') {
+          if (!b.undo.some((x) => x[0] === 'm')) throw new Error('There is no move to take back');
+          let e;
+          do { e = b.undo[b.undo.length - 1]; act(s, seat, { type: 'undo' }); } while (e[0] !== 'm');
+          return;
+        }
         const e = b.undo.pop();
         if (!e) throw new Error('There is nothing to take back');
+        b.idle = 0; // a new line of play: the stock must be gone through again before it is called stuck
         if (e[0] === 'd') for (let k = 0; k < e[1]; k++) b.stock.push(b.waste.pop());
         else if (e[0] === 'r') { b.waste = b.stock.reverse(); b.stock = []; b.passes--; }
         else {
@@ -367,11 +445,12 @@
       moves: b.moves, out: b.out, won: b.out === 'won', home: homeCount(b), doneMs: b.ms,
       canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canFinish: s.phase === 'play' && canFinish(b),
       canDraw: b.stock.length > 0 || (b.waste.length > 0 && !(s.opts.passes && b.passes >= s.opts.passes)),
+      stuck: noMoves(s, b), canUndoMove: s.phase === 'play' && !b.out && b.undo.some((x) => x[0] === 'm'),
     });
   }
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck,
+    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable,
   };
 });
