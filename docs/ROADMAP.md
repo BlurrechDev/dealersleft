@@ -342,6 +342,21 @@ The rest, by game:
       is out of that bidding; once nobody may bid it closes at once. A computer that will not go higher,
       outbid or never wanting it, folds as soon as it is asked. In the rummy a tap on a lit card plays it (and the cards
       below it in a run) on a touch screen too, with no Play to confirm.
+- [x] **Bridge scoring: Chicago, duplicate by board, honours and a score sheet, 7 December 2026**
+      (asked for by the owner; tested, not yet live). The contract figures were checked against
+      the Laws of Duplicate Bridge 2017 and the rubber laws (trick scores, overtricks, the
+      fourth-and-later undertricks, the bonus for making a doubled contract, game, part-score,
+      slam and rubber bonuses, honours) and were all right; every table is now pinned in
+      `test/sim.js`. Scoring has two more choices: Chicago (sets of four deals, part scores carried
+      towards game within the set, 300 or 500 a game, 100 for a part score on the fourth deal, a
+      deal passed out dealt again by the same dealer) and Duplicate, by Board (dealer and
+      vulnerability as on boards 1 to 16). Honours: Counted or Not Counted, for rubber and Chicago.
+      The default and every saved game are unchanged. Contract Bridge has its own score sheet:
+      a rubber above and below the line, Chicago in fours, duplicate deal by deal with running
+      totals; checked in the browser at phone width and on a desktop. Left as they were: Chicago's
+      second and third deals make the dealer's side vulnerable (Pagat gives the other side as the
+      modern way), and a rubber always plays to its end, so the unfinished-rubber bonuses never
+      come up.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked

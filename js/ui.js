@@ -487,7 +487,114 @@
     const won = (i) => over && !!(v.result && v.result.players && v.result.players[i] && v.result.players[i].won);
     const cols = v.seats.map((seat, i) => ({ i, name: T.name(i), win: won(i) }));
     const open = ctx.ui.sheet == null ? over : ctx.ui.sheet;
-    return sheetToggle(g.game, open, () => { ctx.ui.sheet = !open; ctx.rerender(); }, () => sheetEl(g.game, v.rounds, cols));
+    const toggle = () => { ctx.ui.sheet = !open; ctx.rerender(); };
+    if (bridgeSheetShown(g)) {
+      return h('div', { class: 'rsheetbox' },
+        h('div', { class: 'rbtns' }, h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(!!open), onclick: toggle }, open ? 'Hide the Score Sheet' : 'Score Sheet')),
+        open ? bridgeSheet(T) : null);
+    }
+    return sheetToggle(g.game, open, toggle, () => sheetEl(g.game, v.rounds, cols));
+  }
+
+  // ---------- Contract Bridge's score sheet ----------
+  // Laid out the way each method is scored: a rubber above and below the line, Chicago in its sets
+  // of four deals with the vulnerability and the part scores carried, duplicate a line for each
+  // deal (or board) with the running totals. It reads the deals the game keeps (g.history); a game
+  // saved before that was kept starts its sheet part-way, and what came before shows as one line.
+  const bridgeSheetShown = (g) => g.game === 'bridge' && g.style === 'contract' && !!(g.history && g.history.length);
+  function bridgeSheet(T) {
+    const { g, seated, me } = T, H = g.history;
+    const a = seated ? me % 2 : 0, b = 1 - a;
+    const side = (t) => (seated ? (t === a ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
+    const pairNames = (t) => `${T.name(t)} & ${T.name(t + 2)}`;
+    const head = (t) => h('th', { scope: 'col', title: pairNames(t) }, side(t));
+    const vulText = (v) => (v[0] && v[1] ? 'Both' : v[a] ? side(a) : v[b] ? side(b) : 'None');
+    const contractBits = (e) => (e.contract
+      ? [bidText(e.contract.level, e.contract.strain), e.contract.doubled ? h('span', { class: 'dbltag' }, e.contract.doubled === 2 ? '××' : '×') : null,
+        ' ', bridge.COMPASS[e.declarer][0], ' ', h('b', { class: e.diff < 0 ? 'down' : '' }, e.diff === 0 ? '=' : e.diff > 0 ? '+' + e.diff : '−' + -e.diff)]
+      : [h('span', { class: 'dimtx' }, 'Passed Out')]);
+    const contractCell = (e) => h('td', { class: 'c' }, contractBits(e));
+    const num = (x) => (x ? fmt(x) : '');
+    // Whatever the sheet does not show (deals from before it was kept), as a line of its own.
+    const sum = (list) => list.reduce((t, e) => [t[0] + e.score[0], t[1] + e.score[1]], [0, 0]);
+    const all = sum(H), earlier = [g.scores[0] - all[0], g.scores[1] - all[1]];
+    const earlierRow = (cols) => (earlier[0] || earlier[1]
+      ? h('tr', { class: 'earlier' }, h('th', { scope: 'row', class: 'k', colspan: cols }, 'Earlier Deals'), h('td', null, num(earlier[a])), h('td', null, num(earlier[b]))) : null);
+    const totalRow = (label, cols, pts) => h('tr', null, h('th', { scope: 'row', class: 'k', colspan: cols }, label), h('td', null, fmt(pts[a])), h('td', null, fmt(pts[b])));
+    const wrap = (cls, ...kids) => h('div', { class: 'rsheetwrap' }, h('table', { class: 'bsheet ' + cls }, kids));
+
+    if (g.scoring === 'rubber') {
+      // The rubber of the latest deal, as it would be written on paper: everything above the line
+      // piled up from it, the trick scores below it game by game, and a line under each game won.
+      const no = H[H.length - 1].rubberNo;
+      const deals = H.filter((e) => e.rubberNo === no);
+      const label = (it, e) => (it.what === 'insult' ? (e.contract.doubled === 2 ? 'Redoubled, Made' : 'Doubled, Made')
+        : it.what === 'slam' ? (e.contract.level === 7 ? 'Grand Slam' : 'Small Slam')
+          : { contract: '', over: 'Overtricks', under: 'Undertricks', honours: 'Honours', rubber: 'Rubber' }[it.what] || '');
+      const above = [[], []], below = [];
+      for (const e of deals) {
+        const game = below[e.gameNo - 1] || (below[e.gameNo - 1] = { items: [[], []], won: null });
+        for (const it of e.items || []) (it.line === 'above' ? above : game.items)[it.team].push({ pts: it.pts, what: label(it, e) });
+        if (e.game != null) game.won = e.game;
+      }
+      const cell = (x) => h('td', null, x ? [x.what ? h('small', null, x.what) : null, fmt(x.pts)] : null);
+      const rows = [];
+      const up = Math.max(above[0].length, above[1].length);
+      for (let k = up - 1; k >= 0; k--) rows.push(h('tr', null, cell(above[a][k]), cell(above[b][k])));
+      if (!up) rows.push(h('tr', { class: 'blank' }, h('td', null), h('td', null)));
+      below.forEach((game, k) => {
+        if (!game) return;
+        const n = Math.max(game.items[0].length, game.items[1].length, 1);
+        for (let j = 0; j < n; j++) rows.push(h('tr', { class: !k && !j ? 'line' : '' }, cell(game.items[a][j]), cell(game.items[b][j])));
+        if (game.won != null) rows.push(h('tr', { class: 'gameline' }, h('td', { colspan: 2 }, `Game ${k + 1} to ${side(game.won)}`)));
+      });
+      const mine = sum(deals);
+      const before = [...new Set(H.map((e) => e.rubberNo))].filter((x) => x !== no);
+      const won = (x) => { const e = H.find((d) => d.rubberNo === x && d.rubberWon != null); return e ? e.rubberWon : null; };
+      return h('div', null,
+        wrap('rubber',
+          h('thead', null, h('tr', null, head(a), head(b))),
+          h('tbody', null, rows),
+          h('tfoot', null, h('tr', null, h('td', { class: won(no) === a ? 'win' : '' }, fmt(mine[a])), h('td', { class: won(no) === b ? 'win' : '' }, fmt(mine[b]))))),
+        h('p', { class: 'bsnote' }, `Rubber ${no}${won(no) != null ? `: ${side(won(no))} Won` : ', So Far'}. Tricks bid and made go below the line, everything else above it.`),
+        before.length || earlier[0] || earlier[1] ? wrap('',
+          h('thead', null, h('tr', null, h('th', { class: 'k', scope: 'col' }, 'Rubber'), head(a), head(b))),
+          h('tbody', null, earlierRow(1), before.map((x) => { const t = sum(H.filter((e) => e.rubberNo === x)); return h('tr', null, h('th', { scope: 'row', class: 'k' }, x + (won(x) != null ? ' · ' + side(won(x)) : '')), h('td', null, fmt(t[a])), h('td', null, fmt(t[b]))); }),
+            h('tr', null, h('th', { scope: 'row', class: 'k' }, no), h('td', null, fmt(mine[a])), h('td', null, fmt(mine[b])))),
+          h('tfoot', null, totalRow('Total', 1, g.scores))) : null);
+    }
+
+    if (g.scoring === 'four') {
+      // Chicago: each set of four deals with the vulnerability it was played at, what each side
+      // scored, and the part scores carried towards game; then the set's total.
+      const sets = [...new Set(H.map((e) => e.chicagoNo))];
+      return wrap('chicago',
+        h('thead', null, h('tr', null, h('th', { class: 'k', scope: 'col' }, 'Deal'), h('th', { class: 'k', scope: 'col' }, 'Vul'), h('th', { class: 'c', scope: 'col' }, 'Contract'), head(a), head(b))),
+        h('tbody', null, earlierRow(3), sets.map((no) => {
+          const deals = H.filter((e) => e.chicagoNo === no), t = sum(deals);
+          return [
+            h('tr', { class: 'set' }, h('th', { scope: 'rowgroup', colspan: 5 }, `Chicago ${no}`)),
+            deals.map((e) => h('tr', null, h('th', { scope: 'row', class: 'k' }, (e.no - 1) % 4 + 1), h('td', { class: 'k' }, vulText(e.vul)),
+              h('td', { class: 'c' }, contractBits(e),
+                e.carry && (e.carry[0] || e.carry[1]) && (e.no - 1) % 4 !== 3 ? h('small', null, `Part Scores ${e.carry[a]}–${e.carry[b]}`) : null,
+                e.game != null ? h('small', { class: 'gold' }, `Game, ${e.bonus}`) : (e.items || []).some((it) => it.what === 'part') ? h('small', { class: 'gold' }, 'Part Score, 100') : null),
+              h('td', null, num(e.score[a])), h('td', null, num(e.score[b])))),
+            h('tr', { class: 'sub' }, h('th', { scope: 'row', class: 'k', colspan: 3 }, deals.length === 4 ? `Chicago ${no}` : `Chicago ${no}, So Far`), h('td', null, fmt(t[a])), h('td', null, fmt(t[b]))),
+          ];
+        })),
+        h('tfoot', null, totalRow('Total', 3, g.scores)));
+    }
+
+    // Duplicate: a line for each deal or board, with its vulnerability, and the totals as they ran.
+    const run = earlier.slice();
+    return wrap('dup',
+      h('thead', null, h('tr', null, h('th', { class: 'k', scope: 'col' }, g.scoring === 'duplicate' ? 'Board' : 'Deal'), h('th', { class: 'k', scope: 'col' }, 'Vul'), h('th', { class: 'c', scope: 'col' }, 'Contract'), head(a), head(b))),
+      h('tbody', null, earlierRow(3), H.map((e) => {
+        run[0] += e.score[0]; run[1] += e.score[1];
+        const pts = (t) => h('td', null, num(e.score[t]) || '\u00a0', h('small', null, fmt(run[t]))); // the deal's score, the running total under it
+        return h('tr', null, h('th', { scope: 'row', class: 'k' }, e.board || e.no), h('td', { class: 'k' }, vulText(e.vul)), contractCell(e), pts(a), pts(b));
+      })),
+      h('tfoot', null, totalRow('Total', 3, g.scores)));
   }
 
   function standings(T, rows, unit) { // rows: [{label, value, win, extra}]
@@ -730,8 +837,10 @@
     const { g, v, me, seated, ctx } = T;
     const sg = g.style === 'singapore', c = g.contract;
     const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo}${g.deals ? ' of ' + g.deals : ''}`], prompt: '', controls: null, hand: null, panel: null };
-    const rb = g.rubber;
+    const rb = g.rubber, K = g.chicago; // K: Chicago's set of four deals
     if (rb) out.info = [`Rubber ${rb.no}${rb.of ? ' of ' + rb.of : ''}`];
+    else if (K) out.info = [`Chicago ${K.no}${g.deals ? ' of ' + Math.ceil(g.deals / 4) : ''}`, `Deal ${K.deal} of 4`];
+    else if (g.board) out.info = [`Board ${g.board}${g.deals && g.deals <= 16 ? ' of ' + g.deals : ''}`];
     const order = suitOrder(g.trump);
     const myAct = seated && g.actor === me;
     const teamName = (t) => (seated ? (me % 2 === t ? 'We' : 'They') : t === 0 ? 'N–S' : 'E–W');
@@ -785,6 +894,8 @@
       out.info.push(`${teamName(a)} ${fmt(g.scores[a])} · ${teamName(b)} ${fmt(g.scores[b])}`);
       // Rubber: games won, and the part scores towards the next game.
       if (rb) out.info.push(`Games ${rb.games[a]}–${rb.games[b]}`, rb.below[a] || rb.below[b] ? `Below the Line ${rb.below[a]}–${rb.below[b]}` : null);
+      // Chicago: the part scores carried towards game.
+      if (K && (K.below[a] || K.below[b])) out.info.push(`Part Scores ${K.below[a]}–${K.below[b]}`);
     }
 
     // Three-handed Singapore: the fourth hand, face down and out of play until the deal is over.
@@ -856,8 +967,18 @@
       let rows;
       if (sg) rows = v.seats.map((s, i) => ({ label: T.name(i), value: plural(g.scores[i], 'Win'), win: over ? g.winners.includes(i) : r.winners && r.winners.includes(i), n: g.scores[i] })).sort((a, b) => b.n - a.n);
       else rows = [0, 1].map((t) => ({ label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.got ? (r.got[t] ? '+' + r.got[t] : '') : r.team === t && r.points ? '+' + r.points : '' }));
-      // Rubber: what went above and below the line this deal, any honours, and the games.
+      // Rubber and Chicago: what went above and below the line this deal, any honours, the games
+      // and Chicago's bonuses.
       const pair = (t) => `${T.name(t)} & ${T.name(t + 2)}`;
+      const lastOfSet = K && K.deal === 4;
+      const setTotal = lastOfSet ? g.history.filter((e) => e.chicagoNo === K.no).reduce((t, e) => [t[0] + e.score[0], t[1] + e.score[1]], [0, 0]) : null;
+      const chicagoLines = K && !r.passedOut && r.got ? [
+        r.diff >= 0 ? h('p', { class: 'dimtx' }, `${r.below} Below the Line${r.above ? `, ${r.above} Above` : ''}`) : h('p', { class: 'dimtx' }, `${r.above} to the Defenders`),
+        r.honours ? h('p', null, `Honours: ${T.name(r.honours.seat)} Held ${c.strain === 'N' ? 'All Four Aces' : r.honours.count === 5 ? 'All Five Top Trumps' : 'Four of the Top Five Trumps'}, ${r.honours.points}`) : null,
+        r.game != null ? h('p', { class: 'gold' }, `${pair(r.game)} Made a Game: ${r.bonus} Bonus`)
+          : r.partBonus ? h('p', { class: 'gold' }, `A Part Score on the Fourth Deal: ${r.partBonus} Bonus`)
+            : K.below[0] || K.below[1] ? h('p', { class: 'dimtx' }, `Part Scores Carried: ${pair(0)} ${K.below[0]}, ${pair(1)} ${K.below[1]}`) : null,
+      ] : null;
       const rubberLines = rb && !r.passedOut ? [
         r.diff >= 0 ? h('p', { class: 'dimtx' }, `${r.below} Below the Line${r.above ? `, ${r.above} Above` : ''}`) : h('p', { class: 'dimtx' }, `${r.above} Above the Line to the Defenders`),
         r.honours ? h('p', null, `Honours: ${T.name(r.honours.seat)} Held ${c.strain === 'N' ? 'All Four Aces' : r.honours.count === 5 ? 'All Five Top Trumps' : 'Four of the Top Five Trumps'}, ${r.honours.points} Above the Line`) : null,
@@ -865,9 +986,10 @@
           : r.game != null ? h('p', { class: 'gold' }, `${pair(r.game)} Won a Game`) : null,
       ] : null;
       out.panel = h('div', { class: 'panel' },
-        h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
+        h('h2', null, over ? 'Game Over' : g.board ? `Board ${g.board}` : K ? `Chicago ${K.no}, Deal ${K.deal}` : `Deal ${g.dealNo}`),
         h('p', null, rich(r.text)),
-        rubberLines,
+        rubberLines, chicagoLines,
+        setTotal ? h('p', { class: 'gold' }, `Chicago ${K.no} Finished: ${pair(0)} ${fmt(setTotal[0])}, ${pair(1)} ${fmt(setTotal[1])}`) : null,
         claimShown(T, g.claim, order),
         r.alone && g.spareHand ? h('p', { class: 'gold' }, 'The ', cardText(g.partnerCard), ' Was in the Face-Down Hand') : null,
         g.spareHand ? h('div', { class: 'sleft' }, h('div', { class: 'sgroup' },
@@ -2636,7 +2758,8 @@
       h('div', { class: 'dhead' }, h('h3', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
       last ? h('section', null, h('h4', null, 'Last Trick'),
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
-      v.rounds && v.rounds.length ? h('section', null, h('h4', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
+      bridgeSheetShown(g) ? h('section', null, h('h4', null, 'Score Sheet'), bridgeSheet(T))
+        : v.rounds && v.rounds.length ? h('section', null, h('h4', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
       ctx.howTo && ctx.howTo(v) ? h('section', null, h('h4', null, 'How to Play'), ctx.howTo(v).map((line) => h('p', { class: 'howto' }, rich(line)))) : null,
       h('section', null, h('h4', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
       ctx.prefs ? h('section', null, h('h4', null, 'Your Settings'),
@@ -2668,7 +2791,8 @@
     const out = GAME_UI[g.game](T);
     ctx.seen = keys;
     // The score sheet joins the result of a hand, or of the game, once there are two hands to compare.
-    if (out.panel && v.rounds && v.rounds.length >= 2 && (g.phase === 'handOver' || g.phase === 'gameOver')) out.panel.append(tableSheet(T));
+    // Contract Bridge has a sheet of its own, from the first deal.
+    if (out.panel && ((v.rounds && v.rounds.length >= 2) || bridgeSheetShown(g)) && (g.phase === 'handOver' || g.phase === 'gameOver')) out.panel.append(tableSheet(T));
     // Touch screens: a lifted card gets an explicit Play button.
     const lifted = ctx.ui.sel[0];
     if (out.play && isTouch()) {

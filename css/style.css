@@ -77,6 +77,7 @@ input[type=text] {
   background: rgba(0, 0, 0, .22); border: 1px solid var(--line); font-size: 14px;
 }
 .seg.tight button { flex: 1 1 40px; padding: 6px 4px; }
+.seg.pairs button { flex: 1 1 calc(50% - 3px); }
 .seg button.on { background: var(--gold); border-color: var(--gold); color: #1d1608; font-weight: 600; }
 .seg button.on span { color: inherit; }
 .seg button:disabled { cursor: default; }
@@ -969,6 +970,31 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rsheet .win { color: var(--gold); }
 .drawer .rsheetwrap { margin-top: 0; }
 .panel .rsheetbox { margin-top: 14px; }
+/* Contract Bridge's own sheet: a rubber above and below the line, Chicago in fours, duplicate deal by deal. */
+.bsheet { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bsheet th, .bsheet td { padding: 4px 5px; text-align: right; font-weight: 400; border-top: 1px solid rgba(255, 255, 255, .07); white-space: nowrap; vertical-align: top; }
+.bsheet thead th { border-top: 0; font-weight: 600; color: var(--muted); }
+.bsheet .k { text-align: left; color: var(--muted); }
+.bsheet .c { text-align: left; }
+.bsheet small { display: block; font-size: 11px; color: var(--muted); }
+.bsheet small.gold { color: var(--gold); }
+.bsheet .dbltag { margin-left: 1px; }
+.bsheet b.down { color: #eaa391; font-weight: 700; }
+.bsheet tr.set th { text-align: left; color: var(--gold); font-weight: 600; padding-top: 10px; border-top: 0; }
+.bsheet tr.sub th, .bsheet tr.sub td { font-weight: 600; border-top: 1px solid var(--line); }
+.bsheet tr.earlier th, .bsheet tr.earlier td { color: var(--muted); }
+.bsheet tfoot th, .bsheet tfoot td { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
+.bsheet .win { color: var(--gold); }
+/* the rubber: two columns, with the line between above and below drawn in gold */
+.bsheet.rubber { table-layout: fixed; }
+.bsheet.rubber th, .bsheet.rubber td { width: 50%; text-align: center; }
+.bsheet.rubber td { border-top: 0; }
+.bsheet.rubber td + td { border-left: 1px solid var(--line); }
+.bsheet.rubber small { display: inline; margin-right: 5px; }
+.bsheet.rubber tr.blank td { height: 18px; }
+.bsheet.rubber tr.line td { border-top: 2px solid var(--gold); }
+.bsheet.rubber tr.gameline td { border-bottom: 1px solid var(--muted); font-size: 11px; color: var(--muted); padding-top: 0; }
+.bsnote { font-size: 12px; color: var(--muted); margin: 6px 0 8px !important; }
 
 /* ---------- about and privacy ---------- */
 .prose p { margin: 0 0 10px; line-height: 1.5; }
