@@ -27,6 +27,7 @@ const COLOURS = 144;
 const VARIANT_CARDS = {
   'british-hearts': ['QS'], // Black Maria herself
   'omnibus-hearts': ['JD', 'QS'],
+  'spot-hearts': ['KH', 'AH', 'QS'], // the costliest cards at face value: 13, 14 and 25
   'singapore-bridge': ['AC', 'AD', 'AH', 'AS'], // the four suits, lowest to highest bid
   'solitaire-race': ['KH', 'QS', 'JD', 'TC'],
   'daily-solitaire': ['KD', 'QC', 'JH', 'TS'],

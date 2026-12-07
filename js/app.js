@@ -30,29 +30,46 @@
     ],
     hearts: [
       { key: 'style', label: 'Rules', preset: true, choices: [['american', 'American'], ['british', 'British (Black Maria)'], ['custom', 'Custom']] },
-      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']] },
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5']],
+        hint: 'With 3 the 2♦ is taken out, or the 2♣ where the dealer\u2019s left leads, and everyone has 17 cards. With 5 the 2♦ and the 2♣ are taken out, everyone has 10 cards, and the 3♣ leads in place of the 2♣.' },
       { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', "Dealer's Left Leads Any Card"]] },
-      { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['anytime', 'At Any Time']] },
+      { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['queen', 'Once a Heart or the Q♠ Has Been Played'], ['anytime', 'At Any Time']],
+        hint: 'Hearts are broken when one is played on a trick of another suit; some tables count the Q♠ as breaking them too. A player holding nothing but hearts may always lead one.' },
       { key: 'safeFirstTrick', label: 'First Trick', choices: [[true, 'No Penalty Cards'], [false, 'Anything Goes']] },
-      { key: 'passMode', label: 'Passing', when: (o) => o.players !== 3,
+      { key: 'passMode', label: 'Passing', when: (o) => o.players !== 3 && o.players !== 5,
         choices: [['rotate4', 'Left, Right, Across, Hold'], ['rotate3h', 'Left, Right, Hold'], ['rotate3', 'Left, Right, Across'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['across', 'Always Across'], ['none', 'No Passing']],
         hint: 'The direction changes each hand, in the order shown. Hold means a hand with no passing.' },
       // With three players nobody sits across the table.
       { key: 'passMode', label: 'Passing', when: (o) => o.players === 3,
         choices: [['rotate4', 'Left, Right, Hold'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['none', 'No Passing']],
         hint: 'The direction changes each hand, in the order shown. Hold means a hand with no passing.' },
+      // With five players, passing across is to the player two places to the left, or two to the right.
+      { key: 'passMode', label: 'Passing', when: (o) => o.players === 5,
+        choices: [['rotate4', 'Left, Right, Two Left, Two Right, Hold'], ['rotate8', 'Left, Right, Two Left, Hold, Left, Right, Two Right, Hold'], ['rotate3h', 'Left, Right, Hold'], ['rotate2', 'Left, Right'], ['left', 'Always Left'], ['right', 'Always Right'], ['none', 'No Passing']],
+        hint: 'The direction changes each hand, in the order shown. Two Left is to the player two places to your left, past your neighbour. Hold means a hand with no passing.' },
       { key: 'passCount', label: 'Cards Passed', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
-      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13 Only'], [true, 'Q♠ 13, K♠ 10, A♠ 7']] },
+      { key: 'spot', label: 'Heart Values', choices: [[false, '1 Each'], [true, 'Face Value (Spot Hearts)']],
+        hint: 'Face value: each heart counts its number, the J♥ 11, Q♥ 12, K♥ 13 and A♥ 14, and the Q♠ counts 25, so a hand holds 129 penalty points. Play to 500 or so.' },
+      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ Only'], [true, 'Q♠, K♠ 10, A♠ 7']], when: (o) => o.spot === true },
+      { key: 'spades', label: 'Spade Penalties', choices: [[false, 'Q♠ 13 Only'], [true, 'Q♠ 13, K♠ 10, A♠ 7']], when: (o) => o.spot !== true },
       { key: 'jack', label: 'Jack of Diamonds', choices: [[false, 'Ordinary'], [true, 'Takes 10 Off']],
         hint: 'Takes 10 Off: whoever wins the J♦ in a trick takes 10 off their points for the hand. It is not a penalty card, so it plays no part in shooting the moon.' },
+      { key: 'ten', label: 'Ten of Clubs', choices: [[false, 'Ordinary'], [true, 'Doubles the Taker\u2019s Points']],
+        hint: 'Doubles: whoever wins the 10♣ in a trick scores double for the hand, whatever they scored. It is not a penalty card, so it plays no part in shooting the moon.' },
       { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
       { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon,
-        hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. The tricks left could not change anything.' },
-      { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off']], when: (o) => o.moon,
-        hint: 'Either the others each take all the penalty points (26, or 43 with the spade penalties), or the shooter takes that many off their own score.' },
+        hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. The tricks left could not change anything, unless the sun counts and they have taken every trick so far.' },
+      { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon,
+        hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, or 129 at face value), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
+      { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon,
+        hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
       { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
         hint: 'Cards Shown: the hearts and other penalty cards each player has taken this hand lie face up beside them, for everyone to see.' },
-      { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points']] },
+      { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points'], [250, '250 Points'], [500, '500 Points']] },
+      { key: 'exact', label: 'Reaching the Target Exactly', choices: [['none', 'No Effect'], ['half', 'Score Halved'], ['zero', 'Score Back to Zero']],
+        hint: 'A player whose score lands exactly on the target at the end of a hand goes back to half of it (50 when playing to 100), or to nothing, and play goes on unless someone else has reached it.' },
+      { key: 'tie', label: 'A Tie for Lowest', choices: [['share', 'Shared Win'], ['play', 'Play Another Hand']],
+        hint: 'When the game ends with two or more players on the lowest score, they share the win, or another hand is played, and more if need be, until one player is lowest on their own.' },
     ],
     bridge: [
       { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['singapore', 'Singapore (Floating Partner)']] },
@@ -240,7 +257,8 @@
     const next = CT.room.deckChoice(gameId, Object.assign({}, opts, { [key]: value }), key);
     const presets = GAMES[gameId].PRESETS;
     // Three-player Hearts has no passing across: the pattern chosen becomes the same one without it.
-    const fit = (o) => { if (gameId === 'hearts' && o.players === 3 && CT.hearts.THREE_PASS[o.passMode]) o.passMode = CT.hearts.THREE_PASS[o.passMode]; return o; };
+    // A pattern only five can play becomes Left, Right, Across, Hold for fewer (CT.hearts.fitPass).
+    const fit = (o) => { if (gameId === 'hearts') o.passMode = CT.hearts.fitPass(o.players, o.passMode); return o; };
     if (!presets) return next;
     if (key === 'style') return fit(presets[value] ? Object.assign(next, presets[value]) : next);
     const keys = Object.keys(Object.values(presets)[0]);

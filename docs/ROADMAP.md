@@ -35,9 +35,10 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
 The top ten for what they give against the work:
 
-1. [ ] **Hearts, Moon Scoring: Whichever Is Better for the Shooter** (S). Pagat calls it the
-       standard.
-2. [ ] **Hearts: the Q♠ breaks hearts; a tie for lowest plays another hand** (S each).
+1. [x] **Hearts, Moon Scoring: Whichever Is Better for the Shooter** (S). Pagat calls it the
+       standard. Built 7 December 2026 (entry below).
+2. [x] **Hearts: the Q♠ breaks hearts; a tie for lowest plays another hand** (S each). Built
+       7 December 2026.
 3. [ ] **Blackjack: Doubling After a Split (Allowed / Not Allowed); splitting up to four hands;
        Split Aces rules** (S to M). Closes a gap the README lists.
 4. [ ] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
@@ -46,14 +47,14 @@ The top ten for what they give against the work:
 6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
 7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
 8. [ ] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above.
-9. [ ] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
-       `/spot-hearts` page.
+9. [x] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
+       `/spot-hearts` page. Built 7 December 2026.
 10. [ ] **Poker: straddle and bomb pots** (S to M).
 
 The rest, by game:
 
-- **Hearts:** Shooting the Sun (every trick); the 10♣ doubles the taker's points; five players
-  (M).
+- [x] **Hearts:** Shooting the Sun (every trick); the 10♣ doubles the taker's points; five players
+  (M). Built 7 December 2026.
 - **Shed:** two Jokers (change direction, or the next player takes the pile) and six players (M);
   four cards each in the hand, face up and face down (M); jumping in with the same card (L).
 - **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M).
@@ -80,8 +81,8 @@ The rest, by game:
 - [ ] Run a few pages through Google's Rich Results Test once the fourth pass is live.
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
-- [ ] Pages for new rule sets as they are built: `/pontoon`, `/spot-hearts`, `/omaha-hi-lo`,
-      `/rummoli`, Contract Rummy's names.
+- [ ] Pages for new rule sets as they are built: `/pontoon`, `/omaha-hi-lo`, `/rummoli`, Contract
+      Rummy's names. (`/spot-hearts` is built, 7 December 2026, with its preview picture.)
 
 ## Before launch
 
@@ -373,6 +374,27 @@ The rest, by game:
       150, 250), Big Gin (31), Oklahoma and an undercut bonus of 25 or 10. A page at `/gin-rummy`
       and one for Oklahoma Gin at `/oklahoma-gin`, with How to Play, tips, questions, structured
       data and link-preview pictures, both in the sitemap. Not yet seen on a real phone.
+- [x] **Hearts house rules and five players, 7 December 2026** (from the house-rules review;
+      tested, not yet live). Every Hearts rule in the review, each a setting that starts as the game
+      always played, in both presets: Moon Scoring gains Whichever Is Better for the Shooter (the
+      others take the points unless that makes one of them the winner, alone or sharing, then the
+      shooter takes them off; chosen for them); Leading Hearts gains Once a Heart or the Q♠ Has Been
+      Played; A Tie for Lowest (Shared Win, or Play Another Hand); Reaching the Target Exactly (No
+      Effect, Score Halved, Score Back to Zero: half the target rather than Pagat's fixed 50, so it
+      holds at any target); Heart Values (1 Each, or Face Value: Spot Hearts, hearts 2 to 14 and the
+      Q♠ 25, with the moon counted from the cards, never a fixed 26) and Play To 250 and 500; Shooting
+      the Sun (Off, or Counts Double: every trick scores the moon twice, and a hand where the moon
+      ends play goes on while the shooter has every trick); Ten of Clubs (Ordinary, or Doubles the
+      Taker's Points, whatever they scored, after the moon and the J♦). Five players: the 2♦ and 2♣
+      out, ten cards each, the 3♣ leads, passing across turned into two places left then two right
+      (Left, Right, Two Left, Two Right, Hold), and Pagat's eight-hand pattern as a choice; the seats
+      checked in a browser at 375 by 812 and 1280 by 800. The computer players pass and throw high
+      hearts sooner at face value, treat a doubling 10♣ as a small penalty card, and try to take a
+      trick off a player going for the sun. A `/spot-hearts` page with its preview picture, and
+      Hearts on the page for groups. test/sim.js checks each rule, and that a game saved before
+      them (options without them) plays move for move as before. Not checked: a whole five-player
+      hand to its end in the browser, and the end-of-hand lines for the sun, a tie and the target
+      exactly, which were only checked through the engine.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
