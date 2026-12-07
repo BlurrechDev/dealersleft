@@ -109,6 +109,16 @@
       { key: 'double', label: 'A Kalooki', choices: [[true, 'Counts Double'], [false, 'No Bonus']], hint: 'A Kalooki is going out in a single turn, having put nothing down before it.' },
       { key: 'buying', label: 'Buying the Discard', choices: [[false, 'Off'], [true, 'On']], hint: 'On: when a player draws from the stock instead of taking the discard, the others in turn may buy it, taking the top card of the stock with it as a penalty. Only a player the card could help is asked.' },
     ],
+    gin: [
+      { key: 'target', label: 'Play To', choices: [[100, '100'], [150, '150'], [250, '250']],
+        hint: 'Always two players. The winner adds 100 for the game, and each player 25 for every hand they won; a winner whose opponent scored nothing has their total doubled.' },
+      { key: 'bigGin', label: 'Big Gin', choices: [[false, 'Off'], [true, 'On, Worth 31']],
+        hint: 'On: with all eleven cards in melds after you draw, you may go out without discarding, for 31 and your opponent’s deadwood instead of the 25 for gin.' },
+      { key: 'oklahoma', label: 'Oklahoma', choices: [[false, 'Off'], [true, 'On']],
+        hint: 'On: the first upcard sets the most deadwood you may knock with, picture cards 10, and an ace means gin only. A spade upcard doubles the hand.' },
+      { key: 'undercut', label: 'Undercut Bonus', choices: [[25, '25'], [10, '10']],
+        hint: 'What the defender scores on top of the difference when their deadwood is as low as the knocker’s, or lower.' },
+    ],
     shed: [
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
         hint: 'Always: a 2 goes on anything and anything follows it, a 10 burns the pile, and four of a kind burns the pile. Standard is the game as most often written up online.' },

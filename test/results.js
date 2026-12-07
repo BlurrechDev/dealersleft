@@ -73,6 +73,10 @@ async function main() {
     s = playOut('kalooki', { players: 3, limit: 100 }, ['A', 'B', 'C']);
     r = finalResult('kalooki', s, seats);
     assert(r.low && r.players.some((p) => p.score > 100) && r.players.every((p) => p.won === (p.score === Math.min(...r.players.map((q) => q.score)))), 'kalooki: the lowest score wins');
+    s = playOut('gin', {}, ['A', 'B']);
+    r = finalResult('gin', s, seats);
+    assert(!r.low && r.unit === 'Pts' && r.players.length === 2 && r.players.filter((p) => p.won).length === 1, 'gin rummy: one winner, on points');
+    assert(r.players.find((p) => p.won).score >= 100 + 100 + 25 && r.players.every((p, i) => p.score === s.totals[i]), 'gin rummy: the score is the total with the game and box bonuses');
 
     s = playOut('blackjack', { players: 3, hands: 5 }, ['A', 'B', 'C']);
     r = finalResult('blackjack', s, seats);

@@ -8,7 +8,7 @@ const path = require('path');
 const C = require('../engine/cards.js');
 
 const GAMES = {};
-for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
+for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'gin', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
   GAMES[id] = require(`../engine/${id}.js`);
 }
 
