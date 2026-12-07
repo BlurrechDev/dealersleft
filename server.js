@@ -573,7 +573,9 @@ function warmFiles() {
 // (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
 // without asking again: a changed file has a new name, and the page, which is always asked for, says so.
 const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg)"/g;
-// game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), or null for the game list.
+// game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), a page of
+// games for a number of players (/card-games-for-two), MISSING for the page that says there is no such
+// page, or null for the game list.
 async function pageFor(f, origin, game) {
   const key = origin + '/' + (game ? game.path : '');
   // (Looked at again as often as any file is, and no more: in a rush, almost every request stops here.)
@@ -581,7 +583,7 @@ async function pageFor(f, origin, game) {
   const html = guidePage(await pageHtml(f, origin), origin, game);
   let body = f.pages.get(key);
   if (body && body.html === html) return body;
-  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + GUIDE.VARIANTS.length + 1);
+  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + GUIDE.VARIANTS.length + GUIDE.HUBS.length + 2);
   body = pack(Buffer.from(html), keep);
   body.html = html;
   if (keep) f.pages.set(key, body);
@@ -605,7 +607,8 @@ async function pageHtml(f, origin) {
     .replace(/content="og\.png"/g, `content="${origin}/og.png"`)
     .replace('property="og:url" content=""', `property="og:url" content="${origin}/"`)
     .replace('rel="canonical" href=""', `rel="canonical" href="${origin}/"`)
-    .replace(/"url": ""/g, `"url": "${origin}/"`);
+    .replace(/"url": ""/g, `"url": "${origin}/"`)
+    .replace(/"@id": "#/g, `"@id": "${origin}/#`);
   if (f.texts.size < 8) f.texts.set(origin, html);
   return html;
 }
@@ -617,7 +620,16 @@ async function pageHtml(f, origin) {
 // data saying it is a game, for how many, and free.
 const SUITS = { '♠': 'sS', '♥': 'sH', '♦': 'sD', '♣': 'sC' };
 const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span class="${SUITS[x]}">${x}</span>`);
-const item = (x) => `<li><a href="${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`;
+// at: what goes before a page's address in a link: nothing on a page at the top of the site, where the
+// links are relative like the rest of the page's, and "/" on the page that says there is no such page,
+// which can be at any depth (/a/b/c).
+const item = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`;
+const hubItem = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.lead)}</span></li>`;
+// The pages of games for a number of players: all of them, but one (the page they are listed on), or
+// those a game is on (on that game's page).
+const HUB_LIST = (at, but, game) => `<h2>Card Games by Number of Players</h2>
+<ul class="glist">${(game ? GUIDE.hubsOf(game.id) : GUIDE.HUBS.filter((x) => x !== but)).map((x) => hubItem(x, at)).join('')}</ul>
+`;
 // Structured data as a script element (a data block: nothing runs, so the page's rules allow it).
 const ldBlock = (data) => `<script type="application/ld+json">\n${JSON.stringify(Object.assign({ '@context': 'https://schema.org' }, data)).replace(/</g, '\\u003c')}\n</script>`;
 const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
@@ -631,7 +643,8 @@ function gameData(origin, g) {
         '@type': 'VideoGame', '@id': url + '#game', name: g.name, url, description: g.about,
         genre: 'Card game', gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any, in a web browser',
         // Every game can be played against the computer, alone; all but the daily deal with others too.
-        playMode: g.players[1] > 1 ? ['SinglePlayer', 'MultiPlayer'] : 'SinglePlayer',
+        // (schema.org's names for the two ways of playing, written as the full addresses its rules ask for.)
+        playMode: g.players[1] > 1 ? ['https://schema.org/SinglePlayer', 'https://schema.org/MultiPlayer'] : 'https://schema.org/SinglePlayer',
         numberOfPlayers: { '@type': 'QuantitativeValue', minValue: g.players[0], maxValue: g.players[1] },
         isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' },
         image: picture(origin, g), inLanguage: 'en', isPartOf: { '@id': home + '#site' },
@@ -640,9 +653,80 @@ function gameData(origin, g) {
     ],
   };
 }
+// The page at /path: a game's, a way of playing one, or a page of games for a number of players.
+const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at);
 // A page's own link-preview picture (og/tripoley.png, drawn by deploy/og.js), or the site's.
 const picture = (origin, g) => (g && fs.existsSync(path.join(ROOT, 'og', g.path + '.png')) ? `${origin}/og/${g.path}.png` : `${origin}/og.png`);
+// A page's own title, description and address, in the page's head and its link-preview tags. url: null
+// for a page that is not to be found by searching (the page that says there is no such page): no
+// address of its own, and a line asking search engines to leave it out.
+function retitle(html, origin, title, about, url) {
+  html = html
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>${url ? '' : '\n<meta name="robots" content="noindex">'}`)
+    .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(about)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer's Left"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(about)}"`);
+  return url
+    ? html.replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`).replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
+    : html.replace(/<meta property="og:url"[^>]*>\n/, '').replace(/<link rel="canonical"[^>]*>\n/, '');
+}
+
+// A page with nothing to play on it (a page of games for a number of players, or the page that says
+// there is no such page) goes out without the app: it is only words and links, so it has nothing to
+// wait for, and the app would draw the game list over it. The logo at the top leads to the game list.
+// at: "/" for a page that can be at any depth, so that its style sheet and icon are found from there.
+const MISSING = { path: ':404' };
+const LOGO = require('./js/logo.js').CT.logo.svg;
+function plainPage(html, at, body) {
+  return html
+    .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<script src="[^"]*"><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
+    .replace(/(href=")((?:css|js)\/|favicon\.svg)/g, (all, attr, name) => attr + at + name)
+    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
+<div class="brand"><a href="${at || './'}">${LOGO}</a></div>
+${body}
+</article></main>`);
+}
+
+// A page of the games that suit a number of players (/card-games-for-two): how each plays with that
+// many, with a link to its page, and links to the pages for other numbers and to every game.
+function hubPage(html, origin, hub) {
+  const url = `${origin}/${hub.path}`, home = `${origin}/`;
+  const games = hub.games.map(([at, text]) => [GUIDE.byPath(at), text]);
+  const data = {
+    '@graph': [
+      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      {
+        '@type': 'CollectionPage', '@id': url + '#page', url, name: hub.name, description: hub.about, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
+        mainEntity: { '@type': 'ItemList', itemListElement: games.map(([g], i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${origin}/${g.path}` })) },
+      },
+      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, hub.name]].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
+    ],
+  };
+  return plainPage(retitle(html, origin, hub.title, hub.about, url).replace(LD, () => ldBlock(data)), '', `<h1>${esc(hub.name)}</h1>
+<p class="lead">${esc(hub.lead)}</p>
+<p>${esc(hub.intro)}</p>
+${games.map(([g, text]) => `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
+<p>${suited(text)}</p>
+<p class="facts">${GUIDE.players(g)} · ${esc(g.blurb)}</p>`).join('\n')}
+${hub.count === 1 ? '' : `<h2>Play With Friends</h2>
+<p>${esc(GUIDE.FRIENDS)}</p>
+`}${HUB_LIST('', hub)}<h2>All Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`);
+}
+
+// The page that says there is no such page, sent with that status, with a way to every page there is.
+function missingPage(html, origin) {
+  return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer's Left is listed here.", null).replace(LD, ''), '/', `<h1>Page Not Found</h1>
+<p>There is no page at this address: the link may be mistyped, or the page may have moved. Every game is still here.</p>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x, '/')).join('')}</ul>
+<h2>More Ways to Play</h2>
+<ul class="glist">${GUIDE.VARIANTS.map((x) => item(x, '/')).join('')}</ul>
+${HUB_LIST('/')}`);
+}
+
 function guidePage(html, origin, g) {
+  if (g === MISSING) return missingPage(html, origin);
+  if (g && g.games) return hubPage(html, origin, g);
   if (!g) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
     return html
@@ -651,10 +735,10 @@ function guidePage(html, origin, g) {
 <h1>Dealer's Left</h1>
 <p class="lead">Free Card Games Online, No Sign-Up</p>
 <p>Play against the computer, or host a table and share its link with friends. Choose a game:</p>
-<ul class="glist">${GUIDE.GAMES.map(item).join('')}</ul>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>
 <h2>More Ways to Play</h2>
-<ul class="glist">${GUIDE.VARIANTS.map(item).join('')}</ul>
-<h2>Play With Friends</h2>
+<ul class="glist">${GUIDE.VARIANTS.map((x) => item(x)).join('')}</ul>
+${HUB_LIST('')}<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
 </article></main>`);
   }
@@ -663,15 +747,9 @@ function guidePage(html, origin, g) {
   const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
   const others = GUIDE.GAMES.filter((x) => x !== game);
   const tips = g.tips || game.tips || [], faq = g.faq || game.faq || []; // a way of playing without its own has its game's
-  return html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>`)
-    .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
-    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer's Left"`)
-    .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
-    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`)
+  return retitle(html, origin, title, g.about, url)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
-    .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
     .replace(LD, () => ldBlock(gameData(origin, g)) + (faq.length ? '\n' + ldBlock(faqData(faq)) : ''))
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
 <p class="crumb"><a href="./">Dealer's Left</a>${variant ? ` › <a href="${game.path}">${esc(game.name)}</a>` : ''}</p>
@@ -691,10 +769,10 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 `}${!alone && game.settings ? `<h2>Set Your Own Rules</h2>
 <p>${suited(game.settings)}</p>
 ` : ''}${ways.length ? `<h2>More Ways to Play ${esc(game.name)}</h2>
-<ul class="glist">${ways.map(item).join('')}</ul>
+<ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}<h2>More Card Games</h2>
-<ul class="glist">${others.map(item).join('')}</ul>
-</article></main>`);
+<ul class="glist">${others.map((x) => item(x)).join('')}</ul>
+${HUB_LIST('', null, game)}</article></main>`);
 }
 
 // The questions on a game's page, as structured data.
@@ -748,8 +826,9 @@ function resultWords(r) {
 }
 const NAMES = Object.fromEntries(GUIDE.GAMES.map((g) => [g.id, g.name]));
 
-// version: the ?v= the browser asked with, if any (see pageFor).
-function sendFile(req, res, f, body, version) {
+// version: the ?v= the browser asked with, if any (see pageFor). status: 404 for the page that says
+// there is no such page (never answered "not changed": that would not carry the status).
+function sendFile(req, res, f, body, version, status = 200) {
   const accepts = String(req.headers['accept-encoding'] || '');
   let data = body.raw, coding = '';
   if (body.br && /\bbr\b/.test(accepts)) { data = body.br; coding = 'br'; }
@@ -765,10 +844,10 @@ function sendFile(req, res, f, body, version) {
   // Browsers ask again each time but only download a file that has changed.
   const had = req.headers['if-none-match'];
   const same = had ? String(had).split(',').some((t) => t.trim().replace(/^W\//, '') === tag) : !page && req.headers['if-modified-since'] === f.stamp;
-  if (same) { res.writeHead(304, headers); return res.end(); }
+  if (same && status === 200) { res.writeHead(304, headers); return res.end(); }
   if (coding) headers['Content-Encoding'] = coding;
   headers['Content-Length'] = data.length;
-  res.writeHead(200, headers);
+  res.writeHead(status, headers);
   res.end(req.method === 'HEAD' ? undefined : data);
 }
 
@@ -778,6 +857,20 @@ function originOf(req) {
   const host = String(req.headers.host || '').replace(/[^\w.:\-\[\]]/g, '');
   const proto = TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   return host ? `${proto}://${host}` : '';
+}
+
+// Nothing at this address. A page (an address with no file ending, or one in .html) is answered with a
+// page saying so, with links to every page there is, so a visitor following a mistyped or old link is
+// not left at a dead end; a missing file (a script, a picture) with two words. Either way the status
+// says there is nothing here, so search engines do not keep the address.
+function notFound(req, res, url) {
+  const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
+  const page = (req.method === 'GET' || req.method === 'HEAD') && /^[^.]*$|\.html?$/.test(url.pathname.slice(url.pathname.lastIndexOf('/') + 1));
+  if (!page) { res.writeHead(404, plain); return res.end('Not found'); }
+  fileFor('/index.html').then((f) => {
+    if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
+    return pageFor(f, originOf(req), MISSING).then((body) => sendFile(req, res, f, body, null, 404));
+  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
 }
 
 const server = http.createServer((req, res) => {
@@ -793,32 +886,30 @@ const server = http.createServer((req, res) => {
   // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
   if (req.method === 'GET' || req.method === 'HEAD') {
     const p = url.pathname, word = /^\/([A-Za-z0-9-]+)\/?$/.exec(p);
-    const to = p === '/index.html' ? '/' : word && GUIDE.byPath(word[1].toLowerCase()) ? '/' + word[1].toLowerCase() : null;
+    const to = p === '/index.html' ? '/' : word && sitePage(word[1].toLowerCase()) ? '/' + word[1].toLowerCase() : null;
     if (to && to !== p) { res.writeHead(301, Object.assign({ Location: to + url.search, 'Cache-Control': 'public, max-age=86400' }, plain)); return res.end(); }
   }
-  // A game's own page (/tripoley), or a way of playing one (/british-hearts), is the page itself, with its words written in.
-  const game = /^\/[a-z0-9-]+$/.test(url.pathname) ? GUIDE.byPath(url.pathname.slice(1)) : null;
+  // A game's own page (/tripoley), or a way of playing one (/british-hearts), is the page itself, with its
+  // words written in; a page of games for a number of players (/card-games-for-two) is written from it.
+  const game = /^\/[a-z0-9-]+$/.test(url.pathname) ? sitePage(url.pathname.slice(1)) : null;
   const rel = url.pathname === '/' || game ? '/index.html' : url.pathname;
-  // For search engines: where the site's pages are (the game list, each game's own page and each way of
-  // playing one), and when their words last changed.
+  // For search engines: where the site's pages are (the game list, each game's own page, each way of
+  // playing one and each page of games for a number of players), and when their words last changed.
   if ((rel === '/sitemap.xml' || rel === '/robots.txt') && (req.method === 'GET' || req.method === 'HEAD')) {
     const origin = originOf(req);
     return fileFor('/robots.txt').then((f) => {
       const text = rel === '/robots.txt'
         ? (f ? f.body.raw.toString() : 'User-agent: *\nDisallow: /api/\n').trimEnd() + (origin ? `\n\nSitemap: ${origin}/sitemap.xml\n` : '\n')
-        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
+        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES, ...GUIDE.VARIANTS, ...GUIDE.HUBS].map((g) => g.path || '').map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
       res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
       res.end(req.method === 'HEAD' ? undefined : text);
     }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
   }
-  if (!STATIC.test(rel) || (req.method !== 'GET' && req.method !== 'HEAD')) {
-    res.writeHead(404, plain);
-    return res.end('Not found');
-  }
+  if (!STATIC.test(rel) || (req.method !== 'GET' && req.method !== 'HEAD')) return notFound(req, res, url);
   fileFor(rel).then((f) => {
-    if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
+    if (!f) return notFound(req, res, url);
     if (rel !== '/index.html') return sendFile(req, res, f, f.body, url.searchParams.get('v'));
-    const shared = /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
+    const shared = !(game && game.games) && /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
     if (shared) return resultPage(f, originOf(req), shared).then((body) => sendFile(req, res, f, body));
     return pageFor(f, originOf(req), game).then((body) => sendFile(req, res, f, body));
   }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });

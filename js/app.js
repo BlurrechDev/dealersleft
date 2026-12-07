@@ -868,8 +868,11 @@
   }
 
   function brand() {
-    // The logo is the heading: its drawing carries the name for screen readers.
-    return h('div', { class: 'brand' }, h('h1', { innerHTML: logoMarkup() }), h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'));
+    // The logo is the heading. Its name is in it as words, unseen, for screen readers and for search
+    // engines, which read a heading's words and may pass over a drawing's label; the drawing is left out.
+    const head = h('h1', { innerHTML: logoMarkup() }, h('span', { class: 'vh' }, "Dealer's Left"));
+    head.firstChild.setAttribute('aria-hidden', 'true');
+    return h('div', { class: 'brand' }, head, h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'));
   }
 
   function roomList(rooms, emptyText) {
@@ -962,6 +965,7 @@
       h('div', { class: 'sheet' },
         h('h2', null, 'More Ways to Play'),
         pageLinks(GUIDE.VARIANTS),
+        hubLinks(GUIDE.HUBS),
         h('h2', null, 'Play With Friends'),
         h('p', { class: 'howto' }, GUIDE.FRIENDS)),
       h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); }), button('About and Privacy', () => nav('about'))),
@@ -1049,8 +1053,17 @@
       h('div', { class: 'sheet' },
         ways.length ? [h('h2', null, `More Ways to Play ${game.name}`), pageLinks(ways)] : null,
         h('h2', null, 'More Card Games'),
-        pageLinks(GAME_LIST.filter((x) => x !== game))),
+        pageLinks(GAME_LIST.filter((x) => x !== game)),
+        hubLinks(GUIDE.hubsOf(game.id))),
     ];
+  }
+  // Links to the pages of games for a number of players (/card-games-for-two). Those are pages without
+  // the app (see hubPage in server.js), so the links are left to the browser. They are there only when
+  // the server is behind the page: opened from disk, there are no such pages.
+  function hubLinks(list) {
+    if (!(app.server || pathGame()) || !list.length) return null;
+    return [h('h2', null, 'Card Games by Number of Players'), h('ul', { class: 'glist' }, list.map((x) => h('li', null,
+      h('a', { href: homePath().replace(/[^/]*$/, '') + x.path }, x.name), ' ', h('span', null, x.lead))))];
   }
   // Links to the site's pages for games and ways of playing: real links, so they can be opened in a
   // new tab and followed by search engines, that open in place when clicked.
