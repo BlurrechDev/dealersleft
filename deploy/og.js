@@ -32,11 +32,14 @@ const VARIANT_CARDS = {
   'daily-solitaire': ['KD', 'QC', 'JH', 'TS'],
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards
   'short-deck-poker': ['AS', '6S'],
+  'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
 };
 // The pages whose cards are thrown about rather than fanned.
 const SCATTER = new Set(['52-pickup']);
 
-const pages = [...guide.GAMES, ...guide.VARIANTS].map((g) => ({
+// Pages named on the command line (`node deploy/og.js gin-rummy`) are drawn alone; with none, every page.
+const only = process.argv.slice(2);
+const pages = [...guide.GAMES, ...guide.VARIANTS].filter((g) => !only.length || only.includes(g.path)).map((g) => ({
   path: g.path, name: g.name, blurb: g.blurb,
   cards: g.cards || VARIANT_CARDS[g.path] || guide.byId(g.id).cards,
 }));

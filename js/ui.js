@@ -486,7 +486,7 @@
   // table when a hand or the game ends, in the drawer while the game goes on, and with a result
   // on the Results page. The table keeps it (Room.tally), a line for each hand and a number for
   // each seat.
-  const ROUND_WORD = { hearts: 'Hand', rummy: 'Hand', kalooki: 'Hand', blackjack: 'Hand', bridge: 'Deal', tripoley: 'Deal', pickup: 'Throw' };
+  const ROUND_WORD = { hearts: 'Hand', rummy: 'Hand', kalooki: 'Hand', gin: 'Hand', blackjack: 'Hand', bridge: 'Deal', tripoley: 'Deal', pickup: 'Throw' };
   const roundWord = (game) => ROUND_WORD[game] || 'Round';
   // cols: the players in the order to show them, [{ i (their seat), name, win }].
   function sheetEl(game, rounds, cols) {
@@ -2647,7 +2647,7 @@
     return out;
   }
 
-  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, blackjack: blackjackUI, solitaire: solitaireUI };
+  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, gin: ginUI, blackjack: blackjackUI, solitaire: solitaireUI };
 
   // ---------- the table screen ----------
 
@@ -2797,6 +2797,168 @@
     return out;
   }
 
+  // ---------- Gin Rummy ----------
+
+  // A hand's melds and deadwood as small chips, a group to each meld. laid: cards the other player
+  // laid off on these melds after a knock, ringed in gold where they joined.
+  function ginGroups(melds, dead, laid) {
+    const on = (i) => (laid || []).filter((x) => x.meld === i).map((x) => x.card);
+    const order = (cards) => cards.slice().sort((a, b) => ginRank(a) - ginRank(b) || 'SHDC'.indexOf(a[1]) - 'SHDC'.indexOf(b[1]));
+    return h('div', { class: 'gmelds' },
+      melds.map((m, i) => h('span', { class: 'gmeld' }, order(m.concat(on(i))).map((c) => chipEl(c, on(i).includes(c) ? 'laid' : '')))),
+      dead.length ? h('span', { class: 'gmeld dead', title: 'Deadwood' }, dead.map((c) => chipEl(c))) : null);
+  }
+  const ginRank = (c) => 'A23456789TJQK'.indexOf(c[0]) + 1;
+
+  function ginUI(T) {
+    const { g, v, me, seated, ctx, n } = T, ui = ctx.ui, E = window.CT.gin, o = g.opts;
+    const over = g.phase === 'handOver' || g.phase === 'gameOver';
+    const out = { felt: [], plates: {}, prompt: '', controls: null, hand: null, panel: null,
+      info: [`Hand ${g.handNo}`, `First to ${o.target}`, o.oklahoma && !over ? (g.limit ? `Knock at ${g.limit}` : 'Gin Only') : null, g.double && !over ? 'Counts Double' : null] };
+    const myTurn = seated && !over && g.turn === me;
+    const ct = (c) => cardText(c);
+    const says = (i, one, many) => `${T.name(i)} ${i === v.you ? one : many}`; // "You Score", "Bertie Scores"
+    // One card is chosen at a time: the one to discard, or to knock with.
+    const key = g.hand.join('') + g.phase + g.turn;
+    if (ui.gkey !== key) { ui.gkey = key; ui.gsel = null; }
+    const sel = myTurn && g.phase === 'play' && g.hand.includes(ui.gsel) ? ui.gsel : null;
+    const send = (a) => { ui.gsel = null; ctx.act(a); };
+
+    for (let i = 0; i < n; i++) {
+      out.plates[i] = {
+        sub: `${g.scores[i]} Pts` + (g.won[i] ? ` · ${plural(g.won[i], 'Hand')} Won` : ''),
+        cls: g.turn === i ? 'turn' : '',
+        badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
+        extra: over ? null : [backsEl(g.counts[i])],
+      };
+    }
+
+    // The middle of the table: the stock and the discard pile. Melds stay in the hands until a knock.
+    const offer = g.phase === 'offer';
+    const canStock = myTurn && g.phase === 'draw';
+    const canTop = myTurn && !!g.top && (offer || (g.phase === 'draw' && !g.firstDraw));
+    const take = () => send({ type: 'draw', from: 'discard' });
+    if (!over) {
+      out.felt.push(h('div', { class: 'rmid' },
+        h('div', { class: 'rrow' },
+          h('button', { type: 'button', class: 'rstock' + (canStock ? ' ok' : ''), disabled: !canStock, 'aria-label': 'Draw From the Stock', onclick: () => send({ type: 'draw', from: 'stock' }) },
+            cardEl(null), h('span', null, plural(g.stock, 'Card'))),
+          h('button', { type: 'button', class: 'rtop' + (canTop ? ' ok' : ''), disabled: !canTop, 'aria-label': offer ? 'Take the Upcard' : 'Take the Top Discard', onclick: take },
+            g.top ? cardEl(g.top, T.isNew('gtop' + g.handNo + ':' + g.pile + g.top) ? 'enter' : '') : h('div', { class: 'card slot' }), h('span', null, offer ? 'Upcard' : 'Discards'))),
+        g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
+        o.oklahoma ? h('div', { class: 'rnone' }, (g.limit ? `Oklahoma: Knock With ${g.limit} or Less` : 'Oklahoma: An Ace Was Turned Up, Gin Only') + (g.double ? ', and the Spade Doubles the Hand' : '')) : null));
+    }
+
+    // Discarding which cards would leave few enough points to knock, and the least that leaves.
+    const after = (c) => E.deadwood(g.hand.filter((x) => x !== c));
+    const knockers = myTurn && g.phase === 'play' ? g.hand.filter((c) => c !== g.took && after(c) <= g.limit) : [];
+    const least = knockers.length ? Math.min(...knockers.map(after)) : null;
+
+    if (seated && !over && g.hand.length) {
+      // The hand three ways: its melds together with the deadwood after them, by suit, or by rank.
+      const mode = ui.gsort || 'melds', dir = PREFS.highFirst ? -1 : 1;
+      const bySuit = (a, b) => 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]) || dir * (ginRank(a) - ginRank(b));
+      const byRank = (a, b) => dir * (ginRank(a) - ginRank(b)) || 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]);
+      const a = E.arrange(g.hand);
+      let groups;
+      if (mode === 'melds') {
+        groups = a.melds.map((m) => m.slice().sort(m.every((c) => c[0] === m[0][0]) ? bySuit : byRank)).concat(a.deadwood.length ? [a.deadwood.slice().sort(bySuit)] : []);
+      } else groups = [g.hand.slice().sort(mode === 'rank' ? byRank : bySuit)];
+      const melded = new Set([].concat(...a.melds));
+      const canPick = myTurn && g.phase === 'play';
+      const fresh = canPick ? g.drew : null;
+      const gaps = groups.length - 1;
+      const hand = h('div', { class: 'hand rhand ghand', 'data-keys': '', style: { '--step': handStep(g.hand.length + gaps * 0.75) + 'px' } }, groups.map((cards, k) => cards.map((c, j) => {
+        const cls = [canPick && c !== g.took ? 'ok' : '', c === sel ? 'sel' : '', c === fresh ? 'fresh' : '', knockers.includes(c) && !sel ? 'mark' : '',
+          k && !j ? 'gap' : '', mode === 'melds' && !melded.has(c) ? 'loose' : ''].join(' ');
+        const ce = cardEl(c, cls);
+        const pick = canPick && c !== g.took ? () => { ui.gsel = sel === c ? null : c; ctx.rerender(); } : null;
+        if (pick) ce.addEventListener('click', pick);
+        pressable(ce, cardName(c), pick, { pressed: canPick ? c === sel : null });
+        return ce;
+      })));
+      const next = { melds: ['suit', 'Group by Suit'], suit: ['rank', 'Group by Rank'], rank: ['melds', 'Show Melds'] }[mode];
+      out.hand = h('div', { class: 'handwrap' },
+        h('div', { class: 'handkey' },
+          h('span', null, `Deadwood ${a.points}`),
+          fresh ? h('span', null, g.took ? 'You Took the ' : 'You Drew the ', ct(g.drew)) : null,
+          h('button', { type: 'button', class: 'rsort', onclick: () => { ui.gsort = next[0]; ctx.rerender(); } }, next[1])),
+        hand);
+    }
+
+    if (!over) {
+      const name = g.turn != null ? v.seats[g.turn].name : '';
+      if (!myTurn) out.prompt = offer ? `${name} Is Deciding Whether to Take the Upcard` : g.turn != null ? `Waiting for ${name}` : '';
+      else if (offer) {
+        out.prompt = g.passes ? [`${T.name(1 - me)} Passed: Take the `, ct(g.top), ' or Pass?'] : ['Take the Upcard, the ', ct(g.top), ', or Pass?'];
+        out.controls = [button(['Take the ', ct(g.top)], take, 'primary'), button('Pass', () => send({ type: 'pass' }))];
+      } else if (g.phase === 'draw') {
+        out.prompt = g.firstDraw ? 'You Both Passed the Upcard: Draw From the Stock' : 'Your Turn: Draw a Card';
+        out.controls = [button('Draw From the Stock', () => send({ type: 'draw', from: 'stock' }), 'primary'),
+          g.top && !g.firstDraw ? button(['Take the ', ct(g.top)], take) : null];
+      } else {
+        const ctl = [];
+        const big = o.bigGin && g.hand.length === 11 && E.deadwood(g.hand) === 0;
+        if (big) ctl.push(button('Go Big Gin', () => send({ type: 'knock', big: true }), 'primary'));
+        if (sel) {
+          const dw = after(sel), can = dw <= g.limit;
+          if (can) ctl.push(button(dw ? [`Knock With ${dw}: Discard the `, ct(sel)] : ['Go Gin: Discard the ', ct(sel)], () => send({ type: 'knock', card: sel }), big ? '' : 'primary'));
+          ctl.push(button(['Discard the ', ct(sel)], () => send({ type: 'discard', card: sel }), can || big ? '' : 'primary'));
+        } else ctl.push(button('Tap a Card to Discard It', null, big ? '' : 'primary', true));
+        out.controls = ctl;
+        out.prompt = big ? 'All Eleven Cards Meld: You Can Go Big Gin'
+          : least === 0 ? 'You Can Go Gin: Discard an Outlined Card'
+            : least != null ? `You Can Knock With ${least}: Discard an Outlined Card, or Play On`
+              : 'Your Turn: Discard a Card';
+      }
+    } else {
+      const r = g.handResult, done = g.phase === 'gameOver', k = r.knocker, d = k == null ? null : 1 - k;
+      const won = done ? g.winners : [];
+      const head = r.kind === 'draw' ? 'Two Cards Left in the Stock: the Hand Is Drawn'
+        : r.kind === 'bigGin' ? says(k, 'Went Big Gin', 'Went Big Gin') : r.kind === 'gin' ? says(k, 'Went Gin', 'Went Gin')
+          : says(k, `Knocked With ${r.counts[k]}`, `Knocked With ${r.counts[k]}`);
+      const score = r.kind === 'draw' ? 'Nobody Scores, and the Same Dealer Deals Again'
+        : r.undercut ? `${says(d, 'Undercut', 'Undercuts')} With ${r.counts[d]}: ${r.points} Points, With the ${r.bonus} Bonus${r.double ? ', Doubled' : ''}`
+          : `${says(r.winner, 'Score', 'Scores')} ${r.points}` + (r.bonus ? `, With the ${r.bonus} for ${r.kind === 'bigGin' ? 'Big Gin' : 'Gin'}` : '') + (r.double ? ', Doubled for the Spade' : '');
+      // The knocker's hand first, then the defender's with what they laid off.
+      const seatsShown = k == null ? [0, 1] : [k, d];
+      const rows = seatsShown.map((i) => h('div', { class: 'ghandshown' },
+        h('div', { class: 'gwho' }, h('b', null, T.name(i)), ' · ',
+          h('span', { class: 'dimtx' }, `Deadwood ${r.counts[i]}` + (i === d && r.laid.length ? `, After Laying Off ${plural(r.laid.length, 'Card')}` : ''))),
+        ginGroups(r.melds[i], r.deadwood[i], i === k ? r.laid : null)));
+      let table;
+      if (done) {
+        const f = g.final, cols = [0, 1];
+        const line = (label, vals, cls) => h('tr', { class: cls || '' }, h('td', null, label), cols.map((i) => h('td', { class: 'num' }, vals[i])));
+        table = h('table', { class: 'scores gfinal' },
+          h('tr', null, h('td', null, ''), cols.map((i) => h('td', { class: 'num' + (won.includes(i) ? ' gold' : '') }, h('b', null, T.name(i))))),
+          line('Points', f.points),
+          line('Game Bonus', f.game),
+          line('25 a Hand Won', f.box),
+          f.shutout ? line('Shutout', cols.map((i) => (won.includes(i) ? '× 2' : ''))) : null,
+          line(h('b', null, 'Total'), f.totals.map((x) => h('b', null, x))));
+      } else {
+        table = h('table', { class: 'scores rscores' }, [0, 1].map((i) => h('tr', { class: r.winner === i ? 'win' : '' },
+          h('td', null, T.name(i)), h('td', { class: 'num dimtx' }, r.gained[i] ? '+' + r.gained[i] : ''), h('td', { class: 'num' }, g.scores[i], ' Pts'))));
+      }
+      out.panel = h('div', { class: 'panel gpanel' },
+        h('h2', null, done ? 'Game Over' : `Hand ${g.handNo}`),
+        h('p', { class: r.kind === 'gin' || r.kind === 'bigGin' || r.undercut ? 'gold' : '' }, head),
+        h('p', null, score),
+        rows,
+        done ? h('p', { class: 'gold' }, `${says(won[0], 'Win', 'Wins')} ${g.final.totals[won[0]]} to ${g.final.totals[1 - won[0]]}` + (g.final.shutout ? ': a Shutout' : '')) : null,
+        table);
+      out.prompt = done ? 'Game Over' : r.kind === 'draw' ? 'Drawn Hand' : 'Hand Finished';
+      let tell = null;
+      if (done && seated) {
+        const mine = g.final.totals[me], theirs = g.final.totals[1 - me];
+        tell = won.includes(me) ? `I won at Gin Rummy, ${mine} to ${theirs}${g.final.shutout ? ', a shutout' : ''}.` : `I lost at Gin Rummy, ${theirs} to ${mine}.`;
+      } else if (seated && k === me && (r.kind === 'gin' || r.kind === 'bigGin')) tell = r.kind === 'bigGin' ? 'I went big gin at Gin Rummy.' : 'I went gin at Gin Rummy.';
+      out.controls = endControls(T, r.kind === 'draw' ? 'Deal Again' : 'Deal Next Hand', tell);
+    }
+    return out;
+  }
+
   function plateEl(T, seat, info) {
     const p = T.pos(seat), s = T.v.seats[seat], until = T.until(seat);
     // A seat the computer is playing for someone, or one the game is waiting on, says so in words.
@@ -2839,7 +3001,7 @@
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
       pos: (seat) => {
         const r = (seat - me + n) % n;
-        const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
+        const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'gin', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
         if (g.game === 'blackjack' && r) return bjSeat(p);
         return g.game === 'shed' && r ? shedSeats(n)[r] : p;
       },

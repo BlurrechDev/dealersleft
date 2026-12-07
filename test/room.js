@@ -643,7 +643,7 @@ async function main() {
     assert.strictEqual(bridge.result.rounds.length, 4);
     adds(bridge.result, 0);
     assert(bridge.result.rounds.every((line) => line[0] === line[2] && line[1] === line[3]), 'bridge partners score together');
-    for (const [id, opts, bots] of [['rummy', {}, 2], ['kalooki', {}, 2], ['blackjack', { players: 2, hands: 5 }, 1], ['pickup', { players: 2, rounds: 3, pace: 'fast' }, 1]]) {
+    for (const [id, opts, bots] of [['rummy', {}, 2], ['kalooki', {}, 2], ['gin', {}, 1], ['blackjack', { players: 2, hands: 5 }, 1], ['pickup', { players: 2, rounds: 3, pace: 'fast' }, 1]]) {
       const g = await play(id, opts, bots);
       if (g.result.rounds) adds(g.result, 0); else assert(roundsOf(g.r) < 2, `${id}: only a game of one hand goes without a sheet`);
     }

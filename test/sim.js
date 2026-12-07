@@ -10,6 +10,7 @@ const tripoley = require('../engine/tripoley.js');
 const shed = require('../engine/shed.js');
 const rummy = require('../engine/rummy.js');
 const kalooki = require('../engine/kalooki.js');
+const gin = require('../engine/gin.js');
 const blackjack = require('../engine/blackjack.js');
 const solitaire = require('../engine/solitaire.js');
 const { Room } = require('../engine/room.js');
@@ -2343,6 +2344,195 @@ function run(game, s, check) {
     room.close && room.close();
   }
   console.log('twodecks ok  the Decks setting follows the player count unless the player chose it, and saved games without it are one deck');
+}
+
+// ---------- gin rummy ----------
+{
+  const G = gin;
+  const dw = (str) => G.deadwood(str.split(' '));
+  const melds = (str) => G.arrange(str.split(' ')).melds.map((m) => m.join(' '));
+  // Melds, the ace low only, and the least deadwood.
+  assert.strictEqual(dw('AH 2H 3H'), 0, 'A 2 3 is a run');
+  assert.strictEqual(dw('QH KH AH'), 21, 'Q K A is not: the ace is low only');
+  assert.strictEqual(dw('7H 7S 7D 7C'), 0);
+  assert.strictEqual(dw('7H 7S 8D'), 22, 'a set is of one rank');
+  assert.strictEqual(dw('4C 5C 6D'), 15, 'a run is of one suit');
+  assert.strictEqual(dw('KS QD JC TH AS'), 41, 'picture cards and tens 10, the ace 1');
+  assert.strictEqual(dw('7H 7S 7D 8H 9H'), 14, 'the 7♥ in the run leaves 7♠ 7♦ (14), better than the set leaving 8♥ 9♥ (17)');
+  assert.deepStrictEqual(melds('7H 7S 7D 7C 8H 9H'), ['7S 7D 7C', '7H 8H 9H'], 'a four split to make a run as well');
+  assert.strictEqual(dw('2S 3S 4S 5S 5H 5D 9C TC JC QC'), 0, 'gin: a run of four, a set of three and a run of four');
+
+  // Laying off: on the end of a run (and on from there), or as a set's fourth card.
+  const off = G.layOff([['4H', '5H', '6H'], ['9S', '9D', '9C']], ['2H', '3H', '7H', '9H', 'KD', '8C']);
+  assert.deepStrictEqual(off.laid.map((x) => x.card).sort(), ['2H', '3H', '7H', '9H'], 'down the run in two steps, up one, and the fourth nine');
+  assert.deepStrictEqual(off.left.sort(), ['8C', 'KD']);
+  assert.deepStrictEqual(G.layOff([['9S', '9D', '9C', '9H']], ['9H']).laid, [], 'not on a set of four');
+  // The defender may do better breaking up a meld of their own to lay off: here 8♥ 9♥ T♥ would be
+  // their own run, but laid on the knocker's 5♥-7♥ they and the J♥ all go.
+  const d = G.defend(['8H', '9H', 'TH', 'JH', 'KS'], [['5H', '6H', '7H']], false);
+  assert.deepStrictEqual([d.points, d.deadwood], [10, ['KS']]);
+  assert.deepStrictEqual(G.defend(['8H', '9H', 'KS'], [['5H', '6H', '7H']], true).points, 27, 'after gin nothing is laid off');
+
+  // A hand set up by hand. Seat 0 deals, so seat 1 is offered the upcard first.
+  const setup = (opts, hands, up, stock) => {
+    const s = G.create(opts, names(2), C.seeded(3));
+    s.dealer = 0; s.turn = 1; s.phase = 'offer'; s.passes = 0;
+    s.hands = hands.map((x) => x.split(' ')); s.upcard = up; s.discard = [up];
+    s.limit = G.knockLimit(up, s.opts); s.double = s.opts.oklahoma && up[1] === 'S';
+    const used = new Set(s.hands[0].concat(s.hands[1], up));
+    s.stock = stock ? stock.split(' ').reverse() : C.deck().filter((c) => !used.has(c));
+    return s;
+  };
+  const H0 = '2S 3S 4S 5H 5D 5C 9C TC JC KD', H1 = 'AH 2H 3H 7S 7D 8H 9D QS KH KS';
+  { // The upcard: the non-dealer, then the dealer, then the non-dealer draws from the stock.
+    const s = setup({}, [H0, H1], '6D');
+    assert.throws(() => G.act(s, 0, { type: 'pass' }), /not your turn/);
+    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'stock' }), /Take the upcard or pass/);
+    G.act(s, 1, { type: 'pass' });
+    assert.deepStrictEqual([s.phase, s.turn], ['offer', 0], 'then the dealer is offered it');
+    G.act(s, 0, { type: 'pass' });
+    assert.deepStrictEqual([s.phase, s.turn, s.firstDraw], ['draw', 1, true]);
+    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'discard' }), /draw from the stock/);
+    G.act(s, 1, { type: 'draw', from: 'stock' });
+    assert.strictEqual(s.hands[1].length, 11);
+    assert.strictEqual(G.view(s, 1).drew, s.drew); assert.strictEqual(G.view(s, 0).drew, null);
+    assert.strictEqual(JSON.stringify(G.view(s, 0)).includes('QS'), false, 'nobody sees the other hand');
+    G.act(s, 1, { type: 'discard', card: 'QS' });
+    assert.deepStrictEqual([s.turn, s.phase, s.discard.slice(-1)], [0, 'draw', ['QS']]);
+    // The dealer takes it after the non-dealer passes; the card taken cannot go straight back.
+    const t = setup({}, [H0, H1], '6D');
+    G.act(t, 1, { type: 'pass' });
+    G.act(t, 0, { type: 'draw', from: 'discard' });
+    assert.throws(() => G.act(t, 0, { type: 'discard', card: '6D' }), /just taken/);
+    assert.throws(() => G.act(t, 0, { type: 'draw', from: 'stock' }), /already drawn/);
+    G.act(t, 0, { type: 'discard', card: 'KD' });
+    assert.deepStrictEqual([t.turn, t.phase, t.taken[0]], [1, 'draw', ['6D']], 'and the non-dealer plays on');
+  }
+  // Seat 0 holds eleven cards and is to discard.
+  const playing = (opts, hands, up) => { const s = setup(opts, hands, up || '6D'); s.phase = 'play'; s.turn = 0; return s; };
+  { // A knock: the knocker scores the difference, once the defender has laid off.
+    const s = setup({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 2D', 'AH 2H 3H 7S 7D 8H 5S QS KH KS'], '4D');
+    G.act(s, 1, { type: 'pass' });
+    G.act(s, 0, { type: 'draw', from: 'discard' });
+    assert.throws(() => G.act(s, 0, { type: 'knock', card: '4D' }), /just taken/);
+    assert.throws(() => G.act(s, 0, { type: 'knock', card: '9C' }), /would come to 26: you can knock with 10 or less/);
+    G.act(s, 0, { type: 'knock', card: '2D' });
+    const r = s.handResult;
+    assert.deepStrictEqual([s.phase, r.kind, r.counts, r.laid.map((x) => x.card), r.winner, r.points, s.scores, s.won],
+      ['handOver', 'knock', [4, 52], ['5S'], 0, 48, [48, 0], [1, 0]], '61 less the 5♠ laid off is 52, less the knocker’s 4');
+    assert.strictEqual(s.discard[s.discard.length - 1], '2D', 'the knocker’s discard goes on the pile');
+    G.next(s);
+    assert.deepStrictEqual([s.dealer, s.turn, s.phase, s.handNo], [0, 1, 'offer', 2], 'the winner deals the next hand');
+  }
+  { // An undercut: the defender as low or lower scores the difference and the bonus (25, or 10).
+    for (const [opts, bonus] of [[{}, 25], [{ undercut: 10 }, 10]]) {
+      const s = playing(opts, ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D', 'AH 2H 3H 6C 7C 8C KS KD KC 3D']);
+      G.act(s, 0, { type: 'knock', card: '2D' });
+      const r = s.handResult;
+      assert.deepStrictEqual([r.undercut, r.counts, r.winner, r.points, s.won], [true, [8, 3], 1, 5 + bonus, [0, 1]]);
+      G.next(s);
+      assert.strictEqual(s.dealer, 1, 'the defender won, and deals');
+    }
+    const s = playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 3C 2D', 'AH 2H 3H 6C 7C 8C KS KD KC 3D']);
+    G.act(s, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([s.handResult.undercut, s.handResult.winner, s.handResult.points], [true, 1, 25], 'level is an undercut too');
+  }
+  { // Gin: 25 and the defender's whole count, no laying off, never undercut.
+    const s = playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC QC 8D', 'AH 2H 3H 7S 7D 8H 9D KC KH KS']);
+    G.act(s, 0, { type: 'knock', card: '8D' });
+    const r = s.handResult;
+    assert.deepStrictEqual([r.kind, r.counts, r.laid, r.bonus, r.points], ['gin', [0, 31], [], 25, 56], 'the 7♠ 7♦ 8♥ 9♦ count: nothing goes on the clubs');
+    assert.throws(() => G.act(playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC QC KC', H1]), 0, { type: 'knock', big: true }), /does not play Big Gin/);
+    const b = playing({ bigGin: true }, ['2S 3S 4S 5H 5D 5C 9C TC JC QC KC', 'AH 2H 3H 7S 7D 8H 9D KD KH KS']);
+    assert.deepStrictEqual(G.bot(b, 0), { type: 'knock', big: true }, 'the computer goes Big Gin when it can');
+    G.act(b, 0, { type: 'knock', big: true });
+    assert.deepStrictEqual([b.handResult.kind, b.handResult.points, b.hands[0].length], ['bigGin', 31 + 31, 11]);
+    assert.throws(() => G.act(playing({ bigGin: true }, ['2S 3S 4S 5H 5D 5C 9C TC JC QC 2D', H1]), 0, { type: 'knock', big: true }), /all eleven/);
+  }
+  { // Oklahoma: the upcard sets the knock, an ace means gin only, and a spade doubles the hand.
+    const hand = '2S 3S 4S 5H 5D 5C 9C TC JC 7C 2D'; // discarding the 2♦ leaves 7, the 7♣ leaves 2
+    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], '6H'), 0, { type: 'knock', card: '2D' }), /knock with 6 or less/);
+    const s = playing({ oklahoma: true }, [hand, H1], '7S');
+    assert.deepStrictEqual([s.limit, s.double], [7, true]);
+    G.act(s, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([s.handResult.points, s.handResult.double], [(G.deadwood(H1.split(' ')) - 7) * 2, true], 'doubled for the spade');
+    assert.strictEqual(playing({ oklahoma: true }, [hand, H1], 'KH').limit, 10, 'a picture card: 10');
+    assert.strictEqual(playing({}, [hand, H1], '2C').limit, 10, 'and without Oklahoma always 10');
+    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], 'AD'), 0, { type: 'knock', card: '7C' }), /gin only/);
+    const g = G.create({ oklahoma: true }, names(2), C.seeded(11));
+    assert.strictEqual(g.limit, G.knockLimit(g.upcard, g.opts), 'a dealt hand takes its limit from its upcard');
+  }
+  { // Two cards left in the stock and no knock: the hand is drawn, and the same dealer deals again.
+    const s = setup({}, [H0, H1], '6D', '8C 9H 4C');
+    s.phase = 'draw'; s.turn = 0;
+    G.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(s.stock.length, 2);
+    G.act(s, 0, { type: 'discard', card: 'KD' });
+    assert.deepStrictEqual([s.phase, s.handResult.kind, s.handResult.gained, s.scores], ['handOver', 'draw', [0, 0], [0, 0]]);
+    G.next(s);
+    assert.deepStrictEqual([s.dealer, s.handNo, s.stock.length], [0, 2, 31]);
+  }
+  { // The game: first to the target, the bonuses, and a shutout doubling the winner's total.
+    const s = playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D', H1]);
+    s.scores = [90, 0]; s.won = [3, 0];
+    G.act(s, 0, { type: 'knock', card: '2D' });
+    const left = G.deadwood(H1.split(' ')) - 8;
+    assert.deepStrictEqual([s.phase, s.winners, s.final.points, s.final.box, s.final.game, s.final.shutout],
+      ['gameOver', [0], [90 + left, 0], [100, 0], [100, 0], true]);
+    assert.deepStrictEqual(s.totals, [(90 + left + 200) * 2, 0]);
+    const t = playing({ target: 150 }, ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D', H1]);
+    t.scores = [90, 15]; t.won = [3, 1];
+    G.act(t, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([t.phase, t.scores], ['handOver', [90 + left, 15]], 'not yet at 150');
+    t.scores[0] = 140; t.phase = 'play'; t.turn = 0; t.hands = ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D'.split(' '), H1.split(' ')];
+    G.act(t, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([t.phase, t.final.shutout, t.totals], ['gameOver', false, [140 + left + 5 * 25 + 100, 15 + 25]]);
+    const r = require('../engine/room.js').finalResult('gin', t, [{ kind: 'human' }, { kind: 'bot' }]);
+    assert.deepStrictEqual(r.players.map((p) => [p.score, p.won]), [[t.totals[0], true], [40, false]], 'the result carries the totals');
+  }
+  { // What is played for someone out of time: pass, draw from the stock, discard, never a knock.
+    const s = setup({}, [H0, H1], '6D');
+    assert.deepStrictEqual(G.idleMove(s, 1), { type: 'pass' });
+    G.act(s, 1, { type: 'pass' }); G.act(s, 0, { type: 'pass' });
+    assert.deepStrictEqual(G.idleMove(s, 1), { type: 'draw', from: 'stock' });
+    G.act(s, 1, G.idleMove(s, 1));
+    const m = G.idleMove(s, 1);
+    assert.strictEqual(m.type, 'discard');
+    G.act(s, 1, m);
+    assert.strictEqual(s.turn, 0);
+  }
+
+  // Whole games with the computer on both sides, checking after every move that no card has gone
+  // missing, that every knock was within the limit and every hand adds up.
+  let games = 0, hands = 0, kinds = { knock: 0, gin: 0, bigGin: 0, draw: 0 }, undercuts = 0, took = 0, shutouts = 0;
+  for (const opts of [{}, { bigGin: true }, { oklahoma: true }, { target: 250, undercut: 10 }, { target: 150, bigGin: true, oklahoma: true }]) {
+    for (let seed = 1; seed <= Math.max(4, Math.ceil(GAMES / 5)); seed++) {
+      const s = G.create(opts, names(2), C.seeded(seed * 13 + games));
+      let was = 0;
+      run(G, s, (st) => {
+        assert.strictEqual(st.hands[0].length + st.hands[1].length + st.stock.length + st.discard.length, 52, 'every card is somewhere');
+        if (st.phase === 'play' && st.took && st.hands[st.turn].length === 11) took++;
+        if ((st.phase === 'handOver' || st.phase === 'gameOver') && st.handNo !== was) {
+          was = st.handNo; hands++;
+          const r = st.handResult;
+          kinds[r.kind]++;
+          if (r.undercut) undercuts++;
+          if (r.kind === 'draw') { assert.deepStrictEqual(r.gained, [0, 0]); return; }
+          assert(r.counts[r.knocker] <= st.limit, 'a knock within the limit');
+          assert.strictEqual(r.gained[r.winner], r.points);
+          for (const i of [0, 1]) for (const m of r.melds[i]) assert(G.isMeld(m), 'a meld shown is a meld: ' + m);
+          if (r.kind !== 'knock') assert.deepStrictEqual(r.laid, [], 'nothing laid off on gin');
+        }
+      });
+      assert(s.winners.length === 1 && s.scores[s.winners[0]] >= s.opts.target);
+      if (s.final.shutout) shutouts++;
+      JSON.parse(JSON.stringify(s.final));
+      games++;
+    }
+  }
+  assert(kinds.knock > hands * 0.4 && kinds.gin > 0 && undercuts > 0 && took > 0, JSON.stringify({ kinds, undercuts, took }));
+  console.log(`gin      ok  ${games} games, ${hands} hands (${kinds.knock} knocks, ${undercuts} undercut, ${kinds.gin} gin, ${kinds.bigGin} big gin, ${kinds.draw} drawn, ${shutouts} shutouts), ${took} discards taken`);
+  console.log('gin      ok  the upcard offer, the least deadwood, laying off, knocking, undercuts, gin and Big Gin, Oklahoma, the drawn hand and the bonuses');
 }
 
 // ---------- blackjack ----------

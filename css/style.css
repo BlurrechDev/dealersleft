@@ -145,6 +145,15 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .gamecard.g-rummy .l5 { left: 42px; top: 30px; }
 .gamecard.g-rummy .l6 { left: 56px; top: 30px; }
 .gamecard.g-rummy .l7 { left: 70px; top: 30px; }
+/* Gin Rummy: a run and a set held in the hand, the set tucked in front of the run. */
+.gamecard.g-gin .logo { width: 86px; }
+.gamecard.g-gin .logo .card { --w: 28px; transform: none; }
+.gamecard.g-gin .l1 { left: 0; top: 0; }
+.gamecard.g-gin .l2 { left: 14px; top: 0; }
+.gamecard.g-gin .l3 { left: 28px; top: 0; }
+.gamecard.g-gin .l4 { left: 30px; top: 30px; }
+.gamecard.g-gin .l5 { left: 44px; top: 30px; }
+.gamecard.g-gin .l6 { left: 58px; top: 30px; }
 /* 52 Pickup: the deck thrown across the floor */
 .gamecard.g-pickup .logo { width: 96px; }
 .gamecard.g-pickup .logo .card { --w: 30px; }
@@ -1039,6 +1048,21 @@ a.tip { color: var(--gold); font-weight: 600; }
   .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; }
   .rmeld { flex-wrap: wrap; justify-content: center; max-width: 100%; row-gap: 3px; }
 }
+
+/* Gin Rummy: the hand shown in its melds, a little apart, with the deadwood after them and dimmed
+   a touch; the cards that would let you knock are outlined. When a hand ends, both hands lie face
+   up in their melds, and cards laid off on the knocker's melds are ringed in gold. */
+.hand .card + .card.gap { margin-left: calc(var(--step) * 1.75 - var(--cw)); }
+.ghand .card.loose:not(.sel):not(.mark) { filter: brightness(.86); }
+.gpanel { max-width: min(94vw, 460px); }
+.ghandshown { margin: 8px 0; text-align: left; }
+.gwho { font-size: 13px; margin-bottom: 3px; }
+.gmelds { display: flex; flex-wrap: wrap; gap: 5px; }
+.gmeld { display: flex; gap: 2px; padding: 3px 4px; border-radius: 6px; background: rgba(0, 0, 0, .24); }
+.gmeld .pen { margin-left: 0; }
+.gmeld.dead { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.pen.laid { box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .45); }
+.gfinal td.gold { color: var(--gold); }
 
 /* Shed: a place on the table whose cards have been played stays empty, and the rest stay put. */
 .sslot.gone .card { visibility: hidden; }

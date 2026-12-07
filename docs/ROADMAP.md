@@ -369,6 +369,13 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
+- [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
+      two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
+      knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock
+      cards, and the game to 100 with the game, box and shutout bonuses. Settings: Play To (100,
+      150, 250), Big Gin (31), Oklahoma and an undercut bonus of 25 or 10. A page at `/gin-rummy`
+      and one for Oklahoma Gin at `/oklahoma-gin`, with How to Play, tips, questions, structured
+      data and link-preview pictures, both in the sitemap. Not yet seen on a real phone.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked

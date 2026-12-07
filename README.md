@@ -1,6 +1,6 @@
 # Dealer's Left
 
-Poker, Hearts, Bridge, Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Gin Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -516,6 +516,59 @@ drawer then draws as they meant to.
 Left out for now: stakes and buying back in, the rule that only two cards may be added to one
 end of a run in a turn, and having to call when down to three cards or fewer.
 
+### Gin Rummy
+
+Two players, one pack, ten cards each, as Pagat writes the game up (`engine/gin.js`). Also
+called Gin; it has its own page at `/gin-rummy`, and Oklahoma Gin one at `/oklahoma-gin`.
+
+- **The upcard.** After the deal one card is turned up to start the discard pile. The non-dealer
+  may take it; if they pass, the dealer may; if both pass, the non-dealer draws from the stock.
+  Whoever takes it discards, and play goes on from there.
+- **A turn.** Take one card, from the stock or the top of the discard pile, then discard one. A
+  card just taken from the discard pile cannot be thrown straight back (one taken on an earlier
+  turn can). Nothing is laid on the table during the hand: melds stay in the hand.
+- **Melds and deadwood.** A set is three or four of a rank, a run three or more in order in one
+  suit, the ace low only (A 2 3, never Q K A). Cards in no meld are deadwood: picture cards and
+  tens 10, aces 1, the rest their number. A hand is always counted the way that leaves the least
+  deadwood (the table works it out; the player never arranges melds by hand). Your own hand shows
+  its melds grouped, with the deadwood after them and its count; it can also be grouped by suit or
+  by rank.
+- **Knocking.** On your turn, once the cards left out of your melds come to 10 or less after
+  your discard, you may knock with that discard. Both hands go face up. The defender lays off
+  whatever they can on the knocker's melds (on the end of a run, and on from there, or as a set's
+  fourth card), having first made their own melds in whichever way leaves them least. The
+  knocker scores the difference between the two counts.
+- **Undercut.** If the defender's count is the same as the knocker's, or lower, the defender
+  scores the difference and an undercut bonus of 25 (10 as a setting).
+- **Gin.** Knocking with no deadwood at all: 25 and the defender's whole count, with no laying
+  off, and it can never be undercut.
+- **A drawn hand.** If only two cards are left in the stock and the player who drew the
+  third-last discards without knocking, nobody scores and the same dealer deals again. Otherwise
+  the winner of a hand deals the next (the usual rule; some play the loser, some take turns).
+- **The game** goes to 100 (150 or 250 as settings). The winner adds a game bonus of 100, both
+  players add 25 for every hand they won (the line or box bonus, which does not count towards the
+  target), and a winner whose opponent scored nothing at all (a shutout, or schneider) has their
+  whole total doubled. The result records these totals, and the score sheet puts the bonuses on
+  the last hand's line, so it still adds up.
+
+Settings: **Big Gin** (off by default): with all eleven cards in melds after the draw, a player
+may go out without discarding, for 31 and the defender's count. **Oklahoma** (off by default): the
+first upcard's value is the most deadwood a player may knock with that hand (picture cards 10;
+an ace means gin only), and a spade upcard doubles whatever the hand scores, its bonuses
+included. **Undercut Bonus**: 25 or 10.
+
+The computer melds to leave the least deadwood; takes the top discard when it goes straight into
+a meld (or improves a weak hand a good deal with a low card); throws the card it can best do
+without, counting the unseen cards that would still make its loose cards into melds and keeping
+back cards next to ones its opponent took from the pile; and knocks when it can early in a hand,
+asking for less deadwood as the stock runs down. It goes gin, and Big Gin, whenever it can. It
+sees only what a player at the table sees. A player whose time runs out has the upcard passed,
+a card drawn from the stock and the computer's discard played for them, but is never knocked for.
+
+Left out for now: choosing your own melds when knocking (the table's arrangement always leaves the
+least deadwood, though a player might lay theirs out to give fewer cards to lay off), and the
+Hollywood scoring of three games at once.
+
 ### Blackjack
 
 Everyone plays their own hand against the dealer, who is always the computer. One to five players
@@ -664,7 +717,7 @@ index.html      the page
 css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki), blackjack, solitaire,
+engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki), gin, blackjack, solitaire,
                 pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)
