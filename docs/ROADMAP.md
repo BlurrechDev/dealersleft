@@ -251,6 +251,9 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       - [ ] Add the site to Google Search Console and Bing Webmaster Tools (owner: each proves
         the domain with a DNS TXT record, which goes in through Terraform like the other records;
         then submit `https://dealersleft.com/sitemap.xml`).
+        Google: the verification TXT record is live (7 December 2026, `aws_route53_record.verify`
+        in `deploy/terraform/main.tf`); pressing Verify and submitting the sitemap is the owner's.
+        Bing's record, when it comes, joins the same list (one name, one TXT set).
       - [x] A page of its own for each game that a search engine can read without running the
         script (6 December 2026, tested in `test/server.js`, not yet live). Every game had been
         drawn by the script at `#/game` addresses, which Google treats as one page, so "play

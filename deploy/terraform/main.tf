@@ -164,6 +164,17 @@ resource "aws_route53_record" "caa" {
   records = ["0 issue \"letsencrypt.org\"", "0 issue \"sectigo.com\"", "0 issuewild \";\""]
 }
 
+# Proof to search engines' webmaster tools that the domain is ours (Google Search Console). The
+# values are public by design; another service's goes in the same list, as one name has one TXT set.
+resource "aws_route53_record" "verify" {
+  count   = var.manage_dns ? 1 : 0
+  zone_id = local.zone_id
+  name    = var.domain
+  type    = "TXT"
+  ttl     = 300
+  records = ["google-site-verification=OKQ7ivtn6t-VRIu5TyNIKwWbCTTgyxFo3QzrJ8cvI6U"]
+}
+
 resource "aws_route53_record" "www" {
   count   = var.manage_dns ? 1 : 0
   zone_id = local.zone_id
