@@ -180,7 +180,9 @@
         } else {
           log(s, 'Passed Out');
           s.result = { passedOut: true, text: 'Passed Out: No Score' };
-          remember(s, { score: [0, 0] });
+          // (Its place in the rubber, so the score sheet keeps it with the rest of that rubber.)
+          const R = s.rubber;
+          remember(s, { score: [0, 0], rubberNo: R ? R.no : null, gameNo: R ? R.games[0] + R.games[1] + 1 : null });
           endDeal(s);
         }
       } else if (lb && passes === s.n - 1) {
@@ -432,7 +434,7 @@
     log(s, `${text} (${p.made ? '+' : '-'}${r.above + r.below})`);
     if (hon) log(s, `Honours: ${s.names[hon.seat]} Held ${c.strain === 'N' ? 'All Four Aces' : hon.count === 5 ? 'All Five Top Trumps' : 'Four of the Top Five Trumps'} (+${hon.points})`);
     if (game != null) log(s, `${s.names[team]} and ${s.names[team + 2]} Won a Game` + (K ? ` (+${bonus})` : ''));
-    if (partBonus) log(s, `${s.names[team]} and ${s.names[team + 2]}: a Part Score on the Fourth Deal (+${partBonus})`);
+    if (partBonus) log(s, `${s.names[team]} and ${s.names[team + 2]}: A Part Score on the Fourth Deal (+${partBonus})`);
     if (rubberWon != null) {
       log(s, `${s.names[team]} and ${s.names[team + 2]} Won the Rubber, ${R.games[team]} Games to ${R.games[1 - team]} (+${bonus})`);
       s.rubbersDone = (s.rubbersDone || 0) + 1;

@@ -181,7 +181,7 @@
     const need = G.decksFor(G.normalise(next).players);
     if (key === 'decks') {
       if (Number(next.decks) === 1 && need > 1) return Object.assign(next, { decks: need }); // not on offer: nothing changes
-      next.decksChosen = Number(next.decks) === 2 ? 2 : 1;
+      if (need === 1) next.decksChosen = Number(next.decks) === 2 ? 2 : 1; // (Two when two are needed anyway is no choice)
     }
     next.decks = Math.max(need, next.decksChosen || 1);
     return next;

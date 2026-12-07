@@ -2192,6 +2192,7 @@ function run(game, s, check) {
   assert.deepStrictEqual(page('rummy', [['players', 6], ['players', 7], ['players', 6], ['decks', 2], ['players', 8], ['players', 5]]),
     ['6/1', '7/2', '6/1', '6/2', '8/2', '5/2'], 'Rummy: the same at seven');
   assert.deepStrictEqual(page('shed', [['three', 'none'], ['players', 6]]), ['4/1', '6/2'], 'other settings leave the decks alone');
+  assert.deepStrictEqual(page('shed', [['players', 7], ['decks', 2], ['players', 3]]), ['7/2', '7/2', '3/1'], 'Two tapped when two are needed anyway is no choice');
   assert.deepStrictEqual(deckChoice('hearts', { players: 4 }, 'players'), { players: 4 }, 'a game with no choice of decks is untouched');
   assert.deepStrictEqual(deckChoice('kalooki', { players: 5 }, 'players'), { players: 5 });
 
@@ -2293,7 +2294,8 @@ function run(game, s, check) {
   assert.strictEqual(s.hands.flat().length + s.stock.length + s.discard.length, 104);
   s = R.create({ players: 3, decks: 2, jokers: true }, names(3), C.seeded(3));
   assert.strictEqual(s.hands.flat().length + s.stock.length + s.discard.length, 106, 'two decks and two Jokers');
-  // The card just taken may go straight back only if the player held one just like it.
+  // The card just taken never goes straight back, nor its twin from the other deck: that would be a
+  // turn where nothing changed.
   const turn = (hand, top) => {
     const t = R.create({ players: 3, decks: 2 }, names(3), C.seeded(5));
     t.turn = 0; t.hands[0] = hand.slice(); t.discard = [top]; t.phase = 'draw';
@@ -2301,8 +2303,7 @@ function run(game, s, check) {
     return t;
   };
   let t = turn(['7H', '2C', 'KD'], '7H');
-  R.act(t, 0, { type: 'discard', card: '7H' });
-  assert.deepStrictEqual([t.discard.slice(-1), count(t.hands[0], '7H')], [['7H'], 1], 'one 7♥ back, the other kept');
+  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/, 'not even holding another');
   t = turn(['2C', 'KD', '4S'], '7H');
   assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/);
   // Two of the same card never make a set, but can each be in a run; and laying off counts them.
@@ -2349,6 +2350,10 @@ function run(game, s, check) {
 // ---------- gin rummy ----------
 {
   const G = gin;
+  // A card that fits two of the knocker's melds goes where more can follow it: the 3♣ on the run
+  // 4♣ 5♣ 6♣ (not the threes), so the 2♣ goes after it and the defender is left with nothing.
+  assert.deepStrictEqual(G.layOff([['3S', '3H', '3D'], ['4C', '5C', '6C']], ['2C', '3C']).left, [], 'the 3♣ on the run, then the 2♣');
+  assert.strictEqual(G.defend('2C 3C 9S 9H 9D TS TH TD JS JH'.split(' '), [['3S', '3H', '3D'], ['4C', '5C', '6C']], false).points, 19);
   const dw = (str) => G.deadwood(str.split(' '));
   const melds = (str) => G.arrange(str.split(' ')).melds.map((m) => m.join(' '));
   // Melds, the ace low only, and the least deadwood.

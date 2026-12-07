@@ -569,7 +569,7 @@
       games: [
         ['solitaire', 'Klondike, the game most people simply call Solitaire, or Patience. Draw one or draw three, as many times through the stock as you like, with Undo, and the table says when there are no more moves.'],
         ['daily-solitaire', 'One Klondike deal a day, the same for everyone and always one that can be won. Give a name and your best time goes on the board of the day’s fastest.'],
-        ['52-pickup', 'The deck hits the floor and you pick it up against the clock. The Daily Scatter throws it to the same places for everyone each day; the Daily Flutter has you pick it up a suit at a time, Ace to King.'],
+        ['52-pickup', 'The deck hits the floor and you pick it up against the clock. The Daily Scatter throws it to the same places for everyone each day; the Daily Flutter has you pick up every suit in order, Ace to King, all four suits at once.'],
         ['blackjack', 'You against the dealer, as at a casino table, but with chips worth nothing. Hit, stand, double or split, and try to leave with more than you sat down with.'],
         ['hearts', 'Three computer players pass to you, lead to you and try to leave you with the Q♠. A good way to learn the game, or the British rules, before playing friends.'],
         ['bridge', 'The computer is your partner and both opponents, so Contract Bridge needs no foursome: bid, play the hand when it falls to you, and score by Chicago or by the rubber.'],
@@ -583,7 +583,8 @@
       about: 'Free card games for two to play online, together or apart: Rummy, Kalooki, Shed, heads-up Poker, a Solitaire race and more. Send a link, no sign-up.',
       intro: 'Host a table, send the other player its link, and play from wherever you both are, each on your own phone, tablet or computer. Games made for more players fill the empty seats with the computer, so the two of you can play those as well.',
       games: [
-        ['rummy', 'The classic card game for two. With two players each is dealt ten cards: draw, lay down sets and runs, add to the melds on the table, and be the first out of cards.'],
+        ['gin-rummy', 'The classic card game for two. Ten cards each, melds kept in your hand, and a knock once your loose cards count 10 or less, or gin with none at all. Play to 100 against the computer or a friend.'],
+        ['rummy', 'Basic Rummy for two: ten cards each, sets and runs laid down on the table as you make them, the melds there open to both of you, and the first out of cards wins the hand.'],
         ['kalooki', 'Rummy’s bigger cousin: two packs, two Jokers, thirteen cards each, and 40 points of melds before you can lay anything down. With two, every card you throw away is one your opponent may take.'],
         ['shed', 'Shithead for two: three face-down cards, three face-up and a hand of three each, and a race to be rid of them. With only two of you, every card you play is the one the other has to beat.'],
         ['poker', 'Heads-up Texas Hold’em, Pot-Limit Omaha or Short-Deck: one opponent, a blind from each of you every hand, and nowhere to hide. Play far more hands than you would at a full table.'],
@@ -602,7 +603,7 @@
       intro: 'Three is an awkward number for many card games, with no partners to pair off and a deck that does not divide by three. These are the ones that play well with three, some with a rule or two changed to make it work.',
       games: [
         ['hearts', 'Three-handed Hearts takes out one 2 so the deck divides evenly, and everyone has seventeen cards. With nobody sitting across, cards are passed only to the left or the right.'],
-        ['singapore-bridge', 'Bridge for three: a fourth hand is dealt face down, and before the bidding each player in turn may swap their whole hand for it, unseen, once. If the card the bidder calls is in it, the bidder plays alone.'],
+        ['singapore-bridge', 'Bridge for three: a fourth hand is dealt face down, and before the bidding the players are offered it in turn, and the first to take it swaps their whole hand for it, unseen; nobody else may then. If the card the bidder calls is in it, the bidder plays alone.'],
         ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, for three to seven. With three, the deck is dealt to the players and one spare hand, so everyone holds thirteen cards.'],
         ['rummy', 'Seven cards each with three players. Melds go down on the table as you make them, and anyone can add to them on their own turn.'],
         ['kalooki', 'Thirteen cards each from two packs and two Jokers. With three, watch what the others pick up from the discards: it tells you what they are collecting.'],
@@ -638,9 +639,9 @@
       games: [
         ['poker', 'Up to eight at one table, at Texas Hold’em, Pot-Limit Omaha or Short-Deck. The blinds can double as the game goes on, so it ends in an evening.'],
         ['tripoley', 'Three to seven players, and the more there are, the bigger the stakes: everyone puts a chip on each of the nine every deal, and what nobody takes stays for the next.'],
-        ['rummy', 'Up to six, with six cards each at five or six players. Melds go down on the table, and anyone can add to them.'],
+        ['rummy', 'Up to eight, with six cards each at five or more; seven or eight play with two decks shuffled together. Melds go down on the table, and anyone can add to them.'],
         ['52-pickup', 'Up to six grabbing at the same deck at once. Loud, quick and over in seconds, then thrown again.'],
-        ['shed', 'Up to five, each with three cards in hand, three face up and three face down. The last one left holding cards is the Shed.'],
+        ['shed', 'Up to eight, each with three cards in hand, three face up and three face down; six or more play with two decks shuffled together. The last one left holding cards is the Shed.'],
         ['kalooki', 'Up to five, thirteen cards each from two packs and two Jokers: 106 cards in all, so there are enough to go round.'],
         ['blackjack', 'Up to five seats against one dealer, each player with their own chips and their own hands.'],
       ],

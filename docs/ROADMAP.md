@@ -9,17 +9,14 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
-### Being Built (not yet in main)
+### Built, Merged, Not Yet Live (7 December 2026)
 
-- [ ] **Gin Rummy**: a new game (being built on its own branch).
-- [ ] **Bridge scoring**: more of the scoring (being built on its own branch).
-- [ ] **Two decks**: two-deck options where a game allows them, with more players; a player count
-      that needs two decks turns them on, and lowering it turns them off unless chosen by hand
-      (being built on its own branch).
-- [ ] **Search engines, fourth pass**: pages for card games by number of players, a proper page
-      for an address not found, shorter titles carrying the names people search for (built on its
-      own branch; not yet merged). Each of these pages could get its own preview picture
-      (`deploy/og.js`).
+- [x] **Gin Rummy**, with Oklahoma Gin, Big Gin and the undercut bonus as settings (entry below).
+- [x] **Bridge scoring**: Chicago, Duplicate by Board, Honours and a score sheet (entry below).
+- [x] **Two decks** for Shed and Rummy, up to eight players (entry below).
+- [x] **Search engines, fourth pass**: pages for card games by number of players, a page for an
+      address not found, shorter titles (entry below). Still to do: a preview picture of its own
+      for each number-of-players page (`deploy/og.js`).
 
 ### New Games
 

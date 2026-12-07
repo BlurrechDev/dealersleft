@@ -134,25 +134,31 @@
   const deadwood = (cards) => arrange(cards).points;
 
   // Laying off on the knocker's melds: any card that goes on the end of a run (and then any that go
-  // on the end of that) or is the fourth of a set. Each card laid off only ever lets more follow, so
-  // laying off all that will go is always best. Returns { laid: [{ card, meld }], left }.
+  // on the end of that) or is the fourth of a set. A card may fit two melds (the 3♣ on a set of threes
+  // or on the run 4♣ 5♣ 6♣), and where it goes decides what can follow it (the 2♣ only after the 3♣ is
+  // on the run), so every choice is tried and the one leaving the least is kept. A few loose cards at
+  // most, so the search is small. Returns { laid: [{ card, meld }], left }.
   function layOff(melds, cards) {
-    const grown = melds.map((m) => m.slice()), laid = [];
-    let left = cards.slice(), moved = true;
-    while (moved) {
-      moved = false;
-      for (const c of left) {
-        const i = grown.findIndex((m) => (isSet(m) ? m.length < 4 && m[0][0] === c[0]
-          : m[0][1] === c[1] && (rank(c) === rank(m[0]) - 1 || rank(c) === rank(m[m.length - 1]) + 1)));
-        if (i < 0) continue;
-        grown[i] = isSet(grown[i]) ? grown[i].concat(c) : inOrder(grown[i].concat(c));
-        laid.push({ card: c, meld: i });
-        left = without(left, [c]);
-        moved = true;
-        break;
+    const fits = (m, c) => (isSet(m) ? m.length < 4 && m[0][0] === c[0]
+      : m[0][1] === c[1] && (rank(c) === rank(m[0]) - 1 || rank(c) === rank(m[m.length - 1]) + 1));
+    let best = { laid: [], left: cards.slice(), points: total(cards) };
+    const seen = new Set(); // the same cards on the same melds, reached in another order
+    const go = (grown, left, laid) => {
+      const key = grown.map((m) => m.join('')).join('|') + '/' + left.slice().sort().join('');
+      if (seen.has(key)) return;
+      seen.add(key);
+      const points = total(left);
+      if (points < best.points) best = { laid, left, points };
+      for (const c of left) for (let i = 0; i < grown.length; i++) {
+        if (!fits(grown[i], c)) continue;
+        const next = grown.slice();
+        next[i] = isSet(grown[i]) ? grown[i].concat(c) : inOrder(grown[i].concat(c));
+        go(next, without(left, [c]), laid.concat({ card: c, meld: i }));
+        if (best.points === 0) return;
       }
-    }
-    return { laid, left };
+    };
+    go(melds.map((m) => m.slice()), cards.slice(), []);
+    return { laid: best.laid, left: best.left };
   }
 
   // The defender's answer to a knock: their own melds and what they lay off, together leaving the

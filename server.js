@@ -627,9 +627,13 @@ const item = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <s
 const hubItem = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.lead)}</span></li>`;
 // The pages of games for a number of players: all of them, but one (the page they are listed on), or
 // those a game is on (on that game's page).
-const HUB_LIST = (at, but, game) => `<h2>Card Games by Number of Players</h2>
-<ul class="glist">${(game ? GUIDE.hubsOf(game.id) : GUIDE.HUBS.filter((x) => x !== but)).map((x) => hubItem(x, at)).join('')}</ul>
-`;
+// (None for a game on no such page: the app leaves the heading out then too.)
+const HUB_LIST = (at, but, game) => {
+  const list = game ? GUIDE.hubsOf(game.id) : GUIDE.HUBS.filter((x) => x !== but);
+  return list.length ? `<h2>Card Games by Number of Players</h2>
+<ul class="glist">${list.map((x) => hubItem(x, at)).join('')}</ul>
+` : '';
+};
 // Structured data as a script element (a data block: nothing runs, so the page's rules allow it).
 const ldBlock = (data) => `<script type="application/ld+json">\n${JSON.stringify(Object.assign({ '@context': 'https://schema.org' }, data)).replace(/</g, '\\u003c')}\n</script>`;
 const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;

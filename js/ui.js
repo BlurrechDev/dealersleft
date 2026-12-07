@@ -576,14 +576,15 @@
       const up = Math.max(above[0].length, above[1].length);
       for (let k = up - 1; k >= 0; k--) rows.push(h('tr', null, cell(above[a][k]), cell(above[b][k])));
       if (!up) rows.push(h('tr', { class: 'blank' }, h('td', null), h('td', null)));
+      let lined = false; // the line goes over the first row below it (a rubber resumed mid-way may start at game 2)
       below.forEach((game, k) => {
         if (!game) return;
         const n = Math.max(game.items[0].length, game.items[1].length, 1);
-        for (let j = 0; j < n; j++) rows.push(h('tr', { class: !k && !j ? 'line' : '' }, cell(game.items[a][j]), cell(game.items[b][j])));
+        for (let j = 0; j < n; j++) { rows.push(h('tr', { class: lined ? '' : 'line' }, cell(game.items[a][j]), cell(game.items[b][j]))); lined = true; }
         if (game.won != null) rows.push(h('tr', { class: 'gameline' }, h('td', { colspan: 2 }, `Game ${k + 1} to ${side(game.won)}`)));
       });
       const mine = sum(deals);
-      const before = [...new Set(H.map((e) => e.rubberNo))].filter((x) => x !== no);
+      const before = [...new Set(H.map((e) => e.rubberNo))].filter((x) => x != null && x !== no);
       const won = (x) => { const e = H.find((d) => d.rubberNo === x && d.rubberWon != null); return e ? e.rubberWon : null; };
       return h('div', null,
         wrap('rubber',
@@ -613,7 +614,7 @@
                 e.carry && (e.carry[0] || e.carry[1]) && (e.no - 1) % 4 !== 3 ? h('small', null, `Part Scores ${e.carry[a]}–${e.carry[b]}`) : null,
                 e.game != null ? h('small', { class: 'gold' }, `Game, ${e.bonus}`) : (e.items || []).some((it) => it.what === 'part') ? h('small', { class: 'gold' }, 'Part Score, 100') : null),
               h('td', null, num(e.score[a])), h('td', null, num(e.score[b])))),
-            h('tr', { class: 'sub' }, h('th', { scope: 'row', class: 'k', colspan: 3 }, deals.length === 4 ? `Chicago ${no}` : `Chicago ${no}, So Far`), h('td', null, fmt(t[a])), h('td', null, fmt(t[b]))),
+            h('tr', { class: 'sub' }, h('th', { scope: 'row', class: 'k', colspan: 3 }, deals.length === 4 || (g.chicago && no !== g.chicago.no) ? `Chicago ${no}` : `Chicago ${no}, So Far`), h('td', null, fmt(t[a])), h('td', null, fmt(t[b]))),
           ];
         })),
         h('tfoot', null, totalRow('Total', 3, g.scores)));
@@ -2914,7 +2915,7 @@
     } else {
       const r = g.handResult, done = g.phase === 'gameOver', k = r.knocker, d = k == null ? null : 1 - k;
       const won = done ? g.winners : [];
-      const head = r.kind === 'draw' ? 'Two Cards Left in the Stock: the Hand Is Drawn'
+      const head = r.kind === 'draw' ? 'Two Cards Left in the Stock: The Hand Is Drawn'
         : r.kind === 'bigGin' ? says(k, 'Went Big Gin', 'Went Big Gin') : r.kind === 'gin' ? says(k, 'Went Gin', 'Went Gin')
           : says(k, `Knocked With ${r.counts[k]}`, `Knocked With ${r.counts[k]}`);
       const score = r.kind === 'draw' ? 'Nobody Scores, and the Same Dealer Deals Again'

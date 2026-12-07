@@ -248,7 +248,7 @@
         if (s.took && !isOpen(s, seat)) return 'Before your first meld, the top discard can only be taken to meld it at once';
       }
       // (With two decks, a player holding the card twice may discard the one they already had.)
-      if (!kal && s.took === card && hand.filter((c) => c === card).length < 2) return 'You cannot discard the card you have just taken';
+      if (!kal && s.took === card) return 'You cannot discard the card you have just taken'; // (nor its twin from a second deck: that would be a turn where nothing changed)
       return null;
     }
 
