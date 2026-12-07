@@ -69,7 +69,7 @@ recent 2,000 are kept), and the page then says so.
 with the site's address (both use `PUBLIC_URL`, or the address the page was asked for). The page
 names itself "Dealer's Left: Free Card Games Online, No Sign-Up", carries structured data (a
 `WebSite` and a `WebApplication`), has a no-JavaScript paragraph naming the games, and each screen
-sets its own title ("Play Tripoley Online, Free · Dealer's Left").
+sets its own title ("Play Rummy Online, Free · Dealer's Left").
 
 **Each game's own page.** Every game has an address of its own: `/poker`, `/hearts`, `/bridge`,
 `/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/tripoley`, `/kalooki` and `/52-pickup`. The
@@ -112,6 +112,23 @@ same links, to the game's other ways of playing and the other games, and the gam
 way of playing. The links are real addresses, opened in place when clicked. `/daily-solitaire` has
 the day's date and fastest times written in (the server's day, UTC), so it says something new each
 day; the sitemap gives it today's `lastmod` and `changefreq` daily.
+
+**Card games by number of players.** For people who know how many are playing but not which
+game, `/card-games-for-one`, `/card-games-for-two`, `/card-games-for-three`, `/card-games-for-four`
+and `/card-games-for-groups` (five to eight) say how each game that suits that number plays with
+it (three-handed Hearts takes out a 2 and deals seventeen each; Singapore Bridge for three has a
+face-down hand to swap for), each with a link to the game's page (`HUBS` in `engine/guide.js`).
+They are sent without the app, as there is nothing on them to play: the logo at the top leads to
+the game list. They are in the sitemap, carry `CollectionPage` and breadcrumb structured data, and
+are linked from the game list and from each game's page (the ones that game is on).
+
+**Titles, and a page for a page not found.** A game's title carries the name people search for
+where it differs ("Play Shed (Shithead) Online, Free", "Play Tripoley (Michigan Rummy) Online,
+Free", "Play Klondike Solitaire Online, Free"); every title is 60 characters or fewer with the
+site's name, and every description 160 or fewer, which `test/server.js` checks. An address with
+nothing at it that looks like a page (`/nosuchgame`, `/a/b/c`, `/x.html`) is answered with a page
+saying so, status 404 and `noindex`, linking every game, way of playing and number of players; a
+missing file (`/js/x.js`) is still two words of plain text.
 
 **Share pictures.** Each game and way of playing has its own link-preview picture, `og/<page>.png`
 (the game's name, its line and its cards on the felt), so a link to `/tripoley` shared in a chat

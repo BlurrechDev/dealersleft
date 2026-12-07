@@ -9,10 +9,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // In the order of the game list. path: the game's own page, at /path.
+  // In the order of the game list. path: the game's own page, at /path. title: the page's title, where
+  // it is better than "Play X Online, Free": the name people search for most, or another name beside it.
   const GAMES = [
     {
       id: 'poker', path: 'poker', name: 'Poker', players: [2, 8],
+      title: "Play Texas Hold'em Poker Online, Free",
       settings: "Texas Hold'em, Limit Hold'em, Pot-Limit Omaha or Short-Deck, or a mix of your own: two to five hole cards, no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante, the starting chips, the blinds and how often they double.",
       blurb: "Hold'em, Omaha and Short-Deck",
       cards: ['AS', 'KS'],
@@ -129,6 +131,7 @@
     },
     {
       id: 'shed', path: 'shed', name: 'Shed', aka: ['Shithead', 'Palace', 'Karma'], players: [2, 5],
+      title: 'Play Shed (Shithead) Online, Free',
       settings: 'House rules or the standard game, or your own: what 3s, 7s, 8s and Jacks do, whether a missed go can be challenged, who goes after a burn, swapping before play, who starts, and when you may pick up the pile.',
       blurb: 'Lose Your Cards First. House Rules or Your Own.',
       cards: ['TD', '2S', '3H'],
@@ -186,6 +189,7 @@
     },
     {
       id: 'solitaire', path: 'solitaire', name: 'Solitaire', aka: ['Klondike', 'Patience'], players: [1, 4],
+      title: 'Play Klondike Solitaire Online, Free',
       settings: 'Draw one or draw three from the stock, as many times through it as you like, three or once, and whether the table says when there are no more moves. Play alone, or race two to four on the same deal.',
       blurb: 'Klondike Alone, or a Race on the Same Deal',
       cards: ['KS', 'QH', 'JC', 'TD'], // built down in alternating colours
@@ -217,6 +221,7 @@
     },
     {
       id: 'tripoley', path: 'tripoley', name: 'Tripoley', aka: ['Tripoli', 'Michigan Rummy'], players: [3, 7],
+      title: 'Play Tripoley (Michigan Rummy) Online, Free',
       settings: 'Three to seven players, 4, 8 or 12 deals, the starting chips, poker bets of any amount (no-limit), a fixed size or any amount to a limit, whether the others may bid for the spare hand when the dealer keeps their own, Corner Aces and how much a corner takes, whether a suit in the rummy is started with its lowest card or any card, whether the next run may be in the suit just played, whether the hearts stakes are paid in the rummy or to whoever holds them, and whether you play the rummy cards yourself, jumping in or in turn, or they play themselves.',
       blurb: 'Hearts, Poker and Rummy in One Deal',
       cards: ['KH', 'QH'],
@@ -247,6 +252,7 @@
     },
     {
       id: 'kalooki', path: 'kalooki', name: 'Kalooki', aka: ['Kaluki', 'Kalookie'], players: [2, 5],
+      title: 'Play Kalooki (Kaluki) Online, Free',
       settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, and buying the discard.',
       blurb: 'Two Packs, Two Jokers and a First Meld of 40',
       cards: ['QS', 'XX', 'AS'], // a Joker standing in for the King
@@ -314,6 +320,7 @@
   const VARIANTS = [
     {
       id: 'hearts', path: 'british-hearts', name: 'British Hearts', aka: 'Black Maria', players: [3, 4],
+      title: 'Play Black Maria (British Hearts) Online',
       options: { style: 'british' },
       pick: 'Start a new game of Hearts and choose British (Black Maria) under Rules.',
       blurb: 'Black Maria: Pass Right, Lead Anything, No Moon',
@@ -386,7 +393,7 @@
     },
     {
       id: 'solitaire', path: 'solitaire-race', name: 'Solitaire Race', players: [2, 4],
-      title: 'Solitaire Race Online: Everyone on the Same Deal',
+      title: 'Solitaire Race: Klondike Against Friends',
       options: { players: 2 },
       pick: 'Start a new game of Solitaire and set Players to 2, 3 or 4: play the computer, or host a table and send friends the link.',
       blurb: 'Klondike Against Friends, Everyone on the Same Deal',
@@ -415,7 +422,7 @@
       id: 'solitaire', path: 'daily-solitaire', name: 'Daily Solitaire', players: [1, 1],
       // Solitaire's tips, but for the one about Draw Three: the daily deal is always draw one.
       tips: GAMES.find((g) => g.id === 'solitaire').tips.filter((t) => !/Draw Three/.test(t)),
-      title: 'Daily Solitaire: a New Klondike Deal Every Day, Free',
+      title: 'Daily Solitaire: a New Deal Every Day, Free',
       pick: 'Choose Play Today’s Solitaire on the Solitaire page.',
       blurb: 'One Klondike Deal a Day, the Same for Everyone',
       about: 'Play the Daily Solitaire free online: one Klondike deal a day, the same for everyone and one that can be won, with a board of the day’s fastest times.',
@@ -483,6 +490,100 @@
     },
   ];
 
+  // Pages for what people search for when they know how many are playing but not which game: "card games
+  // for two", "card games for four". Each says how every game that suits that number plays with it (with
+  // three, Hearts takes out a 2 and deals seventeen each), so it is a page worth reading, not a list of
+  // links. The server writes them as plain pages, without the app: there is nothing on them to play, and
+  // each game's link opens its own page. count: how many play (5: five or more).
+  // games: [path of a game or a way of playing one, what to say].
+  const HUBS = [
+    {
+      path: 'card-games-for-one', count: 1, name: 'Card Games for One Player',
+      title: 'Card Games for One Player, Free Online',
+      lead: 'Solitaire, Daily Deals and Every Game Against the Computer',
+      about: 'Free card games to play on your own: Klondike Solitaire, a new deal every day, 52 Pickup against the clock, Blackjack, and any game against the computer.',
+      intro: 'Every game here can be played on your own: the computer takes the other seats, plays at once and never minds waiting. A few are made for one player, with nobody else at the table at all, and two have a new deal every day, the same for everyone, with a board of the day’s fastest.',
+      games: [
+        ['solitaire', 'Klondike, the game most people simply call Solitaire, or Patience. Draw one or draw three, as many times through the stock as you like, with Undo, and the table says when there are no more moves.'],
+        ['daily-solitaire', 'One Klondike deal a day, the same for everyone and always one that can be won. Give a name and your best time goes on the board of the day’s fastest.'],
+        ['52-pickup', 'The deck hits the floor and you pick it up against the clock. The Daily Scatter throws it to the same places for everyone each day; the Daily Flutter has you pick it up a suit at a time, Ace to King.'],
+        ['blackjack', 'You against the dealer, as at a casino table, but with chips worth nothing. Hit, stand, double or split, and try to leave with more than you sat down with.'],
+        ['hearts', 'Three computer players pass to you, lead to you and try to leave you with the Q♠. A good way to learn the game, or the British rules, before playing friends.'],
+        ['bridge', 'The computer is your partner and both opponents, so Contract Bridge needs no foursome: bid, play the hand when it falls to you, and score by Chicago or by the rubber.'],
+        ['poker', 'Sit down with up to seven computer players at Texas Hold’em, Pot-Limit Omaha or Short-Deck, from a quiet table of two to a full one. The last one with chips wins.'],
+      ],
+    },
+    {
+      path: 'card-games-for-two', count: 2, name: 'Card Games for Two Players',
+      title: 'Card Games for Two Players, Free Online',
+      lead: 'Each on Your Own Phone or Computer, Wherever You Are',
+      about: 'Free card games for two to play online, together or apart: Rummy, Kalooki, Shed, heads-up Poker, a Solitaire race and more. Send a link, no sign-up.',
+      intro: 'Host a table, send the other player its link, and play from wherever you both are, each on your own phone, tablet or computer. Games made for more players fill the empty seats with the computer, so the two of you can play those as well.',
+      games: [
+        ['rummy', 'The classic card game for two. With two players each is dealt ten cards: draw, lay down sets and runs, add to the melds on the table, and be the first out of cards.'],
+        ['kalooki', 'Rummy’s bigger cousin: two packs, two Jokers, thirteen cards each, and 40 points of melds before you can lay anything down. With two, every card you throw away is one your opponent may take.'],
+        ['shed', 'Shithead for two: three face-down cards, three face-up and a hand of three each, and a race to be rid of them. With only two of you, every card you play is the one the other has to beat.'],
+        ['poker', 'Heads-up Texas Hold’em, Pot-Limit Omaha or Short-Deck: one opponent, a blind from each of you every hand, and nowhere to hide. Play far more hands than you would at a full table.'],
+        ['solitaire-race', 'Both dealt the same Klondike deal and playing it side by side, at the same time. The bars show who has more cards home, and nobody can blame the cards.'],
+        ['52-pickup', 'The deck is thrown across the table and you both grab at once. Whoever picks up more wins, and where cards score their value, a King is worth thirteen Aces.'],
+        ['blackjack', 'Two seats against the dealer. You are not playing each other, but you will both see who leaves with more chips.'],
+        ['hearts', 'Hearts is for three or four, but two of you can play with the computer in the empty seats, passing, ducking and hunting the Q♠ together.'],
+        ['bridge', 'Sit opposite each other as partners, North and South, and let the computer take East and West. A gentle way to learn to bid together.'],
+      ],
+    },
+    {
+      path: 'card-games-for-three', count: 3, name: 'Card Games for Three Players',
+      title: 'Card Games for Three Players, Free Online',
+      lead: 'Three-Handed Hearts, Bridge for Three, Tripoley and More',
+      about: 'Free card games for three to play online: three-player Hearts, Singapore Bridge with a spare hand, Tripoley, Rummy, Kalooki and more. Send a link and play.',
+      intro: 'Three is an awkward number for many card games, with no partners to pair off and a deck that does not divide by three. These are the ones that play well with three, some with a rule or two changed to make it work.',
+      games: [
+        ['hearts', 'Three-handed Hearts takes out one 2 so the deck divides evenly, and everyone has seventeen cards. With nobody sitting across, cards are passed only to the left or the right.'],
+        ['singapore-bridge', 'Bridge for three: a fourth hand is dealt face down, and before the bidding each player in turn may swap their whole hand for it, unseen, once. If the card the bidder calls is in it, the bidder plays alone.'],
+        ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, for three to seven. With three, the deck is dealt to the players and one spare hand, so everyone holds thirteen cards.'],
+        ['rummy', 'Seven cards each with three players. Melds go down on the table as you make them, and anyone can add to them on their own turn.'],
+        ['kalooki', 'Thirteen cards each from two packs and two Jokers. With three, watch what the others pick up from the discards: it tells you what they are collecting.'],
+        ['shed', 'Three hands of three, three cards face up and three face down each. The first out of cards wins, and the last one left holding cards is the Shed.'],
+        ['poker', 'Three-handed Hold’em, Omaha or Short-Deck, where the blinds come round every third hand and waiting for perfect cards costs more than at a full table.'],
+        ['solitaire-race', 'All three dealt the same Klondike deal, playing at the same time. The bars along the top show who is ahead as you play.'],
+      ],
+    },
+    {
+      path: 'card-games-for-four', count: 4, name: 'Card Games for Four Players',
+      title: 'Card Games for Four Players, Free Online',
+      lead: 'Bridge, Hearts, Black Maria, Tripoley and More',
+      about: 'Free card games for four to play online: Contract Bridge in partnerships, Hearts and Black Maria, Tripoley, Rummy, Poker and more. Send a link and play.',
+      intro: 'Four is the number most card games are made for: thirteen cards each, partners sitting opposite, and someone on every side of the table. Each of these can be played by four friends, or by fewer with the computer in the empty seats.',
+      games: [
+        ['bridge', 'The great partnership game: North and South against East and West, bidding for a contract and then playing it out, with one hand laid face up as the dummy. Chicago or rubber scoring.'],
+        ['hearts', 'Hearts as it is usually played: thirteen cards each, three passed to the left, the right, across or not at all, a different way each hand, and the Q♠ worth 13 to whoever takes it.'],
+        ['british-hearts', 'Black Maria, as played in Britain: always pass to the right, lead anything from the first trick, and no shooting the moon.'],
+        ['singapore-bridge', 'Floating bridge for four: the highest bidder calls a card, and whoever holds it is their partner, though nobody knows who until that card is played.'],
+        ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, with chips changing hands at each. Four players and a spare hand that the dealer may swap for.'],
+        ['rummy', 'Seven cards each with four players, melds that anyone can add to, and the first out of cards wins the hand.'],
+        ['kalooki', 'Thirteen cards each from two packs and two Jokers, a first meld of 40, and the cards left in your hand when someone goes out count against you.'],
+        ['poker', 'Four-handed Hold’em, Omaha or Short-Deck: enough players for a good pot, few enough that you play plenty of hands.'],
+        ['solitaire-race', 'Four players on the same Klondike deal at once, the most that can race. First to get all 52 cards home wins.'],
+      ],
+    },
+    {
+      path: 'card-games-for-groups', count: 5, name: 'Card Games for Groups',
+      title: 'Card Games for Groups of Five to Eight, Free',
+      lead: 'Five, Six, Seven or Eight Players at One Table',
+      about: 'Free card games for groups of five to eight online: Texas Hold’em for up to eight, Tripoley for seven, Rummy and 52 Pickup for six. Send one link and play.',
+      intro: 'Most card games stop at four. These go further, so a whole group can sit at one table: send everyone the same link, and the computer fills any seat left empty.',
+      games: [
+        ['poker', 'Up to eight at one table, at Texas Hold’em, Pot-Limit Omaha or Short-Deck. The blinds can double as the game goes on, so it ends in an evening.'],
+        ['tripoley', 'Three to seven players, and the more there are, the bigger the stakes: everyone puts a chip on each of the nine every deal, and what nobody takes stays for the next.'],
+        ['rummy', 'Up to six, with six cards each at five or six players. Melds go down on the table, and anyone can add to them.'],
+        ['52-pickup', 'Up to six grabbing at the same deck at once. Loud, quick and over in seconds, then thrown again.'],
+        ['shed', 'Up to five, each with three cards in hand, three face up and three face down. The last one left holding cards is the Shed.'],
+        ['kalooki', 'Up to five, thirteen cards each from two packs and two Jokers: 106 cards in all, so there are enough to go round.'],
+        ['blackjack', 'Up to five seats against one dealer, each player with their own chips and their own hands.'],
+      ],
+    },
+  ];
+
   // Said on every game's own page: how a table with friends works.
   const FRIENDS = 'Host a table and send your friends its link, or its six-letter code. They join in the browser on a phone, tablet or computer: nothing to download or install, no account and no email, just a name to sit down with. A table is private unless you make it public. The host sets the rules, can give any empty seat to the computer, and can have the computer play on for anyone who leaves.';
 
@@ -491,6 +592,10 @@
   const byPath = (path) => GAMES.find((g) => g.path === path) || VARIANTS.find((v) => v.path === path) || null;
   // The pages for ways of playing one game.
   const variantsOf = (id) => VARIANTS.filter((v) => v.id === id);
+  // The page of games for a number of players at /path (/card-games-for-two), or null.
+  const hubByPath = (path) => HUBS.find((x) => x.path === path) || null;
+  // The pages of games for a number of players that a game is on, itself or as a way of playing it.
+  const hubsOf = (id) => HUBS.filter((x) => x.games.some(([at]) => byPath(at).id === id));
   // "3 to 7 Players", "1 to 4 Players", "1 Player"
   const players = (g) => (g.players[0] === g.players[1] ? `${g.players[0]} Player${g.players[0] === 1 ? '' : 's'}` : `${g.players[0]} to ${g.players[1]} Players`);
   // A page's title, without the site's name: "Play Tripoley Online, Free".
@@ -500,5 +605,5 @@
   const names = (g) => [].concat(g.aka || []);
   const akaText = (g) => { const n = names(g); return n.length ? 'Also Known As ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' : '') + n[n.length - 1] : ''; };
 
-  return { GAMES, VARIANTS, FRIENDS, byId, byPath, variantsOf, players, title, names, akaText };
+  return { GAMES, VARIANTS, HUBS, FRIENDS, byId, byPath, variantsOf, hubByPath, hubsOf, players, title, names, akaText };
 });

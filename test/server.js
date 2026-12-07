@@ -239,7 +239,7 @@ async function main() {
     // game's words written in where the app will go, readable without running a script.
     const trip = await fetch(B + '/tripoley'), tripText = await trip.text();
     assert.strictEqual(trip.status, 200);
-    assert(tripText.includes("<title>Play Tripoley Online, Free · Dealer's Left</title>"), 'its own title');
+    assert(tripText.includes("<title>Play Tripoley (Michigan Rummy) Online, Free · Dealer's Left</title>"), 'its own title, with the other name people search for');
     assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
     assert(/<meta name="description" content="Play Tripoley \(Tripoli, or Michigan Rummy\) free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
     // The other names a game goes by: on its page, and in its structured data.
@@ -320,10 +320,60 @@ async function main() {
     assert(!(await fetch(B + '/solitaire').then((r) => r.text())).includes('<h2>Today’s Daily Solitaire:'), 'and only there');
     assert(mapText.includes(`<loc>https://cards.example/daily-solitaire</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'the sitemap says the daily page changes daily');
     // Every page's title and description are its own.
-    const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path)].map((p) => fetch(B + '/' + p).then((r) => r.text())));
+    const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path), ...GUIDE.HUBS.map((x) => x.path)].map((p) => fetch(B + '/' + p).then((r) => r.text())));
     const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);
     assert.strictEqual(new Set(titles).size, pages.length, 'titles all different: ' + titles);
     assert.strictEqual(new Set(descs).size, pages.length, 'descriptions all different');
+    // And short enough to be shown whole in search results: a title of 60 characters at most, the site's
+    // name and all, and a description of 160.
+    const unesc = (x) => x.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    for (const t of titles) assert(Array.from(unesc(t)).length <= 60, 'title too long: ' + t);
+    for (const d of descs) assert(Array.from(unesc(d)).length <= 160, 'description too long: ' + d);
+    // A page for each number of players people search for ("card games for two"): how each game that
+    // suits it plays with that many, a link to each game's page, its own title and address, and no app
+    // (there is nothing on it to play). The game list, and each game's page, link to it.
+    assert(GUIDE.HUBS.length >= 4);
+    for (const hub of GUIDE.HUBS) {
+      const page = await fetch(B + '/' + hub.path), text = await page.text();
+      assert.strictEqual(page.status, 200, hub.path);
+      assert(mapText.includes(`<loc>https://cards.example/${hub.path}</loc>`), 'in the sitemap: ' + hub.path);
+      assert(text.includes(`<title>${hub.title} · Dealer's Left</title>`) && text.includes(`rel="canonical" href="https://cards.example/${hub.path}"`) && !text.includes('noindex'), 'its own title and address: ' + hub.path);
+      assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>${hub.name}</h1>`), 'one heading: ' + hub.path);
+      assert(!/<script src=/.test(text) && !text.includes('<noscript>'), 'no app on it: ' + hub.path);
+      assert(text.includes('<div class="brand"><a href="./"><svg'), 'the logo leads to the game list: ' + hub.path);
+      assert(hub.games.length >= 5, 'enough games to be worth a page: ' + hub.path);
+      for (const [at, words] of hub.games) {
+        const g = GUIDE.byPath(at);
+        assert(g, hub.path + ' names a page that is not there: ' + at);
+        assert(text.includes(`<h2><a href="${g.path}">${g.name}</a></h2>`) && words.length > 60, 'a section for ' + at + ' on ' + hub.path);
+        assert(GUIDE.hubsOf(g.id).includes(hub), 'and the game knows it is on ' + hub.path);
+      }
+      const ld = lds(text)[0]['@graph'], list = ld.find((x) => x['@type'] === 'CollectionPage');
+      assert(list && list.url === 'https://cards.example/' + hub.path && list.mainEntity.itemListElement.length === hub.games.length, 'its structured data: ' + hub.path);
+      assert.deepStrictEqual(ld.find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => x.item), ['https://cards.example/', 'https://cards.example/' + hub.path]);
+      assert(html.includes(`<li><a href="${hub.path}">${hub.name}</a>`), 'linked from the game list: ' + hub.path);
+    }
+    assert(tripText.includes('<li><a href="card-games-for-three">') && !tripText.includes('<li><a href="card-games-for-two">'), 'a game links to the pages it is on, and only those');
+    assert.strictEqual((await fetch(B + '/Card-Games-For-Two/', { redirect: 'manual' })).headers.get('location'), '/card-games-for-two', 'one address for these too');
+    // A page that is not there: a page saying so, with that status, kept out of search engines, and with
+    // a way to every game, its links and style sheet found from any depth. A missing file is two words.
+    for (const missing of ['/nosuchgame', '/some/old/page/', '/games.html']) {
+      const r = await fetch(B + missing), text = await r.text();
+      assert.strictEqual(r.status, 404, missing);
+      assert(/text\/html/.test(r.headers.get('content-type')) && text.includes('<h1>Page Not Found</h1>') && text.includes('<meta name="robots" content="noindex">'), 'a page saying so: ' + missing);
+      assert(!text.includes('rel="canonical"') && !text.includes('og:url') && !/<script src=/.test(text), 'with no address of its own, and no app: ' + missing);
+      assert(text.includes('<a href="/tripoley">Tripoley</a>') && text.includes('<a href="/card-games-for-two">') && text.includes('<a href="/">') && /href="\/css\/style\.css\?v=\w+"/.test(text), 'and links that work from there: ' + missing);
+    }
+    const noFile = await fetch(B + '/js/nothing.js');
+    assert.strictEqual(noFile.status, 404);
+    assert(/text\/plain/.test(noFile.headers.get('content-type')), 'a missing file is not a page');
+    assert.strictEqual((await fetch(B + '/nosuchgame', { method: 'HEAD' })).status, 404);
+    // Structured data that keeps to schema.org's rules: the site is one thing everywhere (its @id), and
+    // the ways a game is played are schema.org's own names for them.
+    const site = homeLd.find((d) => d['@graph'])['@graph'].find((x) => x['@type'] === 'WebSite');
+    assert.strictEqual(site['@id'], 'https://cards.example/#site');
+    assert.strictEqual(tripLd[0]['@graph'].find((x) => x['@type'] === 'WebSite')['@id'], site['@id']);
+    assert.deepStrictEqual(tripGame.playMode, ['https://schema.org/SinglePlayer', 'https://schema.org/MultiPlayer']);
     assert(/<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/.test(mapText), 'the sitemap says when the words last changed');
     // One address for each page: other spellings of it are sent there, for good, keeping any query.
     for (const [from, to] of [['/Tripoley', '/tripoley'], ['/tripoley/', '/tripoley'], ['/BRITISH-HEARTS/?a=1', '/british-hearts?a=1'], ['/index.html', '/'], ['/index.html?r=abc', '/?r=abc']]) {
@@ -350,7 +400,7 @@ async function main() {
     for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
     assert(one.includes(429), 'one visitor is limited: ' + one);
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
-    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page and each way of playing one, structured data, one address per page, a shared result\'s page, tip link, per-visitor limits behind a proxy');
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy');
   } finally { child.kill(); }
 
   // A bad TIP_URL is ignored rather than shown.

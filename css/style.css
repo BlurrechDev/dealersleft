@@ -176,6 +176,15 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .guide h3 { font-size: 17px; margin: 16px 0 6px; }
 .guide ul:not(.glist) { margin: 0 0 10px; padding-left: 20px; line-height: 1.5; }
 .guide ol.glist { list-style: decimal; padding-left: 24px; }
+/* A page the app never takes over (a page of games for a number of players, or the page saying there is
+   no such page): the logo at the top leads to the game list, and each game's name to its page. */
+.guide.plain { padding-top: 14px; }
+.guide .brand a { display: block; width: fit-content; margin: 0 auto; }
+@media (min-width: 520px) { .guide .brand a { margin: 0; } }
+.guide h2 a { text-decoration: none; }
+.guide h2 a:hover, .guide h2 a:focus-visible { text-decoration: underline; }
+/* Words for screen readers and search engines, not shown: the game list's heading is the logo. */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .glist { padding: 0; list-style: none; }
 .glist li { margin: 0 0 8px; }
 .glist a { font-family: var(--serif); font-size: 18px; }

@@ -316,6 +316,21 @@ Things to do before, and after, putting Dealer's Left on the public internet.
         links (other ways of playing, other games), and the game list links every way of playing;
         `/daily-solitaire` carries the day's date and fastest times. Solitaire's Turning One is now
         Draw One (and Draw Three), the words people search for.
+      - [x] Fourth SEO pass (7 December 2026, tested in `test/server.js` and in a browser, not yet
+        live): pages for card games by number of players (`/card-games-for-one`, `-two`,
+        `-three`, `-four`, `-groups`), each saying how every game that suits that number plays
+        with it, sent without the app and linked from the game list and from each game's page;
+        a page for a page not found (status 404, `noindex`, links to every game) where there was
+        two words of plain text; titles carrying the name people search for (Texas Hold'em Poker,
+        Shed (Shithead), Klondike Solitaire, Tripoley (Michigan Rummy), Kalooki (Kaluki), Black
+        Maria), every title 60 characters or fewer and every description 160 or fewer (the game
+        list's was 181); structured data tidied to schema.org's rules (the site one `@id`
+        everywhere, `playMode` as schema.org's own addresses, an `Offer` on the web application);
+        and the game list's heading, the logo, has the site's name in words. Checked and left as
+        they are: one `h1` and heading order on every page, `robots.txt`, canonical addresses and
+        301s, no web fonts, scripts at the end of the page and named by fingerprint, no layout
+        shift as the app takes over (measured in the browser), no `<img>` without words. hreflang
+        does not apply: the site is in one language.
       - [ ] After a few weeks, read Search Console for what people search to find the site and
         what it fails on.
 - [x] **Shareable results, 6 December 2026.** Every result has a Share button; a public game has
