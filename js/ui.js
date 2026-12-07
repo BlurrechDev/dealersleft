@@ -218,6 +218,8 @@
   // of the felt, and the pile moves down from the middle to make room under it, as far as the player's own
   // table cards allow. On a phone the seats at the sides go beside the pile, below the stock.
   // The heights are estimates of the table as it will be drawn, a little on the safe side.
+  // Seven or eight players (two decks) on a phone: a row of seats along the top and two seats down
+  // each side, one above the other, so three seats' height has to fit down the felt.
   function shedRoom(n) {
     const cw = sizes.cw, nar = sizes.narrow, fh = sizes.h - 44 - (cw * 1.4 + 145); // the felt: the bar above it, the player's own hand below
     const plate = nar ? 68 : 58; // a name plate (on a phone with its clock on a line of its own) and the gaps under it
@@ -226,37 +228,68 @@
     const row = 1.2 * cw, pileH = row + 68; // the stock and the pile side by side; with the wording under them
     const midTop = 0.43 * fh - (0.6 * cw + 26); // the top of the pile where the style sheet puts it
     let lowest = fh - (0.87 * cw + 14) - pileH - 4; // the pile resting on the player's own table cards
-    // Is anybody seated straight above the pile? On a wide table three players, and five given the width, are not.
-    const over = nar || n === 2 || n === 4 || (n === 5 && sizes.w < 980);
+    // Is anybody seated straight above the pile? With an even number of players there is always a seat at the
+    // top in the middle. On a wide table three players are clear of the pile, and five and seven given the width.
+    const over = nar || n % 2 === 0 || (n === 5 && sizes.w < 980) || (n === 7 && sizes.w < 1200);
     const above = over ? fit(lowest - 22) : 99;
-    const mw = !nar ? size(40, above, n === 5 ? fit((fh - 24) / 2) : 99) // five: one seat above another at each side
+    const stacked = nar && n >= 7 ? fit((fh - 32) / 3) : 99; // the top row and two seats down each side
+    const mw = !nar ? size(40, above, n >= 5 ? fit((fh - 24) / 2) : 99) // five or more: one seat above another at each side
       : n === 2 ? size(44, above)
         : n === 3 ? size(44, (sizes.w / 2 - 18) / 3, above)
-          : size(36, (sizes.w * 0.3 - 14) / 3, above, fit((fh - 38 - row) / 2)); // a seat above the pile and seats beside it
+          : size(36, (sizes.w * 0.3 - 14) / 3, above, fit((fh - 38 - row) / 2), stacked); // a seat above the pile and seats beside it
     // A screen too short even for the smallest cards: the others' hands are not drawn (their plates give the
     // count), and the pile's wording is trusted to stay on one line.
-    const fan = above >= 26;
+    const fan = above >= 26 && stacked >= 26;
     if (!fan) lowest += 17;
     const blockH = fan ? plate + 2.42 * mw : plate - 4 + 1.4 * mw;
     const pileTop = over ? Math.max(midTop, Math.min(lowest, blockH + 22)) : midTop;
     return { mw, fh, fan, block: blockH, pileTop, placed: nar || pileTop > midTop + 1, row, pileEnd: pileTop + pileH, mid: ((pileTop + pileH / 2 - 9) / fh) * 100 };
   }
-  // Where a Shed seat goes, given where the round table would put it. The plate hangs from a place given in
+  // Where a Shed seat goes, given where the round table would put it (r: how far round from the player).
+  // Given in pixels: px across, and the top of the plate. The plate hangs from a place given in
   // pixels from the top of the felt: the felt's height is only estimated here, and whatever a plate gains
   // (the cards somebody tried before picking up) then grows downwards instead of pushing the name off the top.
-  function shedSeat(p, n) {
+  function shedSeat(p, n, r) {
     const R = shedRoom(n), nar = sizes.narrow;
     const half = Math.max(3 * R.mw + 6, nar ? 108 : 150) / 2 + 4;
     const upper = p.y < 35, last = R.fh - 4 - R.block; // the lowest a seat's top can be
-    const px = nar && !upper ? (p.x < 50 ? half : sizes.w - half) : Math.min(Math.max((p.x / 100) * sizes.w, half), sizes.w - half);
+    let px = nar && !upper ? (p.x < 50 ? half : sizes.w - half) : Math.min(Math.max((p.x / 100) * sizes.w, half), sizes.w - half);
     let top = (p.y / 100) * R.fh - R.block / 2; // the top of the plate; the dealer's badge stands 10 above it
-    if (nar) top = upper ? 16 : R.pileEnd + 4 <= last ? R.pileEnd + 4 : Math.min(R.pileTop + R.row + 12, last); // at the side: under the pile's wording if there is room, or else beside it
+    if (nar && n >= 6) {
+      // Six to eight on a phone: the seats along the top share the width evenly, and at each side
+      // the seats go one under another, starting beside the pile, below the top row.
+      const others = Array.from({ length: n - 1 }, (_, k) => ({ r: k + 1, q: seatPos(k + 1, n) }));
+      const row = others.filter((o) => o.q.y < 35), side = others.filter((o) => o.q.y >= 35 && o.q.x < 50 === p.x < 50).sort((a, b) => a.q.y - b.q.y);
+      if (upper) {
+        const k = row.findIndex((o) => o.r === r);
+        px = Math.min(Math.max(((k + 0.5) / row.length) * sizes.w, half), sizes.w - half);
+        top = 16;
+      } else if (side.length > 1) top = 16 + R.block + 6 + side.findIndex((o) => o.r === r) * (R.block + 6);
+      else top = R.pileEnd + 4 <= last ? R.pileEnd + 4 : Math.min(R.pileTop + R.row + 12, last);
+    } else if (nar) top = upper ? 16 : R.pileEnd + 4 <= last ? R.pileEnd + 4 : Math.min(R.pileTop + R.row + 12, last); // at the side: under the pile's wording if there is room, or else beside it
     else if (n === 5 && !upper) top = Math.min(Math.max(top, 16 + R.block + 4), last);
-    top = Math.max(16, Math.min(top, last));
-    return { x: (px / sizes.w) * 100, y: ((top + R.block / 2) / R.fh) * 100, top: Math.round(top) };
+    return { px, top: Math.max(16, Math.min(top, last)), half };
+  }
+  // Every other seat at a Shed table, by how far round from the player it is. Six to eight on a wide
+  // screen: a seat that would sit on top of another nearer the top of the felt (the two lowest at
+  // each side, with seven) goes down below it, as far as the felt allows.
+  function shedSeats(n) {
+    const R = shedRoom(n), at = {};
+    const list = Array.from({ length: n - 1 }, (_, k) => Object.assign({ r: k + 1 }, shedSeat(seatPos(k + 1, n), n, k + 1)));
+    if (!sizes.narrow && n >= 6) {
+      const last = R.fh - 4 - R.block;
+      list.sort((a, b) => a.top - b.top).forEach((s, i) => {
+        for (const o of list.slice(0, i)) if (Math.abs(s.px - o.px) < s.half + o.half) s.top = Math.min(Math.max(s.top, o.top + R.block + 6), last);
+      });
+    }
+    for (const s of list) at[s.r] = { x: (s.px / sizes.w) * 100, y: ((s.top + R.block / 2) / R.fh) * 100, top: Math.round(s.top) };
+    return at;
   }
 
-  // The player's own cards. opts: legal (playable cards, or null), onTap, selected, marks, order
+  // The player's own cards. opts: legal (playable cards, or null), onTap, selected, marks, order.
+  // With two decks a hand can hold the same card twice, and then `selAt` (places in the hand, which
+  // must be shown as it is, `asIs`) says which are chosen, where `selected` (cards) would light
+  // both; `base` is where these cards start in the whole hand, and onTap is told the place too.
   const signed = (x) => (x > 0 ? '+' + x : x < 0 ? '−' + -x : '0');
   // How far apart the cards of a hand of n sit, left edge to left edge.
   function handStep(n) {
@@ -353,22 +386,23 @@
     const n = sorted.length;
     const step = handStep(n);
     const el = h('div', { class: 'hand' + (opts.legal ? ' choosing' : ''), 'data-keys': '', style: { '--step': step + 'px' } });
-    for (const c of sorted) {
+    sorted.forEach((c, k) => {
       const ok = opts.onTap && (!opts.legal || opts.legal.includes(c));
+      const at = (opts.base || 0) + k, chosen = opts.selAt ? opts.selAt.includes(at) : !!opts.selected && opts.selected.includes(c);
       const cls = [
         ok ? 'ok' : '', opts.legal && !ok ? 'dim' : '',
-        opts.selected && opts.selected.includes(c) ? 'sel' : '',
+        chosen ? 'sel' : '',
         opts.marks && opts.marks.includes(c) ? 'mark' : '',
         opts.called === c ? 'called' : '',
       ].join(' ');
       const ce = cardEl(c, cls);
       if (opts.tags && opts.tags[c] != null) ce.append(h('span', { class: 'ctag' + (opts.tags[c] < 0 ? ' bad' : '') }, signed(opts.tags[c])));
-      if (ok) ce.addEventListener('click', () => opts.onTap(c));
-      pressable(ce, cardName(c), ok ? () => opts.onTap(c) : null, { pressed: opts.selected ? opts.selected.includes(c) : null });
+      if (ok) ce.addEventListener('click', () => opts.onTap(c, at));
+      pressable(ce, cardName(c), ok ? () => opts.onTap(c, at) : null, { pressed: opts.selected || opts.selAt ? chosen : null });
       // Cards on their way to the hand (a pile being picked up) stay out of sight until they land.
-      if (opts.arrive && opts.arrive.cards.includes(c)) { ce.classList.add('arrive'); ce.style.setProperty('--ad', opts.arrive.delay + 'ms'); }
+      if (opts.arrive && (opts.arrive.at ? opts.arrive.at.includes(at) : opts.arrive.cards.includes(c))) { ce.classList.add('arrive'); ce.style.setProperty('--ad', opts.arrive.delay + 'ms'); }
       el.append(ce);
-    }
+    });
     return el;
   }
 
@@ -1761,7 +1795,8 @@
   const rankName = (r) => RANK_NAME[r] || r;
 
   // A player's cards on the table: face-down ones, with the face-up ones lying on top of them.
-  // opts: legal, selected, onUp (tap a face-up card), onDown (tap a face-down one), cls
+  // opts: legal, selAt (which face-up cards are chosen, by their place in `up`), onUp (tap a
+  // face-up card: given the card and that place), onDown (tap a face-down one), cls
   // A player's cards on the table: three places, each a face-down card with a face-up one on top.
   // A card that has been played leaves its place empty and the others stay where they are, as real
   // cards would. opts.upAt / downAt say which place each card is in; opts.reveal (the game is over)
@@ -1781,11 +1816,12 @@
       if (!c && di < 0) { el.append(h('div', { class: 'sslot gone' }, h('div', { class: 'card mini' }))); continue; }
       if (!c && opts.reveal) { el.append(h('div', { class: 'sslot' }, flip(di))); continue; }
       const ok = c ? opts.onUp && (!opts.legal || opts.legal.includes(c)) : !!opts.onDown;
-      const ce = cardEl(c || null, 'mini ' + (ok ? 'ok ' : c && opts.onUp ? 'dim ' : '') + (c && opts.selected && opts.selected.includes(c) ? 'sel' : ''));
+      const chosen = !!c && !!opts.selAt && opts.selAt.includes(ui);
+      const ce = cardEl(c || null, 'mini ' + (ok ? 'ok ' : c && opts.onUp ? 'dim ' : '') + (chosen ? 'sel' : ''));
       if (ok) {
-        const go = () => (c ? opts.onUp(c) : opts.onDown(di));
+        const go = () => (c ? opts.onUp(c, ui) : opts.onDown(di));
         ce.addEventListener('click', go);
-        pressable(ce, c ? `${cardName(c)}, Face Up on the Table` : 'Face-Down Card on the Table', go, { pressed: c && opts.selected ? opts.selected.includes(c) : null });
+        pressable(ce, c ? `${cardName(c)}, Face Up on the Table` : 'Face-Down Card on the Table', go, { pressed: c && opts.selAt ? chosen : null });
       }
       const under = !c || di < 0 ? null : opts.reveal ? h('div', { class: 'under shown' }, flip(di)) : h('div', { class: 'card back mini under' });
       if (under && opts.reveal) stacked = true;
@@ -1828,7 +1864,7 @@
             h('span', { class: 'cnote' + (tight && k % 2 ? ' low' : ''), style: { left: m.mid + 'px' } }, m.t),
           ])));
     }
-    return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), opts)));
+    return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), Object.assign({}, opts, { base: r * each }))));
   }
 
   // The end of the game: the pile as it finished (so the last card played can be seen), and what
@@ -1860,13 +1896,31 @@
     return { cards: left.down, gone: (Date.now() - ctx.ui.shedLeft.at) / 1000 };
   }
 
+  // The cards in `now` that were not in `before`, counting a card that is there twice.
+  function added(now, before) {
+    const left = before.slice();
+    return now.filter((c) => { const k = left.indexOf(c); if (k < 0) return true; left.splice(k, 1); return false; });
+  }
+  // Where in `now` the cards `cards` are: a card there twice over takes its last places.
+  function placesOf(now, cards) {
+    const left = cards.slice(), at = [];
+    for (let k = now.length - 1; k >= 0 && left.length; k--) { const j = left.indexOf(now[k]); if (j >= 0) { at.push(k); left.splice(j, 1); } }
+    return at;
+  }
+
   function shedUI(T) {
     const { g, v, me, seated, ctx, n } = T;
     const out = { felt: [], plates: {}, info: [g.stock ? `Stock: ${g.stock}` : 'Stock Gone', g.burnt ? `Burned: ${g.burnt}` : null], prompt: '', controls: null, hand: null, panel: null };
     const over = g.phase === 'gameOver', swapping = g.phase === 'swap';
     const place = (i) => g.out.indexOf(i) + 1;
     const my = seated ? g.my : null;
-    const sel = ctx.ui.sel;
+    const hand = seated ? g.hand : [], ups = seated ? g.up[me] : [];
+    // What the player has chosen: places in their hand or among their face-up cards, not cards,
+    // since with two decks the same card can be there twice. Forgotten once the cards there change.
+    const poolOf = (from) => (from === 'hand' ? hand : ups);
+    const selKey = (from) => from + ':' + poolOf(from).join();
+    const ss = ctx.ui.ssel && ctx.ui.ssel.key === selKey(ctx.ui.ssel.from) ? ctx.ui.ssel : (ctx.ui.ssel = null);
+    const chosenAt = (from) => (ss && ss.from === from ? ss.at : []);
 
     // A player who picked the pile up: what they tried on it (or the card they could not beat)
     // stays on show beside them until their next move.
@@ -1884,7 +1938,7 @@
         sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed' : plural(g.counts[i], 'Card') + ' in Hand',
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [over || !room.fan ? null : othersBacks(i), shedTable(g.up[i], g.down[i], { width: over ? 0 : otherW, upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), tookEl(i)],
-        cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : ''),
+        cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : '') + (tookEl(i) ? ' took' : ''),
       };
     }
 
@@ -1907,8 +1961,8 @@
         // To the player picking up, the cards fall straight down to the hand, and land in it.
         taken = { '--bd': -gone + 'ms', '--wx': mine ? '0px' : ((p.x - 50) / 100) * fw * 0.8 + 'px', '--wy': mine ? fh * 0.6 + 'px' : ((p.y - room.mid) / 100) * fh * 0.8 + 'px' };
         if (mine) {
-          if (!ctx.ui.take.cards) ctx.ui.take.cards = ctx.ui.shedPrev ? held.filter((c) => !ctx.ui.shedPrev.includes(c)) : [];
-          if (gone < 2700) arrive = { cards: ctx.ui.take.cards, delay: Math.round(2150 - gone) };
+          if (!ctx.ui.take.cards) ctx.ui.take.cards = ctx.ui.shedPrev ? added(held, ctx.ui.shedPrev) : [];
+          if (gone < 2700) arrive = { cards: ctx.ui.take.cards, at: placesOf(held, ctx.ui.take.cards), delay: Math.round(2150 - gone) };
           taken['--me'] = 1;
         }
       }
@@ -1939,32 +1993,39 @@
     }
 
     if (!g.grace) ctx.ui.graceNow = null;
-    const go = (cards) => { ctx.ui.sel = []; ctx.act({ type: 'play', cards }); };
+    // Cards played from the table say which places they were in, so that of two the same, the one tapped goes.
+    const go = (from, at) => { ctx.ui.ssel = null; ctx.act(Object.assign({ type: 'play', cards: at.map((i) => poolOf(from)[i]) }, from === 'up' ? { at } : null)); };
     // Tap to choose; cards of one rank can be chosen together. With a mouse, a card with no twin is played at once.
-    const pick = (pool, direct) => (card) => {
-      const cur = sel.filter((c) => pool.includes(c));
-      if (direct && !isTouch() && pool.filter((c) => c[0] === card[0]).length === 1) return go([card]);
-      ctx.ui.sel = cur.includes(card) ? cur.filter((c) => c !== card) : cur.length && cur[0][0] === card[0] ? cur.concat(card) : [card];
+    const pick = (from, direct) => (card, i) => {
+      const pool = poolOf(from), cur = chosenAt(from);
+      if (direct && !isTouch() && pool.filter((c) => c[0] === card[0]).length === 1) return go(from, [i]);
+      const at = cur.includes(i) ? cur.filter((x) => x !== i) : cur.length && pool[cur[0]][0] === card[0] ? cur.concat(i) : [i];
+      ctx.ui.ssel = at.length ? { from, key: selKey(from), at } : null;
       ctx.rerender();
     };
-    const chosen = (pool) => sel.filter((c) => pool.includes(c));
+    // The places chosen there that may be played (any, if `can` is not given), and the cards in them.
+    const chosen = (from, can) => chosenAt(from).filter((i) => !can || !can.length || can.includes(poolOf(from)[i]));
+    const cardsAt = (from, at) => at.map((i) => poolOf(from)[i]);
     const texts = (cards) => cards.map((c) => [' ', cardText(c)]);
     let handOpts = { asIs: true }, tableOpts = { cls: 'me' };
     const mySlots = seated ? { upAt: g.upAt && g.upAt[me], downAt: g.downAt && g.downAt[me], reveal: rev && me === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 } : {};
-    const hand = seated ? g.hand : [], ups = seated ? g.up[me] : [];
 
     if (swapping) {
       if (seated && !g.ready[me]) {
         out.prompt = 'Swap Cards Between Your Hand and Your Face-Up Cards';
-        const swap = (card, inHand) => {
-          const other = sel[0];
-          if (other && hand.includes(other) !== inHand) { ctx.ui.sel = []; return ctx.act({ type: 'swap', hand: inHand ? card : other, up: inHand ? other : card }); }
-          ctx.ui.sel = other === card ? [] : [card];
+        // One card from the hand and one face-up card, either first, change places.
+        const swap = (from) => (card, i) => {
+          if (ss && ss.from !== from) {
+            const h = from === 'hand' ? i : ss.at[0], u = from === 'up' ? i : ss.at[0];
+            ctx.ui.ssel = null;
+            return ctx.act({ type: 'swap', hand: hand[h], up: ups[u], upAt: u });
+          }
+          ctx.ui.ssel = ss && ss.at[0] === i ? null : { from, key: selKey(from), at: [i] };
           ctx.rerender();
         };
-        handOpts = { asIs: true, selected: sel, onTap: (c) => swap(c, true) };
-        tableOpts = { cls: 'me', selected: sel, onUp: (c) => swap(c, false) };
-        out.controls = [button('Ready', () => { ctx.ui.sel = []; ctx.act({ type: 'ready' }); }, 'primary')];
+        handOpts = { asIs: true, selAt: chosenAt('hand'), onTap: swap('hand') };
+        tableOpts = { cls: 'me', selAt: chosenAt('up'), onUp: swap('up') };
+        out.controls = [button('Ready', () => { ctx.ui.ssel = null; ctx.act({ type: 'ready' }); }, 'primary')];
       } else out.prompt = 'Waiting for the Others to Choose Their Cards';
     } else if (over) {
       const order = g.out.concat(g.shed);
@@ -1985,18 +2046,17 @@
       ctx.ui.graceNow = ch ? g.grace.id : null; // the window we are being asked about, if any
       if (ch) {
         out.asked = true; // it is not our turn, but the table is waiting on us
-        const pool = ch.from === 'hand' ? hand : ups;
-        const got = chosen(pool).filter((c) => ch.can.includes(c));
-        const miss = button('Miss My Go', () => { ctx.ui.sel = []; ctx.act({ type: 'pass' }); }, ch.can.length ? '' : 'primary');
+        const gotAt = chosenAt(ch.from).filter((i) => ch.can.includes(poolOf(ch.from)[i])), got = cardsAt(ch.from, gotAt);
+        const miss = button('Miss My Go', () => { ctx.ui.ssel = null; ctx.act({ type: 'pass' }); }, ch.can.length ? '' : 'primary');
         if (ch.can.length) {
           out.prompt = [`You Miss a Go: Challenge With an 8${or3}? `, left];
-          const on = pick(pool, false);
-          if (ch.from === 'hand') handOpts = { asIs: true, legal: ch.can, selected: got, onTap: on };
-          else tableOpts = { cls: 'me', legal: ch.can, selected: got, onUp: on };
-          out.controls = [button(got.length ? ['Challenge With', texts(got)] : `Choose an 8${or3} to Challenge`, () => go(got), 'primary playbtn', !got.length), miss];
+          const on = pick(ch.from, false);
+          if (ch.from === 'hand') handOpts = { asIs: true, legal: ch.can, selAt: gotAt, onTap: on };
+          else tableOpts = { cls: 'me', legal: ch.can, selAt: gotAt, onUp: on };
+          out.controls = [button(got.length ? ['Challenge With', texts(got)] : `Choose an 8${or3} to Challenge`, () => go(ch.from, gotAt), 'primary playbtn', !got.length), miss];
         } else {
           out.prompt = ['You Miss a Go: Nothing to Challenge With ', left];
-          if (ch.from === 'hand') handOpts = { asIs: true, legal: [], selected: [], onTap: null };
+          if (ch.from === 'hand') handOpts = { asIs: true, legal: [], selAt: [], onTap: null };
           out.controls = [miss];
           // Against the computer alone there is nobody to keep guessing, so the wait is skipped.
           if (ctx.local && ctx.ui.letGo !== g.grace.id) {
@@ -2009,31 +2069,30 @@
         out.prompt = [`${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] : who[0]} May Challenge the Missed Go `, left];
       }
     } else if (my) {
-      const pickUp = (cards) => button(`Pick Up ${plural(g.pileCount + (cards ? cards.length : 0), 'Card')}`, () => { ctx.ui.sel = []; ctx.act({ type: 'pickup', cards }); }, 'primary', cards && !cards.length);
+      const pickUp = (at) => button(`Pick Up ${plural(g.pileCount + (at ? at.length : 0), 'Card')}`, () => { ctx.ui.ssel = null; ctx.act(at ? { type: 'pickup', cards: cardsAt('up', at), at } : { type: 'pickup' }); }, 'primary', at && !at.length);
       if (my.from === 'down') {
         out.prompt = 'Your Turn: Turn Over One of Your Face-Down Cards';
         tableOpts = { cls: 'me', onDown: (i) => ctx.act({ type: 'flip', i }) };
       } else {
-        const pool = my.from === 'hand' ? hand : ups;
-        const got = chosen(pool).filter((c) => !my.can.length || my.can.includes(c));
+        const gotAt = chosen(my.from, my.can), got = cardsAt(my.from, gotAt);
         const where = my.from === 'up' ? ' From Your Face-Up Cards' : '';
         let opts;
         if (my.can.length) {
           out.prompt = `Your Turn: ${need}${where}`;
-          opts = { legal: my.can, selected: got, on: pick(pool, true) };
-          out.controls = [button(got.length ? ['Play', texts(got)] : 'Choose a Card to Play', () => go(got), 'primary playbtn', !got.length),
-            my.mayTake ? button(`Pick Up ${plural(g.pileCount, 'Card')}`, () => { ctx.ui.sel = []; ctx.act({ type: 'pickup' }); }) : null];
+          opts = { legal: my.can, selAt: gotAt, on: pick(my.from, true) };
+          out.controls = [button(got.length ? ['Play', texts(got)] : 'Choose a Card to Play', () => go(my.from, gotAt), 'primary playbtn', !got.length),
+            my.mayTake ? button(`Pick Up ${plural(g.pileCount, 'Card')}`, () => { ctx.ui.ssel = null; ctx.act({ type: 'pickup' }); }) : null];
         } else if (my.take) {
           out.prompt = 'None of Your Face-Up Cards Will Go: Choose Which to Take Up';
-          opts = { selected: got, on: pick(pool, false) };
-          out.controls = [pickUp(got)];
+          opts = { selAt: gotAt, on: pick(my.from, false) };
+          out.controls = [pickUp(gotAt)];
         } else {
           out.prompt = `You Cannot Play${where}: Pick Up the Pile`;
-          opts = { legal: [], selected: [], on: null };
+          opts = { legal: [], selAt: [], on: null };
           out.controls = [pickUp()];
         }
-        if (my.from === 'hand') handOpts = { asIs: true, legal: opts.legal, selected: opts.selected, onTap: opts.on };
-        else tableOpts = { cls: 'me', legal: opts.legal, selected: opts.selected, onUp: opts.on };
+        if (my.from === 'hand') handOpts = { asIs: true, legal: opts.legal, selAt: opts.selAt, onTap: opts.on };
+        else tableOpts = { cls: 'me', legal: opts.legal, selAt: opts.selAt, onUp: opts.on };
       }
     } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}: ${need}`;
     // Out already, with only the computer still playing: the rest can be played at once.
@@ -2631,7 +2690,7 @@
     const put = (i) => send({ type: 'layoff', cards: picked, meld: i });
     const take = () => send({ type: 'draw', from: 'discard' });
     if (!over) {
-      out.felt.push(h('div', { class: 'rmid' },
+      out.felt.push(h('div', { class: 'rmid' + (n >= 7 ? ' crowd' : '') },
         h('div', { class: 'rrow' },
           h('button', { type: 'button', class: 'rstock' + (canDraw ? ' ok' : ''), disabled: !canDraw, 'aria-label': 'Draw From the Stock', onclick: () => send({ type: 'draw', from: 'stock' }) },
             g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused ? 'Stock Gone' : 'To Be Shuffled')),
@@ -2782,7 +2841,7 @@
         const r = (seat - me + n) % n;
         const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
         if (g.game === 'blackjack' && r) return bjSeat(p);
-        return g.game === 'shed' && r ? shedSeat(p, n) : p;
+        return g.game === 'shed' && r ? shedSeats(n)[r] : p;
       },
       until: (seat) => (v.clock && v.clock[seat] != null ? v.at + v.clock[seat] : null), // when that seat's turn clock runs out
       isNew: (key) => { keys.add(key); return !prev.has(key); },

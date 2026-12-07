@@ -166,6 +166,25 @@
   const SHEET_MAX = 40; // a game of more hands than this is recorded without its sheet
   const roundOf = (s) => (s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
 
+  // Decks, where a game offers a choice of one or two (Shed, Rummy), as the rules for a new table
+  // are set. `opts` has the change just made (`key`) in it already. Enough players to need two
+  // decks turn Decks to Two by themselves; fewer again turn it back to One, unless the player set
+  // Decks themselves, when it goes back to what they chose. That choice is kept with the rules, as
+  // `decksChosen`, so that it lasts while the player count goes up and down. One cannot be chosen
+  // while two are needed (the page does not offer it).
+  function deckChoice(gameId, opts, key) {
+    const G = GAMES[gameId];
+    if (!G || !G.decksFor || (key !== 'players' && key !== 'decks')) return opts;
+    const next = Object.assign({}, opts);
+    const need = G.decksFor(G.normalise(next).players);
+    if (key === 'decks') {
+      if (Number(next.decks) === 1 && need > 1) return Object.assign(next, { decks: need }); // not on offer: nothing changes
+      next.decksChosen = Number(next.decks) === 2 ? 2 : 1;
+    }
+    next.decks = Math.max(need, next.decksChosen || 1);
+    return next;
+  }
+
   // The record of a finished game: who played, what they scored, who won. Small and plain, since
   // it is kept (on the server's disk for public tables, in the browser for private ones) and has
   // to stay readable by later versions of this code.
@@ -883,5 +902,5 @@
     }
   }
 
-  return { Room, GAMES, cleanName, TURN_LIMITS, finalResult };
+  return { Room, GAMES, cleanName, TURN_LIMITS, finalResult, deckChoice };
 });

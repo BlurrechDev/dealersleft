@@ -8,6 +8,9 @@
 // of them; "Standard" is the game as it is most often written up online (Wikipedia and Pagat
 // agree on it): no other power cards, the lowest card starts, and a player may pick the pile up
 // even when they could play.
+// One deck deals nine cards to each of up to five players. Six to eight play with two decks
+// shuffled together, as people do, and a smaller table may choose two for a longer game. Two of
+// the same card are then the same string, so cards are counted, never just looked for.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).shed = factory(root.CT.cards);
@@ -22,13 +25,23 @@
     standard: { three: 'none', seven: false, eight: false, challenge: false, jack: false, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'lowest', takeUp: false, mustPlay: false },
   };
   const GRACE = 10000; // how long a missed go may be challenged, in milliseconds
-  const BASE = { style: 'house', players: 4 };
+  const MAX = 8;       // players, with two decks
+  const ONE_DECK = 5;  // the most one deck deals to: nine cards each
+  // The decks a table of this many needs. (Decks are not part of a preset: a preset is how the
+  // cards behave, and the number of decks goes with the number of players.)
+  const decksFor = (players) => (players > ONE_DECK ? 2 : 1);
+  const BASE = { style: 'house', players: 4, decks: 1 };
   const defaults = Object.assign({}, BASE, PRESETS.house);
 
   function normalise(opts) {
     opts = opts || {};
     const o = Object.assign({}, BASE, PRESETS[opts.style] || PRESETS.house, opts);
-    o.players = Math.max(2, Math.min(5, Math.round(Number(o.players)) || BASE.players));
+    o.players = Math.max(2, Math.min(MAX, Math.round(Number(o.players)) || BASE.players));
+    // A game saved before there was a choice has no decks: it was one.
+    o.decks = Math.max(decksFor(o.players), Number(o.decks) === 2 ? 2 : 1);
+    // What the player chose on the new-game page themselves, kept so that the page can put it
+    // back when fewer players no longer need two (see deckChoice in room.js).
+    if (o.decksChosen !== 1 && o.decksChosen !== 2) delete o.decksChosen;
     if (!['power', 'value', 'none'].includes(o.three)) o.three = 'power';
     if (!['left', 'lowest'].includes(o.first)) o.first = 'left';
     for (const k of ['seven', 'eight', 'challenge', 'jack', 'stack', 'burnAgain', 'threeBurn', 'swap', 'takeUp', 'mustPlay']) o[k] = o[k] === true;
@@ -49,7 +62,7 @@
   function create(opts, names, rng) {
     opts = normalise(opts);
     rng = rng || Math.random;
-    const n = names.length, deck = C.shuffle(C.deck(), rng);
+    const n = names.length, deck = C.shuffle(C.deck(opts.decks), rng);
     const s = {
       game: 'shed', opts, names: names.slice(), n, rng,
       dealer: Math.floor(rng() * n), dir: 1,
@@ -237,19 +250,64 @@
   }
 
   function sameRank(cards) { return cards.every((c) => c[0] === cards[0][0]); }
+  // Are these cards all in the pool? With two decks a card may be named twice, and then the pool
+  // must hold it twice.
+  function holds(pool, cards) {
+    const left = pool.slice();
+    for (const c of cards) { const i = left.indexOf(c); if (i < 0) return false; left.splice(i, 1); }
+    return true;
+  }
   function chosen(cards, pool) {
     if (!Array.isArray(cards) || !cards.length) throw new Error('Choose a card');
-    if (new Set(cards).size !== cards.length || !cards.every((c) => pool.includes(c))) throw new Error('You do not hold those cards');
+    if (!cards.every((c) => typeof c === 'string') || !holds(pool, cards)) throw new Error('You do not hold those cards');
     if (!sameRank(cards)) throw new Error('Cards played together must be the same rank');
     return cards.slice();
   }
-  const drop = (pool, cards) => { for (const c of cards) pool.splice(pool.indexOf(c), 1); };
+  // Take cards out of a pool, and say where in it they were. `at`, if given and true to the cards,
+  // names those places: of two of the same card on the table, the one the player tapped is the
+  // one to go. Otherwise the first of each.
+  function drop(pool, cards, at) {
+    const ok = Array.isArray(at) && at.length === cards.length && new Set(at).size === at.length
+      && at.every((k, j) => Number.isInteger(k) && pool[k] === cards[j]);
+    const gone = ok ? at.slice() : [];
+    if (!ok) {
+      const left = pool.slice();
+      for (const c of cards) { const k = left.indexOf(c); gone.push(k); left[k] = null; }
+    }
+    gone.slice().sort((x, y) => y - x).forEach((k) => pool.splice(k, 1));
+    return gone;
+  }
+  // The places on the table the given cards lie in, from the cards as first laid out there
+  // (`places`, where a card that has gone is null). Two of the same card take the first two
+  // places that hold it.
+  function slotsOf(cards, places) {
+    const used = new Set();
+    return cards.map((c) => {
+      const k = places ? places.findIndex((x, j) => x === c && !used.has(j)) : -1;
+      used.add(k);
+      return k;
+    });
+  }
+  // Cards leave the table: their places are marked empty, so that a second card the same as one
+  // played keeps its own place. (A game saved before places were marked still has the played
+  // cards in them; with one deck they never match a card still there, so it reads the same.)
+  function leaveTable(pool, places, cards, at) {
+    const where = places ? slotsOf(pool, places) : null;
+    const gone = drop(pool, cards, at);
+    if (where) for (const k of gone) if (where[k] >= 0) places[where[k]] = null;
+  }
+  // Cards played or taken up from wherever the player's next card comes from.
+  function take(s, seat, src, cards, at) {
+    if (src === 'up') leaveTable(s.up[seat], s.laid && s.laid[seat], cards, at);
+    else drop(from(s, seat, src), cards, at);
+  }
 
   function act(s, seat, a) {
     if (s.phase === 'swap') {
       if (s.ready[seat]) throw new Error('You are ready');
       if (a.type === 'swap') {
-        const h = s.hands[seat].indexOf(a.hand), u = s.up[seat].indexOf(a.up);
+        // Of two of the same face-up card, the one tapped (`upAt`) is the one that moves.
+        const h = s.hands[seat].indexOf(a.hand), u = Number.isInteger(a.upAt) && s.up[seat][a.upAt] === a.up ? a.upAt : s.up[seat].indexOf(a.up);
         if (h < 0 || u < 0) throw new Error('Choose one card from your hand and one face-up card');
         s.hands[seat][h] = a.up; s.up[seat][u] = a.hand;
         return;
@@ -258,8 +316,9 @@
       if (a.up) {
         // Set all three face-up cards at once from the six held.
         const all = s.hands[seat].concat(s.up[seat]);
-        if (!Array.isArray(a.up) || a.up.length !== 3 || new Set(a.up).size !== 3 || !a.up.every((c) => all.includes(c))) throw new Error('Choose three of your cards');
-        s.up[seat] = a.up.slice(); s.hands[seat] = all.filter((c) => !a.up.includes(c));
+        if (!Array.isArray(a.up) || a.up.length !== 3 || !a.up.every((c) => typeof c === 'string') || !holds(all, a.up)) throw new Error('Choose three of your cards');
+        drop(all, a.up);
+        s.up[seat] = a.up.slice(); s.hands[seat] = all;
       }
       s.ready[seat] = true;
       if (s.ready.every(Boolean)) begin(s);
@@ -278,7 +337,7 @@
       const src = source(s, seat), pool = from(s, seat, src), cards = chosen(a.cards, pool);
       if (!cards.every((c) => ok.includes(c))) throw new Error(`Only an 8${with3 ? ' or a 3' : ''} can challenge a missed go`);
       s.grace = null;
-      drop(pool, cards); s.pile.push(...cards);
+      take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src, true);
     }
     if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
@@ -287,7 +346,7 @@
       if (src === 'down') throw new Error('Turn over one of your face-down cards');
       const pool = from(s, seat, src), cards = chosen(a.cards, pool);
       if (!canPlay(s, cards[0])) throw new Error(goLower(s) ? 'That needs a 7 or lower' : 'That card is too low');
-      drop(pool, cards); s.pile.push(...cards);
+      take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src);
     }
     if (a.type === 'pickup') {
@@ -296,7 +355,7 @@
       if (can.length && s.opts.mustPlay) throw new Error('You have a card you can play');
       // Stuck on the face-up cards, the ones tried come up with the pile. Picking up by choice takes the pile alone.
       let extra = [];
-      if (src === 'up' && s.opts.takeUp && !can.length) { extra = chosen(a.cards, s.up[seat]); drop(s.up[seat], extra); }
+      if (src === 'up' && s.opts.takeUp && !can.length) { extra = chosen(a.cards, s.up[seat]); take(s, seat, 'up', extra, a.at); }
       const took = takePile(s, seat, extra, src);
       log(s, `${s.names[seat]} ${extra.length ? `Tried ${labels(extra)} and ` : ''}Picked Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
@@ -306,6 +365,8 @@
       if (src !== 'down') throw new Error('Play the cards you can see first');
       const i = Math.floor(Number(a.i));
       if (!(i >= 0 && i < s.down[seat].length)) throw new Error('Choose a face-down card');
+      // The place it lay in is marked empty, so a face-down card the same as it keeps its own.
+      if (s.under) { const k = slotsOf(s.down[seat], s.under[seat])[i]; if (k >= 0) s.under[seat][k] = null; }
       const card = s.down[seat].splice(i, 1)[0];
       if (canPlay(s, card)) { s.pile.push(card); return resolve(s, seat, [card], 'down'); }
       const took = takePile(s, seat, [card], 'down');
@@ -388,8 +449,8 @@
       hand: mine ? byRank(s.hands[seat]) : [],
       counts: s.hands.map((h) => h.length), up: s.up, down: s.down.map((d) => d.length),
       // Which of the three places on the table each face-up and each face-down card is in.
-      upAt: s.up.map((u, i) => u.map((c, k) => (s.laid && s.phase !== 'swap' ? s.laid[i].indexOf(c) : k))),
-      downAt: s.down.map((d, i) => d.map((c, k) => (s.under ? s.under[i].indexOf(c) : k))),
+      upAt: s.up.map((u, i) => (s.laid && s.phase !== 'swap' ? slotsOf(u, s.laid[i]) : u.map((c, k) => k))),
+      downAt: s.down.map((d, i) => (s.under ? slotsOf(d, s.under[i]) : d.map((c, k) => k))),
       stock: s.stock.length, pile: s.pile.slice(-8), pileCount: s.pile.length, burnt: s.burnt,
       top: t ? { rank: t.rank, direct: t.direct } : null, lower: goLower(s),
       ready: s.ready, out: s.out, shed: s.shed, last: s.last, picked: s.picked || null,
@@ -404,7 +465,7 @@
   }
 
   return {
-    id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: 5, defaults, PRESETS, normalise,
+    id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: MAX, defaults, PRESETS, normalise, decksFor,
     seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE,
     stillIn: (s) => s.names.map((_, i) => i).filter((i) => isIn(s, i)), // who is still playing: the table can finish the game at once when they are all the computer's
     canPlay, topOf, fourOnTop, source, playable, challengeCards,

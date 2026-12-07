@@ -9,6 +9,9 @@
 // hand ends on a discard; and everyone else takes what they are left holding as penalty points.
 // Settings add two wild Jokers to Rummy, and buying to Kalooki: a discard the next player passes
 // over may be bought out of turn by another, who takes a penalty card from the stock with it.
+// Rummy for seven or eight is played with two decks shuffled together, as is usual, and a smaller
+// table may choose two. Two of the same card are the same string, as they always were in Kalooki,
+// so a hand is handled as a list that may hold a card twice (see `without`).
 //
 // Both games are one engine. `make('rummy')` and `make('kalooki')` give the two.
 (function (root, factory) {
@@ -124,8 +127,8 @@
 
   const VARIANTS = {
     rummy: {
-      name: 'Rummy', min: 2, max: 6,
-      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false, jokers: false },
+      name: 'Rummy', min: 2, max: 8, oneDeck: 6, // one deck deals to six at most; seven or eight need two
+      base: { players: 4, target: 100, scoring: 'winner', ace: 'low', double: true, lastDiscard: false, jokers: false, decks: 1 },
       aces: ['low', 'both'], targets: [50, 100, 150, 250],
     },
     kalooki: {
@@ -138,6 +141,8 @@
   function make(id) {
     const V = VARIANTS[id], kal = id === 'kalooki';
     const defaults = Object.assign({}, V.base);
+    // The decks a table of this many needs (Rummy only: Kalooki always has two).
+    const decksFor = V.oneDeck ? (players) => (players > V.oneDeck ? 2 : 1) : null;
 
     function normalise(opts) {
       const o = Object.assign({}, V.base, opts || {});
@@ -152,6 +157,10 @@
         o.buying = o.buying === true;
       } else {
         o.jokers = o.jokers === true;
+        // A game saved before there was a choice has no decks: it was one.
+        o.decks = Math.max(decksFor(o.players), Number(o.decks) === 2 ? 2 : 1);
+        // What the player chose on the new-game page themselves (see deckChoice in room.js).
+        if (o.decksChosen !== 1 && o.decksChosen !== 2) delete o.decksChosen;
         o.target = V.targets.includes(Number(o.target)) ? Number(o.target) : V.base.target;
         if (!['winner', 'penalty'].includes(o.scoring)) o.scoring = 'winner';
         o.lastDiscard = o.lastDiscard === true;
@@ -192,7 +201,7 @@
 
     function deal(s) {
       s.handNo++;
-      const deck = kal ? C.deck().concat(C.deck(), [JOKER, JOKER]) : s.opts.jokers ? C.deck().concat([JOKER, JOKER]) : C.deck();
+      const deck = kal ? C.deck(2).concat([JOKER, JOKER]) : C.deck(s.opts.decks).concat(s.opts.jokers ? [JOKER, JOKER] : []);
       C.shuffle(deck, s.rng);
       const size = handSize(inPlay(s).length);
       s.hands = s.names.map((_, i) => (s.gone[i] ? [] : deck.splice(0, size)));
@@ -238,7 +247,8 @@
         if (s.turnPts > 0 && s.turnPts < o.open) return `Your first melds must come to ${o.open} or more: these come to ${s.turnPts}`;
         if (s.took && !isOpen(s, seat)) return 'Before your first meld, the top discard can only be taken to meld it at once';
       }
-      if (!kal && s.took === card) return 'You cannot discard the card you have just taken';
+      // (With two decks, a player holding the card twice may discard the one they already had.)
+      if (!kal && s.took === card && hand.filter((c) => c === card).length < 2) return 'You cannot discard the card you have just taken';
       return null;
     }
 
@@ -654,7 +664,7 @@
     }
 
     return {
-      id, name: V.name, minPlayers: V.min, maxPlayers: V.max, defaults, normalise, seats,
+      id, name: V.name, minPlayers: V.min, maxPlayers: V.max, defaults, normalise, seats, decksFor,
       create, act, advance, next, pending, view, bot, idleMove, say, handName,
       JOKER, isJoker, label, shapes, place, meldPts, worth, bestMelds, blocked, isOpen,
     };

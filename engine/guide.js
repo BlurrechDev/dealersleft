@@ -103,8 +103,8 @@
       ],
     },
     {
-      id: 'rummy', path: 'rummy', name: 'Rummy', players: [2, 6],
-      settings: 'Two to six players, the score to play to, whether the winner scores the others’ cards or everyone counts their own, aces low or high and low, a bonus for going rummy, going out only on a discard, and two wild Jokers.',
+      id: 'rummy', path: 'rummy', name: 'Rummy', players: [2, 8],
+      settings: 'Two to eight players, one deck or two (seven or eight need two), the score to play to, whether the winner scores the others’ cards or everyone counts their own, aces low or high and low, a bonus for going rummy, going out only on a discard, and two wild Jokers.',
       blurb: 'Sets and Runs. First Out of Cards Wins the Hand.',
       cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'], // a run of four and a set of three
       about: 'Play Rummy free online: draw, meld sets and runs, and be first out of cards. Against the computer or with friends, in your browser, no account.',
@@ -115,9 +115,11 @@
         'A card taken from the discard pile cannot be discarded in the same turn. Cards you have laid can be taken back until you discard.',
         'The first player out of cards wins the hand. If the stock runs out, the discard pile is shuffled to make a new one, once. If that runs out too the hand ends, and the lowest hand wins it.',
         'At a table playing with Jokers, two join the pack. A Joker stands for any card in a meld, and one left in your hand counts 15 against you.',
+        'Seven or eight players play with two decks shuffled together, and a smaller table may choose two as well. Every card is then there twice, but a set still needs a different suit for each card.',
       ],
       faq: [
-        ['How Many Cards Do You Get in Rummy?', 'Ten each with two players, seven with three or four, and six with five or six. The rest make the stock, with one card turned up to start the discard pile.'],
+        ['How Many Cards Do You Get in Rummy?', 'Ten each with two players, seven with three or four, and six with five or more. The rest make the stock, with one card turned up to start the discard pile.'],
+        ['Can More Than Six Play Rummy?', 'Yes: up to eight here. Seven or eight players need two decks shuffled together, and the Decks setting turns to Two by itself. Two of the same card can both be in runs, but never in the same set.'],
         ['Is This Gin Rummy?', 'No. This is basic Rummy, where melds go down on the table as you make them and anyone can add to them. In Gin Rummy melds stay in your hand until you knock.'],
         ['What Does Going Rummy Mean?', 'Going out in a single turn, having put nothing down before it. By default it scores double; a host can choose No Bonus.'],
         ['Is the Ace High or Low in Rummy?', 'Low by default: A 2 3 is a run, Q K A is not. A host can let aces be high or low, and then an ace left in your hand counts 15. A run never goes round the corner, K A 2.'],
@@ -132,9 +134,9 @@
       ],
     },
     {
-      id: 'shed', path: 'shed', name: 'Shed', aka: ['Shithead', 'Palace', 'Karma'], players: [2, 5],
+      id: 'shed', path: 'shed', name: 'Shed', aka: ['Shithead', 'Palace', 'Karma'], players: [2, 8],
       title: 'Play Shed (Shithead) Online, Free',
-      settings: 'House rules or the standard game, or your own: what 3s, 7s, 8s and Jacks do, whether a missed go can be challenged, who goes after a burn, swapping before play, who starts, and when you may pick up the pile.',
+      settings: 'House rules or the standard game, or your own: two to eight players, one deck or two (six or more need two), what 3s, 7s, 8s and Jacks do, whether a missed go can be challenged, who goes after a burn, swapping before play, who starts, and when you may pick up the pile.',
       blurb: 'Lose Your Cards First. House Rules or Your Own.',
       cards: ['TD', '2S', '3H'],
       about: 'Play Shed, also called Shithead or Palace, free online with friends or the computer: house rules or your own, tens that burn the pile. No download.',
@@ -143,6 +145,7 @@
         'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
         'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s and Jacks do at this table.',
         'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
+        'Six to eight players play with two decks shuffled together, and a smaller table may choose two for a longer game. Then there are eight of every rank, and two of the same card can be played together; any four of a rank in a row still burn the pile.',
       ],
       faq: [
         ['Is Shed the Same as Shithead?', 'Yes. Shed, Shithead, Palace and Karma are the same game under different names, and every group of friends plays it with house rules of its own. Here you can choose House Rules, the Standard game, or set each rule yourself.'],
@@ -150,6 +153,7 @@
         ['What Happens If You Can’t Play in Shed?', 'You pick up the whole pile into your hand. If a face-down card you turn over will not go, it comes into your hand with the pile.'],
         ['What Do 7s and 8s Do in Shed?', 'With House Rules a 7 makes the next player go 7 or lower, and an 8 makes them miss a go, which they have ten seconds to challenge with an 8 of their own. In the Standard game both are ordinary cards.'],
         ['Who Loses at Shithead?', 'The last player left holding cards, who is called the Shed here. The first player out of cards wins.'],
+        ['How Many Can Play Shed?', 'Two to eight here. One deck deals nine cards each to five players at most, so six or more play with two decks shuffled together, and the Decks setting turns to Two by itself.'],
       ],
       tips: [
         'When swapping is on, put your strongest cards face up: 10s, 2s and Aces. You play those late, when you can no longer draw, and that is when you need them.',

@@ -6,6 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const C = require('../engine/cards.js');
+const { deckChoice } = require('../engine/room.js');
 
 const GAMES = {};
 for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
@@ -24,9 +25,10 @@ assert.deepStrictEqual(Object.keys(SCHEMA).sort(), Object.keys(GAMES).sort(), 'a
 const MAX_STEPS = 60000; // moves in one game before it counts as stuck
 const MAX_HANDS = 60;    // hands played before a long game (Poker, Endless Bridge, Blackjack's 40) is called enough
 
-// The rules set by one choice: a preset brings its whole set with it, as on the page.
+// The rules set by one choice: a preset brings its whole set with it, and Decks follows the
+// player count (Shed, Rummy), as on the page.
 function withChoice(G, base, key, value) {
-  const next = Object.assign({}, base, { [key]: value });
+  const next = deckChoice(G.id, Object.assign({}, base, { [key]: value }), key);
   if (key === 'style' && G.PRESETS && G.PRESETS[value]) Object.assign(next, G.PRESETS[value]);
   return next;
 }
@@ -83,6 +85,20 @@ for (const id of Object.keys(SCHEMA)) {
   for (const f of fields) {
     for (const c of f.choices) sets.push({ why: `${f.label}: ${c[1]}`, opts: withChoice(G, G.defaults, f.key, c[0]) });
     for (const c of f.shared || []) sets.push({ why: `${f.label}: ${c[1]} (shared)`, opts: withChoice(G, G.defaults, f.key, c[0]) });
+  }
+  // Where there is a choice of decks: every player count with two decks chosen, and the decks
+  // the page sets for each count by itself, checked against what the game itself requires.
+  if (G.decksFor) {
+    const counts = fields.find((f) => f.key === 'players').choices.map((c) => c[0]);
+    for (const n of counts) {
+      const auto = withChoice(G, G.defaults, 'players', n);
+      assert.strictEqual(auto.decks, G.decksFor(n), `${id}: ${n} players get ${G.decksFor(n)} deck(s) by themselves`);
+      assert.strictEqual(G.normalise(auto).decks, auto.decks, `${id}: the game agrees with the page about ${n} players`);
+      const two = withChoice(G, withChoice(G, G.defaults, 'decks', 2), 'players', n);
+      assert.strictEqual(two.decks, 2, `${id}: Two chosen stays Two at ${n}`);
+      sets.push({ why: `Players: ${n}, Decks: Two`, opts: two });
+    }
+    assert.strictEqual(Math.max(...counts), G.maxPlayers, `${id}: the page offers every player count the game takes`);
   }
   // And random mixes of all of them.
   const pick = C.seeded(id.length * 7919);

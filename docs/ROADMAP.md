@@ -357,6 +357,18 @@ The rest, by game:
       second and third deals make the dealer's side vulnerable (Pagat gives the other side as the
       modern way), and a rubber always plays to its end, so the unfinished-rubber bonuses never
       come up.
+- [x] **Two decks for Shed and Rummy, 7 December 2026** (asked for by the owner; tested, not yet
+      live). A Decks setting, One or Two. Shed now takes two to eight players (six or more need two
+      decks) and Rummy two to eight (seven or eight need two). Choosing that many players turns
+      Decks to Two by itself and fewer turn it back to One, unless the player set Decks themselves;
+      either game may choose Two at any count. The same card twice is handled throughout: played
+      together, burning as four of a kind, and on the table the copy tapped is the one that goes.
+      Shed's seats on a phone go three along the top and two down each side at seven or eight;
+      checked in a browser at 360, 375 and 1024 to 1280 wide. Left out: Hearts (two-deck Hearts is
+      rare and changes the scoring), Blackjack (it already has a shoe of 1 to 6 decks), 52 Pickup
+      (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
+      Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
+      and play on with one.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
