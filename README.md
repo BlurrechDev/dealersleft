@@ -78,12 +78,23 @@ link-preview tags, and with the game written into the page where the app will go
 line from the game list, a sentence on what it is, how many can play, How to Play, a button to
 play and links to the other games. A search engine reads all of that without running a script;
 the app then starts and shows the game's page as usual, which has the same How to Play at the
-bottom. The game list is written in the same way, as a link to each game's page. All eleven
+bottom. The game list is written in the same way, as a link to each game's page. All of these
 addresses are in `sitemap.xml`. The words come from one file, `engine/guide.js`, which the page
 also uses for the game list and for How to Play at the table (every game has How to Play now,
 including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page, going to a game
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
+
+**Pages for ways of playing.** Six ways of playing that people search for by name have pages of
+their own, written the same way: `/british-hearts`, `/singapore-bridge`, `/solitaire-race`,
+`/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
+plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
+the app shows the way's name and How to Play there, and Start a New Game opens with its rules
+chosen. Every game and way page also says how to play with friends (a private table link, no
+download or account) and which rules a host can set, links to its game's other ways and the other
+games, and carries `VideoGame` and breadcrumb structured data. Other spellings of an address
+(`/Tripoley`, `/tripoley/`, `/index.html`) are sent on to the one address with a 301, and every
+entry in `sitemap.xml` has a `lastmod`.
 
 **Who is playing.** Each game's tile on the first page says how many of its tables are open and
 how many people are playing it against the computer ("3 Playing Solo"), so the place does not
@@ -195,11 +206,15 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
 
 - **The layout.** Every deal each player puts one chip on each of nine stakes: A♥, K♥, Q♥, J♥, 10♥,
   K♥ with Q♥, the 8-9-10 of one suit, the Kitty and the Pot. The whole deck is dealt, with one spare
-  hand that nobody plays. The dealer may swap their hand for the spare one, unseen. With **Spare
-  Hand** set to Dealer May Swap or Sell, the dealer may instead auction it: from the dealer's left,
-  each player bids more chips than the last or passes for good, and the last bidder left pays the
-  dealer and swaps their hand for the spare one, unseen. If nobody bids, the dealer may still swap
-  or keep.
+  hand that nobody plays. The dealer may swap their hand for the spare one, unseen. With **The Spare
+  Hand** set to Dealer May Swap, or Keep and the Others Bid, a dealer who keeps their hand puts the
+  spare up for open bidding: any other player may bid at any moment, any number of chips above the
+  high bid up to all they have, and each bid starts fifteen seconds again (no turn clock runs). When
+  they run out the highest bidder pays the dealer and swaps their hand for the spare, unseen; if
+  nobody bids, nobody buys it. The bid is made with the same slider as poker's Any Amount to a
+  Limit, running up to all the player's chips, with +1, +5, +10, +25 and +50 buttons between Min
+  and Max, on a row under the slider, that add to the amount chosen. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
+  that way.
 - **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
   card's stake goes to whoever plays that card in the rummy: the K♥ with Q♥ stake to whoever plays
   both, the 8-9-10 stake to whoever plays all three of one suit. A paying card left in a hand or in

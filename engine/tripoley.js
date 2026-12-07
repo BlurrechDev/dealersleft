@@ -8,8 +8,11 @@
 // Corner Aces (a setting): before the cards are dealt each player in turn, from the dealer's left
 // round to the dealer, may put a chip on one of four corners, one for each Ace. A bettor dealt
 // that Ace takes everything on its corner.
-// The spare hand (a setting): the dealer may keep or swap, or sell the spare, unseen, to the
-// highest bidder among the others, who pays the dealer and swaps for it.
+// The spare hand (a setting): the dealer may keep or swap; or keep or swap, and if they keep, the
+// others bid for the spare, unseen, any of them at any moment, each bid opening a fresh fifteen
+// seconds (see `timed`). When the time runs out the highest bidder pays the dealer and swaps for it;
+// if nobody bids, nobody does. (A game saved when the dealer could instead sell the spare, the
+// others bidding in turn, plays on that way: 'auction'.)
 // Poker bets (a setting): a fixed size, or any amount up to an agreed limit.
 // The hearts stakes (a setting): paid in the rummy, to whoever plays the card (the King and Queen
 // to whoever plays both, the 8, 9 and 10 to whoever plays all three of one suit), so a paying
@@ -31,6 +34,7 @@
   const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'fixed', limit: 10, hearts: 'rummy', play: 'manual', order: 'open' };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
+  const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
 
   // The layout. `cards` are the hearts that win a stake outright.
   const STAKES = [
@@ -52,7 +56,7 @@
     o.chips = [100, 200, 500].includes(o.chips) ? o.chips : defaults.chips;
     o.bet = [1, 2, 5].includes(o.bet) ? o.bet : defaults.bet;
     o.corners = o.corners === true;
-    o.spare = o.spare === 'auction' ? 'auction' : 'swap';
+    o.spare = ['bid', 'auction'].includes(o.spare) ? o.spare : 'swap';
     o.betting = o.betting === 'limit' ? 'limit' : 'fixed';
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
     o.hearts = o.hearts === 'held' ? 'held' : 'rummy';
@@ -67,7 +71,9 @@
   const jumpIn = (s) => byHand(s) && s.opts.order === 'open';
   // Jumping in, a card that follows on is anyone's to play: nobody is told whose it is, and no turn clock runs.
   // (spare: the card asked for is in the spare hand, so nobody can play it.)
-  const open = (s) => s.phase === 'rummy' && jumpIn(s) && !!s.next && !s.next.lead && (s.turn != null || !!s.next.spare);
+  const jumping = (s) => s.phase === 'rummy' && jumpIn(s) && !!s.next && !s.next.lead && (s.turn != null || !!s.next.spare);
+  // (So is a bid in the open bidding for the spare hand: anyone may make one, so no turn clock runs.)
+  const open = (s) => s.phase === 'bidding' || jumping(s);
   // The card after this one in its suit (none after an ace), and a card with those that follow it in a hand.
   const after = (card) => (card[0] === 'A' ? null : C.RANKS[C.RANKS.indexOf(card[0]) + 1] + card[1]);
   function chain(hand, start) {
@@ -225,6 +231,38 @@
     sale.buyer = buyer; sale.price = sale.high;
     s.swapped = false;
     log(s, `${s.names[buyer]} Buys the Spare Hand for ${chipsText(sale.high)}, Paid to ${s.names[s.dealer]}`);
+    toHearts(s);
+  }
+
+  // Bidding in the open: the dealer kept their hand, so the others may bid for the spare, unseen,
+  // any of them at any moment, any whole number of chips above the high bid up to all they have.
+  // Each bid opens a fresh fifteen seconds (bidNo is the window's id). When the time runs out with
+  // no higher bid, the highest bidder pays the dealer and swaps for the spare; if nobody bid at all,
+  // nobody does. Who may bid: everyone but the dealer and the high bidder, with chips enough.
+  const openBidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && i !== s.sale.bidder && s.chips[i] > s.sale.high);
+  function openBidding(s) {
+    s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false };
+    if (!openBidders(s).length) return toHearts(s); // nobody else has a chip to bid with
+    log(s, `The Others May Bid for the Spare Hand, Unseen`);
+    s.phase = 'bidding'; s.turn = null; s.auto = 0;
+    s.bidNo = (s.bidNo || 0) + 1;
+  }
+  function openBid(s, seat, a) {
+    const sale = s.sale;
+    if (a.type !== 'bid') throw new Error('Bid for the spare hand, or let it go');
+    if (seat === s.dealer) throw new Error('The dealer kept their hand: the others bid for the spare');
+    if (seat === sale.bidder) throw new Error('Yours is already the highest bid');
+    const amount = Number(a.amount);
+    if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid more than ${sale.high}`);
+    if (amount > s.chips[seat]) throw new Error('You do not have that many chips');
+    sale.high = amount; sale.bidder = seat;
+    s.bidNo++;
+    log(s, `${s.names[seat]} Bids ${chipsText(amount)} for the Spare Hand`);
+  }
+  function bidsClosed(s) {
+    if (s.sale.bidder != null) return sold(s);
+    s.sale.unsold = true;
+    log(s, 'Nobody Bid for the Spare Hand: It Stays Face Down');
     toHearts(s);
   }
 
@@ -469,6 +507,7 @@
       return cornerMove(s, seat, a);
     }
     if (s.phase === 'auction') return saleMove(s, seat, a);
+    if (s.phase === 'bidding') return openBid(s, seat, a);
     if (a.type === 'sell') {
       if (s.phase !== 'swap' || seat !== s.dealer) throw new Error('Only the dealer may sell the spare hand');
       if (s.opts.spare !== 'auction' || s.sale) throw new Error('The spare hand cannot be sold now');
@@ -482,6 +521,7 @@
       s.swapped = a.take === true;
       if (s.swapped) { const mine = s.hands[seat]; s.hands[seat] = s.spare; s.spare = mine; }
       log(s, s.swapped ? `${name} Swaps for the Spare Hand` : `${name} Keeps the Hand Dealt`);
+      if (!s.swapped && s.opts.spare === 'bid') return openBidding(s);
       return toHearts(s);
     }
     if (s.phase === 'bet') {
@@ -543,9 +583,12 @@
   // changes with every card asked for. A player too slow misses their chance: a card that comes
   // next stays in their hand and the run stops there, as if the card were in the spare hand, so
   // whoever played last starts again; a lead missed passes to the left.
-  const timed = (s) => (s.phase === 'rummy' && byHand(s) && (s.turn != null || (s.next && s.next.spare)) ? { id: s.playNo, ms: PLAY_MS } : null);
+  // The open bidding for the spare hand is timed the same way, afresh with every bid.
+  const timed = (s) => (s.phase === 'bidding' ? { id: 'bid' + s.bidNo, ms: BID_MS }
+    : s.phase === 'rummy' && byHand(s) && (s.turn != null || (s.next && s.next.spare)) ? { id: s.playNo, ms: PLAY_MS } : null);
   function timeUp(s) {
     if (!timed(s)) return;
+    if (s.phase === 'bidding') return bidsClosed(s);
     const seat = s.turn, name = seat == null ? null : s.names[seat];
     if (s.next && !s.next.lead) {
       s.missed = { seat, card: s.next.card, lead: false };
@@ -559,7 +602,10 @@
     s.turn = null; s.next = null;
     setLeader(s, (seat + 1) % s.n);
   }
-  function pending(s) { return s.turn != null && ['corner', 'swap', 'auction', 'bet', 'rummy'].includes(s.phase) ? [s.turn] : []; }
+  function pending(s) {
+    if (s.phase === 'bidding') return openBidders(s);
+    return s.turn != null && ['corner', 'swap', 'auction', 'bet', 'rummy'].includes(s.phase) ? [s.turn] : [];
+  }
 
   // ---------- the computer ----------
 
@@ -575,10 +621,21 @@
   // What an unseen hand is worth on average: each paying heart is in it about one time in n + 1.
   const spareWorth = (s) => (PAYING.reduce((t, c) => t + s.layout[c], 0) + s.layout.KQ / (s.n + 1)) / (s.n + 1) + s.layout.pot * 0.15;
   const weakHand = (hand) => !hand.some((c) => PAYING.includes(c)) && bestFive(hand).sc[0] < 5;
+  // The most this player would pay for the spare: what it looks worth over this hand, kept to a
+  // margin so that buying it pays.
+  const spareOffer = (s, seat) => Math.min(s.chips[seat], Math.floor((spareWorth(s) - handWorth(s, s.hands[seat])) * 0.6));
   function bot(s, seat) {
+    if (s.phase === 'bidding') {
+      // In the open, asked once for each fresh window: no move (null) is letting it go for now.
+      // Now and then it sits a window out, and now and then it jumps by more than one chip.
+      const sale = s.sale, most = spareOffer(s, seat);
+      if (seat === s.dealer || seat === sale.bidder || most <= sale.high || Math.random() < 0.2) return null;
+      const jump = most > sale.high + 2 && Math.random() < 0.35 ? 1 + Math.floor(Math.random() * Math.min(3, most - sale.high - 1)) : 0;
+      return { type: 'bid', amount: sale.high + 1 + jump };
+    }
     if (s.phase === 'auction') {
       // Bid while the spare looks worth more than this hand, by enough to pay for it.
-      const most = Math.min(s.chips[seat], Math.floor((spareWorth(s) - handWorth(s, s.hands[seat])) * 0.6));
+      const most = spareOffer(s, seat);
       return most > s.sale.high ? { type: 'bid', amount: s.sale.high + 1 + (Math.random() < 0.3 && most > s.sale.high + 2 ? 1 : 0) } : { type: 'pass' };
     }
     if (s.phase === 'corner') {
@@ -628,6 +685,7 @@
     if (s.phase === 'corner') return { type: 'corner', suit: null };
     if (s.phase === 'swap') return { type: 'swap', take: false };
     if (s.phase === 'auction') return { type: 'pass' };
+    if (s.phase === 'bidding') return null; // (no clock runs in the open bidding: letting it go is no move)
     if (s.phase === 'bet') return betLimits(s, seat).canCheck ? { type: 'check' } : { type: 'fold' };
     return bot(s, seat);
   }
@@ -650,6 +708,8 @@
     return a.type === 'raise' ? (L.isBet ? 'Bet ' : 'Raised to ') + (L.fixed ? L.raiseTo : L.current + Number(a.amount)) : null;
   }
   const handName = (s) => 'Deal ' + s.dealNo;
+  // How long the computer takes over a bid in the open bidding, so a person can follow it and get a word in.
+  const botWait = (s) => (s.phase === 'bidding' ? 900 + Math.random() * 2600 : null);
 
   // ---------- what a seat may see ----------
 
@@ -661,9 +721,9 @@
     return {
       game: 'tripoley', phase: s.phase, opts: s.opts, n: s.n, dealNo: s.dealNo, deals: s.opts.deals,
       // (Jumping in, nobody but its holder is told whose card is wanted: only which card it is.)
-      dealer: s.dealer, turn: open(s) && seat !== s.turn ? null : s.turn, open: open(s), wanted: open(s) ? s.next.card : null, chips: s.chips, dealFrom: s.dealFrom || null, layout: s.layout,
+      dealer: s.dealer, turn: jumping(s) && seat !== s.turn ? null : s.turn, open: jumping(s), wanted: jumping(s) ? s.next.card : null, chips: s.chips, dealFrom: s.dealFrom || null, layout: s.layout,
       hand, counts: s.hands.map((h) => h.length), spare: s.spare.length, swapped: s.swapped,
-      sale: s.sale, mayBid: mine && s.phase === 'auction' && s.turn === seat ? { min: s.sale.high + 1, max: s.chips[seat] } : null,
+      sale: s.sale, mayBid: mine && ((s.phase === 'auction' && s.turn === seat) || (s.phase === 'bidding' && openBidders(s).includes(seat))) ? { min: s.sale.high + 1, max: s.chips[seat] } : null,
       maySell: mine && s.phase === 'swap' && s.turn === seat && s.opts.spare === 'auction' && !s.sale,
       claims: s.claims,
       corners: s.opts.corners ? s.corners : null, corner: s.corner || null,
@@ -685,7 +745,7 @@
 
   return {
     id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES,
-    seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, PLAY_MS,
+    seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, botWait, PLAY_MS, BID_MS,
     bestFive, leadsFor,
   };
 });

@@ -32,21 +32,8 @@
   const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
   const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 
-  // A player who has not given a name plays as "You", and a log line written for a name then reads
-  // "You Discards the 9♥". Put the verb after "You" in the right form, and "Their" with it in that line.
-  const YOU_VERB = { Has: 'Have', Is: 'Are', Was: 'Were', Does: 'Do', Goes: 'Go' };
-  function youLine(text) {
-    if (!/\bYou [A-Z]/.test(text)) return text;
-    let out = text.replace(/\bYou ([A-Z][a-z]+)\b/g, (all, w) => {
-      if (YOU_VERB[w]) return 'You ' + YOU_VERB[w];
-      if (/ies$/.test(w)) return 'You ' + w.slice(0, -3) + 'y';
-      if (/(ss|sh|ch|x|z)es$/.test(w)) return 'You ' + w.slice(0, -2);
-      if (/[^su]s$/.test(w)) return 'You ' + w.slice(0, -1);
-      return all;
-    });
-    if (/^You /.test(out)) out = out.replace(/\bTheir\b/g, 'Your');
-    return out;
-  }
+  // A player who has not given a name plays as "You": the verbs after it are put right (engine/cards.js).
+  const youLine = C.youLine;
   // A log line, put right for a player named "You" when there is one at the table.
   const logLine = (T, text) => (T.v.seats && T.v.seats.some((x) => x && x.name === 'You') ? youLine(text) : text);
 
@@ -1169,8 +1156,9 @@
   const RING = ['TH', 'JH', 'QH', 'KH', 'AH', 'KQ', 'run', 'kitty']; // round the board, clockwise from the top
 
   // Choosing an amount: a slider with Min and Max beside it, and the button that makes the move.
-  // key: when it changes the slider starts again at start.
-  function amountControls(T, key, min, max, start, label, go, before) {
+  // key: when it changes the slider starts again at start. steps: buttons that add to the amount
+  // chosen (+1 to +50), quicker than the slider over a wide range; with them the buttons get a row of their own.
+  function amountControls(T, key, min, max, start, label, go, before, steps) {
     const ui = T.ctx.ui;
     if (ui.amtKey !== key) { ui.amtKey = key; ui.amt = start; }
     const clamp = (x) => Math.max(min, Math.min(max, Math.round(x)));
@@ -1178,13 +1166,17 @@
     const goBtn = button(label(ui.amt), () => go(ui.amt), 'primary');
     const set = (x) => { ui.amt = clamp(x); T.ctx.rerender(); };
     return [
-      max > min ? h('div', { class: 'raise' },
+      max > min ? h('div', { class: 'raise' + (steps ? ' stepped' : '') },
         h('input', { type: 'range', min, max, step: 1, value: ui.amt, 'aria-label': 'Amount', oninput: (e) => { ui.amt = clamp(Number(e.target.value)); goBtn.textContent = label(ui.amt); } }),
-        h('div', { class: 'presets' }, button('Min', () => set(min), 'small'), button('Max', () => set(max), 'small'))) : null,
+        h('div', { class: 'presets' }, button('Min', () => set(min), 'small'),
+          (steps || []).map((d) => button('+' + d, () => set(ui.amt + d), 'small', ui.amt >= max)),
+          button('Max', () => set(max), 'small'))) : null,
       h('div', { class: 'actions' }, before, goBtn),
     ];
   }
 
+  // Bidding for the spare hand: Max is all a player has, and these get there without the slider.
+  const BID_STEPS = [1, 5, 10, 25, 50];
   function tripoleyUI(T) {
     const { g, v, me, seated, ctx, n } = T;
     const out = { felt: [], plates: {}, info: [`Deal ${g.dealNo} of ${g.deals}`], prompt: '', controls: null, hand: null, panel: null };
@@ -1205,7 +1197,7 @@
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [
           (i === g.dealer && g.swapped === true) || (g.sale && g.sale.buyer === i) ? (!ended ? swappedTag() : null) : null,
-          g.phase === 'auction' && g.sale.bidder === i ? h('div', { class: 'pill', title: 'Highest Bid for the Spare Hand' }, 'Bid ' + fmt(g.sale.high)) : null,
+          (g.phase === 'auction' || g.phase === 'bidding') && g.sale.bidder === i ? h('div', { class: 'pill', title: 'Highest Bid for the Spare Hand' }, 'Bid ' + fmt(g.sale.high)) : null,
           g.phase === 'auction' && g.sale.out.includes(i) ? h('div', { class: 'made' }, 'Passed') : null,
           onCorner && cn.bets[i] ? h('div', { class: 'pill', title: 'Has a Chip on This Corner' }, 'A' + SYM[cn.bets[i]]) : null,
           betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
@@ -1220,9 +1212,9 @@
     const feltEl = document.querySelector('.felt');
     const fw = feltEl ? feltEl.clientWidth : window.innerWidth, fh = feltEl ? feltEl.clientHeight : window.innerHeight * 0.6;
     // On a phone the felt is reckoned at its height with the most below it (a two-line prompt, and a
-    // slider if the table bets any amount or sells the spare hand), so the board keeps its size as
+    // slider if the table bets any amount or bids for the spare hand), so the board keeps its size as
     // the controls come and go.
-    const slider = g.opts.betting === 'limit' || g.opts.spare === 'auction';
+    const slider = g.opts.betting === 'limit' || g.opts.spare === 'auction' || g.opts.spare === 'bid';
     const steady = Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 200 : 150))));
     const usualAt = (height) => Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), height * 0.38))); // a full table sits closer in
     const phone = sizes.narrow ? tripoleyLayout(fw, steady, seated ? n - 1 : n, !!g.corners) : null;
@@ -1231,7 +1223,7 @@
     if (L) T.pos = (seat) => L.seats[seated ? (seat - me + n) % n - 1 : (seat - me + n) % n];
     const size = L ? L.size : usual;
     // At the start of each deal every player antes a chip on each stake: shown on the board until the cards are played.
-    const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction';
+    const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction' || g.phase === 'bidding';
     const board = h('div', { class: 'tboard', style: Object.assign({ width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' }, L ? { top: L.top + 'px', transform: 'translateX(-50%)' } : null) });
     // A stake won this deal says who took it until the next deal, so its 0 reads as won, not as never
     // dressed: gold as it is won (the hearts stakes as the cards are shown, the Pot at the showdown,
@@ -1328,7 +1320,9 @@
     } else if (g.phase === 'swap') {
       if (seated && g.turn === me) {
         out.prompt = g.sale && g.sale.unsold ? 'Nobody Bid: Keep Your Hand, or Swap It Unseen for the Spare'
-          : g.maySell ? 'You Deal: Keep Your Hand, Swap It Unseen for the Spare, or Sell the Spare' : 'You Deal: Keep Your Hand, or Swap It Unseen for the Spare';
+          : g.maySell ? 'You Deal: Keep Your Hand, Swap It Unseen for the Spare, or Sell the Spare'
+          : g.opts.spare === 'bid' ? 'You Deal: Keep Your Hand (the Others Then Bid for the Spare), or Swap It Unseen for the Spare'
+          : 'You Deal: Keep Your Hand, or Swap It Unseen for the Spare';
         out.controls = [button('Keep My Hand', () => ctx.act({ type: 'swap', take: false }), 'primary'), button('Swap for the Spare Hand', () => ctx.act({ type: 'swap', take: true })),
           g.maySell ? button('Sell the Spare Hand', () => ctx.act({ type: 'sell' })) : null];
       } else out.prompt = `Everyone Anted ${STAKE_UI.length} Chips. Waiting for ${v.seats[g.dealer].name} to ${g.opts.spare === 'auction' && !g.sale ? 'Keep, Swap or Sell' : 'Keep or Swap'}`;
@@ -1338,16 +1332,29 @@
         const M = g.mayBid;
         out.prompt = `${v.seats[g.dealer].name} Is Selling the Spare Hand, Unseen: ${top}. Bid, or Pass for Good`;
         out.controls = M.max >= M.min
-          ? amountControls(T, `sale${g.dealNo}/${sale.high}`, M.min, Math.min(M.max, M.min + 40), M.min, (x) => `Bid ${fmt(x)}`, (x) => ctx.act({ type: 'bid', amount: x }), button('Pass', () => ctx.act({ type: 'pass' })))
+          ? amountControls(T, `sale${g.dealNo}/${sale.high}`, M.min, M.max, M.min, (x) => `Bid ${fmt(x)}`, (x) => ctx.act({ type: 'bid', amount: x }), button('Pass', () => ctx.act({ type: 'pass' })), BID_STEPS)
           : [h('div', { class: 'actions' }, button('Pass', () => ctx.act({ type: 'pass' }), 'primary'))];
       } else out.prompt = `${g.dealer === v.you ? 'You Are' : v.seats[g.dealer].name + ' Is'} Selling the Spare Hand: ${top}. Waiting for ${v.seats[g.turn].name}`;
+    } else if (g.phase === 'bidding') {
+      // The dealer kept their hand: the others bid for the spare in the open, any of them at any
+      // moment, and each bid starts the fifteen seconds again. Silence lets it go.
+      const sale = g.sale, M = g.mayBid;
+      const clock = v.windowIn != null ? clockEl(v.at + v.windowIn, 'mine') : null; // (everyone's to see)
+      const top = sale.bidder == null ? 'No Bids Yet' : sale.bidder === v.you ? `Yours Is the High Bid: ${fmt(sale.high)}` : `High Bid: ${T.name(sale.bidder)}, ${fmt(sale.high)}`;
+      const head = seated && g.dealer === me ? 'You Kept Your Hand: The Others Are Bidding for the Spare Hand'
+        : `${v.seats[g.dealer].name} Kept Their Hand: ${M ? 'Bid' : 'The Others Are Bidding'} for the Spare Hand`;
+      out.prompt = [head, '. ', top, clock];
+      if (M && M.max >= M.min) {
+        out.asked = true; // not a turn, but the table would take a bid from us
+        out.controls = amountControls(T, `bid${g.dealNo}`, M.min, M.max, M.min, (x) => `Bid ${fmt(x)}`, (x) => ctx.act({ type: 'bid', amount: x }), null, BID_STEPS);
+      }
     } else if (g.phase === 'hearts') {
       if (g.sale && g.sale.buyer != null) {
         const by = g.sale.buyer;
         out.felt.push(swapNote(T, by, by === v.you ? 'You Bought the Spare Hand' : `${v.seats[by].name} Bought the Spare Hand`,
           `${by === v.you ? 'You paid' : 'They paid'} ${plural(g.sale.price, 'chip')} to ${g.dealer === v.you ? 'you' : v.seats[g.dealer].name} and took it, unseen.`));
       } else if (g.swapped === true) out.felt.push(swapNote(T, g.dealer, swapTitle(T, g.dealer), g.dealer === v.you ? 'You took the spare hand, unseen.' : 'The dealer took the spare hand, unseen.'));
-      else if (g.swapped === false) out.felt.push(swapNote(T, null, g.dealer === v.you ? 'You Kept Your Hand' : `${v.seats[g.dealer].name} Kept Their Hand`, 'Nobody swapped: the spare hand stays face down.'));
+      else if (g.swapped === false) out.felt.push(swapNote(T, null, g.dealer === v.you ? 'You Kept Your Hand' : `${v.seats[g.dealer].name} Kept Their Hand`, g.sale && g.sale.open && g.sale.unsold ? 'Nobody bid for the spare hand: it stays face down.' : 'Nobody swapped: the spare hand stays face down.'));
       const corner = !cn ? '' : Object.keys(cn.won).map((su) => {
         const cw = cn.won[su];
         return cw.seat != null ? `${T.name(cw.seat)} ${cw.seat === v.you ? 'Take' : 'Takes'} the A${SYM[su]} Corner. ` : `Nobody Who Bet Holds the A${SYM[su]}. `;
@@ -1375,7 +1382,8 @@
       const ms = g.missed, slow = ms ? (ms.seat == null ? null : ms.seat === v.you ? 'You' : T.name(ms.seat)) : null;
       const missedLead = ms && ms.lead ? `${slow} Missed ${ms.seat === v.you ? 'Your' : 'Their'} Lead. ` : '';
       const chosen = () => ctx.ui.sel.filter((c) => chains && chains.flat().includes(c));
-      if (mineLeads) out.play = { legal: chains.flat(), go: () => playTo(ctx.ui.sel[ctx.ui.sel.length - 1]), label: (sel) => ['Play ', runText(sel)] };
+      // (The touch Play button clears the choice before it plays, so it hands over the cards chosen.)
+      if (mineLeads) out.play = { legal: chains.flat(), go: (card, sel) => playTo(sel[sel.length - 1]), label: (sel) => ['Play ', runText(sel)] };
       if (g.open) {
         // Anyone can jump in: everyone is told which card is wanted, nobody whose it is (its holder sees it lit).
         out.prompt = ['Next Card: the ', cardText(g.wanted), ', Whoever Holds It ', playClock];
@@ -2480,7 +2488,7 @@
       const ready = lifted && out.play.legal.includes(lifted);
       // Always present on your turn (disabled until a card is lifted) so the layout does not jump.
       out.controls = [button(ready ? (out.play.label ? out.play.label(ctx.ui.sel) : ['Play the ', cardText(lifted)]) : 'Tap a Card to Choose It',
-        () => { ctx.ui.sel = []; out.play.go(lifted); }, 'primary playbtn', !ready)];
+        () => { const sel = ctx.ui.sel; ctx.ui.sel = []; out.play.go(lifted, sel); }, 'primary playbtn', !ready)];
     }
 
     const playing = g.phase !== 'handOver' && g.phase !== 'gameOver';

@@ -295,7 +295,8 @@
         const second = { cards: [hand.cards.pop()], bet: hand.bet, done: false, split: true, aces };
         hand.split = true; hand.aces = aces;
         s.table[seat].push(second);
-        s.log.push(`${name} Split a Pair of ${C.RANK_WORD[C.rv(hand.cards[0])]}s`);
+        const word = C.RANK_WORD[C.rv(hand.cards[0])];
+        s.log.push(`${name} Split a Pair of ${word === 'Six' ? 'Sixes' : word + 's'}`);
         // The first hand gets its second card now; the other waits its turn.
         hand.cards.push(draw(s));
         if (aces || total(hand.cards).total === 21) hand.done = true;

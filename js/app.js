@@ -70,8 +70,10 @@
         hint: 'Fixed: every bet and raise is the same size. To a limit: each bet or raise can be any number of chips up to the limit. Either way there are at most two raises.' },
       { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']], when: (o) => o.betting !== 'limit' },
       { key: 'limit', label: 'Betting Limit', choices: [[5, '5 Chips'], [10, '10 Chips'], [20, '20 Chips']], when: (o) => o.betting === 'limit' },
-      { key: 'spare', label: 'The Spare Hand', choices: [['swap', 'Dealer May Swap'], ['auction', 'Dealer May Swap or Sell']],
-        hint: 'Sell: instead of keeping or swapping, the dealer may sell the spare hand, unseen. The others bid in turn from the dealer\'s left, and the highest bidder pays the dealer and swaps for it. If nobody bids, the dealer keeps or swaps.' },
+      { key: 'spare', label: 'The Spare Hand', choices: [['swap', 'Dealer May Swap'], ['bid', 'Dealer May Swap, or Keep and the Others Bid']],
+        // (A game saved when the dealer could sell the spare, the others bidding in turn, still plays that way.)
+        old: { auction: 'Dealer May Swap or Sell' },
+        hint: 'Either way the dealer looks at their hand and keeps it or swaps it, unseen, for the spare hand. Others bid: if the dealer keeps their hand, the other players may bid for the spare, unseen, any of them at any moment, any number of chips above the high bid, up to all they have. Each bid starts fifteen seconds again, and when they run out the highest bidder pays the dealer and swaps their hand for the spare. If nobody bids, nobody buys it.' },
       { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
         hint: 'A blind side bet. Before the cards are dealt each player in turn, the dealer last, may put a chip on one of four corners, one for each Ace. A bettor dealt that Ace takes everything on its corner; otherwise the chips stay.' },
       { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']],
@@ -179,7 +181,8 @@
     gameId: GAMES[store.get('game')] ? store.get('game') : 'hearts',
     // A saved preset is taken afresh from the game, so a preset that changes reaches everyone using it.
     opts: Object.fromEntries(Object.keys(GAMES).map((id) => {
-      const mine = saved[id] || {}, preset = GAMES[id].PRESETS && GAMES[id].PRESETS[mine.style];
+      const mine = Object.assign({}, saved[id]), preset = GAMES[id].PRESETS && GAMES[id].PRESETS[mine.style];
+      if (id === 'tripoley' && mine.spare === 'auction') mine.spare = 'bid'; // the sale is no longer offered: the open bidding is
       return [id, Object.assign({}, GAMES[id].defaults, mine, preset || null)];
     })),
     bots: store.get('bots', 4),
@@ -218,7 +221,7 @@
 
   // Some rules only apply to one style (the player count only matters in Singapore Bridge).
   const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
-  const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : String(value); };
+  const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : field.old && field.old[value] ? field.old[value] : String(value); };
 
   const placeText = (k) => k + (['th', 'st', 'nd', 'rd'][k % 100 > 10 && k % 100 < 14 ? 0 : k % 10] || 'th');
 
@@ -548,6 +551,8 @@
   // engines. homePath is the page's address without it: the game list's.
   const pathGame = () => { const m = /\/([a-z0-9-]+)$/.exec(location.pathname); return (m && GUIDE.byPath(m[1])) || null; };
   const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : location.pathname; };
+  // A way of playing this game with a page of its own (/british-hearts), when that is the page we are on.
+  const pathWay = (id) => { const g = pathGame(); return g && g.id === id && g !== GUIDE.byId(id) ? g : null; };
 
   // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '#ABCD' an invitation to a table.
   function route() {
@@ -937,20 +942,20 @@
 
   // Step two, for one game: sit down at an open table, or set up a new one.
   function gameScreen() {
-    const game = GAME_LIST.find((g) => g.id === app.gameId);
+    const game = GAME_LIST.find((g) => g.id === app.gameId), way = pathWay(game.id), shown = way || game;
     // Opened from disk there are no tables to join, so go straight to setting up a game.
     if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
     const kept = resumeSheet(); // a game of Solitaire left unfinished on this device
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
-        h('div', { class: 'title' }, game.name),
+        h('div', { class: 'title' }, shown.name),
         h('div', { class: 'info' }), shareButton()),
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
         h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
-        h('div', { class: 'cta' }, button('Start a New Game', () => nav('new'), kept ? 'big' : 'primary big'))),
+        h('div', { class: 'cta' }, button('Start a New Game', () => { if (way && way.options) app.opts[game.id] = Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]); nav('new'); }, kept ? 'big' : 'primary big'))),
       DAILY[game.id] ? dailySheet(game.id) : null,
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
@@ -958,9 +963,9 @@
         codeJoin()),
       // The same words the server writes into this game's own page (/hearts) for search engines.
       h('div', { class: 'sheet' },
-        h('h2', null, `How to Play ${game.name}`),
-        h('p', { class: 'hint lead' }, `${GUIDE.players(game)}. ${game.blurb}`),
-        game.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
+        h('h2', null, `How to Play ${shown.name}`),
+        h('p', { class: 'hint lead' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
+        shown.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
   }
 
@@ -1102,7 +1107,7 @@
     if (app.joinCode) return `Join a Table · ${site}`;
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
     switch (app.page) {
-      case 'game': case 'new': return game ? `Play ${game.name} Online, Free · ${site}` : site;
+      case 'game': case 'new': { const way = app.page === 'game' && pathWay(app.gameId); return way ? `${GUIDE.title(way)} · ${site}` : game ? `${GUIDE.title(game)} · ${site}` : site; }
       case 'results': return `Results · ${site}`;
       case 'result': {
         const r = R.shared && R.shared.id === R.sharedId ? R.shared : null, won = r ? r.players.filter((p) => p.won).map((p) => p.name) : [];

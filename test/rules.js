@@ -58,6 +58,13 @@ function play(id, opts, seed) {
     const move = G.bot(s, seat);
     if (move == null) {
       if (G.realtime) { if (G.timed && G.timed(s)) G.timeUp(s); else if (s.auto != null) G.advance(s); continue; }
+      if (G.timed && G.timed(s)) {
+        // Letting a timed window go (Tripoley's open bidding): anyone else may still move, or the time runs out.
+        let made = null;
+        const other = pend.find((i) => i !== seat && (made = G.bot(s, i)));
+        if (other != null) G.act(s, other, made); else G.timeUp(s);
+        continue;
+      }
       throw new Error(`the computer had no move for seat ${seat} (phase ${s.phase})`);
     }
     G.act(s, seat, move);

@@ -88,5 +88,32 @@
   // Is this day over everywhere? A game of such a day is one played again, after the day.
   const pastDay = (day, now) => typeof day === 'string' && day < dayAt(now, -12);
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest, dayFor, pastDay };
+  // A player who has not given a name plays as "You", and a log line written for a name then reads
+  // "You Discards the 9♥". Put the verb after "You" in the right form, and "Their" with it in that line.
+  const YOU_VERB = { Has: 'Have', Is: 'Are', Was: 'Were', Does: 'Do', Goes: 'Go' };
+  function youLine(text) {
+    if (!/\bYou\b/.test(text)) return text;
+    let out = text.replace(/\bYou ([A-Z][a-z]+)\b/g, (all, w) => {
+      if (YOU_VERB[w]) return 'You ' + YOU_VERB[w];
+      if (/ies$/.test(w)) return 'You ' + w.slice(0, -3) + 'y';
+      if (/(ss|sh|ch|x|z)es$/.test(w)) return 'You ' + w.slice(0, -2);
+      if (/[^su]s$/.test(w)) return 'You ' + w.slice(0, -1);
+      return all;
+    });
+    out = out.replace(/\bYou's\b/g, 'Your');
+    // "Nobody Bid: You Keep or Swap": the second verb of a pair after You.
+    out = out.replace(/(\bYou [A-Z][a-z]+ (?:or|and) )(Is|Has|Was|Takes|Swaps|Gets|Wins|Keeps|Pays|Goes|Leads|Misses|Draws|Picks)\b/g,
+      (all, pre, w) => pre + (YOU_VERB[w] || (/(ss|sh|ch|x|z)es$/.test(w) ? w.slice(0, -2) : w.slice(0, -1))));
+    if (/^You /.test(out)) {
+      out = out.replace(/\bTheir\b/g, 'Your');
+      // A second verb with the same subject: "You Bet 10 and Are All-In", "You Play the J♥: Take the Jack of Hearts".
+      out = out.replace(/(: | and | or )(Is|Has|Was|Takes|Swaps|Gets|Wins|Keeps|Pays|Goes|Leads|Misses|Draws|Picks)\b/g,
+        (all, pre, w) => pre + (YOU_VERB[w] || (/(ss|sh|ch|x|z)es$/.test(w) ? w.slice(0, -2) : w.slice(0, -1))));
+    }
+    return out;
+  }
+  // The same through a whole log, in place; a line already put right stays as it is.
+  function youLog(log) { if (Array.isArray(log)) for (let i = 0; i < log.length; i++) if (typeof log[i] === 'string') log[i] = youLine(log[i]); }
+
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, lowest, highest, dayFor, pastDay, youLine, youLog };
 });

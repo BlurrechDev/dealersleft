@@ -2,11 +2,11 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./blackjack.js'), require('./solitaire.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.blackjack, root.CT.solitaire);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, blackjack, solitaire) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, blackjack, solitaire, C) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
   const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, blackjack, solitaire };
@@ -547,10 +547,12 @@
         if (s.phase === 'handOver') { g.next(s); continue; }
         const pend = g.pending(s);
         if (pend.length) {
-          const i = pend.find((k) => this.botControls(k));
-          if (i == null) break; // somebody who is not the computer has a say after all
-          this.playFor(i, g.bot(s, i));
-          continue;
+          const bots = pend.filter((k) => this.botControls(k));
+          if (!bots.length && !(g.timed && g.timed(s))) break; // somebody who is not the computer has a say after all
+          // (A bot may have no move to make: one letting a timed window run out, as in an open bidding.)
+          let moved = false;
+          for (const i of bots) { const move = g.bot(s, i); if (move) { this.playFor(i, move); moved = true; break; } }
+          if (moved) continue;
         }
         if (g.timed && g.timed(s)) { g.timeUp(s); continue; }
         break;
@@ -599,13 +601,26 @@
         }
         return;
       }
-      const seat = pend.find((i) => this.botControls(i));
+      // A computer player with no move to make (letting an open bid go) is not asked again until the
+      // game's timed window starts afresh, as it does with each new bid.
+      const w = g.timed ? g.timed(s) : null, key = w ? w.id : null;
+      if (!this.passed || this.passed.s !== s || this.passed.key !== key) this.passed = { s, key, seats: [] };
+      const seat = pend.find((i) => this.botControls(i) && !this.passed.seats.includes(i));
       if (seat == null) return;
-      const delay = this.quick === true ? 40 : (pend.length > 1 ? 350 : 700 + Math.random() * 500) * (this.quick === 'fast' ? 1 : NORMAL_PACE) * this.speed;
+      const own = g.botWait ? g.botWait(s, seat) : null; // the game may set its own pace for a move
+      const delay = this.quick === true ? 40 : own != null ? own * this.speed
+        : (pend.length > 1 ? 350 : 700 + Math.random() * 500) * (this.quick === 'fast' ? 1 : NORMAL_PACE) * this.speed;
       this.timer = setTimeout(() => {
         this.timer = null;
         if (this.state === s && g.pending(s).includes(seat) && this.botControls(seat)) {
-          try { this.playFor(seat, g.bot(s, seat)); } catch (e) { console.error('bot move failed', e); return; }
+          let move;
+          try { move = g.bot(s, seat); } catch (e) { console.error('bot move failed', e); return; }
+          if (move == null) {
+            const now = g.timed ? g.timed(s) : null;
+            if (this.passed.s === s && this.passed.key === (now ? now.id : null)) this.passed.seats.push(seat);
+            return this.tick(); // nothing has changed: the next computer player, if any, is asked
+          }
+          try { this.playFor(seat, move); } catch (e) { console.error('bot move failed', e); return; }
         }
         this.changed();
       }, delay);
@@ -717,6 +732,8 @@
 
     changed() {
       if (this.closed) return;
+      // A player playing as "You": the log reads "You Win", not "You Wins", as it is kept and saved.
+      if (this.state && Array.isArray(this.state.names) && this.state.names.includes('You')) C.youLog(this.state.log);
       this.sync();
       this.watch();
       this.tick();

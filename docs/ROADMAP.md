@@ -264,6 +264,15 @@ Things to do before, and after, putting Dealer's Left on the public internet.
         games. The game list links to each, and all are in the sitemap. The words live in
         `engine/guide.js`, shared by the page and the server; Poker, Hearts, Bridge and 52 Pickup
         were given How to Play for it, which now shows at their tables too.
+      - [x] SEO pass against the owner's checklist (7 December 2026, tested, not yet live): pages
+        for six ways of playing (`/british-hearts`, `/singapore-bridge`, `/solitaire-race`,
+        `/daily-solitaire`, `/pot-limit-omaha`, `/short-deck-poker`), with the app showing their
+        How to Play and starting with their rules; Play With Friends and Set Your Own Rules on every
+        game page; `VideoGame` and breadcrumb structured data; 301s from other spellings of an
+        address; `lastmod` in the sitemap. Invite links were checked to need no sign-up.
+      - [ ] Outreach (the owner's): Pagat's places-to-play lists, Show HN, Curlie, AlternativeTo,
+        r/WebGames, and links to dead Flash and Java card games. Drafts were written, nothing sent.
+      - [ ] Later: IndexNow for Bing; an h1 on the app's game screen; game tiles as links.
       - [ ] After a few weeks, read Search Console for what people search to find the site and
         what it fails on.
 - [x] **Shareable results, 6 December 2026.** Every result has a Share button; a public game has

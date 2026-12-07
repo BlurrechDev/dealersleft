@@ -512,10 +512,10 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0;
+  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0, openBids = 0, openSold = 0, openUnsold = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
-    const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: seed % 3 ? 'auction' : 'swap', betting: seed % 4 < 2 ? 'limit' : 'fixed', limit: [5, 10, 20][seed % 3],
+    const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: ['swap', 'auction', 'bid'][(seed >> 1) % 3], betting: seed % 4 < 2 ? 'limit' : 'fixed', limit: [5, 10, 20][seed % 3],
       hearts: seed % 5 === 1 ? 'held' : undefined, play: seed % 3 === 1 ? 'auto' : undefined, order: seed % 4 === 3 ? 'turns' : undefined }, names(n), C.seeded(seed));
     assert.deepStrictEqual([s.opts.hearts, s.opts.play, s.opts.order], [seed % 5 === 1 ? 'held' : 'rummy', seed % 3 === 1 ? 'auto' : 'manual', seed % 4 === 3 ? 'turns' : 'open'], 'paid in the rummy, played by hand, anyone jumping in, unless set otherwise');
     assert.strictEqual(T.view(s, 0).corners === null, seed % 2 !== 0, 'the corners are only on the table when the setting is on');
@@ -546,7 +546,10 @@ function run(game, s, check) {
         for (let k = 1; k < s.poker.winners.length; k++) assert(from(s.poker.winners[k - 1]) < from(s.poker.winners[k]));
         if (s.poker.winners.length > 1) ties++;
       }
-      if ((s.phase === 'hearts') && s.sale && !s.sale.counted) { s.sale.counted = true; if (s.sale.buyer != null) sold++; else if (s.sale.unsold) unsold++; }
+      if ((s.phase === 'hearts') && s.sale && !s.sale.counted) {
+        s.sale.counted = true;
+        if (s.sale.open) { if (s.sale.buyer != null) openSold++; else if (s.sale.unsold) openUnsold++; } else if (s.sale.buyer != null) sold++; else if (s.sale.unsold) unsold++;
+      }
       // Paid in the rummy: each stake taken in the rummy goes to the player who has played all its cards.
       if (s.phase === 'hearts') assert(s.opts.hearts === 'held' || !s.claims.length, 'nothing is paid before the rummy');
       for (const c of s.claims) {
@@ -562,6 +565,26 @@ function run(game, s, check) {
         assert.strictEqual(s.hands[who].length, held, 'a missed card stays in the hand');
         assert(s.missed && s.missed.seat === who);
         missed++;
+        continue;
+      }
+      if (s.phase === 'bidding') {
+        // Bidding in the open: anyone but the dealer and the high bidder, at any moment, with no turn
+        // clock; each bid opens a fresh window, and the computer may let one go (no move).
+        const pend = T.pending(s);
+        assert(s.opts.spare === 'bid' && s.swapped === false && T.open(s) && s.turn === null);
+        assert(!pend.includes(s.dealer) && !pend.includes(s.sale.bidder) && pend.every((i) => s.chips[i] > s.sale.high));
+        assert.strictEqual(T.view(s, s.dealer).mayBid, null, 'the dealer kept their hand: no bid');
+        for (const i of pend) assert.deepStrictEqual(T.view(s, i).mayBid, { min: s.sale.high + 1, max: s.chips[i] });
+        assert.strictEqual(T.idleMove(s, pend[0] == null ? (s.dealer + 1) % n : pend[0]), null);
+        const bidder = pend.find((i) => { const m = T.bot(s, i); if (!m) return false; s.botBid = m; return true; });
+        if (bidder == null) { T.timeUp(s); continue; }
+        const m = s.botBid, id = T.timed(s).id;
+        delete s.botBid;
+        assert(m.type === 'bid' && Number.isInteger(m.amount) && m.amount > s.sale.high && m.amount <= s.chips[bidder]);
+        assert.strictEqual(T.say(s, bidder, m), `Bid ${m.amount} for the Spare Hand`);
+        T.act(s, bidder, m);
+        assert(T.timed(s).id !== id && s.sale.bidder === bidder, 'a bid opens a fresh window');
+        openBids++;
         continue;
       }
       const seat = T.pending(s)[0];
@@ -627,6 +650,7 @@ function run(game, s, check) {
   }
   assert(stopped > 100 && shared > 0 && manual > 1000 && missed > 100 && rummyPaid > 100 && opened > 500 && chains > 300 && spareWaits > 100, `${manual} cards played by hand, ${missed} missed, ${rummyPaid} stakes paid in the rummy`);
   assert(sales > 30 && sold > 10 && unsold > 0 && limitBets > 30, `spare hand sold ${sold} of ${sales} times (${unsold} unsold), ${limitBets} bets to a limit`);
+  assert(openBids > 20 && openSold > 10 && openUnsold > 10, `open bidding: ${openBids} bids, sold ${openSold} times, ${openUnsold} with no bid`);
 
   // Selling the spare: bids go round from the dealer's left; a pass is final; the buyer pays the dealer.
   {
@@ -663,6 +687,97 @@ function run(game, s, check) {
     T.act(s, d, { type: 'swap', take: true });
     assert.strictEqual(s.phase, 'hearts');
     assert.throws(() => T.act(T.create({ players: 3, deals: 4 }, names(3), C.seeded(22)), 0, { type: 'sell' }), 'not unless the table plays it');
+  }
+  {
+    // A game saved when the dealer could sell the spare (bids in turn) plays on that way; the open
+    // bidding is 'bid'; anything else is a plain swap.
+    assert.deepStrictEqual(['auction', 'bid', 'sell', undefined].map((x) => T.normalise({ spare: x }).spare), ['auction', 'bid', 'swap', 'swap']);
+    const s = T.create({ players: 4, deals: 4, spare: 'auction' }, names(4), C.seeded(21));
+    const back = Object.assign(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), { rng: Math.random });
+    T.act(back, back.dealer, { type: 'sell' });
+    assert.strictEqual(back.phase, 'auction', 'sold in turn, as it was');
+    assert.deepStrictEqual(T.pending(back), [(back.dealer + 1) % 4]);
+    assert.strictEqual(T.timed(back), null, 'with no window');
+  }
+  {
+    // Bidding in the open: the dealer keeps their hand, and the others bid for the spare, unseen,
+    // at any moment and in any order. Each bid opens a fresh fifteen seconds; when they run out the
+    // highest bidder pays the dealer and swaps for the spare.
+    const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(24));
+    const d = s.dealer, at = (k) => (d + k) % 4;
+    assert.strictEqual(T.view(s, d).maySell, false, 'nothing to sell: the dealer keeps or swaps');
+    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/);
+    T.act(s, d, { type: 'swap', take: false });
+    assert.strictEqual(s.phase, 'bidding');
+    assert(T.open(s) && s.turn === null && T.view(s, at(1)).open === false, 'anyone may bid: no turn, so no turn clock');
+    assert.deepStrictEqual(T.pending(s).sort(), [at(1), at(2), at(3)].sort(), 'everyone but the dealer');
+    const w0 = T.timed(s);
+    assert.strictEqual(w0.ms, 15000);
+    assert.deepStrictEqual(T.view(s, at(2)).mayBid, { min: 1, max: s.chips[at(2)] });
+    assert.strictEqual(T.view(s, d).mayBid, null);
+    assert.throws(() => T.act(s, d, { type: 'bid', amount: 2 }), /dealer/);
+    assert.throws(() => T.act(s, at(2), { type: 'pass' }), /Bid/);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 0 }), /Bid more than 0/);
+    T.act(s, at(2), { type: 'bid', amount: 2 });
+    const w1 = T.timed(s);
+    assert(w1.id !== w0.id && w1.ms === 15000, 'a bid opens a fresh window');
+    assert(!T.pending(s).includes(at(2)) && T.view(s, at(2)).mayBid === null, 'the high bidder does not bid against themself');
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /already the highest/);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2 }), /Bid more than 2/);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 9999 }), /that many chips/);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2.5 }), /Bid more/);
+    T.act(s, at(3), { type: 'bid', amount: 4 });
+    T.act(s, at(1), { type: 'bid', amount: 6 });
+    T.act(s, at(3), { type: 'bid', amount: 7 });
+    assert.strictEqual(new Set([w0.id, w1.id, T.timed(s).id]).size, 3);
+    assert.strictEqual(s.log[s.log.length - 1], `${s.names[at(3)]} Bids 7 Chips for the Spare Hand`);
+    assert.deepStrictEqual(T.view(s, at(2)).mayBid, { min: 8, max: s.chips[at(2)] });
+    assert.strictEqual(T.bot(s, d), null, 'the dealer bids nothing'); assert.strictEqual(T.bot(s, at(3)), null, 'nor the high bidder');
+    const spare = s.spare.slice(), old = s.hands[at(3)].slice(), before = s.chips.slice();
+    T.timeUp(s);
+    assert.strictEqual(s.phase, 'hearts', 'time ran out: sold to the highest bid');
+    assert.deepStrictEqual(s.hands[at(3)], spare); assert.deepStrictEqual(s.spare, old);
+    assert.strictEqual(s.chips[at(3)] - before[at(3)], -7); assert.strictEqual(s.chips[d] - before[d], 7, 'the dealer is paid');
+    assert.strictEqual(s.chips[at(1)], before[at(1)], 'an outbid bid costs nothing');
+    assert.strictEqual(s.log[s.log.length - 2], `${s.names[at(3)]} Buys the Spare Hand for 7 Chips, Paid to ${s.names[d]}`);
+    assert.strictEqual(T.view(s, 0).sale.buyer, at(3)); assert.strictEqual(s.swapped, false);
+    assert.strictEqual(T.timed(s), null); assert.deepStrictEqual(T.pending(s), []);
+  }
+  {
+    // Nobody bids in the fifteen seconds: nobody buys it. A swap has no bidding; nor does a keep when
+    // nobody else has a chip to bid.
+    const s = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(25));
+    const hands = JSON.stringify(s.hands), spare = s.spare.slice(), chips = s.chips.slice();
+    T.act(s, s.dealer, { type: 'swap', take: false });
+    T.timeUp(s);
+    assert.strictEqual(s.phase, 'hearts');
+    assert(s.sale.unsold && s.sale.buyer === null);
+    assert.strictEqual(JSON.stringify(s.hands), hands); assert.deepStrictEqual(s.spare, spare); assert.deepStrictEqual(s.chips, chips);
+    assert.strictEqual(s.log[s.log.length - 2], 'Nobody Bid for the Spare Hand: It Stays Face Down');
+    const t = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(26));
+    T.act(t, t.dealer, { type: 'swap', take: true });
+    assert(t.phase === 'hearts' && !t.sale, 'swapped: no bidding');
+    const u = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(27));
+    u.chips = u.chips.map((x, i) => (i === u.dealer ? x : 0));
+    T.act(u, u.dealer, { type: 'swap', take: false });
+    assert.strictEqual(u.phase, 'hearts', 'nobody can bid: play goes on');
+  }
+  {
+    // The computer bids for a spare worth more than its own hand, up to what that difference is
+    // worth to it and never more than it has; sometimes it lets a window go.
+    const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(28));
+    T.act(s, s.dealer, { type: 'swap', take: false });
+    for (const id of ['AH', 'KH', 'QH', 'JH', 'TH']) s.layout[id] = 60;
+    const seat = (s.dealer + 1) % 4;
+    s.hands[seat] = ['2C', '3D', '4S', '6C', '7D', '9S', 'JC', '2D', '5S', '8C', 'TD', '3S', '4C'].slice(0, s.hands[seat].length);
+    const moves = Array.from({ length: 200 }, () => T.bot(s, seat));
+    const bids = moves.filter(Boolean);
+    assert(bids.length > 100 && bids.length < 200, 'bids, mostly: ' + bids.length);
+    assert(bids.every((m) => m.type === 'bid' && m.amount >= 1 && m.amount <= 4), 'a step or a small jump above the high bid');
+    s.sale.high = 50;
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'not past what it is worth');
+    s.sale.high = 2; s.chips[seat] = 2;
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'nor past its chips');
   }
   {
     // Bets to a limit: any amount from 1 to the limit, at most two raises.
@@ -909,7 +1024,7 @@ function run(game, s, check) {
     for (let guard = 0; t2.next; guard++) { assert(guard < 10); T.advance(t2); }
     assert.deepStrictEqual(t2.claims, [], 'two players between them: nobody');
   }
-  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times, ${limitBets} bets to a limit`);
+  console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times in turn and ${openSold} in the open (${openBids} open bids, ${openUnsold} times none), ${limitBets} bets to a limit`);
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.

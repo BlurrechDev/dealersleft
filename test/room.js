@@ -20,7 +20,8 @@ async function drive(room, pids, until, limit = 4000) {
     for (const pid of pids) {
       const seat = room.seatOf(pid);
       if (room.state && seat >= 0 && !['handOver', 'gameOver'].includes(room.state.phase) && !room.state.auto && room.game.pending(room.state).includes(seat)) {
-        room.handle(pid, { type: 'game', action: room.game.bot(room.state, seat) });
+        const move = room.game.bot(room.state, seat);
+        if (move) room.handle(pid, { type: 'game', action: move }); // (no move: letting a timed window run)
       }
     }
     await sleep(2);
@@ -287,6 +288,30 @@ async function main() {
     assert.strictEqual(solo.notices.length, 0);
     clearTimeout(solo.timer);
   }
+  { // playing as "You": the log is kept in the right form ("You Win", not "You Wins")
+    const C = require('../engine/cards.js');
+    for (const [from, to] of [['You Wins the Pot', 'You Win the Pot'], ['Bob Is You\'s Partner', 'Bob Is Your Partner'],
+      ['You Bet 4 and Is All-In', 'You Bet 4 and Are All-In'], ['Nobody Bid: You Keep or Swaps', 'Nobody Bid: You Keep or Swap'],
+      ['You Play the J♥: Takes the Jack of Hearts (4 Chips)', 'You Play the J♥: Take the Jack of Hearts (4 Chips)'],
+      ['You Pass', 'You Pass'], ['You Miss a Go', 'You Miss a Go'], ['You Win 8 With Two Pair, Aces and Eights', 'You Win 8 With Two Pair, Aces and Eights']]) {
+      assert.strictEqual(C.youLine(from), to);
+      assert.strictEqual(C.youLine(to), to, 'a line put right stays right');
+    }
+    const r = new Room({ gameId: 'poker', timeScale: 0.001, speed: 0.001 });
+    r.handle('me', { type: 'join', name: 'You' });
+    r.handle('me', { type: 'addBot' }); r.handle('me', { type: 'addBot' });
+    r.handle('me', { type: 'start' });
+    for (let i = 0; i < 400 && r.state.phase !== 'gameOver'; i++) {
+      const s = r.state;
+      const p = r.game.pending(s);
+      if (p.includes(0)) r.handle('me', { type: 'game', action: r.game.bot(s, 0) });
+      await sleep(5);
+    }
+    const mine = r.state.log.filter((l) => /\bYou\b/.test(l));
+    assert(mine.length, 'the log names You');
+    for (const l of mine) assert.strictEqual(C.youLine(l), l, `kept as written: ${l}`);
+    r.close();
+  }
   { // the default limit follows public or private until the host picks one
     const r = table('hearts', { isPublic: true });
     join(r, 'p1', 'Ann');
@@ -394,6 +419,66 @@ async function main() {
     }
   }
   console.log('room     ok  Tripoley\'s rummy by hand: ten seconds a card; anyone can jump in, with no turn clock to give the holder away');
+  { // Tripoley's open bidding for the spare hand: fifteen seconds, afresh with each bid, timed by the
+    // table, with no turn clock; anyone but the dealer may bid at any moment.
+    const r = table('tripoley', { timeScale: 0.02 }); // fifteen seconds in 300 milliseconds
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob'); join(r, 'p3', 'Cat');
+    r.handle('p1', { type: 'configure', gameId: 'tripoley', options: { players: 3, spare: 'bid' }, turnLimit: 30 });
+    r.handle('p1', { type: 'start' });
+    const s = r.state, d = s.dealer, pid = (i) => ['p1', 'p2', 'p3'][i], a = (d + 1) % 3, b = (d + 2) % 3;
+    r.handle(pid(d), { type: 'game', action: { type: 'swap', take: false } });
+    assert.strictEqual(s.phase, 'bidding');
+    let v = r.viewFor(pid(a));
+    assert(v.windowIn > 200 && v.windowIn <= 300, 'everyone is told how long is left: ' + v.windowIn);
+    assert.deepStrictEqual(v.clock, {}, 'no turn clock: anyone may bid');
+    assert.deepStrictEqual(v.game.mayBid, { min: 1, max: s.chips[a] });
+    assert.throws(() => r.handle(pid(d), { type: 'game', action: { type: 'bid', amount: 3 } }), /not your turn/);
+    await sleep(200);
+    r.handle(pid(b), { type: 'game', action: { type: 'bid', amount: 3 } });
+    v = r.viewFor(pid(d));
+    assert(v.windowIn > 250, 'a bid starts the fifteen seconds again: ' + v.windowIn);
+    assert.strictEqual(v.game.sale.bidder, b);
+    await sleep(200); // past the end of the first window
+    assert.strictEqual(s.phase, 'bidding', 'the old window closes nothing');
+    r.handle(pid(a), { type: 'game', action: { type: 'bid', amount: 5 } });
+    const before = s.chips.slice(), spare = s.spare.slice();
+    await sleep(380);
+    assert(s.phase !== 'bidding' && s.sale.buyer === a, 'time ran out: the highest bid takes it');
+    assert.strictEqual(s.chips[a], before[a] - 5); assert.strictEqual(s.chips[d], before[d] + 5);
+    assert.deepStrictEqual(s.hands[a], spare);
+    assert.strictEqual(r.viewFor(pid(a)).windowIn, null);
+    r.close();
+  }
+  { // With the computer bidding: it is asked once a window, may let it go, and the bidding ends when
+    // the time runs out (or at once, played out by the computer).
+    let bids = 0, asked = 0;
+    const bot = GAMES.tripoley.bot;
+    GAMES.tripoley.bot = (st, i) => { if (st.phase === 'bidding') asked++; return bot(st, i); };
+    const tables = 12;
+    for (let seed = 1; seed <= tables; seed++) {
+      const r = table('tripoley', { timeScale: 0.01, quick: true });
+      join(r, 'p1', 'Ann');
+      r.handle('p1', { type: 'configure', gameId: 'tripoley', options: { players: 4, spare: 'bid' } });
+      r.handle('p1', { type: 'start' });
+      const s = r.state;
+      clearTimeout(r.timer); r.timer = null;
+      s.dealer = (seed % 2) ? 0 : 1; // Ann deals, or bids with the computer
+      for (const id of ['AH', 'KH', 'QH', 'JH', 'TH']) s.layout[id] = 0;
+      s.layout.pot = 60; // the spare worth a bid to a hand without much of a poker hand
+      s.phase = 'swap'; s.turn = s.dealer; s.auto = 0;
+      r.changed();
+      if (s.dealer === 0) r.handle('p1', { type: 'game', action: { type: 'swap', take: false } });
+      else { await sleep(100); if (s.phase === 'swap') r.handle('p1', { type: 'game', action: { type: 'swap', take: false } }); } // (or the computer dealt)
+      const ok = await drive(r, [], () => s.phase !== 'bidding' && s.phase !== 'swap', 3000);
+      assert(ok, 'the bidding ends: ' + s.phase);
+      assert(s.sale === null || s.sale.buyer != null || s.sale.unsold);
+      bids += s.log.filter((x) => / Bids \d+ Chips? for the Spare Hand$/.test(x)).length;
+      r.close();
+    }
+    GAMES.tripoley.bot = bot;
+    assert(bids >= 1 && asked <= (bids + tables) * 3, `the computer bid ${bids} times, asked ${asked} times: once a window each, at most`);
+  }
+  console.log('room     ok  Tripoley\'s open bidding for the spare hand: fifteen seconds afresh with each bid, no turn clock, the computer bidding or letting it go');
 
   // ---------- a host who has wandered off in the lobby ----------
   {

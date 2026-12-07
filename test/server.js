@@ -238,7 +238,7 @@ async function main() {
     assert(tripText.includes("<title>Play Tripoley Online, Free · Dealer's Left</title>"), 'its own title');
     assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
     assert(/<meta name="description" content="Play Tripoley free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
-    assert(/<main id="app"><article class="guide">[\s\S]*<h1>Tripoley<\/h1>[\s\S]*<h2>How to Play<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
+    assert(/<main id="app"><article class="guide">[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
     assert(/src="js\/app\.js\?v=\w+"/.test(tripText), 'and the app, to play');
     assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
@@ -246,6 +246,50 @@ async function main() {
     assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
     assert(html.includes('<ul class="glist"><li><a href="poker">Poker</a>'), 'the game list links to every game\'s page');
     assert(html.includes('"@type": "WebSite", "name": "Dealer\'s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
+    // Structured data on every page parses, and says what is there: the site and its games on the game
+    // list, the game itself (a VideoGame, for how many, free) and where it sits on each game's page.
+    const lds = (text) => Array.from(text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g), (m) => JSON.parse(m[1]));
+    const homeLd = lds(html);
+    assert(homeLd.some((d) => d['@graph'] && d['@graph'].some((x) => x['@type'] === 'WebApplication')), 'the site, as a web application');
+    const gameList = homeLd.find((d) => d['@type'] === 'ItemList');
+    assert(gameList && gameList.itemListElement.some((x) => x.url === 'https://cards.example/52-pickup') && gameList.itemListElement.some((x) => x.url === 'https://cards.example/british-hearts'), 'and its games');
+    const tripLd = lds(tripText);
+    assert.strictEqual(tripLd.length, 1, 'one block of structured data on a game\'s page');
+    const tripGame = tripLd[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    assert(tripGame && tripGame.name === 'Tripoley' && tripGame.url === 'https://cards.example/tripoley' && tripGame.isAccessibleForFree === true);
+    assert.deepStrictEqual([tripGame.numberOfPlayers.minValue, tripGame.numberOfPlayers.maxValue], [3, 7]);
+    assert.deepStrictEqual(tripLd[0]['@graph'].find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => x.item), ['https://cards.example/', 'https://cards.example/tripoley']);
+    // A page for each way of playing a game that people look for by name, with its own words, and a
+    // link to the game whose rules it is played with.
+    const GUIDE = require('../engine/guide.js');
+    assert(GUIDE.VARIANTS.length >= 4);
+    for (const v of GUIDE.VARIANTS) {
+      assert(mapText.includes(`<loc>https://cards.example/${v.path}</loc>`), 'in the sitemap: ' + v.path);
+      assert(html.includes(`<li><a href="${v.path}">`), 'linked from the game list: ' + v.path);
+      const page = await fetch(B + '/' + v.path), text = await page.text(), game = GUIDE.byId(v.id);
+      assert.strictEqual(page.status, 200, v.path);
+      assert(text.includes(`<title>${GUIDE.title(v)} · Dealer's Left</title>`), 'its own title: ' + v.path);
+      assert(text.includes(`rel="canonical" href="https://cards.example/${v.path}"`) && text.includes(`property="og:url" content="https://cards.example/${v.path}"`), 'its own address: ' + v.path);
+      assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>Play ${v.name} Online</h1>`), 'one heading: ' + v.path);
+      assert(text.includes('<meta name="description" content="' + v.about.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'), 'its own description: ' + v.path);
+      assert(text.includes(`<a href="${game.path}">${game.name}</a>`), 'a link to its game: ' + v.path);
+      const g = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      assert(g.name === v.name && g.url === 'https://cards.example/' + v.path && g.numberOfPlayers.maxValue === v.players[1], 'its structured data: ' + v.path);
+      assert(/src="js\/app\.js\?v=\w+"/.test(text), 'and the app, to play: ' + v.path);
+    }
+    // Every page's title and description are its own.
+    const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path)].map((p) => fetch(B + '/' + p).then((r) => r.text())));
+    const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);
+    assert.strictEqual(new Set(titles).size, pages.length, 'titles all different: ' + titles);
+    assert.strictEqual(new Set(descs).size, pages.length, 'descriptions all different');
+    assert(/<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/.test(mapText), 'the sitemap says when the words last changed');
+    // One address for each page: other spellings of it are sent there, for good, keeping any query.
+    for (const [from, to] of [['/Tripoley', '/tripoley'], ['/tripoley/', '/tripoley'], ['/BRITISH-HEARTS/?a=1', '/british-hearts?a=1'], ['/index.html', '/'], ['/index.html?r=abc', '/?r=abc']]) {
+      const r = await fetch(B + from, { redirect: 'manual' });
+      assert.strictEqual(r.status, 301, from);
+      assert.strictEqual(r.headers.get('location'), to, from);
+    }
+    assert.strictEqual((await fetch(B + '/nosuchgame/', { redirect: 'manual' })).status, 404, 'a page that is not there is not there, however it is spelt');
     // A shared result: its own link preview, its words made safe, kept out of search engines.
     const shared = await (await fetch(B + '/?r=abc123def456')).text();
     assert(shared.includes('<meta property="og:title" content="Tom &amp; &quot;Jo&quot; &lt;b&gt; Won at Tripoley">'), 'the preview names the winner, safely');
@@ -264,7 +308,7 @@ async function main() {
     for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
     assert(one.includes(429), 'one visitor is limited: ' + one);
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
-    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, a shared result\'s page, tip link, per-visitor limits behind a proxy');
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page and each way of playing one, structured data, one address per page, a shared result\'s page, tip link, per-visitor limits behind a proxy');
   } finally { child.kill(); }
 
   // A bad TIP_URL is ignored rather than shown.

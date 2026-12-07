@@ -570,7 +570,7 @@ function warmFiles() {
 // (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
 // without asking again: a changed file has a new name, and the page, which is always asked for, says so.
 const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg)"/g;
-// game: the game whose own page this is (/tripoley), or null for the game list.
+// game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), or null for the game list.
 async function pageFor(f, origin, game) {
   const key = origin + '/' + (game ? game.path : '');
   // (Looked at again as often as any file is, and no more: in a rush, almost every request stops here.)
@@ -578,7 +578,7 @@ async function pageFor(f, origin, game) {
   const html = guidePage(await pageHtml(f, origin), origin, game);
   let body = f.pages.get(key);
   if (body && body.html === html) return body;
-  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + 1);
+  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + GUIDE.VARIANTS.length + 1);
   body = pack(Buffer.from(html), keep);
   body.html = html;
   if (keep) f.pages.set(key, body);
@@ -608,40 +608,89 @@ async function pageHtml(f, origin) {
 }
 
 // What a search engine reads without running a script, written into the page where the app will go
-// (the app replaces it as it starts). The game list: a link to each game's page. A game's page
-// (/tripoley): its own title, description and address, and what the game is and how it is played.
+// (the app replaces it as it starts). The game list: a link to each game's page and to each way of
+// playing one. A game's page (/tripoley), or a way of playing one (/british-hearts): its own title,
+// description and address, what it is and how it is played, the rules a host can set, and structured
+// data saying it is a game, for how many, and free.
 const SUITS = { '♠': 'sS', '♥': 'sH', '♦': 'sD', '♣': 'sC' };
 const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span class="${SUITS[x]}">${x}</span>`);
+const item = (x) => `<li><a href="${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`;
+// Structured data as a script element (a data block: nothing runs, so the page's rules allow it).
+const ldBlock = (data) => `<script type="application/ld+json">\n${JSON.stringify(Object.assign({ '@context': 'https://schema.org' }, data)).replace(/</g, '\\u003c')}\n</script>`;
+const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+function gameData(origin, g) {
+  const game = GUIDE.byId(g.id), url = `${origin}/${g.path}`, home = `${origin}/`;
+  const trail = [[home, "Dealer's Left"]].concat(game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
+  return {
+    '@graph': [
+      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      Object.assign({
+        '@type': 'VideoGame', '@id': url + '#game', name: g.name, url, description: g.about,
+        genre: 'Card game', gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any, in a web browser',
+        // Every game can be played against the computer, alone; all but the daily deal with others too.
+        playMode: g.players[1] > 1 ? ['SinglePlayer', 'MultiPlayer'] : 'SinglePlayer',
+        numberOfPlayers: { '@type': 'QuantitativeValue', minValue: g.players[0], maxValue: g.players[1] },
+        isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' },
+        image: `${origin}/og.png`, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
+      }, g.aka ? { alternateName: g.aka } : null),
+      { '@type': 'BreadcrumbList', itemListElement: trail.map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
+    ],
+  };
+}
 function guidePage(html, origin, g) {
-  const others = GUIDE.GAMES.filter((x) => x !== g).map((x) => `<li><a href="${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`).join('');
   if (!g) {
-    return html.replace('<main id="app"></main>', `<main id="app"><article class="guide">
+    const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
+    return html
+      .replace(LD, (all) => `${all}\n${ldBlock(list)}`)
+      .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
 <h1>Dealer's Left</h1>
 <p class="lead">Free Card Games Online, No Sign-Up</p>
 <p>Play against the computer, or host a table and share its link with friends. Choose a game:</p>
-<ul class="glist">${others}</ul>
+<ul class="glist">${GUIDE.GAMES.map(item).join('')}</ul>
+<h2>More Ways to Play</h2>
+<ul class="glist">${GUIDE.VARIANTS.map(item).join('')}</ul>
+<h2>Play With Friends</h2>
+<p>${esc(GUIDE.FRIENDS)}</p>
 </article></main>`);
   }
-  const title = `Play ${g.name} Online, Free`, url = `${origin}/${g.path}`;
+  const game = GUIDE.byId(g.id), variant = game !== g, alone = g.players[1] === 1;
+  const title = GUIDE.title(g), url = `${origin}/${g.path}`;
+  const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
+  const others = GUIDE.GAMES.filter((x) => x !== game);
   return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)} · Dealer's Left</title>`)
-    .replace(/(<meta name="description" content=")[^"]*"/, `$1${esc(g.about)}"`)
-    .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(title)} · Dealer's Left"`)
-    .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(g.about)}"`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>`)
+    .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer's Left"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
     .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`)
     .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
-    .replace('<main id="app"></main>', `<main id="app"><article class="guide">
-<p class="crumb"><a href="./">Dealer's Left</a></p>
-<h1>${esc(g.name)}</h1>
+    .replace(LD, () => ldBlock(gameData(origin, g)))
+    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
+<p class="crumb"><a href="./">Dealer's Left</a>${variant ? ` › <a href="${game.path}">${esc(game.name)}</a>` : ''}</p>
+<h1>Play ${esc(g.name)} Online</h1>
 <p class="lead">${esc(g.blurb)}</p>
 <p>${esc(g.about)}</p>
-<p class="facts">${GUIDE.players(g)} · Against the Computer or With Friends · Free, No Account</p>
-<p class="cta"><a class="btn primary big" href="#/${g.id}/new">Play ${esc(g.name)}</a></p>
-<h2>How to Play</h2>
+<p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
+<p class="cta"><a class="btn primary big" href="#/${g.id}${alone ? '' : '/new'}">Play ${esc(g.name)}</a></p>
+${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}<h2>How to Play ${esc(g.name)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
-<h2>More Card Games</h2>
-<ul class="glist">${others}</ul>
+${alone ? '' : `<h2>Play With Friends</h2>
+<p>${esc(GUIDE.FRIENDS)}</p>
+`}${!alone && game.settings ? `<h2>Set Your Own Rules</h2>
+<p>${suited(game.settings)}</p>
+` : ''}${ways.length ? `<h2>More Ways to Play ${esc(game.name)}</h2>
+<ul class="glist">${ways.map(item).join('')}</ul>
+` : ''}<h2>More Card Games</h2>
+<ul class="glist">${others.map(item).join('')}</ul>
 </article></main>`);
+}
+
+// The day the pages' words last changed: the page itself, or engine/guide.js, where the words are.
+// (A deployment rewrites only the files that changed, so their dates are when they were changed.)
+function wordsChanged() {
+  let at = 0;
+  for (const name of ['index.html', 'engine/guide.js']) { try { at = Math.max(at, fs.statSync(path.join(ROOT, name)).mtimeMs); } catch (e) { /* not there */ } }
+  return new Date(at || Date.now()).toISOString().slice(0, 10);
 }
 
 // A shared result (/?r=id): the same page, with the link preview saying who won and with what, and
@@ -708,16 +757,24 @@ const server = http.createServer((req, res) => {
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
   if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too many requests'); }
-  // A game's own page (/tripoley) is the page itself, with that game's words written in.
+  // Each page has one address. /Tripoley, /tripoley/ and /index.html are sent on to /tripoley and /,
+  // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const p = url.pathname, word = /^\/([A-Za-z0-9-]+)\/?$/.exec(p);
+    const to = p === '/index.html' ? '/' : word && GUIDE.byPath(word[1].toLowerCase()) ? '/' + word[1].toLowerCase() : null;
+    if (to && to !== p) { res.writeHead(301, Object.assign({ Location: to + url.search, 'Cache-Control': 'public, max-age=86400' }, plain)); return res.end(); }
+  }
+  // A game's own page (/tripoley), or a way of playing one (/british-hearts), is the page itself, with its words written in.
   const game = /^\/[a-z0-9-]+$/.test(url.pathname) ? GUIDE.byPath(url.pathname.slice(1)) : null;
   const rel = url.pathname === '/' || game ? '/index.html' : url.pathname;
-  // For search engines: where the site's pages are (the game list and each game's own page).
+  // For search engines: where the site's pages are (the game list, each game's own page and each way of
+  // playing one), and when their words last changed.
   if ((rel === '/sitemap.xml' || rel === '/robots.txt') && (req.method === 'GET' || req.method === 'HEAD')) {
     const origin = originOf(req);
     return fileFor('/robots.txt').then((f) => {
       const text = rel === '/robots.txt'
         ? (f ? f.body.raw.toString() : 'User-agent: *\nDisallow: /api/\n').trimEnd() + (origin ? `\n\nSitemap: ${origin}/sitemap.xml\n` : '\n')
-        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><changefreq>weekly</changefreq></url>\n`).join('')}</urlset>\n`;
+        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path)].map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${wordsChanged()}</lastmod></url>\n`).join('')}</urlset>\n`;
       res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
       res.end(req.method === 'HEAD' ? undefined : text);
     }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });

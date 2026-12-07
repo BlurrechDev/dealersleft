@@ -268,7 +268,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 
 /* ---------- table ---------- */
 
-.table { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; }
+.table { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; 
+  touch-action: manipulation; } /* two quick taps (the Solitaire stock, say) are two moves, never a zoom; pinching still zooms */
 .felt {
   position: relative; flex: 1; min-height: 0; overflow: hidden;
   background: radial-gradient(ellipse at 50% 42%, #1c6e55 0%, var(--felt) 45%, var(--felt-deep) 100%);
@@ -593,6 +594,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .raise input { flex: 1; min-width: 0; height: 34px; accent-color: var(--gold); }
 .presets { display: flex; gap: 4px; }
 .presets .btn { padding: 4px 8px; }
+/* With +1 to +50 as well, the slider takes the whole width and the buttons share the row under it. */
+.raise.stepped { flex-wrap: wrap; gap: 6px; }
+.raise.stepped input { flex-basis: 100%; }
+.raise.stepped .presets { flex: 1 1 100%; }
+.raise.stepped .presets .btn { flex: 1; padding: 4px 0; min-width: 0; }
 
 .hand { display: flex; justify-content: center; padding: 12px 10px calc(8px + env(safe-area-inset-bottom)); min-height: calc(var(--cw) * 1.4 + 20px); }
 .hand .card { transition: transform .12s ease-out, filter .12s; }
@@ -995,6 +1001,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sol .card.enter { animation: solin .18s ease-out both; }
 /* Dragging: the cards in the hand follow the pointer, and where they came from waits for them. */
 .sol [data-from] { touch-action: none; -webkit-touch-callout: none; }
+.sol .spot { -webkit-user-select: none; user-select: none; } /* nor does tapping the stock fast pick out its count */
 .scol .card.lifted { visibility: hidden; }
 .spot .card.lifted { opacity: .25; }
 .sol.sdrag { position: fixed; inset: auto; z-index: 1000; display: block; overflow: visible; padding: 0; pointer-events: none; will-change: transform; }
