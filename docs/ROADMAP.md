@@ -223,6 +223,15 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       So far it has only been driven in a desktop browser emulating a phone (375 wide, touch
       pointer, Android user agent), where the layout, the touch grabs and the animations all work.
       No real device and no iOS Safari yet: the iOS Simulator needs a full Xcode install.
+- [x] **Tripoley: corners bet all at once and in any amount, any next suit, and the last player passed for, 7 December 2026** (asked
+      for by the owner; tested, not yet live). Rummy Next Suit: Any Suit (the default; the suit just
+      played may start the next run) or A Different Suit. Corner Bets: Any Amount (the default) or One Chip.
+      The Corner Aces are bet by everyone at once, each on
+      the table's turn clock, the cards dealt when all have answered (a game saved mid-round in turn
+      carries on). In the rummy, whoever played the last card and lacks the next is passed for.
+- [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; tried in the browser,
+      not yet live). A button above your cards in Poker and Tripoley's poker opens the hands in
+      order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
       for by the owner; tested, not yet live). Hearts and Bridge offer Claim on your lead only when
       your cards must take every trick left, from what you can see; the tricks are given at once and

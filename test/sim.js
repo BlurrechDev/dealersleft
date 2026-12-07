@@ -616,11 +616,12 @@ function run(game, s, check) {
   // The best five cards of a long hand, whichever five they are.
   assert.strictEqual(T.bestFive(['2C', '9D', 'AS', 'KS', 'QS', 'JS', 'TS', '3H', '3D', '3C', '3S']).sc[0], 8);
   assert.strictEqual(T.bestFive(['2C', '2D', '2H', '9S', '9D', 'KC', '7H', '4S', '5D', 'JC']).sc[0], 6);
-  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0, noLimitBets = 0, noLimitAllIn = 0, anyLeads = 0, passes = 0, passedOut = 0, playedStops = 0, openBids = 0, openSold = 0, openUnsold = 0;
+  let manual = 0, missed = 0, opened = 0, chains = 0, spareWaits = 0, rummyPaid = 0, deals = 0, stopped = 0, shared = 0, blockedDeals = 0, ties = 0, cornerBets = 0, cornerWins = 0, cornerStays = 0, sales = 0, sold = 0, unsold = 0, limitBets = 0, noLimitBets = 0, noLimitAllIn = 0, anyLeads = 0, passes = 0, passedOut = 0, autoPassed = 0, sameSuitLeads = 0, playedStops = 0, openBids = 0, openSold = 0, openUnsold = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const n = 3 + (seed % 5), start = n * 200;
     const s = T.create({ players: n, deals: 4, corners: seed % 2 === 0, spare: ['swap', 'auction', 'bid'][(seed >> 1) % 3], betting: ['limit', 'fixed', 'nolimit'][(seed >> 2) % 3], limit: [5, 10, 20][seed % 3],
-      hearts: seed % 5 === 1 ? 'held' : undefined, play: seed % 3 === 1 ? 'auto' : undefined, order: seed % 4 === 3 ? 'turns' : undefined, lead: seed % 7 < 3 ? 'any' : undefined }, names(n), C.seeded(seed));
+      hearts: seed % 5 === 1 ? 'held' : undefined, play: seed % 3 === 1 ? 'auto' : undefined, order: seed % 4 === 3 ? 'turns' : undefined, lead: seed % 7 < 3 ? 'any' : undefined, newSuit: seed % 11 < 4 ? 'other' : undefined }, names(n), C.seeded(seed));
+    assert.strictEqual(s.opts.newSuit, seed % 11 < 4 ? 'other' : 'any', 'any suit may start the next run, unless set otherwise');
     assert.deepStrictEqual([s.opts.hearts, s.opts.play, s.opts.order], [seed % 5 === 1 ? 'held' : 'rummy', seed % 3 === 1 ? 'auto' : 'manual', seed % 4 === 3 ? 'turns' : 'open'], 'paid in the rummy, played by hand, anyone jumping in, unless set otherwise');
     assert.strictEqual(T.view(s, 0).corners === null, seed % 2 !== 0, 'the corners are only on the table when the setting is on');
     for (let guard = 0; s.phase !== 'gameOver'; guard++) {
@@ -631,7 +632,7 @@ function run(game, s, check) {
       assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, s.phase === 'corner' ? 0 : 52, 'nor any card');
       if (s.phase === 'corner') assert(s.opts.corners && T.view(s, T.pending(s)[0]).hand.length === 0, 'a corner bet is blind');
       // What a deal won or lost a player is reckoned from their chips before the ante.
-      if (s.phase === 'corner' || (s.phase === 'swap' && !s.opts.corners)) s.chips.forEach((x, i) => assert([9, 10].includes(T.view(s, 0).dealFrom[i] - x), 'the deal starts from the chips before the ante'));
+      if (s.phase === 'corner' || (s.phase === 'swap' && !s.opts.corners)) s.chips.forEach((x, i) => assert.strictEqual(T.view(s, 0).dealFrom[i] - x - (s.corner && s.corner.amounts ? s.corner.amounts[i] : 0), 9, 'the deal starts from the chips before the ante (and any corner bet)'));
       // The corners wait for the rummy: nothing is settled while the Aces are still in the hands.
       if (s.corner && s.corner.won && s.phase !== 'rummy' && !s.result) assert.deepStrictEqual(s.corner.won, {}, 'no corner is settled before the rummy');
       // A corner is taken only by a bettor on it who has played its Ace; at the end of the deal every corner bet on is settled.
@@ -703,6 +704,8 @@ function run(game, s, check) {
         // its holder plays it. When everyone has passed it is missed at once.
         const pend = T.pending(s), others = pend.filter((i) => i !== s.turn);
         assert.deepStrictEqual(pend, s.names.map((_, i) => i).filter((i) => !s.passes.includes(i)), 'all who have not passed may answer');
+        assert(s.leader === s.turn || s.passes.includes(s.leader), 'whoever played last, without the next card, has passed already');
+        if (s.leader !== s.turn) { assert(T.view(s, s.leader).passed && !T.view(s, s.leader).mayPass); autoPassed++; }
         for (const i of others) { assert(T.view(s, i).mayPass && !T.view(s, i).passed); assert.deepStrictEqual(T.bot(s, i), { type: 'pass' }, 'the computer passes on a card it lacks'); }
         if (s.turn != null) assert(!T.view(s, s.turn).mayPass, 'its holder plays it');
         if (s.turn == null && (spareWaits + passedOut) % 2) {
@@ -750,10 +753,13 @@ function run(game, s, check) {
         assert(v.leads.length >= 1 && other.leads === null);
         if (v.leading) {
           // Each lead is the lowest card held in its suit (or, where the table allows it, any card of
-          // it), and after the first run any suit but the one just played.
-          if (s.opts.lead === 'any') { assert.deepStrictEqual(v.leads.slice().sort(), s.hands[seat].filter((x) => x[1] !== s.lastSuit).sort()); anyLeads++; }
+          // it), and after the first run any suit, or where the table says, any but the one just played.
+          const barred = s.opts.newSuit === 'other' ? s.lastSuit : null;
+          assert.strictEqual(v.notSuit, barred);
+          if (s.opts.lead === 'any') { assert.deepStrictEqual(v.leads.slice().sort(), s.hands[seat].filter((x) => x[1] !== barred).sort()); anyLeads++; }
           else for (const c of v.leads) assert(!s.hands[seat].some((x) => x[1] === c[1] && C.rv(x) < C.rv(c)));
-          if (s.lastSuit) for (const c of v.leads) assert.notStrictEqual(c[1], s.lastSuit);
+          if (barred) for (const c of v.leads) assert.notStrictEqual(c[1], barred);
+          else if (s.lastSuit && v.leads.some((c) => c[1] === s.lastSuit)) sameSuitLeads++;
         } else {
           // Played by hand: the card that comes next in the sequence, and only that card.
           const top = s.pile[s.pile.length - 1].card;
@@ -803,6 +809,8 @@ function run(game, s, check) {
   assert(stopped > 100 && shared > 0 && manual > 1000 && missed > 100 && rummyPaid > 100 && opened > 500 && chains > 300 && spareWaits > 100, `${manual} cards played by hand, ${missed} missed, ${rummyPaid} stakes paid in the rummy`);
   assert(sales > 30 && sold > 10 && unsold > 0 && limitBets > 30 && noLimitBets > 30, `spare hand sold ${sold} of ${sales} times (${unsold} unsold), ${limitBets} bets to a limit, ${noLimitBets} with no limit`);
   assert(anyLeads > 50, `${anyLeads} leads where any card may lead`);
+  assert(autoPassed > 50, `whoever played last was passed for ${autoPassed} times`);
+  assert(sameSuitLeads > 20, `the suit just played could start the next run ${sameSuitLeads} times`);
   assert(passes > 50 && passedOut > 50 && playedStops > 50, `${passes} passes on a card wanted, ${passedOut} cards in the spare passed on by everyone, ${playedStops} runs stopped by a card already played`);
   assert(openBids > 20 && openSold > 10 && openUnsold > 10, `open bidding: ${openBids} bids, sold ${openSold} times, ${openUnsold} with no bid`);
 
@@ -955,7 +963,7 @@ function run(game, s, check) {
   // out and each player puts a chip in the Kitty for every card they hold.
   {
     const rig = () => {
-      const s = T.create({ players: 3, deals: 4 }, names(3), C.seeded(5));
+      const s = T.create({ players: 3, deals: 4, newSuit: 'other' }, names(3), C.seeded(5));
       for (let guard = 0; s.phase !== 'rummy'; guard++) {
         assert(guard < 500);
         const seat = T.pending(s)[0];
@@ -977,29 +985,45 @@ function run(game, s, check) {
     assert.strictEqual(s.layout.kitty, kitty + 5, 'a chip in the Kitty for each card left');
     assert.deepStrictEqual(s.chips, [chips[0] - 2, chips[1] - 1, chips[2] - 2]);
     assert(T.view(s, 0).result.blocked);
+    // Any Suit, the default: whoever played last may start the suit just played again.
+    const t = rig(); t.opts.newSuit = 'any';
+    t.hands = [['2S'], ['3H', '4S'], ['9S']];
+    T.advance(t);
+    assert(t.phase === 'rummy' && t.next && t.next.seat === 0 && t.next.card === '2S', 'any suit: the suit just played may start the next run');
+    // A game saved before the setting keeps to a different suit.
+    const u = rig(); delete u.opts.newSuit;
+    u.hands = [['2S'], ['3H', '4S'], ['9S']];
+    T.advance(u);
+    assert(u.next && u.next.seat === 1, 'saved before the setting: a different suit');
   }
   assert(cornerBets > 40 && cornerWins > 5 && cornerStays > 5, `corner bets ${cornerBets}, won ${cornerWins}, left ${cornerStays}`);
 
-  // The corner Aces: bet blind before the deal, each player in turn from the dealer's left round to
-  // the dealer, a chip on any one corner or none; a bettor who plays that Ace in the rummy takes the corner.
+  // The corner Aces: bet blind before the deal, everyone at once, a chip on any one corner or none;
+  // a bettor who plays that Ace in the rummy takes the corner.
   {
     const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
     const d = s.dealer, at = (k) => (d + k) % 4;
-    assert.strictEqual(s.phase, 'corner'); assert.deepStrictEqual(T.pending(s), [at(1)], 'the dealer\'s left is asked first');
+    assert.strictEqual(s.phase, 'corner'); assert.deepStrictEqual(T.pending(s), [0, 1, 2, 3], 'everyone is asked at once');
+    assert([0, 1, 2, 3].every((i) => T.view(s, i).mayCorner) && !T.view(s, -1).mayCorner);
     assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'corner', suit: null }, 'a quiet player makes no bet');
-    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'S' }), 'in turn only');
     assert.throws(() => T.act(s, at(1), { type: 'swap', take: false }), 'nothing else can be done yet');
     assert.throws(() => T.act(s, at(1), { type: 'corner', suit: 'X' }));
+    assert.deepStrictEqual(T.pending(s), [0, 1, 2, 3], 'a corner that is not one is no answer');
     assert.strictEqual(T.view(s, at(1)).hand.length, 0, 'blind: no cards yet');
     s.corners.S = 3; s.chips[0] -= 3; // chips left on the corner by earlier deals
     const before = s.chips.slice();
     assert.strictEqual(T.say(s, at(1), { type: 'corner', suit: 'S' }), 'Put a Chip on the A♠ Corner');
-    T.act(s, at(1), { type: 'corner', suit: 'S' });
+    T.act(s, d, { type: 'corner', suit: 'S' }); // the dealer first: no order
+    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'D' }), /answered already/);
+    assert(!T.view(s, d).mayCorner && T.view(s, at(1)).mayCorner);
     T.act(s, at(2), { type: 'corner', suit: 'D' });
     T.act(s, at(3), { type: 'corner', suit: null });
-    assert.strictEqual(s.phase, 'corner', 'the dealer is asked too, last');
-    assert.deepStrictEqual(T.pending(s), [d]);
-    T.act(s, d, { type: 'corner', suit: 'S' });
+    assert.strictEqual(s.phase, 'corner', 'no card until everyone has answered');
+    assert.deepStrictEqual(T.pending(s), [at(1)]);
+    // Saved and loaded again (as the server does after a restart), the answers so far hold.
+    const again = JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null })));
+    assert.deepStrictEqual(T.pending(again), [at(1)]);
+    T.act(s, at(1), { type: 'corner', suit: 'S' });
     assert.strictEqual(s.phase, 'swap');
     assert.strictEqual(s.corners.S, 5); assert.strictEqual(s.corners.D, 1);
     assert.strictEqual(s.chips[at(1)], before[at(1)] - 1); assert.strictEqual(s.chips[at(3)], before[at(3)]);
@@ -1026,6 +1050,52 @@ function run(game, s, check) {
     assert.strictEqual(s.chips[at(2)] - mid[at(2)], 1);
     assert(s.log.includes(`${s.names[at(2)]} Plays the A♦: Takes the Corner (1 Chip)`));
     assert.strictEqual(T.view(s, at(3)).corner.bets[at(1)], 'S');
+  }
+  {
+    // Corner Bets: Any Amount, the default, up to all a player has; One Chip, one each; a game saved
+    // before the setting bets one chip.
+    const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
+    assert.strictEqual(s.opts.cornerBet, 'any');
+    assert.strictEqual(T.normalise({ corners: true, cornerBet: 'one' }).cornerBet, 'one');
+    const a = 0, b = 1, c = 2, d = 3, start = s.chips.slice();
+    assert.deepStrictEqual(T.view(s, a).mayCorner, { min: 1, max: s.chips[a] });
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: s.chips[a] + 1 }), /Bet 1 to/);
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 0 }), /Bet 1 to/);
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 2.5 }), /Bet 1 to/);
+    assert.deepStrictEqual(T.pending(s), [0, 1, 2, 3], 'a bet refused is no answer');
+    assert.strictEqual(T.say(s, a, { type: 'corner', suit: 'H', amount: 7 }), 'Put 7 Chips on the A♥ Corner');
+    T.act(s, a, { type: 'corner', suit: 'H', amount: 7 });
+    T.act(s, b, { type: 'corner', suit: 'H', amount: s.chips[b] }); // all in on a corner
+    T.act(s, c, { type: 'corner', suit: 'C' }); // no amount: one chip
+    T.act(s, d, { type: 'corner', suit: null });
+    assert.strictEqual(s.corners.H, 7 + start[b]); assert.strictEqual(s.corners.C, 1);
+    assert.deepStrictEqual([s.chips[a], s.chips[b], s.chips[c], s.chips[d]], [start[a] - 7, 0, start[c] - 1, start[d]]);
+    assert.deepStrictEqual(s.corner.amounts, [7, start[b], 1, 0]);
+    assert(s.log.includes(`${s.names[a]} Puts 7 Chips on the A♥ Corner`) && s.log.includes(`${s.names[c]} Puts a Chip on the A♣ Corner`));
+    for (const opts of [{ cornerBet: 'one' }, null]) {
+      const t = T.create(Object.assign({ players: 4, deals: 4, corners: true }, opts), names(4), C.seeded(9));
+      if (!opts) delete t.opts.cornerBet; // saved before the setting
+      assert.deepStrictEqual(T.view(t, 0).mayCorner, { min: 1, max: 1 });
+      assert.throws(() => T.act(t, 0, { type: 'corner', suit: 'S', amount: 2 }), /one chip/);
+      T.act(t, 0, { type: 'corner', suit: 'S', amount: 1 });
+      assert.strictEqual(t.corners.S, 1);
+      for (let k = 0; k < 20; k++) { const m = T.bot(t, 1); assert(!m.suit || m.amount === 1, 'the computer bets one chip too'); }
+    }
+    let many = 0;
+    const u = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
+    for (let k = 0; k < 200; k++) { const m = T.bot(u, 0); if (m.suit) { assert(m.amount >= 1 && m.amount <= u.chips[0]); if (m.amount > 1) many++; } }
+    assert(many > 10, 'at any amount the computer sometimes bets more than a chip');
+  }
+  {
+    // A game saved while the corners were bet on in turn (before 7 Dec 2026): those before the
+    // player whose turn it was have answered, and the rest are asked together.
+    const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
+    const d = s.dealer, at = (k) => (d + k) % 4;
+    delete s.corner.answered; s.corner.bets = [null, null, null, null]; s.turn = at(2);
+    assert.deepStrictEqual(T.pending(s), [at(2), at(3), d].sort());
+    assert.strictEqual(s.turn, null);
+    T.act(s, at(2), { type: 'corner', suit: null }); T.act(s, d, { type: 'corner', suit: null }); T.act(s, at(3), { type: 'corner', suit: 'H' });
+    assert.strictEqual(s.phase, 'swap');
   }
   for (const where of ['dealer', 'bettor', 'spare']) {
     const s = T.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(11));
@@ -1102,6 +1172,7 @@ function run(game, s, check) {
     s.hands[p(2)] = ['AH', '9S', '4D'];
     s.spare = ['TH'];
     s.lastSuit = null; s.next = null; s.stopped = false; s.claims = [];
+    s.opts.newSuit = 'other'; // (a different suit: so the lead below has one choice)
     s.turn = p(1); s.next = null; s.playNo = 99;
     assert.deepStrictEqual(T.timed(s), { id: 99, ms: 10000 }, 'a lead by hand is timed too');
     assert.strictEqual(T.say(s, p(1), { type: 'lead', card: 'JH' }), 'Led J♥');

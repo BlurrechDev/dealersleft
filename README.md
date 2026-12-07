@@ -182,6 +182,10 @@ Also adjustable: antes, starting chips, blinds, and whether the blinds double ev
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
 money only.
 
+**Poker Hands, Best to Worst.** A button just above your cards, in every poker game and in
+Tripoley before the rummy, opens the ten hands in order, each with an example, and marks the one you
+hold now. At a Short-Deck table the list puts the flush above the full house.
+
 ### Hearts
 
 | Rule | American | British (Black Maria) |
@@ -296,21 +300,27 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: the 7♥,
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
   a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
-  it was there. Anyone who does not hold the card may say so with **Pass**; once every player has
+  it was there. Anyone who does not hold the card may say so with **Pass** (whoever played the card before it,
+  not holding the next, is passed for at once: they know they cannot play it); once every player has
   passed (the computer players pass at once when they cannot play it), the run stops without
   waiting for the clock, as a miss. A run that reaches a card already played stops there, and the
   table says so ("Stopped: the 9♣ Has Already Been Played");
   In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only
-  a lead with a choice waits. The last to play starts again in any suit but the one just played (its lowest
-  card, unless any card may lead); with none, the lead passes to the left. First out takes the Kitty, and a chip from each
-  player for every card they still hold. If nobody can start another suit, nobody goes out: each
+  a lead with a choice waits. The last to play starts again (its lowest
+  card, unless any card may lead) in any suit: with **Rummy Next Suit** at Any Suit, the default for
+  a new game, the one just played included; at A Different Suit, any but that one, and with none the
+  lead passes to the left. A game saved before the setting keeps to a different suit. First out takes the Kitty, and a chip from each
+  player for every card they still hold. If nobody can start another suit (only at A Different Suit), nobody goes out: each
   player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
   winners: the one nearest the dealer's left starts.
 - **The end.** After the last deal whatever is left on the layout is shared out evenly (a house
   simplification: at a real table it is often played off with a final poker hand). Most chips wins.
 - **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
-  Before the cards are dealt each player in turn, from the dealer's left round to the dealer, may
-  put one chip on any one corner: a blind side bet. A bettor who plays that Ace in the rummy takes
+  Before the cards are dealt everyone at once, each on the table's usual turn clock, may put chips on
+  any one corner, or none: a blind side bet. **Corner Bets** sets how many: Any Amount (the default
+  for a new game: from one chip up to all a player has, chosen with the same slider as every bet)
+  or One Chip. A game saved before the setting bets one chip. Bets show on the corners as they are made, and
+  the cards are dealt when the last player has answered. A bettor who plays that Ace in the rummy takes
   everything on its corner, chips from earlier deals included; if the Ace is played by someone who
   did not bet on it, or stays in a hand or the spare hand, the chips stay for a later deal. The
   corners stay lit all through the deal, with a tag at each bettor's seat. Whatever is left on the

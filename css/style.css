@@ -51,6 +51,7 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
 .btn.primary .ctext { color: inherit; }
 .btn.danger { background: rgba(217, 83, 79, .2); border-color: rgba(217, 83, 79, .7); }
 .btn.big { min-height: 50px; font-size: 16px; }
+.btn.passbtn { font-weight: 700; box-shadow: 0 0 0 3px rgba(212, 175, 55, .28), 0 4px 16px rgba(0, 0, 0, .35); }
 .btn.small { min-height: 34px; padding: 4px 12px; font-size: 13px; }
 .icon {
   width: 40px; height: 40px; flex: none; border: 0; border-radius: 10px; background: none;
@@ -462,6 +463,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tcorner.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(228, 184, 92, .5); }
 .tcorner.on b, .tcorner.paid b { color: var(--gold); }
 .tcorner.pick { cursor: pointer; border-color: var(--gold); animation: sglow 1.4s ease-in-out infinite; }
+.tcorner.pick.sel { animation: none; background: var(--gold); color: #1d1608; }
+.tcorner.pick.sel .tl, .tcorner.pick.sel b { color: inherit; }
 .tcorner small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); z-index: 2; margin-top: 2px; white-space: nowrap; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #10261d; background: var(--gold); }
 .tshow { position: absolute; left: 50%; top: 69%; transform: translate(-50%, -50%); z-index: 4; display: flex; flex-direction: column; gap: 5px; width: min(360px, 84%); }
 .tshow .ts { display: grid; grid-template-columns: minmax(48px, 1fr) auto minmax(0, 1.5fr); align-items: center; gap: 8px; padding: 4px 8px; border-radius: 10px; background: rgba(5, 22, 16, .6); border: 1px solid var(--line); font-size: 12px; line-height: 1.2; }
@@ -705,6 +708,25 @@ a.tip { color: var(--gold); font-weight: 600; }
 .modal p.quote { color: inherit; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .modal ul.missed { list-style: none; margin: 0 0 14px; padding: 8px 12px; max-height: 40vh; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); }
 .modal ul.missed li { padding: 3px 0; overflow-wrap: anywhere; }
+/* Poker hands, best to worst: opened from the button above a poker hand */
+.handkey .ranksbtn { min-height: 28px; padding: 2px 12px; font-size: 12.5px; }
+.modal .box.ranks { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
+.rankings { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; }
+.rankings li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 4px 10px; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; }
+.rankings li.yours { border-color: var(--gold); background: rgba(212, 175, 55, .1); }
+.rankings .rnum { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.rankings .rtext { display: flex; flex-direction: column; min-width: 0; }
+.rankings .rtext b i { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 7px; padding: 0 6px; border-radius: 8px; background: var(--gold); color: #1d1608; white-space: nowrap; }
+.rankings .rtext small { color: var(--muted); font-size: 12.5px; }
+.rankings .rcards { display: flex; }
+.rankings .card.mini { --w: 40px; }
+.rankings .card + .card { margin-left: -14px; }
+@media (max-width: 520px) {
+  .rankings li { gap: 2px 8px; padding: 5px 6px; grid-template-columns: 16px 1fr auto; }
+  .rankings .rtext small { font-size: 11.5px; line-height: 1.3; }
+  .rankings .card.mini { --w: 30px; }
+  .rankings .card + .card { margin-left: -14px; }
+}
 .modal ul.missed li.mh { margin-top: 6px; color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
 .modal ul.missed li.mh:first-child { margin-top: 0; }
 .modal ul.missed .rs { color: var(--red); }

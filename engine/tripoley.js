@@ -5,8 +5,8 @@
 //      chip for every card the others still hold.
 // Every deal each player puts one chip on each of the nine stakes. A stake nobody wins stays on
 // the layout and grows. One spare hand is dealt that nobody plays, so sequences get stopped.
-// Corner Aces (a setting): before the cards are dealt each player in turn, from the dealer's left
-// round to the dealer, may put a chip on one of four corners, one for each Ace. A bettor who plays
+// Corner Aces (a setting): before the cards are dealt everyone at once, each on their own turn
+// clock, may put chips (any number, or one where the table says) on one of four corners, one for each Ace. A bettor who plays
 // that Ace in the rummy takes everything on its corner; an Ace left in a hand or in the spare, or
 // played by someone who did not bet on it, leaves the chips there for a later deal. (A game saved
 // before 7 Dec 2026 with the corners already paid to whoever was dealt the Ace plays on as it was.)
@@ -41,7 +41,7 @@
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest' };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any' };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
   const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
@@ -66,7 +66,9 @@
     o.chips = [100, 200, 500].includes(o.chips) ? o.chips : defaults.chips;
     o.bet = [1, 2, 5].includes(o.bet) ? o.bet : defaults.bet;
     o.corners = o.corners === true;
+    o.cornerBet = o.cornerBet === 'one' ? 'one' : 'any';
     o.lead = o.lead === 'any' ? 'any' : 'lowest';
+    o.newSuit = o.newSuit === 'other' ? 'other' : 'any';
     o.spare = ['bid', 'auction'].includes(o.spare) ? o.spare : 'swap';
     o.betting = ['nolimit', 'fixed', 'limit'].includes(o.betting) ? o.betting : defaults.betting;
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
@@ -126,12 +128,14 @@
     s.result = null; s.corner = null;
     log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals, Everyone Puts ${chipsText(STAKES.length)} on the Layout`);
     if (s.opts.corners) {
-      // The corners are bet on blind, so no card is dealt until everyone has answered.
+      // The corners are bet on blind, so no card is dealt until everyone has answered. Everyone
+      // answers at once, each on their own turn clock.
       if (!s.corners) s.corners = { S: 0, H: 0, D: 0, C: 0 };
-      // bets: the corner each player chose this deal (null: none, undefined: not yet asked).
+      // bets: the corner each player chose this deal (null: none); answered: who has said so far.
       // won: for each corner bet on this deal, who took it (null: nobody who bet holds the Ace).
-      s.corner = { bets: s.names.map(() => undefined), won: {} };
-      s.phase = 'corner'; s.turn = (s.dealer + 1) % s.n; s.auto = 0;
+      // amounts: the chips each put on their corner (one each, unless the table bets any amount).
+      s.corner = { bets: s.names.map(() => null), amounts: s.names.map(() => 0), answered: s.names.map(() => false), won: {} };
+      s.phase = 'corner'; s.turn = null; s.auto = 0;
       return;
     }
     dealCards(s);
@@ -154,23 +158,44 @@
 
   const cornerTotal = (s) => (s.corners ? C.SUITS.reduce((t, su) => t + (s.corners[su] || 0), 0) : 0);
 
-  // Each player in turn, from the dealer's left round to the dealer, puts a chip on one corner of
-  // their choice or leaves them alone. The cards are dealt once the dealer has answered.
+  // Everyone at once puts a chip on one corner of their choice or leaves them alone. The cards are
+  // dealt once the last has answered.
+  // (A game saved while the corners were bet on in turn, before 7 Dec 2026: those before the one
+  // whose turn it was have answered.)
+  function cornerAnswered(s) {
+    const c = s.corner;
+    if (!c.bets) Object.assign(c, { bets: s.names.map(() => null), won: {} });
+    if (!c.answered) {
+      const first = (s.dealer + 1) % s.n, upTo = s.turn == null ? 0 : (s.turn - first + s.n) % s.n;
+      c.answered = s.names.map((_, i) => (i - first + s.n) % s.n < upTo);
+      s.turn = null;
+    }
+    return c.answered;
+  }
+  // Corner Bets: Any Amount (the default for a new game) lets each put any whole number of chips,
+  // up to all they have, on their corner; One Chip is one each. (A game saved before 7 Dec 2026,
+  // with no such setting, bets one chip.)
+  const cornerAny = (s) => s.opts.cornerBet === 'any';
+  const cornerMax = (s, seat) => (cornerAny(s) ? Math.max(1, s.chips[seat]) : 1);
   function cornerMove(s, seat, a) {
-    const c = s.corner, name = s.names[seat];
-    if (s.turn !== seat) throw new Error('It is not your turn');
-    if (!c.bets) Object.assign(c, { bets: s.names.map(() => undefined), won: {} });
+    const c = s.corner, name = s.names[seat], answered = cornerAnswered(s);
+    if (answered[seat]) throw new Error('You have answered already');
+    if (a.suit != null && !C.SUITS.includes(a.suit)) throw new Error('Choose one of the four corners');
+    const amount = a.amount == null ? 1 : Number(a.amount);
+    if (a.suit != null && (!Number.isInteger(amount) || amount < 1 || amount > cornerMax(s, seat))) {
+      throw new Error(cornerAny(s) ? `Bet 1 to ${cornerMax(s, seat)} Chips on a Corner` : 'A corner takes one chip');
+    }
+    answered[seat] = true;
+    if (!c.amounts) c.amounts = s.names.map((_, i) => (c.bets[i] ? 1 : 0));
     if (a.suit == null) {
       c.bets[seat] = null;
       log(s, `${name} Makes No Corner Bet`);
     } else {
-      if (!C.SUITS.includes(a.suit)) throw new Error('Choose one of the four corners');
-      c.bets[seat] = a.suit;
-      s.chips[seat]--; s.corners[a.suit]++;
-      log(s, `${name} Puts a Chip on the ${C.label('A' + a.suit)} Corner`);
+      c.bets[seat] = a.suit; c.amounts[seat] = amount;
+      s.chips[seat] -= amount; s.corners[a.suit] += amount;
+      log(s, `${name} Puts ${amount === 1 ? 'a Chip' : chipsText(amount)} on the ${C.label('A' + a.suit)} Corner`);
     }
-    if (seat === s.dealer) return dealCards(s);
-    s.turn = (seat + 1) % s.n;
+    if (answered.every(Boolean)) dealCards(s);
   }
 
   // The corners bet on this deal, in the order of the four Aces.
@@ -418,12 +443,15 @@
     return mine.length ? mine.reduce((a, b) => (C.rv(b) < C.rv(a) ? b : a)) : null;
   };
   // The cards a player may start a sequence with: the lowest they hold in each suit they may lead,
-  // or, where the table allows it, any card of those suits. After the first sequence the new suit
-  // must be any suit but the one just played.
+  // or, where the table allows it, any card of those suits. Next Suit: Any Suit (the default for a
+  // new game) lets any suit start the next sequence, the one just played included; Another Suit keeps
+  // to the old rule, any suit but the one just played. (A game saved before 7 Dec 2026, with no such
+  // setting, plays Another Suit.)
+  const otherSuit = (s) => s.opts.newSuit !== 'any';
   function leadsFor(s, seat) {
     const out = [];
     for (const suit of C.SUITS) {
-      if (s.lastSuit && suit === s.lastSuit) continue;
+      if (otherSuit(s) && s.lastSuit && suit === s.lastSuit) continue;
       if (s.opts.lead === 'any') out.push(...s.hands[seat].filter((c) => c[1] === suit));
       else { const c = lowest(s.hands[seat], suit); if (c) out.push(c); }
     }
@@ -450,8 +478,11 @@
 
   // Played by hand: it is this player's turn to play a card, the one that must come next (next), or
   // a lead of their choice, and the table gives them ten seconds (see `timed`).
+  // Jumping in, whoever played the last card and does not hold the next one has passed already:
+  // they know they cannot play it, so the table does not wait on them.
   function askToPlay(s, seat, next) {
-    s.turn = seat; s.next = next; s.auto = 0; s.passes = [];
+    s.turn = seat; s.next = next; s.auto = 0;
+    s.passes = next && !next.lead && jumpIn(s) && s.leader != null && s.leader !== seat ? [s.leader] : [];
     s.playNo = (s.playNo || 0) + 1;
   }
 
@@ -645,6 +676,7 @@
     if (s.phase === 'bidding') return openBidders(s);
     // Jumping in, anyone who has not passed may answer: its holder by playing it, anyone by passing.
     if (jumping(s)) return s.names.map((_, i) => i).filter((i) => !(s.passes || []).includes(i));
+    if (s.phase === 'corner') { const done = cornerAnswered(s); return s.names.map((_, i) => i).filter((i) => !done[i]); }
     return s.turn != null && ['corner', 'swap', 'auction', 'bet', 'rummy'].includes(s.phase) ? [s.turn] : [];
   }
 
@@ -683,7 +715,10 @@
       // Blind, so there is nothing to judge but the chips already waiting on a corner.
       const top = Math.max(...C.SUITS.map((su) => s.corners[su]));
       const rich = C.SUITS.filter((su) => s.corners[su] === top);
-      return { type: 'corner', suit: Math.random() < (top >= 3 ? 0.85 : 0.55) ? rich[Math.floor(Math.random() * rich.length)] : null };
+      const suit = Math.random() < (top >= 3 ? 0.85 : 0.55) ? rich[Math.floor(Math.random() * rich.length)] : null;
+      // Any amount: a few chips, a little more on a corner already rich; never much of its stack.
+      const amount = !suit || !cornerAny(s) ? 1 : Math.max(1, Math.min(cornerMax(s, seat), Math.floor(s.chips[seat] / 20), 1 + Math.floor(Math.random() * (top >= 5 ? 5 : 3))));
+      return suit ? { type: 'corner', suit, amount } : { type: 'corner', suit: null };
     }
     if (s.phase === 'swap') {
       // A hand with a paying heart or a made poker hand is worth keeping; a dull one is worth the gamble.
@@ -742,7 +777,8 @@
   // A move in a few words, for telling a returning player what was played in their name.
   function say(s, seat, a) {
     if (a.type === 'corner') {
-      return a.suit ? `Put a Chip on the ${C.label('A' + a.suit)} Corner` : 'Made No Corner Bet';
+      const k = a.amount == null ? 1 : Number(a.amount);
+      return a.suit ? `Put ${k === 1 ? 'a Chip' : chipsText(k)} on the ${C.label('A' + a.suit)} Corner` : 'Made No Corner Bet';
     }
     if (a.type === 'swap') return a.take ? 'Swapped for the Spare Hand' : 'Kept the Hand Dealt';
     if (a.type === 'sell') return 'Put the Spare Hand Up for Sale';
@@ -777,11 +813,12 @@
       maySell: mine && s.phase === 'swap' && s.turn === seat && s.opts.spare === 'auction' && !s.sale,
       claims: s.claims,
       corners: s.opts.corners ? s.corners : null, corner: s.corner || null,
+      mayCorner: mine && s.phase === 'corner' && !cornerAnswered(s)[seat] ? { min: 1, max: cornerMax(s, seat) } : null,
       bet: s.bet ? { current: s.bet.current, paid: s.bet.paid, live: s.bet.live, total: s.bet.total } : null,
       actions: mine && betting && s.turn === seat ? betLimits(s, seat) : null,
       myBest: best ? { cards: best.cards, text: best.text } : null,
       poker: s.poker,
-      pile: s.pile, lastSuit: s.lastSuit, stopped: s.stopped, stopWhy: s.stopped ? s.stopWhy || null : null,
+      pile: s.pile, lastSuit: s.lastSuit, notSuit: otherSuit(s) ? s.lastSuit : null, stopped: s.stopped, stopWhy: s.stopped ? s.stopWhy || null : null,
       // A player's turn in the rummy: the cards they may lead, or the one card they must play next.
       leads: mine && s.phase === 'rummy' && s.turn === seat ? (s.next ? [s.next.card] : leadsFor(s, seat)) : null,
       // A chance missed in the rummy, played by hand, until the next card is played. Jumping in, only
