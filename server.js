@@ -45,7 +45,7 @@ const MINIFY = process.env.MINIFY !== 'off';
 // STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
-const STATIC = /^\/(?:index\.html|favicon\.svg|og\.png|robots\.txt|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
+const STATIC = /^\/(?:index\.html|favicon\.svg|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
 // What the page may do, sent with every answer. Everything it loads is its own: no third-party scripts,
 // styles, fonts or frames, nothing inline, and nothing not named here. Trusted Types: the page may only
 // write markup as text through its one named policy (the logo, in js/app.js).
@@ -554,8 +554,8 @@ function fileFor(rel) {
 
 // Read every file the site is made of before the first visitor arrives.
 function warmFiles() {
-  const names = ['/index.html', '/favicon.svg', '/og.png', '/robots.txt'];
-  for (const dir of ['css', 'js', 'engine']) {
+  const names = ['/index.html', '/favicon.svg', '/og.png', '/robots.txt', '/indexnow.txt'];
+  for (const dir of ['css', 'js', 'engine', 'og']) {
     try { for (const name of fs.readdirSync(path.join(ROOT, dir))) names.push(`/${dir}/${name}`); } catch (e) { /* no such folder */ }
   }
   for (const rel of names) {
@@ -631,12 +631,14 @@ function gameData(origin, g) {
         playMode: g.players[1] > 1 ? ['SinglePlayer', 'MultiPlayer'] : 'SinglePlayer',
         numberOfPlayers: { '@type': 'QuantitativeValue', minValue: g.players[0], maxValue: g.players[1] },
         isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' },
-        image: `${origin}/og.png`, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
-      }, g.aka ? { alternateName: g.aka } : null),
+        image: picture(origin, g), inLanguage: 'en', isPartOf: { '@id': home + '#site' },
+      }, g.aka ? { alternateName: GUIDE.names(g) } : null),
       { '@type': 'BreadcrumbList', itemListElement: trail.map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
 }
+// A page's own link-preview picture (og/tripoley.png, drawn by deploy/og.js), or the site's.
+const picture = (origin, g) => (g && fs.existsSync(path.join(ROOT, 'og', g.path + '.png')) ? `${origin}/og/${g.path}.png` : `${origin}/og.png`);
 function guidePage(html, origin, g) {
   if (!g) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
@@ -663,13 +665,15 @@ function guidePage(html, origin, g) {
     .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer's Left"`)
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(g.about)}"`)
     .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`)
+    .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
+    .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
     .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
     .replace(LD, () => ldBlock(gameData(origin, g)))
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
 <p class="crumb"><a href="./">Dealer's Left</a>${variant ? ` › <a href="${game.path}">${esc(game.name)}</a>` : ''}</p>
 <h1>Play ${esc(g.name)} Online</h1>
 <p class="lead">${esc(g.blurb)}</p>
-<p>${esc(g.about)}</p>
+${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
 <p class="cta"><a class="btn primary big" href="#/${g.id}${alone ? '' : '/new'}">Play ${esc(g.name)}</a></p>
 ${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}<h2>How to Play ${esc(g.name)}</h2>

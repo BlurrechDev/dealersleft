@@ -107,6 +107,7 @@ input[type=text] {
 }
 /* Lit under a mouse only. A finger that lands on a tile is as likely to be starting a scroll as a
    tap, and a tap that is let go opens the game at once, so on a touch screen a tile never lights. */
+a.gamecard { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; } /* a link, drawn as the tile it was */
 @media (hover: hover) { .gamecard:hover, .gamecard:active { border-color: var(--gold); background: #153d2f; } }
 .gamecard .logo { margin-bottom: 8px; }
 /* Shed: a hand of exactly three, fanned */
@@ -236,6 +237,7 @@ a.tip { color: var(--gold); font-weight: 600; }
   padding-top: env(safe-area-inset-top); background: var(--chrome); border-bottom: 1px solid var(--line);
 }
 .bar .title { font: 600 16px/1.25 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.bar h1.title { margin: 0; } /* a game's page: its name in the bar is the page's heading */
 .bar .info { flex: 1; display: flex; justify-content: flex-end; gap: 12px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .tag { border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; }
 .lobby .bar { margin: 0 -14px 14px; }

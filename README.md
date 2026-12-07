@@ -85,9 +85,9 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Six ways of playing that people search for by name have pages of
-their own, written the same way: `/british-hearts`, `/singapore-bridge`, `/solitaire-race`,
-`/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
+**Pages for ways of playing.** Seven ways of playing that people search for by name have pages of
+their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/singapore-bridge`,
+`/solitaire-race`, `/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
 chosen. Every game and way page also says how to play with friends (a private table link, no
@@ -95,6 +95,24 @@ download or account) and which rules a host can set, links to its game's other w
 games, and carries `VideoGame` and breadcrumb structured data. Other spellings of an address
 (`/Tripoley`, `/tripoley/`, `/index.html`) are sent on to the one address with a 301, and every
 entry in `sitemap.xml` has a `lastmod`.
+
+**Other names.** A game known by other names says so (`aka` in `engine/guide.js`): Shed is also
+Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie;
+Solitaire is Klondike and Patience; Hearts is Black Lady; Blackjack is Twenty-One. The names are in
+the page's description and an "Also Known As" line, on the app's game screen too, and in the
+structured data as `alternateName`. In the app a game's screen has its name as the page's heading,
+and the game list's tiles are links to each game's address, so they open in a new tab like any link.
+
+**Share pictures.** Each game and way of playing has its own link-preview picture, `og/<page>.png`
+(the game's name, its line and its cards on the felt), so a link to `/tripoley` shared in a chat
+shows Tripoley; the game list keeps `og.png`. They are drawn by `node deploy/og.js` (Node 22 and
+Google Chrome, no packages) from `engine/guide.js`: run it again after changing a game's name, line
+or cards, or adding a page.
+
+**IndexNow.** Search engines that take IndexNow (Bing and others, not Google) can be told at once
+that pages have changed: after a deployment that changes what the pages say, run
+`node deploy/indexnow.js https://dealersleft.com`. It sends every page in the live sitemap. The key
+is in `indexnow.txt`, served at `/indexnow.txt`; it is meant to be public.
 
 **Who is playing.** Each game's tile on the first page says how many of its tables are open and
 how many people are playing it against the computer ("3 Playing Solo"), so the place does not

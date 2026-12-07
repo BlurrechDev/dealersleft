@@ -3,6 +3,7 @@
 const assert = require('assert');
 const { spawn } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 const { cleanName } = require('../engine/room.js');
 
 function start(port, env) {
@@ -237,7 +238,28 @@ async function main() {
     assert.strictEqual(trip.status, 200);
     assert(tripText.includes("<title>Play Tripoley Online, Free · Dealer's Left</title>"), 'its own title');
     assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
-    assert(/<meta name="description" content="Play Tripoley free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
+    assert(/<meta name="description" content="Play Tripoley \(Tripoli, or Michigan Rummy\) free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
+    // The other names a game goes by: on its page, and in its structured data.
+    assert(tripText.includes('<p class="facts">Also Known As Tripoli and Michigan Rummy</p>'), 'its other names, on the page');
+    const shedText = await fetch(B + '/shed').then((r) => r.text());
+    assert(shedText.includes('Also Known As Shithead, Palace and Karma'));
+    const shedLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(shedText)[1]);
+    assert.deepStrictEqual(shedLd['@graph'].find((x) => x['@type'] === 'VideoGame').alternateName, ['Shithead', 'Palace', 'Karma']);
+    // Omnibus Hearts: a way of playing Hearts with a page of its own.
+    const omni = await fetch(B + '/omnibus-hearts'), omniText = await omni.text();
+    assert.strictEqual(omni.status, 200);
+    assert(omniText.includes('<h1>Play Omnibus Hearts Online</h1>') && omniText.includes('rel="canonical" href="https://cards.example/omnibus-hearts"'));
+    assert.deepStrictEqual(require('../engine/guide.js').byPath('omnibus-hearts').options, { style: 'american', jack: true });
+    // Each game page's link preview shows that game, and the picture is served.
+    assert(tripText.includes('property="og:image" content="https://cards.example/og/tripoley.png"') && tripText.includes('name="twitter:image" content="https://cards.example/og/tripoley.png"'));
+    const pic = await fetch(B + '/og/tripoley.png');
+    assert.strictEqual(pic.status, 200);
+    assert.strictEqual(pic.headers.get('content-type'), 'image/png');
+    assert.strictEqual((await fetch(B + '/og/nothing.png')).status, 404);
+    // IndexNow: the key search engines check, served as the plain file it is.
+    const key = await fetch(B + '/indexnow.txt');
+    assert.strictEqual(key.status, 200);
+    assert.strictEqual((await key.text()).trim(), fs.readFileSync(path.join(__dirname, '..', 'indexnow.txt'), 'utf8').trim());
     assert(/<main id="app"><article class="guide">[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
     assert(/src="js\/app\.js\?v=\w+"/.test(tripText), 'and the app, to play');

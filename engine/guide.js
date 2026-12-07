@@ -25,7 +25,7 @@
       ],
     },
     {
-      id: 'hearts', path: 'hearts', name: 'Hearts', players: [3, 4],
+      id: 'hearts', path: 'hearts', name: 'Hearts', aka: ['Black Lady'], players: [3, 4],
       settings: 'American or British rules to start from, then change any of them: three or four players, the opening lead, when hearts may be led, the passing pattern and how many cards are passed, penalties for the K♠ and A♠, the J♦ taking 10 off, shooting the moon and how it scores, and the score to play to.',
       blurb: 'American, British or Your Own Rules',
       cards: ['QS', 'AH'],
@@ -67,20 +67,20 @@
       ],
     },
     {
-      id: 'shed', path: 'shed', name: 'Shed', players: [2, 5],
+      id: 'shed', path: 'shed', name: 'Shed', aka: ['Shithead', 'Palace', 'Karma'], players: [2, 5],
       settings: 'House rules or the standard game, or your own: what 3s, 7s, 8s and Jacks do, whether a missed go can be challenged, who goes after a burn, swapping before play, who starts, and when you may pick up the pile.',
       blurb: 'Lose Your Cards First. House Rules or Your Own.',
       cards: ['TD', '2S', '3H'],
-      about: 'Play Shed (Palace) free online with friends or the computer, house rules or your own: twos, tens that burn the pile, face-up and face-down cards. No download.',
+      about: 'Play Shed, also called Shithead or Palace, free online with friends or the computer: house rules or your own, tens that burn the pile. No download.',
       how: [
-        'Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
+        'Shed is the game many know as Shithead, and others as Palace or Karma. Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
         'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
         'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s and Jacks do at this table.',
         'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
       ],
     },
     {
-      id: 'blackjack', path: 'blackjack', name: 'Blackjack', players: [1, 5],
+      id: 'blackjack', path: 'blackjack', name: 'Blackjack', aka: ['Twenty-One'], players: [1, 5],
       settings: 'One to five players, the number of hands and decks, the starting chips, whether the dealer hits a soft 17, blackjack paying 3 to 2 or 6 to 5, when you may double, surrender, insurance, and whether the dealer’s second card is checked for blackjack.',
       blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.',
       cards: ['AS', 'JC'], // an Ace and a black Jack
@@ -95,7 +95,7 @@
       ],
     },
     {
-      id: 'solitaire', path: 'solitaire', name: 'Solitaire', players: [1, 4],
+      id: 'solitaire', path: 'solitaire', name: 'Solitaire', aka: ['Klondike', 'Patience'], players: [1, 4],
       settings: 'One card or three turned from the stock, and as many times through it as you like, three or once. Play alone, or race two to four on the same deal.',
       blurb: 'Klondike Alone, or a Race on the Same Deal',
       cards: ['KS', 'QH', 'JC', 'TD'], // built down in alternating colours
@@ -110,26 +110,26 @@
       ],
     },
     {
-      id: 'tripoley', path: 'tripoley', name: 'Tripoley', players: [3, 7],
+      id: 'tripoley', path: 'tripoley', name: 'Tripoley', aka: ['Tripoli', 'Michigan Rummy'], players: [3, 7],
       settings: 'Three to seven players, 4, 8 or 12 deals, the starting chips, fixed poker bets or any amount to a limit, whether the others may bid for the spare hand when the dealer keeps their own, Corner Aces, whether the hearts stakes are paid in the rummy or to whoever holds them, and whether you play the rummy cards yourself, jumping in or in turn, or they play themselves.',
       blurb: 'Hearts, Poker and Rummy in One Deal',
       cards: ['KH', 'QH'],
-      about: 'Play Tripoley free online: Hearts, Poker and Rummy in every deal, chips on the board, against the computer or with friends. No sign-up.',
+      about: 'Play Tripoley (Tripoli, or Michigan Rummy) free online: Hearts, Poker and Rummy in every deal, against the computer or with friends. No sign-up.',
       how: [
         'Every deal, each player puts one chip on each of the nine stakes. The whole deck is dealt, with one spare hand nobody plays. The dealer looks at their hand and keeps it, or swaps it for the spare, unseen. At some tables, if the dealer keeps their hand, the others may bid for the spare, unseen: anyone may bid at any moment, any number of chips above the high bid, and each bid starts fifteen seconds again. When the time runs out the highest bidder pays the dealer and swaps their hand for the spare. If nobody bids, nobody buys it.',
         'Hearts: the A♥, K♥, Q♥, J♥ and 10♥ each have a stake, the K♥ and Q♥ together have another, and so do the 8, 9 and 10 of one suit. A stake is taken in the rummy, by whoever plays its card (both cards, or all three, for the last two). A paying card left in a hand or in the spare wins nothing, and a stake nobody wins stays and grows. At some tables the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.',
         'Poker: one round of betting on the best five cards in each hand, with at most two raises. Bets are a fixed size, or at some tables any amount up to a limit. The best hand still in takes the Pot and the bets.',
-        'Rummy: the poker winner starts a suit with their lowest card of it, and whoever holds the next card up plays it, until the ace or a card in the spare hand stops the run. The last to play starts again in any suit but the one just played, or the lead passes to the left. First out of cards takes the Kitty, and a chip from each player for every card they still hold. If nobody can start another suit, nobody goes out: everyone puts a chip in the Kitty for each card they hold. You play your cards yourself, and nobody is told whose card comes next: the table says which card is wanted, and whoever holds it has ten seconds to jump in with it, and with any cards that follow on from it. Miss it and the card stays in your hand and the run stops there; a lead missed passes to the left. A card in the spare hand is asked for the same way, and nobody plays it, so the run stops when its time runs out. Some tables play in turn, waiting on each player by name, or let the cards play themselves.',
+        'Rummy, the part some call Michigan Rummy: the poker winner starts a suit with their lowest card of it, and whoever holds the next card up plays it, until the ace or a card in the spare hand stops the run. The last to play starts again in any suit but the one just played, or the lead passes to the left. First out of cards takes the Kitty, and a chip from each player for every card they still hold. If nobody can start another suit, nobody goes out: everyone puts a chip in the Kitty for each card they hold. You play your cards yourself, and nobody is told whose card comes next: the table says which card is wanted, and whoever holds it has ten seconds to jump in with it, and with any cards that follow on from it. Miss it and the card stays in your hand and the run stops there; a lead missed passes to the left. A card in the spare hand is asked for the same way, and nobody plays it, so the run stops when its time runs out. Some tables play in turn, waiting on each player by name, or let the cards play themselves.',
         'After the last deal anything left on the layout is shared out. Most chips wins.',
         'Corner Aces, where the table plays them: before the cards are dealt each player in turn, from the dealer’s left round to the dealer, may put one chip on any one of the four corners. Once the dealer has kept or swapped, a bettor holding that Ace takes everything on its corner. If nobody who bet on it holds it, the chips stay for a later deal.',
       ],
     },
     {
-      id: 'kalooki', path: 'kalooki', name: 'Kalooki', players: [2, 5],
+      id: 'kalooki', path: 'kalooki', name: 'Kalooki', aka: ['Kaluki', 'Kalookie'], players: [2, 5],
       settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, and buying the discard.',
       blurb: 'Two Packs, Two Jokers and a First Meld of 40',
       cards: ['QS', 'XX', 'AS'], // a Joker standing in for the King
-      about: 'Play Kalooki free online: two packs, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
+      about: 'Play Kalooki (Kaluki) free online: two packs, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
       how: [
         'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card.',
         'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
@@ -171,6 +171,20 @@
         'Hearts may be led at any time. Each heart taken counts a point against you, and the Q♠, Black Maria herself, counts 13.',
         'There is no shooting the moon: take every heart and the Q♠ and all 26 points are yours.',
         'When someone reaches the score the table plays to, 100 unless it is set otherwise, the lowest score wins. Many British tables also count the K♠ as 10 and the A♠ as 7: choose Q♠ 13, K♠ 10, A♠ 7 under Spade Penalties to play that way.',
+      ],
+    },
+    {
+      id: 'hearts', path: 'omnibus-hearts', name: 'Omnibus Hearts', aka: ['Hearts With the Jack of Diamonds'], players: [3, 4],
+      options: { style: 'american', jack: true },
+      pick: 'Start a new game of Hearts, keep American under Rules and set Jack of Diamonds to Takes 10 Off.',
+      blurb: 'Hearts Where the J♦ Takes 10 Off',
+      about: 'Play Omnibus Hearts free online: American Hearts where whoever wins the J♦ takes 10 points off. Against the computer or with friends, no download.',
+      how: [
+        'Omnibus Hearts is American Hearts with one card more to fight for: the J♦. Whoever wins it in a trick takes 10 points off their score for the hand.',
+        'All the cards are dealt, and before each hand everyone passes three cards: to the left, to the right, across, then none, in turn. Whoever holds the 2♣ leads it.',
+        'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
+        'Each heart taken counts a point against you and the Q♠ counts 13, so a hand has 26 penalty points in it, and the J♦ takes 10 off. A hand can score below nothing.',
+        'Take every heart and the Q♠ and you have shot the moon: everyone else takes the 26 points instead. The J♦ plays no part in it. When someone reaches 100 the game ends, and the lowest score wins.',
       ],
     },
     {
@@ -257,5 +271,9 @@
   // A page's title, without the site's name: "Play Tripoley Online, Free".
   const title = (g) => g.title || `Play ${g.name} Online, Free`;
 
-  return { GAMES, VARIANTS, FRIENDS, byId, byPath, variantsOf, players, title };
+  // The other names a game goes by, as people search for them: "Also Known As Shithead, Palace and Karma".
+  const names = (g) => [].concat(g.aka || []);
+  const akaText = (g) => { const n = names(g); return n.length ? 'Also Known As ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' : '') + n[n.length - 1] : ''; };
+
+  return { GAMES, VARIANTS, FRIENDS, byId, byPath, variantsOf, players, title, names, akaText };
 });

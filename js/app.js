@@ -580,6 +580,8 @@
     const hash = { game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page];
     return home + plainSearch() + (hash || '');
   };
+  // A game's own address, for its tile on the game list: a real link, so it can be opened in a new tab and followed by search engines.
+  const gameUrl = (g) => (app.server || pathGame() ? homePath().replace(/[^/]*$/, '') + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
   function nav(page, gameId) {
     app.page = page; app.ask = null; app.ui.sharing = null; app.res.menu = false;
     if (gameId) { app.gameId = gameId; saveSetup(); }
@@ -900,7 +902,9 @@
       brand(),
       h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${cols * 2}, 1fr)` } }, GAME_LIST.map((g, i) => {
         const open = app.rooms.filter((r) => r.gameId === g.id).length, alone = Math.max(0, Math.floor(Number(app.solo[g.id]) || 0));
-        return h('button', { type: 'button', class: 'gamecard g-' + g.id, style: over && i === count - over ? { gridColumn: `${cols - over + 1} / span 2` } : null, onclick: () => nav('game', g.id) },
+        // A link (a click with a key held, or the middle button, opens it the browser's way).
+        return h('a', { class: 'gamecard g-' + g.id, href: gameUrl(g), style: over && i === count - over ? { gridColumn: `${cols - over + 1} / span 2` } : null,
+          onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); nav('game', g.id); } },
           h('span', { class: 'logo', 'aria-hidden': 'true' }, g.cards.map((c, i) => UI.cardEl(c, 'l' + (i + 1)))),
           h('b', null, g.name), h('small', null, g.blurb),
           open || alone ? h('span', { class: 'gcounts' },
@@ -949,7 +953,7 @@
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
-        h('div', { class: 'title' }, shown.name),
+        h('h1', { class: 'title' }, shown.name),
         h('div', { class: 'info' }), shareButton()),
       kept,
       h('div', { class: 'sheet' },
@@ -965,6 +969,7 @@
       h('div', { class: 'sheet' },
         h('h2', null, `How to Play ${shown.name}`),
         h('p', { class: 'hint lead' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
+        shown.aka ? h('p', { class: 'hint' }, GUIDE.akaText(shown)) : null,
         shown.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
       h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
   }

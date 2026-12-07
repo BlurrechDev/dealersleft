@@ -272,7 +272,10 @@ Things to do before, and after, putting Dealer's Left on the public internet.
         address; `lastmod` in the sitemap. Invite links were checked to need no sign-up.
       - [ ] Outreach (the owner's): Pagat's places-to-play lists, Show HN, Curlie, AlternativeTo,
         r/WebGames, and links to dead Flash and Java card games. Drafts were written, nothing sent.
-      - [ ] Later: IndexNow for Bing; an h1 on the app's game screen; game tiles as links.
+      - [x] Second SEO pass (7 December 2026, tested, not yet live): other names (Shithead, Palace,
+        Karma, Tripoli, Michigan Rummy, Kaluki, Klondike, Patience) on the pages and in
+        `alternateName`; `/omnibus-hearts`; a share picture for each page; IndexNow
+        (`deploy/indexnow.js`); the app's game screen has its heading, and the game tiles are links.
       - [ ] After a few weeks, read Search Console for what people search to find the site and
         what it fails on.
 - [x] **Shareable results, 6 December 2026.** Every result has a Share button; a public game has
