@@ -2,6 +2,90 @@
 
 Things to do before, and after, putting Dealer's Left on the public internet.
 
+## Plans
+
+What comes next, by kind. Each item is a choice for the owner. Sizes: **S** is an option in one
+engine with its setting and hint; **M** needs a new step at the table or new computer play;
+**L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
+the Las Vegas Advisor (the house-rules review of 7 December 2026).
+
+### Being Built (not yet in main)
+
+- [ ] **Gin Rummy**: a new game (being built on its own branch).
+- [ ] **Bridge scoring**: more of the scoring (being built on its own branch).
+- [ ] **Two decks**: two-deck options where a game allows them, with more players; a player count
+      that needs two decks turns them on, and lowering it turns them off unless chosen by hand
+      (being built on its own branch).
+- [ ] **Search engines, fourth pass**: pages for card games by number of players, a proper page
+      for an address not found, shorter titles carrying the names people search for (built on its
+      own branch; not yet merged). Each of these pages could get its own preview picture
+      (`deploy/og.js`).
+
+### New Games
+
+- [ ] **Contract Rummy** (L): one game that gives Liverpool (7 deals), Shanghai (10 deals) and
+      Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers.
+- [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
+- [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
+- [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
+      tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
+- [ ] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
+      and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page.
+- [ ] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board.
+- [ ] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away.
+
+### New Rules
+
+The top ten for what they give against the work:
+
+1. [ ] **Hearts, Moon Scoring: Whichever Is Better for the Shooter** (S). Pagat calls it the
+       standard.
+2. [ ] **Hearts: the Q♠ breaks hearts; a tie for lowest plays another hand** (S each).
+3. [ ] **Blackjack: Doubling After a Split (Allowed / Not Allowed); splitting up to four hands;
+       Split Aces rules** (S to M). Closes a gap the README lists.
+4. [ ] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
+       picture card** (S to M, one shared change: the power cards as data).
+5. [ ] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages.
+6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
+7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
+8. [ ] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above.
+9. [ ] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
+       `/spot-hearts` page.
+10. [ ] **Poker: straddle and bomb pots** (S to M).
+
+The rest, by game:
+
+- **Hearts:** Shooting the Sun (every trick); the 10♣ doubles the taker's points; five players
+  (M).
+- **Shed:** two Jokers (change direction, or the next player takes the pile) and six players (M);
+  four cards each in the hand, face up and face down (M); jumping in with the same card (L).
+- **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M).
+- **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
+  split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
+- **Solitaire:** any card in an empty column (S to M).
+- **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
+  melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
+  most on one end of a run, calling at three cards (S to M each).
+- **Tripoley:** the sequence stake 7-8-9 or 6-7-8 (S); Nobody Swaps (S); the Rummoli layout
+  (M, and a `/rummoli` page).
+- **Bridge:** Singapore, calling your own card to play alone (S); trumps led at any time (S);
+  Minibridge, no bidding (M).
+- **52 Pickup:** nothing worth adding.
+
+### At the Table
+
+- [ ] **The poker hands guide's icon**: a fan of four cards with a ? on the front one, chosen by
+      the owner from a sheet of options "for now" (7 December 2026); worth another look later.
+
+### Search and Sharing
+
+- [ ] Search Console and Bing Webmaster Tools: verify, and submit the sitemap (the owner's to do).
+- [ ] Run a few pages through Google's Rich Results Test once the fourth pass is live.
+- [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
+      pages like them only where they do.
+- [ ] Pages for new rule sets as they are built: `/pontoon`, `/spot-hearts`, `/omaha-hi-lo`,
+      `/rummoli`, Contract Rummy's names.
+
 ## Before launch
 
 - [x] **Buy Me a Coffee link.** The tipping page exists (`https://buymeacoffee.com/blurrech`). The
@@ -229,20 +313,32 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       The Corner Aces are bet by everyone at once, each on
       the table's turn clock, the cards dealt when all have answered (a game saved mid-round in turn
       carries on). In the rummy, whoever played the last card and lacks the next is passed for.
+- [x] **The Daily Flutter, every suit at once, 7 December 2026** (asked for by the owner: it was too
+      strict; tested, not yet live). Each suit is still picked up in order, Ace to King, but all four
+      go along together: the next card of any suit may be taken, so the 2♥ once the A♥ is in,
+      whatever the spades have reached. It had been one suit finished before the next was begun.
+- [x] **The poker hands guide as an icon, and two rules for it, 7 December 2026** (asked for by the
+      owner; tested, not yet live). The Hand Ranks button is now an icon, a fan of four cards with a
+      question mark on the front one (the owner's pick from a sheet of options),  in the top bar
+      left of the menu; in Tripoley from the deal until the rummy. Poker and Tripoley each gain Poker Hands Guide (Shown, the default, or Hidden:
+      no button at the table) and Your Own Hand (Named for You, the default, or Not Named: the table
+      neither names the hand you hold nor marks its cards, and the guide marks none). Not Named is
+      kept out of the view the server sends, so it cannot be read from the page; at the showdown
+      every hand is named, as at a real table. test/sim.js checks both rules in both games.
 - [x] **Hand Ranks on the felt, and no game played out to nobody, 7 December 2026** (asked for by
-      the owner; tested, not yet live). The poker hands button is now Hand Ranks, on the felt beside
+      the owner; live in 52ddb06). The poker hands button is now Hand Ranks, on the felt beside
       the pot (in Tripoley, under the board until the rummy). A shared table everyone's page has gone
       from stands still instead of the computer playing on, picks up when someone comes back, and
       closes after ten minutes with nobody back; test/room.js checks it, 52 Pickup included.
 - [x] **Tripoley on a laptop's short, wide window, 7 December 2026** (found by a player on a Mac;
-      tested, not yet live). The board was centred in the felt whatever the seats, so on a short,
+      live in 52ddb06). The board was centred in the felt whatever the seats, so on a short,
       wide window the seat at the top, its tags and cards ran into it, and it stayed small. On any
       screen wider than a phone it is now the largest board clear of every seat, the corner Aces and
       the rummy sequence (which sits just under it), one size through the deal, placed again once
       drawn for the felt as it turns out. Dragging a corner bet's slider no longer turns its button
       into "Put ,1, on the ,[object HTMLSpanElement]". test/layout.js checks both, in npm test.
 - [x] **Tripoley: Fold in the spare-hand bidding, and a tap plays at once in the rummy, 7 December 2026**
-      (asked for by the owner; live in ae574e1; outbid computers fold, tested, not yet live). A player who does not want the spare folds and
+      (asked for by the owner; live in ae574e1; outbid computers fold, live in 52ddb06). A player who does not want the spare folds and
       is out of that bidding; once nobody may bid it closes at once. A computer that will not go higher,
       outbid or never wanting it, folds as soon as it is asked. In the rummy a tap on a lit card plays it (and the cards
       below it in a run) on a touch screen too, with no Play to confirm.

@@ -72,7 +72,7 @@ const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
 const daily = {
   pickup: new Daily({ dir: DATA_DIR, saving: results.saving }),
   solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
-  // The Daily Flutter: 52 Pickup a suit at a time, Ace to King, so slower than the Scatter.
+  // The Daily Flutter: 52 Pickup with each suit in order, Ace to King, so slower than the Scatter.
   flutter: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-flutter.jsonl', minMs: 12000, maxMs: 30 * 60000 }),
 };
 

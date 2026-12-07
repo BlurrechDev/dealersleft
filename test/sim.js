@@ -526,8 +526,8 @@ function run(game, s, check) {
   console.log(`pickup   ok  ${throws} throws`);
 
   // The Daily Flutter: alone; the same layout for everyone on the day, different from the Scatter's;
-  // spread so every card shows, falling Kings first so the low cards lie on top; and picked up a suit
-  // at a time, any suit first, Ace to King, nothing else taken.
+  // spread so every card shows, falling Kings first so the low cards lie on top; and picked up with
+  // each suit in order, Ace to King, all four suits at once, nothing else taken.
   {
     assert.strictEqual(pickup.normalise({ flutter: true, players: 3 }).flutter, false, 'alone only');
     const opts = { players: 1, daily: true, flutter: true, day: '2026-12-07' };
@@ -549,10 +549,15 @@ function run(game, s, check) {
     assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['AC', 'AD', 'AH', 'AS']);
     assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2S' }), /Not That One/);
     pickup.act(a, 0, { type: 'grab', card: 'AH' });
-    assert.deepStrictEqual(pickup.flutterNext(a, 0), ['2H'], 'a suit begun is finished first');
-    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: 'AS' }), /Not That One/);
-    for (const r of '23456789TJQK') pickup.act(a, 0, { type: 'grab', card: r + 'H' });
-    assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['AC', 'AD', 'AS'], 'then any suit not yet done');
+    assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['2H', 'AC', 'AD', 'AS'], 'every suit open at once');
+    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '3H' }), /Not That One/, 'but each in order');
+    pickup.act(a, 0, { type: 'grab', card: 'AS' });
+    pickup.act(a, 0, { type: 'grab', card: '2H' });
+    pickup.act(a, 0, { type: 'grab', card: '2S' });
+    assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['3H', '3S', 'AC', 'AD'], 'the suits go along together, in any mix');
+    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2C' }), /Not That One/, 'no 2 before its Ace');
+    for (const r of '3456789TJQK') pickup.act(a, 0, { type: 'grab', card: r + 'H' });
+    assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['3S', 'AC', 'AD'], 'a suit done is out of it');
     while (a.phase === 'play') pickup.act(a, 0, pickup.bot(a, 0));
     assert(a.phase === 'gameOver' && a.counts[0] === 52 && a.ms >= 0);
   }
@@ -1351,6 +1356,31 @@ function run(game, s, check) {
   }
   assert(found >= 5, `unmatched all-ins turned up: ${found}`);
   console.log(`poker    ok  an unmatched all-in bet goes back and is announced (${found} cases)`);
+}
+
+// A table may keep each player's own poker hand to themselves (Your Own Hand: Not Named), and turn
+// off the list of poker hands (Poker Hands Guide: Hidden); a game saved before has both on.
+{
+  const play = (opts, seed) => {
+    const s = poker.create(Object.assign({ players: 3 }, opts), names(3), C.seeded(seed));
+    for (let guard = 0; s.board.length < 3 && guard < 200; guard++) { if (s.auto) { poker.advance(s); continue; } const seat = poker.pending(s)[0]; poker.act(s, seat, { type: 'call' }); }
+    return s;
+  };
+  const told = play({}, 3), quiet = play({ tellHand: false }, 3);
+  assert(told.board.length >= 3 && poker.view(told, 0).myHand, 'named, as it always was');
+  assert.strictEqual(poker.view(quiet, 0).myHand, null, 'not named: the table does not say');
+  assert.deepStrictEqual([poker.normalise({}).guide, poker.normalise({}).tellHand], [true, true], 'both on, unless a table turns them off');
+  assert.deepStrictEqual([poker.normalise({ guide: false }).guide, poker.normalise({ style: 'omaha', tellHand: false }).tellHand], [false, false]);
+  const t = tripoley.create({ players: 3, deals: 4, tellHand: false }, names(3), C.seeded(5));
+  for (let guard = 0; t.phase !== 'bet' && guard < 500; guard++) { if (t.auto) { tripoley.advance(t); continue; } const seat = tripoley.pending(t)[0]; tripoley.act(t, seat, tripoley.bot(t, seat)); }
+  assert.strictEqual(t.phase, 'bet', 'played to the poker');
+  assert.strictEqual(tripoley.view(t, 0).myBest, null, 'Tripoley: nor its poker hand, nor its cards marked');
+  t.opts.tellHand = true;
+  assert(tripoley.view(t, 0).myBest && tripoley.view(t, 0).myBest.text, 'named when the table names it');
+  delete t.opts.tellHand;
+  assert(tripoley.view(t, 0).myBest, 'and in a game saved before');
+  assert.deepStrictEqual([tripoley.normalise({}).guide, tripoley.normalise({ guide: false }).guide], [true, false]);
+  console.log('poker    ok  your own hand named or not, the poker hands guide shown or not (Tripoley too)');
 }
 
 // ---------- shed ----------

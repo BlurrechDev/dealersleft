@@ -41,7 +41,7 @@
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any' };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any', guide: true, tellHand: true };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
   const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
@@ -75,6 +75,10 @@
     o.hearts = o.hearts === 'held' ? 'held' : 'rummy';
     o.play = o.play === 'auto' ? 'auto' : 'manual';
     o.order = o.order === 'turns' ? 'turns' : 'open';
+    // The poker hands, best to worst, as a button on the table; and each player's own poker hand
+    // named for them and its cards marked. A table may turn either off (a game saved before: on).
+    o.guide = o.guide !== false;
+    o.tellHand = o.tellHand !== false;
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -832,7 +836,7 @@
       mayCorner: mine && s.phase === 'corner' && !cornerAnswered(s)[seat] ? { min: 1, max: cornerMax(s, seat) } : null,
       bet: s.bet ? { current: s.bet.current, paid: s.bet.paid, live: s.bet.live, total: s.bet.total } : null,
       actions: mine && betting && s.turn === seat ? betLimits(s, seat) : null,
-      myBest: best ? { cards: best.cards, text: best.text } : null,
+      myBest: best && s.opts.tellHand !== false ? { cards: best.cards, text: best.text } : null,
       poker: s.poker,
       pile: s.pile, lastSuit: s.lastSuit, notSuit: otherSuit(s) ? s.lastSuit : null, stopped: s.stopped, stopWhy: s.stopped ? s.stopWhy || null : null,
       // A player's turn in the rummy: the cards they may lead, or the one card they must play next.

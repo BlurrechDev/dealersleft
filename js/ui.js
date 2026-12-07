@@ -401,6 +401,18 @@
     return svg;
   }
 
+  // Three cards fanned, an "i" on the front one: the poker hands, best to worst.
+  // A hand of four cards fanned out, a question mark on the front one: the poker hands, best to worst.
+  function ranksIcon() {
+    const NS = 'http://www.w3.org/2000/svg', el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const svg = el('svg', { viewBox: '0 0 32 28', 'aria-hidden': 'true', class: 'ranksicon' });
+    for (const turn of [-24, -8, 8]) svg.append(el('rect', { x: 10, y: 3.5, width: 12, height: 17, rx: 2, transform: `rotate(${turn} 16 25)`, class: 'back' }));
+    const front = el('g', { transform: 'rotate(24 16 25)' });
+    front.append(el('rect', { x: 10, y: 3, width: 12, height: 17, rx: 2, class: 'front' }), el('path', { d: 'M13.7 9.4a2.4 2.4 0 1 1 3.6 2.1c-.8.5-1.2 1-1.2 1.8v.6' }), el('circle', { cx: 16, cy: 17, r: 1.1, class: 'dot' }));
+    svg.append(front);
+    return svg;
+  }
+
   function button(label, onclick, cls, disabled) {
     return h('button', { class: 'btn ' + (cls || ''), onclick, disabled: !!disabled, type: 'button' }, label);
   }
@@ -905,7 +917,7 @@
   function pokerHands(T, now, short) {
     const ui = T.ctx.ui;
     const close = () => { ui.ranks = false; T.ctx.rerender(); };
-    const btn = h('button', { type: 'button', class: 'btn small ranksbtn', 'aria-haspopup': 'dialog', 'aria-label': 'Poker Hands, Best to Worst', onclick: () => { ui.ranks = true; T.ctx.rerender(); } }, 'Hand Ranks');
+    const btn = h('button', { type: 'button', class: 'icon ranksbtn', 'aria-haspopup': 'dialog', 'aria-label': 'Poker Hands, Best to Worst', title: 'Poker Hands, Best to Worst', onclick: () => { ui.ranks = true; T.ctx.rerender(); } }, ranksIcon());
     if (!ui.ranks) return { btn, modal: null };
     let list = POKER_HANDS.slice();
     if (short) { const f = list.findIndex((x) => x.key === 'flush'); [list[f - 1], list[f]] = [list[f], list[f - 1]]; }
@@ -946,11 +958,14 @@
       };
     }
 
-    // The poker hands, beside the pot, where the middle of the table is kept clear.
-    const ph = pokerHands(T, (seated && (g.myHand || (res && res.hands[me]))) || null, g.opts && g.opts.deck === 'short');
+    // The poker hands: a button in the top bar, beside the menu.
+    // (A table may turn it off; and one that does not name your hand does not mark it in the list either.)
+    const told = !g.opts || g.opts.tellHand !== false;
+    const ph = g.opts && g.opts.guide === false ? { btn: null, modal: null } : pokerHands(T, (seated && told && (g.myHand || (res && res.hands[me]))) || null, g.opts && g.opts.deck === 'short');
     out.modal = ph.modal;
+    out.ranks = ph.btn;
     out.felt.push(h('div', { class: 'board' },
-      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot))), ph.btn),
+      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
       h('div', { class: 'bcards' }, [0, 1, 2, 3, 4].map((i) => (g.board[i] ? cardEl(g.board[i], 'bcard' + (T.isNew('b' + g.board[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))))));
 
     const mine = seated ? g.players[me] : null;
@@ -1119,14 +1134,14 @@
     const live = seated && g.phase === 'play';
     const throwing = g.phase === 'throw';
     const elapsed = now - ui.pkThrown;
-    // The Flutter is picked up a suit at a time, Ace to King: worked out here too, counting the cards
-    // grabbed but not yet back from the table, so a wrong one shakes instead of being sent.
+    // The Flutter is picked up each suit in order, Ace to King, all four suits at once: worked out here
+    // too, counting the cards grabbed but not yet back from the table, so a wrong one shakes instead of
+    // being sent.
     const flutterOk = (card) => {
       const taken = { S: 0, H: 0, D: 0, C: 0 }, mine = new Set(g.hand);
       for (const x of Object.keys(ui.pkGone)) mine.add(x);
       for (const x of mine) taken[x[1]]++;
-      const going = Object.keys(taken).find((su) => taken[su] > 0 && taken[su] < 13);
-      return going ? card === 'A23456789TJQK'[taken[going]] + going : card[0] === 'A' && !taken[card[1]];
+      return taken[card[1]] < 13 && card[0] === 'A23456789TJQK'[taken[card[1]]];
     };
     for (const c of g.cards) {
       if (ui.pkGone[c.card] && now - ui.pkGone[c.card] < 1500) continue; // grabbed here, waiting for the table to agree
@@ -1194,14 +1209,14 @@
       const until = ui.pkCount + ((CT.pickup && CT.pickup.COUNT_MS) || 3000);
       out.felt.push(h('div', { class: 'shout count' }, h('b', { class: 'pcount', 'data-until': until }, String(Math.max(1, Math.ceil((until - now) / 1000)))), h('span', null, 'Get Ready')));
       runClock();
-      out.prompt = g.flutter ? 'A Suit at a Time, Ace to King' : 'Get Ready…';
+      out.prompt = g.flutter ? 'Each Suit in Order, Ace to King' : 'Get Ready…';
     } else if (g.phase === 'play') {
       if (now - ui.pkPlay < 700) {
         const go = h('div', { class: 'shout go' }, h('b', null, 'Go!'));
         go.style.animationDelay = -Math.round(now - ui.pkPlay) + 'ms';
         out.felt.push(go);
       }
-      out.prompt = !seated ? 'Watching the Scramble' : g.flutter ? 'A Suit at a Time, Ace to King' : solo ? 'Pick Them All Up, Fast as You Can' : g.mystery ? 'Pick Them Up! Face-Down Cards Are a Gamble' : byValue ? 'Pick Them Up! Kings Are Worth the Most' : 'Pick Them Up! Every Card Is a Point';
+      out.prompt = !seated ? 'Watching the Scramble' : g.flutter ? 'Each Suit in Order, Ace to King' : solo ? 'Pick Them All Up, Fast as You Can' : g.mystery ? 'Pick Them Up! Face-Down Cards Are a Gamble' : byValue ? 'Pick Them Up! Kings Are Worth the Most' : 'Pick Them Up! Every Card Is a Point';
     } else {
       const over = g.phase === 'gameOver';
       const top = v.seats.map((s, i) => i).filter((i) => g.round[i] === lead);
@@ -1249,7 +1264,7 @@
       out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), board, solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
       const word = g.flutter ? 'Flutter' : 'scatter';
-      const tell = !over ? null : solo && g.day ? `${dname}, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds${g.flutter ? ', a suit at a time, Ace to King' : ''}. ${g.past ? `Anyone can play that day\u2019s ${word} again.` : `It is the same ${word} for everyone today.`} Beat that.`
+      const tell = !over ? null : solo && g.day ? `${dname}, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds${g.flutter ? ', each suit in order from Ace to King' : ''}. ${g.past ? `Anyone can play that day\u2019s ${word} again.` : `It is the same ${word} for everyone today.`} Beat that.`
         : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
@@ -1434,11 +1449,11 @@
         g.stopped ? h('div', { class: 'tstop' }, g.missed && !g.missed.lead ? 'Missed' : 'Stopped') : null));
     }
     // Before the rummy, poker is what the hand is weighed on (keeping, swapping, bidding, betting): the
-    // poker hands are a button where the rummy sequence will be, under the board.
-    if (seated && (g.phase === 'hearts' || betting)) {
+    // poker hands are a button in the top bar, beside the menu.
+    if (seated && g.opts.guide !== false && ['corner', 'swap', 'auction', 'bidding', 'hearts', 'bet'].includes(g.phase)) {
       const ph = pokerHands(T, g.myBest ? g.myBest.text : null, false);
       out.modal = ph.modal;
-      out.felt.push(h('div', { class: 'trun tranks' + (L ? ' low' : ''), style: W ? { top: W.run + 'px', transform: 'translateX(-50%)' } : null }, ph.btn));
+      out.ranks = ph.btn;
     }
 
     const hand = seated ? g.hand : null;
@@ -2705,6 +2720,7 @@
         h('div', { class: 'title' }, ctx.title(v)),
         h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
         ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
+        out.ranks || null,
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
       felt, dock, drawerEl(T), out.modal || null);
   }

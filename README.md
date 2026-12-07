@@ -185,9 +185,12 @@ Also adjustable: antes, starting chips, blinds, and whether the blinds double ev
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
 money only.
 
-**Hand Ranks.** A button on the felt, beside the pot in every poker game and under the board in
-Tripoley before the rummy (where the rummy sequence goes later), opens the poker hands best to worst, each with an example, and marks the one you
-hold now. At a Short-Deck table the list puts the flush above the full house.
+**The poker hands guide.** A button in the top bar, left of the menu, a fan of four cards with a
+question mark on the front one, in every poker game and in Tripoley until the rummy, opens the poker hands best to worst, each with an example, and marks the one you hold now.
+At a Short-Deck table the list puts the flush above the full house. Two rules, in Poker and in
+Tripoley, let a table play it harder: **Poker Hands Guide** (Shown or Hidden, no button) and **Your
+Own Hand** (Named for You, or Not Named: the table does not name the hand you hold or mark its
+cards, and the server leaves it out of what it sends; the showdown still names every hand).
 
 ### Hearts
 
@@ -544,7 +547,8 @@ decides who got there first.
   It is played alone against the clock from the 52 Pickup page, and the result can be shared.
 - **Daily Flutter** (from 7 December 2026): the deck flutters down Kings first, in a loose grid
   so the Aces land on top and nothing is hidden, the same way for everyone that day. It is picked
-  up a suit at a time, Ace to King, in any order of suits; a card out of order shakes and stays.
+  up with each suit in order, Ace to King, all four suits at once: the next card of any suit may be
+  taken (the 2♥ once the A♥ is in); a card out of order shakes and stays.
   Its own board (`data/daily-flutter.jsonl`, nothing under twelve seconds), its own best times on
   the device, and its own previous days.
 - **Which day it is:** the date where the player is, so the new day's game arrives at their own

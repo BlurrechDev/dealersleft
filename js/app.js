@@ -23,7 +23,10 @@
       { key: 'ante', label: 'Ante', choices: [[0, 'None'], [1, 'Half a Big Blind'], [2, 'One Big Blind']] },
       { key: 'chips', label: 'Starting Chips', choices: [[500, '500'], [1000, '1,000'], [2000, '2,000'], [5000, '5,000']] },
       { key: 'sb', label: 'Blinds', choices: [[5, '5 / 10'], [10, '10 / 20'], [25, '25 / 50'], [50, '50 / 100']] },
-      { key: 'blindsUp', label: 'Blinds Double', choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']] },
+      { key: 'blindsUp', label: 'Blinds Double', choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']] },      { key: 'guide', label: 'Poker Hands Guide', choices: [[true, 'Shown'], [false, 'Hidden']],
+        hint: 'Shown: a button in the top bar (a fan of cards, a question mark on the front one) lists the poker hands, best to worst, with an example of each. Hidden: players go by what they know.' },
+      { key: 'tellHand', label: 'Your Own Hand', choices: [[true, 'Named for You'], [false, 'Not Named']],
+        hint: 'Named for you: the table says which poker hand you hold as it is made, and marks its five cards. Not named: you work it out yourself, as at a real table.' },
     ],
     hearts: [
       { key: 'style', label: 'Rules', preset: true, choices: [['american', 'American'], ['british', 'British (Black Maria)'], ['custom', 'Custom']] },
@@ -88,6 +91,10 @@
         hint: 'After a run stops, whoever played last starts the next. Any suit: whichever they like, the one just played included. A different suit: any suit but the one just played, as the game is often played.' },
       { key: 'order', label: 'Rummy Order', choices: [['open', 'Anyone Can Jump In'], ['turns', 'In Turn']], when: (o) => o.play !== 'auto',
         hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
+      { key: 'guide', label: 'Poker Hands Guide', choices: [[true, 'Shown'], [false, 'Hidden']],
+        hint: 'Shown: a button in the top bar (a fan of cards, a question mark on the front one) lists the poker hands, best to worst, with an example of each. Hidden: players go by what they know.' },
+      { key: 'tellHand', label: 'Your Own Hand', choices: [[true, 'Named for You'], [false, 'Not Named']],
+        hint: 'Named for you: the table says which poker hand you hold as it is made, and marks its five cards. Not named: you work it out yourself, as at a real table.' },
     ],
     rummy: [
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'The computer takes any seat nobody fills. Two players are dealt 10 cards each, three or four are dealt 7, five or six are dealt 6.' },
@@ -618,7 +625,7 @@
     flutter: {
       game: 'pickup', since: GAMES.pickup.flutterSince,
       name: 'Daily Flutter', today: 'Today\u2019s Flutter', that: 'This Flutter', opts: { players: 1, rounds: 1, daily: true, flutter: true }, best: 'dailyFlutter', mine: 'dailyFlutterMine',
-      lead: 'The deck flutters down, Kings first, the same way for everyone, new every day. Pick it up a suit at a time, any suit first, from the Ace to the King, as fast as you can.',
+      lead: 'The deck flutters down, Kings first, the same way for everyone, new every day. Pick up every suit in order from the Ace to the King, all four suits at once, as fast as you can.',
       none: 'Nobody has cleared today\u2019s Flutter yet. Be the first.',
       time: (ms) => `${(ms / 1000).toFixed(1)} seconds`, short: secsShort,
     },

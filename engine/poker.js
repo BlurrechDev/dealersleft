@@ -14,7 +14,9 @@
     omaha: { hole: 4, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
     shortdeck: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'short', ante: 1 },
   };
-  const BASE = { style: 'holdem', chips: 1000, sb: 10, blindsUp: 0 };
+  // guide: the poker hands, best to worst, a button on the table; tellHand: each player's own hand
+  // named for them as it is made (and its cards marked). A table may turn either off.
+  const BASE = { style: 'holdem', chips: 1000, sb: 10, blindsUp: 0, guide: true, tellHand: true };
   const defaults = Object.assign({}, BASE, PRESETS.holdem);
   const RAISE_CAP = 4; // fixed-limit: a bet and three raises per round
 
@@ -29,6 +31,8 @@
     o.chips = Math.max(100, Math.floor(o.chips) || 1000);
     o.sb = Math.max(1, Math.floor(o.sb) || 10);
     o.blindsUp = Math.max(0, Math.floor(o.blindsUp) || 0);
+    o.guide = o.guide !== false; // (missing from a game saved before: on)
+    o.tellHand = o.tellHand !== false;
     return o;
   }
   // The deck has to cover everyone's hole cards plus the board and burns.
@@ -367,7 +371,7 @@
         hole: i === seat || shown.includes(i) ? p.hole : null,
       })),
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
-      myHand: me && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
+      myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
       result: s.result, winner: s.winner, log: s.log.slice(-40),
     };
   }

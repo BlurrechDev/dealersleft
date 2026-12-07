@@ -573,7 +573,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .pulse { animation: pulse 1.2s infinite; }
 
 .board { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); text-align: center; z-index: 2; }
-.pot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--muted); } /* (the Hand Ranks button beside it) */
+.pot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .pot b { color: var(--gold); font-size: 18px; font-variant-numeric: tabular-nums; }
 .bcards { display: flex; gap: 5px; justify-content: center; }
 .bcard { --w: min(var(--tw), calc((100vw - 214px) / 5)); }
@@ -709,8 +709,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .modal ul.missed { list-style: none; margin: 0 0 14px; padding: 8px 12px; max-height: 40vh; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); }
 .modal ul.missed li { padding: 3px 0; overflow-wrap: anywhere; }
 /* Poker hands, best to worst: opened from the button above a poker hand */
-.ranksbtn { min-height: 28px; padding: 2px 12px; font-size: 12.5px; }
-.trun.tranks { align-items: center; }
+/* The poker hands guide: a fan of cards with a question mark, in the top bar beside the menu. */
+.icon.ranksbtn { display: inline-flex; align-items: center; justify-content: center; width: 40px; padding: 0; color: var(--gold); }
+.ranksicon { flex: none; width: 36px; height: 31px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.ranksicon .back { fill: rgba(5, 22, 16, .85); opacity: .75; }
+.ranksicon .front { fill: rgba(5, 22, 16, .95); }
+.ranksicon .dot { fill: currentColor; stroke: none; }
+.ranksicon path { stroke-width: 1.9; stroke-linejoin: round; }
 .modal .box.ranks { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
 .rankings { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; }
 .rankings li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 4px 10px; padding: 6px 8px; border-radius: 10px; border: 1px solid transparent; }
@@ -872,6 +877,7 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
+  .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
   .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 1 0 auto; }
   .gametabs button { padding: 8px; min-height: 58px; }
   .gametabs b { font-size: 16px; }

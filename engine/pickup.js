@@ -4,8 +4,9 @@
 // alone, the clock starts).
 //
 // The Daily Flutter: one player, one fixed layout a day, like the Daily Scatter, but the cards flutter
-// down from the Kings to the Aces, so the low cards land on top, and they are picked up one suit at a
-// time, any suit first, from the Ace up to the King. Only the next card can be taken; it is not marked.
+// down from the Kings to the Aces, so the low cards land on top, and each suit is picked up in order,
+// from the Ace up to the King, all four at once: the next card of any suit may be taken (the 2♥ once
+// the A♥ is in, whatever the spades have reached). Only those can be taken; they are not marked.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).pickup = factory(root.CT.cards);
@@ -30,7 +31,7 @@
     if (!PACE[o.pace]) o.pace = 'normal';
     o.mystery = o.mystery === true && o.players > 1; // alone it is a race against the clock, not for points
     o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
-    o.flutter = o.flutter === true && o.players === 1; // picked up a suit at a time, Ace to King (alone only)
+    o.flutter = o.flutter === true && o.players === 1; // each suit in order, Ace to King (alone only)
     if (o.flutter) { o.mystery = false; o.scoring = 'one'; o.rounds = 1; }
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's scatter, played again: it stays off that day's board
@@ -71,13 +72,12 @@
       };
     });
   }
-  // What the Flutter allows next: the card after the last one taken in the suit begun, or, with no
-  // suit begun, the Ace of any suit not yet done.
+  // What the Flutter allows next: in each suit not yet done, the card after the last one taken (the
+  // Ace in a suit not begun). The suits go along together, in any mix.
   function flutterNext(s, seat) {
     const taken = { S: 0, H: 0, D: 0, C: 0 };
     for (const c of s.cards) if (c.owner === seat) taken[c.card[1]]++;
-    const going = C.SUITS.find((su) => taken[su] > 0 && taken[su] < 13);
-    return going ? [RANKS[taken[going]] + going] : C.SUITS.filter((su) => !taken[su]).map((su) => 'A' + su);
+    return C.SUITS.filter((su) => taken[su] < 13).map((su) => RANKS[taken[su]] + su);
   }
 
   function scatter(s) {
@@ -135,7 +135,7 @@
     const c = s.cards.find((x) => x.card === a.card);
     if (!c) throw new Error('No such card');
     if (c.owner != null) return; // somebody else got there first: not an error, just too slow
-    if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: a Suit at a Time, Ace to King');
+    if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: Each Suit in Order, Ace to King');
     c.owner = seat;
     s.counts[seat]++;
     s.round[seat] += worth(s.opts, c);
