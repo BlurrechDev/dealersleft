@@ -18,6 +18,7 @@
   const NEXT_HAND = 20000;       // with a turn limit on, the next hand deals itself after this long
   const GAME_OVER = 5 * 60000;   // a finished game returns to the lobby after this long
   const GAME_OVER_EMPTY = 60000; // or after this long, once nobody is left at the table to read the result
+  const ABANDONED = 10 * 60000;  // a game everyone's page has gone from stands still, and closes after this long
   const HOST_IDLE = 10 * 60000;  // a host who does nothing in the lobby for this long hands the table on
   const RESTORE_GRACE = 30000;   // after the server restarts, players get this much longer to reconnect
   const STRIKES = 3;             // turns played for a quiet player before they are treated as having left
@@ -577,8 +578,16 @@
     }
 
     // Schedule whatever should happen next without a human: a timed step, or a bot's move.
+    // Is anybody watching? A member whose page is connected and has not left; one the clock ran out
+    // on is still at the table, watching.
+    anyoneHere() { return [...this.members.values()].some((m) => m.connected && (!m.gone || m.idle)); }
+
     tick() {
       if (this.timer || !this.state) return;
+      // A shared table everyone has gone from (pages closed, connections lost) stops where it is: the
+      // computer players do not play on to nobody. It carries on when someone comes back, and a table
+      // nobody comes back to is forgotten by the server in time. (Pressing Back closes it at once.)
+      if (this.hosted && !this.anyoneHere()) return;
       const g = this.game, s = this.state;
       if (s.auto) {
         this.timer = setTimeout(() => { this.timer = null; if (this.state === s && s.auto) g.advance(s); this.changed(); }, s.auto * this.speed);
@@ -661,12 +670,16 @@
       // A finished game that everyone has walked away from does not wait the full time.
       const here = [...this.members.values()].some((m) => m.connected && !m.gone);
       this.leftAt = over && !here ? this.leftAt || now + this.wait(GAME_OVER_EMPTY) : null;
+      // A game still in play that everyone has gone from stands still (see tick), and is closed if
+      // nobody has come back after a while: the computer never plays it out to nobody.
+      this.goneAt = this.hosted && s && !over && !this.anyoneHere() ? this.goneAt || now + this.wait(ABANDONED) : null;
 
       clearTimeout(this.afk); this.afk = null;
       const due = Object.values(this.clock);
       if (this.nextAt) due.push(this.nextAt);
       if (this.overAt) due.push(this.overAt);
       if (this.leftAt) due.push(this.leftAt);
+      if (this.goneAt) due.push(this.goneAt);
       if (this.hosted && !s && !this.hostIdle) due.push(this.hostSeen + this.wait(HOST_IDLE));
       if (!due.length) return;
       this.afk = setTimeout(() => { this.afk = null; this.expire(); }, Math.max(0, Math.min(...due) - now) + 5);
@@ -677,6 +690,7 @@
     expire() {
       if (this.closed) return;
       const now = Date.now(), s = this.state, g = this.game;
+      if (s && this.goneAt && this.goneAt <= now && !this.anyoneHere()) return this.close();
       if (s) {
         for (const key of Object.keys(this.clock)) {
           const i = Number(key), seat = this.seats[i];

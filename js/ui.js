@@ -164,6 +164,48 @@
     return out;
   }
 
+  // Tripoley on a wider screen: the players sit round the oval as usual, and the board is the largest
+  // circle on the middle line that keeps clear of each of them (a name plate with the Dealer tag
+  // above it, and under it two tags and the backs of the cards held), and of the rummy sequence at
+  // its foot (in the rummy: given foot), never larger than cap. A short, wide window (a laptop) has room across but not down,
+  // so the board goes below the seat at the top rather than under it. Given the seats' centres in
+  // pixels; null when nothing fits. Worked out once for each size of felt.
+  const T_WIDE = new Map();
+  const WIDE_SEAT = { half: 50, above: 38, below: 88 }; // a seat's reach from its centre
+  const WIDE_FOOT = 88; // the rummy sequence: a row of small cards with names under them
+  function tripoleyWide(fw, fh, pts, corners, cap, foot) {
+    const key = [fw, fh, corners, cap, foot, pts.map((q) => q.x + ':' + q.y).join(' ')].join();
+    if (T_WIDE.has(key)) return T_WIDE.get(key);
+    const pad = 8, gap = 8, cx = fw / 2;
+    const rects = pts.map((q) => [q.x - WIDE_SEAT.half, q.y - WIDE_SEAT.above, q.x + WIDE_SEAT.half, q.y + WIDE_SEAT.below]);
+    const clear = (x, y, r, [a, b, c, d]) => (Math.max(a, Math.min(x, c)) - x) ** 2 + (Math.max(b, Math.min(y, d)) - y) ** 2 >= (r + gap) ** 2;
+    // (A box sz across, and sz tall or as tall as given, clear of a seat.)
+    const apart = (l, t, sz, [a, b, c, d], tall = sz) => l + sz + gap <= a || l >= c + gap || t + tall + gap <= b || t >= d + gap;
+    const runW = Math.min(0.78 * fw, 13 * 46); // the sequence at its longest: thirteen small cards
+    let out = null;
+    for (let D = Math.floor(Math.min(cap, fw - 2 * pad, fh - pad - foot)); D >= 150 && !out; D -= 2) {
+      const r = D / 2, cs = 3.1 * Math.max(10.5, D / 20); // a corner Ace's box, in the board's type size
+      const off = corners ? Math.max(6, Math.ceil(0.97 * D + cs / 2 - D + 4)) : 6; // the sequence starts under the lower corners
+      const fits = [];
+      for (let t = pad; t + D + (foot ? off + foot : 0) <= fh; t += 2) {
+        if (!rects.every((q) => clear(cx, t + r, r, q))) continue;
+        if (foot && !rects.every((q) => apart(cx - runW / 2, t + D + off, runW, q, foot))) continue;
+        if (corners && ![[0.03, 0.03], [0.97, 0.03], [0.03, 0.97], [0.97, 0.97]].every(([u, w]) => {
+          const l = cx - r + u * D - cs / 2, tt = t + w * D - cs / 2;
+          return l >= 2 && l + cs <= fw - 2 && tt >= 2 && tt + cs <= fh - 2 && rects.every((q) => apart(l, tt, cs, q));
+        })) continue;
+        fits.push(t);
+      }
+      // Of the places it fits, the one nearest where the board usually sits (41% of the way down).
+      if (fits.length) {
+        const t = fits.reduce((a, b) => (Math.abs(b + r - 0.41 * fh) < Math.abs(a + r - 0.41 * fh) ? b : a));
+        out = { size: D, top: t, run: t + D + off };
+      }
+    }
+    T_WIDE.set(key, out);
+    return out;
+  }
+
   function seatPos(r, n, edges) {
     if (edges && sizes.narrow) return edgePos(r, n);
     const a = (2 * Math.PI * r) / n;
@@ -857,13 +899,14 @@
     { key: 'pair', name: 'One Pair', says: 'Two cards of the same rank', cards: ['TC', 'TH', 'KD', '8S', '6C'], test: /^Pair/ },
     { key: 'high', name: 'High Card', says: 'None of the above: the highest card counts', cards: ['AS', 'JD', '9C', '7H', '6S'], test: / High$/ },
   ];
-  function pokerHands(T, hand, now, short) {
+  // The poker hands, best to worst, for anyone who does not know them by heart: a small button on
+  // the felt (the caller puts it where the table has room), opening the list with an example of
+  // each, the player's own hand marked.
+  function pokerHands(T, now, short) {
     const ui = T.ctx.ui;
     const close = () => { ui.ranks = false; T.ctx.rerender(); };
-    const key = h('div', { class: 'handkey' },
-      h('button', { type: 'button', class: 'btn small ranksbtn', 'aria-haspopup': 'dialog', onclick: () => { ui.ranks = true; T.ctx.rerender(); } }, 'Poker Hands, Best to Worst'));
-    const wrap = h('div', { class: 'handwrap' }, key, hand);
-    if (!ui.ranks) return { hand: wrap, modal: null };
+    const btn = h('button', { type: 'button', class: 'btn small ranksbtn', 'aria-haspopup': 'dialog', 'aria-label': 'Poker Hands, Best to Worst', onclick: () => { ui.ranks = true; T.ctx.rerender(); } }, 'Hand Ranks');
+    if (!ui.ranks) return { btn, modal: null };
     let list = POKER_HANDS.slice();
     if (short) { const f = list.findIndex((x) => x.key === 'flush'); [list[f - 1], list[f]] = [list[f], list[f - 1]]; }
     const yours = now ? list.find((x) => x.test.test(now)) : null;
@@ -877,7 +920,7 @@
           h('div', { class: 'rtext' }, h('b', null, x.name, x === yours ? h('i', null, 'You Have This') : null), h('small', null, x.says)),
           h('div', { class: 'rcards' }, x.cards.map((c) => cardEl(c, 'mini')))))),
         h('div', { class: 'cta' }, button('Close', close, 'primary big'))));
-    return { hand: wrap, modal };
+    return { btn, modal };
   }
 
   function pokerUI(T) {
@@ -903,15 +946,15 @@
       };
     }
 
+    // The poker hands, beside the pot, where the middle of the table is kept clear.
+    const ph = pokerHands(T, (seated && (g.myHand || (res && res.hands[me]))) || null, g.opts && g.opts.deck === 'short');
+    out.modal = ph.modal;
     out.felt.push(h('div', { class: 'board' },
-      h('div', { class: 'pot' }, 'Pot ', h('b', null, fmt(g.pot))),
+      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot))), ph.btn),
       h('div', { class: 'bcards' }, [0, 1, 2, 3, 4].map((i) => (g.board[i] ? cardEl(g.board[i], 'bcard' + (T.isNew('b' + g.board[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))))));
 
     const mine = seated ? g.players[me] : null;
-    if (mine && mine.hole) {
-      const ph = pokerHands(T, handEl(mine.hole, { order: 'SHCD' }), g.myHand || (res && res.hands[me]) || null, g.opts && g.opts.deck === 'short');
-      out.hand = ph.hand; out.modal = ph.modal;
-    }
+    if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
     if (mine && mine.hole) out.hand.classList.toggle('faded', mine.folded);
 
     const L = g.actions;
@@ -1242,13 +1285,14 @@
     const clamp = (x) => Math.max(min, Math.min(max, Math.round(x)));
     ui.amt = clamp(ui.amt);
     const goBtn = button(label(ui.amt), () => go(ui.amt), 'primary');
+    // (A label may be pieces, a card among them: dragging the slider rebuilds it the same way, never as text.)
     const set = (x) => { ui.amt = clamp(x); T.ctx.rerender(); };
     const potTo = (part) => pot.to + Math.round(part * (pot.pot + pot.call));
     // (A share of the pot outside what can be chosen is no help: Min or Max is that.)
     const share = (text, part) => button(text, () => set(potTo(part)), 'small', potTo(part) < min || potTo(part) > max);
     return [
       max > min ? h('div', { class: 'raise' },
-        h('input', { type: 'range', min, max, step: 1, value: ui.amt, 'aria-label': 'Amount', oninput: (e) => { ui.amt = clamp(Number(e.target.value)); goBtn.textContent = label(ui.amt); } }),
+        h('input', { type: 'range', min, max, step: 1, value: ui.amt, 'aria-label': 'Amount', oninput: (e) => { ui.amt = clamp(Number(e.target.value)); goBtn.replaceChildren(...button(label(ui.amt)).childNodes); } }),
         h('div', { class: 'presets' }, button('Min', () => set(min), 'small'),
           pot ? [share('\u00bd Pot', 0.5), share('Pot', 1)] : null,
           button('Max', () => set(max), 'small')),
@@ -1306,10 +1350,27 @@
     const usual = usualAt(fh);
     const L = phone && phone.size > usualAt(steady) + 10 ? phone : null; // only where it gives a clearly bigger board
     if (L) T.pos = (seat) => L.seats[seated ? (seat - me + n) % n - 1 : (seat - me + n) % n];
-    const size = L ? L.size : usual;
+    // Wider screens: the board clear of the seats, as large as the felt allows at its shortest (so it
+    // keeps its size as the controls under the felt come and go): with a slider under it while
+    // betting or bidding, or with the rummy sequence at its foot in the rummy, never both. Placed
+    // for the felt as it is now.
+    let W = null, wide = null;
+    if (!L && !sizes.narrow && feltEl) {
+      const others = Array.from({ length: n }, (_, i) => i).filter((i) => !seated || i !== me);
+      const at = (height) => others.map((i) => { const p = T.pos(i); return { x: Math.round((p.x / 100) * fw), y: Math.round((p.y / 100) * height) }; });
+      const fit = (height, foot) => { const hh = Math.round(height); return tripoleyWide(fw, hh, at(hh), !!g.corners, 380, foot); };
+      const below = sizes.h - 46 - 1.4 * sizes.cw; // the felt and the controls under it
+      const most = slider ? [fit(below - 160, WIDE_FOOT), fit(below - 215, 0)] : [fit(below - 160, WIDE_FOOT)];
+      const cap = most.every(Boolean) ? Math.min(...most.map((x) => x.size)) : 150; // (too short for a clear board: the smallest)
+      W = tripoleyWide(fw, Math.round(fh), at(Math.round(fh)), !!g.corners, cap, rummy ? WIDE_FOOT : 0);
+      // The felt is measured before this drawing changes the controls under it: once drawn, the board
+      // is placed again for the felt as it turns out (keepSeatsIn), from the seats as they stand.
+      if (W) wide = JSON.stringify({ pts: others.map((i) => T.pos(i)), corners: !!g.corners, cap, foot: rummy ? WIDE_FOOT : 0 });
+    }
+    const size = L ? L.size : W ? W.size : usual;
     // At the start of each deal every player antes a chip on each stake: shown on the board until the cards are played.
     const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction' || g.phase === 'bidding';
-    const board = h('div', { class: 'tboard', style: Object.assign({ width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' }, L ? { top: L.top + 'px', transform: 'translateX(-50%)' } : null) });
+    const board = h('div', { class: 'tboard', 'data-wide': wide, style: Object.assign({ width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' }, L || W ? { top: (L || W).top + 'px', transform: 'translateX(-50%)' } : null) });
     // A stake won this deal says who took it until the next deal, so its 0 reads as won, not as never
     // dressed: gold as it is won (the hearts stakes as the cards are shown, the Pot at the showdown,
     // the Kitty when someone goes out), quieter after.
@@ -1368,9 +1429,16 @@
 
     // The rummy sequence on the table, lowest card first; on a phone at the foot of the felt, under the board.
     if (rummy) {
-      out.felt.push(h('div', { class: 'trun' + (L ? ' low' : '') + (L && L.seats.some((x) => x.bottom != null) ? ' between' : '') },
+      out.felt.push(h('div', { class: 'trun' + (L ? ' low' : '') + (L && L.seats.some((x) => x.bottom != null) ? ' between' : ''), style: W ? { top: W.run + 'px', transform: 'translateX(-50%)' } : null },
         g.pile.map((t) => h('div', { class: 'tr' + (T.isNew('p' + t.card) ? ' enter' : '') }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))),
         g.stopped ? h('div', { class: 'tstop' }, g.missed && !g.missed.lead ? 'Missed' : 'Stopped') : null));
+    }
+    // Before the rummy, poker is what the hand is weighed on (keeping, swapping, bidding, betting): the
+    // poker hands are a button where the rummy sequence will be, under the board.
+    if (seated && (g.phase === 'hearts' || betting)) {
+      const ph = pokerHands(T, g.myBest ? g.myBest.text : null, false);
+      out.modal = ph.modal;
+      out.felt.push(h('div', { class: 'trun tranks' + (L ? ' low' : ''), style: W ? { top: W.run + 'px', transform: 'translateX(-50%)' } : null }, ph.btn));
     }
 
     const hand = seated ? g.hand : null;
@@ -1547,11 +1615,6 @@
         onTap: mineLeads ? tapRun : null,
       });
       out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
-      // Before the rummy, poker is what the hand is weighed on (keeping, swapping, bidding, betting).
-      if (g.phase === 'hearts' || betting || show) {
-        const ph = pokerHands(T, out.hand, g.myBest ? g.myBest.text : null, false);
-        out.hand = ph.hand; out.modal = ph.modal;
-      }
     }
     return out;
   }
@@ -2654,6 +2717,17 @@
     if (!felt) return;
     const f = felt.getBoundingClientRect(), plates = felt.querySelectorAll(':scope > .plate');
     if (!plates.length || !f.height) return;
+    // Tripoley's board on a wider screen, placed again for the felt as drawn (see tripoleyWide).
+    const board = felt.querySelector(':scope > .tboard[data-wide]');
+    if (board) {
+      const o = JSON.parse(board.dataset.wide), fw = felt.clientWidth, fh = felt.clientHeight;
+      const W = tripoleyWide(fw, fh, o.pts.map((p) => ({ x: Math.round((p.x / 100) * fw), y: Math.round((p.y / 100) * fh) })), o.corners, o.cap, o.foot);
+      if (W) {
+        Object.assign(board.style, { top: W.top + 'px', width: W.size + 'px', height: W.size + 'px', fontSize: Math.max(10.5, W.size / 20).toFixed(1) + 'px' });
+        const run = felt.querySelector(':scope > .trun');
+        if (run) run.style.top = W.run + 'px';
+      }
+    }
     const rects = Array.from(plates, (p) => p.getBoundingClientRect()); // all read, then all written: one layout
     plates.forEach((p, i) => {
       const r = rects[i], top = p.querySelector('.badges') ? 18 : 6;
@@ -2673,5 +2747,6 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM };
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
+    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT }; // (the last line for test/layout.js)
 })();

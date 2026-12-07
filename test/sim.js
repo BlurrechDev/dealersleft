@@ -693,7 +693,6 @@ function run(game, s, check) {
           const x = T.bot(s, i);
           if (!x) continue;
           if (x.type === 'fold') {
-            assert(!(s.sale.bid || []).includes(i), 'only a computer that has not bid folds');
             T.act(s, i, x); openFolds++;
             assert(!T.pending(s).includes(i) && s.sale.folded.includes(i));
             if (s.phase !== 'bidding') break;
@@ -978,12 +977,12 @@ function run(game, s, check) {
     // A game saved before folding (no folded or bid lists) bids and folds as before.
     const o = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(32));
     T.act(o, o.dealer, { type: 'swap', take: false });
-    delete o.sale.folded; delete o.sale.bid;
+    delete o.sale.folded;
     const back = JSON.parse(JSON.stringify(o));
     assert.strictEqual(T.pending(back).length, 3);
     T.act(back, (back.dealer + 1) % 4, { type: 'fold' });
     T.act(back, (back.dealer + 2) % 4, { type: 'bid', amount: 2 });
-    assert.deepStrictEqual(back.sale.folded, [(back.dealer + 1) % 4]); assert.deepStrictEqual(back.sale.bid, [(back.dealer + 2) % 4]);
+    assert.deepStrictEqual(back.sale.folded, [(back.dealer + 1) % 4]);
     assert.deepStrictEqual(T.pending(back), [(back.dealer + 3) % 4]);
   }
   {
@@ -999,10 +998,8 @@ function run(game, s, check) {
     assert(bids.length > 100 && bids.length < 200, 'bids, mostly: ' + bids.length);
     assert(bids.every((m) => m.type === 'bid' && m.amount >= 1 && m.amount <= 4), 'a step or a small jump above the high bid');
     s.sale.high = 50;
-    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m && m.type === 'fold'), 'not past what it is worth: not having bid, it folds');
-    s.sale.bid = [seat];
-    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m === null), 'having bid, it lets the time run');
-    s.sale.high = 2; s.chips[seat] = 2; s.sale.bid = [];
+    assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m && m.type === 'fold'), 'not past what it is worth: it folds');
+    s.sale.high = 2; s.chips[seat] = 2;
     assert(Array.from({ length: 50 }, () => T.bot(s, seat)).every((m) => m && m.type === 'fold'), 'nor past its chips');
   }
   {

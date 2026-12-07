@@ -285,12 +285,12 @@
   // no higher bid, the highest bidder pays the dealer and swaps for the spare; if nobody bid at all,
   // nobody does. A player not wanting it may fold, and is out of this bidding; once nobody is left
   // who may bid, it closes at once. Who may bid: everyone but the dealer, the high bidder and those
-  // who folded, with chips enough. (folded and bid, the seats that have bid, are missing from a
-  // game saved before folding: nobody has folded.)
+  // who folded, with chips enough. (folded is missing from a game saved before folding: nobody
+  // has folded.)
   const folded = (s) => s.sale.folded || [];
   const openBidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && i !== s.sale.bidder && !folded(s).includes(i) && s.chips[i] > s.sale.high);
   function openBidding(s) {
-    s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false, folded: [], bid: [] };
+    s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false, folded: [] };
     if (!openBidders(s).length) return toHearts(s); // nobody else has a chip to bid with
     log(s, `The Others May Bid for the Spare Hand, Unseen`);
     s.phase = 'bidding'; s.turn = null; s.auto = 0;
@@ -312,7 +312,6 @@
     if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid more than ${sale.high}`);
     if (amount > s.chips[seat]) throw new Error('You do not have that many chips');
     sale.high = amount; sale.bidder = seat;
-    if (!(sale.bid || []).includes(seat)) sale.bid = [...(sale.bid || []), seat];
     s.bidNo++;
     log(s, `${s.names[seat]} Bids ${chipsText(amount)} for the Spare Hand`);
     if (!openBidders(s).length) bidsClosed(s); // everyone else has folded, or cannot go higher
@@ -714,10 +713,10 @@
     if (s.phase === 'bidding') {
       // In the open, asked once for each fresh window: no move (null) is letting it go for now.
       // Now and then it sits a window out, and now and then it jumps by more than one chip. One
-      // that has not bid and does not want the spare folds at once, so nobody waits on it.
+      // that will not go higher (outbid, or never wanting the spare) folds at once, so nobody waits on it.
       const sale = s.sale, most = spareOffer(s, seat);
       if (seat === s.dealer || seat === sale.bidder || folded(s).includes(seat)) return null;
-      if (most <= sale.high) return (sale.bid || []).includes(seat) ? null : { type: 'fold' };
+      if (most <= sale.high) return { type: 'fold' };
       if (Math.random() < 0.2) return null;
       const jump = most > sale.high + 2 && Math.random() < 0.35 ? 1 + Math.floor(Math.random() * Math.min(3, most - sale.high - 1)) : 0;
       return { type: 'bid', amount: sale.high + 1 + jump };

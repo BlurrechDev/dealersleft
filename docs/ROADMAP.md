@@ -229,10 +229,22 @@ Things to do before, and after, putting Dealer's Left on the public internet.
       The Corner Aces are bet by everyone at once, each on
       the table's turn clock, the cards dealt when all have answered (a game saved mid-round in turn
       carries on). In the rummy, whoever played the last card and lacks the next is passed for.
+- [x] **Hand Ranks on the felt, and no game played out to nobody, 7 December 2026** (asked for by
+      the owner; tested, not yet live). The poker hands button is now Hand Ranks, on the felt beside
+      the pot (in Tripoley, under the board until the rummy). A shared table everyone's page has gone
+      from stands still instead of the computer playing on, picks up when someone comes back, and
+      closes after ten minutes with nobody back; test/room.js checks it, 52 Pickup included.
+- [x] **Tripoley on a laptop's short, wide window, 7 December 2026** (found by a player on a Mac;
+      tested, not yet live). The board was centred in the felt whatever the seats, so on a short,
+      wide window the seat at the top, its tags and cards ran into it, and it stayed small. On any
+      screen wider than a phone it is now the largest board clear of every seat, the corner Aces and
+      the rummy sequence (which sits just under it), one size through the deal, placed again once
+      drawn for the felt as it turns out. Dragging a corner bet's slider no longer turns its button
+      into "Put ,1, on the ,[object HTMLSpanElement]". test/layout.js checks both, in npm test.
 - [x] **Tripoley: Fold in the spare-hand bidding, and a tap plays at once in the rummy, 7 December 2026**
-      (asked for by the owner; tested, not yet live). A player who does not want the spare folds and
-      is out of that bidding; once nobody may bid it closes at once. A computer that has not bid and
-      does not want it folds straight away. In the rummy a tap on a lit card plays it (and the cards
+      (asked for by the owner; live in ae574e1; outbid computers fold, tested, not yet live). A player who does not want the spare folds and
+      is out of that bidding; once nobody may bid it closes at once. A computer that will not go higher,
+      outbid or never wanting it, folds as soon as it is asked. In the rummy a tap on a lit card plays it (and the cards
       below it in a run) on a touch screen too, with no Play to confirm.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.

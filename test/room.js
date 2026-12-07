@@ -118,7 +118,35 @@ async function main() {
     r.handle('p2', { type: 'leave' });
     assert(r.closed, 'nobody left: the table closes rather than the computer playing itself');
   }
-  console.log('room     ok  leaving mid-game with replacement on: computer takes over, notices, return');
+  { // every page closed or lost mid-game: the computer players stop rather than play on to nobody,
+    // and pick up again when someone comes back
+    const r = table('hearts');
+    join(r, 'p1', 'Ann');
+    r.handle('p1', { type: 'start' });
+    r.setConnected('p1', false);
+    await sleep(150); // past the grace: Ann's seat would be covered, and the hand played out
+    const frozen = JSON.stringify(r.state);
+    await sleep(150);
+    assert.strictEqual(JSON.stringify(r.state), frozen, 'nothing is played while nobody is here');
+    assert(!r.timer && !Object.values(r.hands).some(Boolean), 'and no computer move is waiting');
+    assert(!r.closed, 'the table is kept for whoever comes back');
+    r.setConnected('p1', true);
+    assert(await drive(r, ['p1'], () => r.state.phase === 'handOver'), 'back: the game goes on');
+  }
+  { // the same with no turns (52 Pickup): nobody here, nobody picking up
+    const r = table('pickup');
+    join(r, 'p1', 'Ann');
+    r.handle('p1', { type: 'start' });
+    r.setConnected('p1', false);
+    await sleep(150);
+    const frozen = JSON.stringify(r.state);
+    await sleep(150);
+    assert.strictEqual(JSON.stringify(r.state), frozen, 'the computer players stop picking up');
+    const t0 = Date.now();
+    while (!r.closed && Date.now() - t0 < 3000) await sleep(10);
+    assert(r.closed, 'and nobody coming back, the table closes');
+  }
+  console.log('room     ok  leaving mid-game with replacement on: computer takes over, notices, return; with nobody left connected it stops');
 
   // ---------- replacement off ----------
   {
@@ -516,7 +544,7 @@ async function main() {
     quit.setConnected('p1', false); // the page is closed mid-run
     const t0 = Date.now();
     while (!quit.closed && Date.now() - t0 < 3000) await sleep(10);
-    assert(quit.closed, 'left mid-run: the computer clears up, and the table closes');
+    assert(quit.closed, 'left mid-run: nothing more is played, and the table closes');
 
     // A watcher whose page closed mid-game does not hold a finished table open either.
     const r = table('hearts', { options: { target: 5 } });
@@ -541,7 +569,8 @@ async function main() {
   // ---------- Solitaire for one is waited for ----------
   // The Daily Solitaire is a table of one whose game takes minutes. A phone that locks, or a
   // glance at another app, must not hand the game to the computer after the usual twelve seconds:
-  // nobody else is waiting. Five minutes gone is gone for good, and then the table clears itself up.
+  // nobody else is waiting. Nor does the computer play it out when they are gone for good: the game stands still,
+  // and after ten minutes with nobody back the table clears itself up.
   {
     const r = table('solitaire', { options: { players: 1, daily: true } });
     join(r, 'p1', 'Ann'); r.setConnected('p1', true); r.handle('p1', { type: 'start' });
@@ -556,7 +585,8 @@ async function main() {
     r.setConnected('p1', false);
     const t0 = Date.now();
     while (!r.closed && Date.now() - t0 < 5000) await sleep(10);
-    assert(r.closed && Date.now() - t0 >= 300, 'gone for good: after five minutes the computer plays it out, and the table closes');
+    assert(r.closed && Date.now() - t0 >= 300, 'gone for good: the table closes after ten minutes');
+    assert.strictEqual(r.seats[0].helped, undefined, 'and the computer never played their cards');
     // In a race the others are waiting, so the usual wait stands.
     const race = table('solitaire', { options: { players: 2 } });
     join(race, 'p1', 'Ann'); join(race, 'p2', 'Bob'); race.setConnected('p1', true); race.setConnected('p2', true);
@@ -566,7 +596,7 @@ async function main() {
     assert(race.isAway('p2'), 'a racer who drops out is covered after the usual wait');
     race.close && race.close();
   }
-  console.log('room     ok  Solitaire for one: a lone player is waited for five minutes before the computer plays it out');
+  console.log('room     ok  Solitaire for one: a lone player is waited for, and a game left for good is closed, never played out');
 
   // ---------- the score sheet ----------
   // Games scored a hand at a time have each hand written down as it ends: a line for each hand, a

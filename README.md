@@ -38,7 +38,10 @@ In the lobby the host:
 
 If someone leaves or drops out mid-game, everyone is told and the seat is labelled: with replacement
 on the computer plays for them until they return; with it off the game waits, and the host can hand
-the seat to the computer. Opening the table again in the same browser takes the seat back. A player
+the seat to the computer. The computer only plays for somebody while someone is still at the table:
+once every page has closed or lost its connection the game stands still, picks up again when
+someone comes back, and is closed after ten minutes with nobody back (pressing Back as the last
+player closes it at once). Opening the table again in the same browser takes the seat back. A player
 who lets the clock run out three times running is treated as having left until they press
 **I'm Back**. A player who comes back is shown what the computer played for them (While You Were
 Away). A table everyone has left is closed.
@@ -182,8 +185,8 @@ Also adjustable: antes, starting chips, blinds, and whether the blinds double ev
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
 money only.
 
-**Poker Hands, Best to Worst.** A button just above your cards, in every poker game and in
-Tripoley before the rummy, opens the ten hands in order, each with an example, and marks the one you
+**Hand Ranks.** A button on the felt, beside the pot in every poker game and under the board in
+Tripoley before the rummy (where the rummy sequence goes later), opens the poker hands best to worst, each with an example, and marks the one you
 hold now. At a Short-Deck table the list puts the flush above the full house.
 
 ### Hearts
@@ -271,8 +274,8 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   they run out the highest bidder pays the dealer and swaps their hand for the spare, unseen; if
   nobody bids, nobody buys it. A player who does not want it may **Fold**, and is out of that
   bidding; once nobody is left who may bid (all folded, or none with more chips than the high bid)
-  it closes at once. A computer player that has not bid and does not want the spare folds straight
-  away. The bid is made with the same control as every bet (see Choosing
+  it closes at once. A computer player that will not go higher, whether it has bid or not, folds as
+  soon as it is asked. The bid is made with the same control as every bet (see Choosing
   an Amount, below), running up to all the player's chips. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
   that way.
 - **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
@@ -518,8 +521,8 @@ fills an empty column.
   has a time. One got out in under twenty seconds is taken for a script and left off, and so is
   one the computer played any part of. Boards are kept for three weeks
   (`data/daily-solitaire.jsonl`). A player whose connection drops in the middle (a phone that
-  locks) is waited for five minutes before the computer plays the game out, where a racer is
-  covered after twelve seconds; the clock runs on meanwhile. Opened without a server, the deal is
+  locks) is waited for: the game stands still until they come back, and is closed after ten
+  minutes away, never played out by the computer, where a racer is covered after twelve seconds; the clock runs on meanwhile. Opened without a server, the deal is
   played in the browser and only that device keeps the time.
 
 ### 52 Pickup
@@ -605,6 +608,9 @@ test/results.js recorded results: each game's record, what is listed, the file s
 test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed
 test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
 test/scope.js   every name the scripts use is defined where it is used (read with Node's own parser)
+test/layout.js  the table's layout without a browser (js/ui.js against a stand-in page): Tripoley's
+                board clear of every seat, the corner Aces and the rummy sequence on a wider screen,
+                and an amount's button reading right as its slider is dragged
 test/load/      what a crowd does to the server: measurements, run with `npm run load` (see its README)
 ```
 
