@@ -105,16 +105,27 @@ input[type=text] {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer;
   min-height: 176px; padding: 14px 14px 16px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--line);
 }
-/* Lit under a mouse only. A finger that lands on a tile is as likely to be starting a scroll as a
-   tap, and a tap that is let go opens the game at once, so on a touch screen a tile never lights. */
-a.gamecard { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; } /* a link, drawn as the tile it was */
+a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the tile it was */
 @media (hover: hover) { .gamecard:hover, .gamecard:active { border-color: var(--gold); background: #153d2f; } }
+/* Under a finger a tile lights once the finger has rested on it a tenth of a second. A finger that is
+   starting a scroll has moved on by then (the browser lets go of :active as the page moves), so a
+   tile never flashes as the list scrolls past. It goes out at once when the finger lifts. */
+@media (hover: none) {
+  .gamecard:active { border-color: var(--gold); background: #153d2f; transition: background-color 0s .1s, border-color 0s .1s; }
+  .tip:active { border-color: var(--gold); transition: border-color 0s .1s; }
+  .rsort:active { color: var(--gold); border-color: var(--gold); transition: color 0s .1s, border-color 0s .1s; }
+}
 .gamecard .logo { margin-bottom: 8px; }
 /* Shed: a hand of exactly three, fanned */
 .gamecard.g-shed .l1, .gamecard.g-kalooki .l1 { left: 0; transform: rotate(-15deg); }
 .gamecard.g-shed .l2, .gamecard.g-kalooki .l2 { left: 15px; top: 0; transform: none; }
 .gamecard.g-shed .l3, .gamecard.g-kalooki .l3 { left: 30px; transform: rotate(15deg); }
 /* Bridge: a fan of four, one of each suit. */
+.gamecard.g-solitaire .logo .card { --w: 36px; transform: none; } /* a column built down, as on the table */
+.gamecard.g-solitaire .l1 { left: 4px; top: 0; }
+.gamecard.g-solitaire .l2 { left: 14px; top: 7px; }
+.gamecard.g-solitaire .l3 { left: 24px; top: 14px; }
+.gamecard.g-solitaire .l4 { left: 34px; top: 21px; }
 .gamecard.g-bridge .logo { width: 90px; }
 .gamecard.g-bridge .logo .card { --w: 38px; top: 8px; }
 .gamecard.g-bridge .l1 { left: 0; transform: rotate(-18deg); }

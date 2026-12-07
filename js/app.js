@@ -975,6 +975,15 @@
   }
 
   // Solitaire for one, left unfinished on this device.
+  // How long ago a game was left, for the game in progress: "Left 2 Hours Ago", or the date after a week.
+  function agoText(at) {
+    const mins = Math.floor((Date.now() - at) / 60000);
+    if (mins < 1) return 'Just Now';
+    if (mins < 60) return `${mins} Min Ago`;
+    if (mins < 60 * 24) return `${plural(Math.floor(mins / 60), 'Hour')} Ago`;
+    if (mins < 60 * 24 * 7) return `${plural(Math.floor(mins / 1440), 'Day')} Ago`;
+    return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
   function resumeSheet() {
     const sv = app.gameId === 'solitaire' ? savedGame() : null;
     if (!sv) return null;

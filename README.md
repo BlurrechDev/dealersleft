@@ -532,6 +532,7 @@ test/room.js    a shared table when players leave or go quiet: replacement, turn
 test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage
 test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed
 test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
+test/scope.js   every name the scripts use is defined where it is used (read with Node's own parser)
 test/load/      what a crowd does to the server: measurements, run with `npm run load` (see its README)
 ```
 
