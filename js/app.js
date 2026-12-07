@@ -57,8 +57,10 @@
         hint: 'With 3, a fourth hand is dealt face down and left out of play, so the card you call may be in it. Before the bidding each player in turn may swap their whole hand for it, unseen; only one swap is allowed.' },
       { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
         hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
-      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['rubber', 'Rubber']], when: (o) => o.style !== 'singapore',
-        hint: 'Duplicate: every deal is scored on its own, with vulnerability going round in fours. Rubber: tricks bid and made add up below the line to games of 100, a side with a game is vulnerable, honours count, and the first side to two games wins the rubber and a bonus.' },
+      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style !== 'singapore', pairs: true,
+        hint: 'Duplicate: each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score. Chicago style: vulnerability goes round in fours, nobody, the dealer\u2019s side twice, then both. By board: dealer and vulnerability as on duplicate boards 1 to 16. Chicago: the same fours, but part scores carry towards game within each set of four, a game is worth 300 or 500 as it is made, a part score on the fourth deal 100, and a deal passed out is dealt again. Rubber: games of 100 below the line, a side with a game is vulnerable, and the first side to two games wins 700, or 500 if the other side has one.' },
+      { key: 'honours', label: 'Honours', choices: [[true, 'Counted'], [false, 'Not Counted']], when: (o) => o.style !== 'singapore' && (o.scoring === 'rubber' || o.scoring === 'four'),
+        hint: 'Counted: four of the top five trumps in one hand score 100 for that side, all five 150, and all four Aces at no-trumps 150, whichever side played the deal. Many tables leave them out.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style === 'singapore' || o.scoring !== 'rubber' },
       { key: 'rubbers', label: 'Length', choices: [[1, '1 Rubber'], [2, '2 Rubbers'], [3, '3 Rubbers'], [0, 'Endless']], when: (o) => o.style !== 'singapore' && o.scoring === 'rubber' },
     ],
@@ -261,7 +263,8 @@
   function field(f, value, onChange, disabled) {
     // Every choice is a row of our own buttons: no browser dropdowns.
     const tight = f.choices.every((c) => String(c[1]).length <= 2);
-    const control = h('div', { class: 'seg' + (tight ? ' tight' : ''), role: 'group', 'aria-label': f.label }, f.choices.map(([v, text]) =>
+    // pairs: two to a row, for four long choices that would otherwise wrap three and one.
+    const control = h('div', { class: 'seg' + (tight ? ' tight' : '') + (f.pairs ? ' pairs' : ''), role: 'group', 'aria-label': f.label }, f.choices.map(([v, text]) =>
       h('button', { type: 'button', class: v === value ? 'on' : '', disabled, 'aria-pressed': String(v === value), onclick: () => onChange(v) }, rich(text))));
     return h('div', { class: 'field' }, h('span', { class: 'flabel' }, f.label), control, f.hint ? h('p', { class: 'hint' }, f.hint) : null);
   }

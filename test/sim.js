@@ -276,6 +276,210 @@ function run(game, s, check) {
   assert.deepStrictEqual(rs(4, 'H', 0, true, 8), [0, 200], 'undertricks go above the line, to the defenders');
   assert.deepStrictEqual(rs(4, 'H', 1, false, 6), [0, 800]);
   assert.strictEqual(bridge.normalise({ style: 'singapore', scoring: 'rubber' }).scoring, 'chicago', 'rubber scoring is for contract bridge');
+  assert.strictEqual(bridge.normalise({ style: 'contract', scoring: 'nonsense' }).scoring, 'chicago', 'an unknown method is the first one');
+  for (const m of ['chicago', 'duplicate', 'four', 'rubber']) assert.strictEqual(bridge.normalise({ scoring: m }).scoring, m);
+
+  // The scoring tables (Laws of Duplicate Bridge 2017, Law 77; the Laws of Rubber Bridge agree on
+  // every figure but the game and part-score bonuses), pinned figure by figure.
+  { // trick scores, by strain and level, undoubled, doubled and redoubled
+    const trick = (level, strain, x) => bridge.scoreParts(level, strain, x, false, 6 + level).trick;
+    for (let lv = 1; lv <= 7; lv++) {
+      for (const [st, first, rest] of [['C', 20, 20], ['D', 20, 20], ['H', 30, 30], ['S', 30, 30], ['N', 40, 30]]) {
+        const base = first + rest * (lv - 1);
+        assert.deepStrictEqual([0, 1, 2].map((x) => trick(lv, st, x)), [base, base * 2, base * 4], `trick score ${lv}${st}`);
+      }
+    }
+  }
+  { // undertricks, one to seven down: the totals as the tables print them
+    const down = {
+      'nv 0': [50, 100, 150, 200, 250, 300, 350], 'v 0': [100, 200, 300, 400, 500, 600, 700],
+      'nv 1': [100, 300, 500, 800, 1100, 1400, 1700], 'v 1': [200, 500, 800, 1100, 1400, 1700, 2000],
+      'nv 2': [200, 600, 1000, 1600, 2200, 2800, 3400], 'v 2': [400, 1000, 1600, 2200, 2800, 3400, 4000],
+    };
+    for (const [key, list] of Object.entries(down)) {
+      const [v, x] = key.split(' ');
+      list.forEach((pts, i) => {
+        assert.strictEqual(bridge.undertricks(i + 1, Number(x), v === 'v'), pts, `${i + 1} down, ${key}`);
+        assert.strictEqual(bridge.contractScore(7, 'N', Number(x), v === 'v', 12 - i), -pts, `7NT ${i + 1} down, ${key}`);
+      });
+    }
+  }
+  { // overtricks: the trick's value undoubled; 100 or 200 each doubled, twice that redoubled
+    const over = (st, x, vul) => bridge.scoreParts(1, st, x, vul, 8).over;
+    for (const vul of [false, true]) {
+      assert.deepStrictEqual(['C', 'D', 'H', 'S', 'N'].map((st) => over(st, 0, vul)), [20, 20, 30, 30, 30], 'undoubled overtricks');
+      for (const st of ['C', 'H', 'N']) { assert.strictEqual(over(st, 1, vul), vul ? 200 : 100); assert.strictEqual(over(st, 2, vul), vul ? 400 : 200); }
+    }
+    // for making a doubled contract (the "insult"): 50, or 100 redoubled
+    assert.deepStrictEqual([0, 1, 2].map((x) => bridge.scoreParts(1, 'C', x, false, 7).insult), [0, 50, 100]);
+    // slams: small 500 or 750, grand 1000 or 1500; nothing below six
+    assert.deepStrictEqual([5, 6, 7].map((lv) => bridge.scoreParts(lv, 'S', 0, false, 6 + lv).slam), [0, 500, 1000]);
+    assert.deepStrictEqual([5, 6, 7].map((lv) => bridge.scoreParts(lv, 'S', 0, true, 6 + lv).slam), [0, 750, 1500]);
+    assert.strictEqual(bridge.scoreParts(6, 'S', 0, false, 11).slam, 0, 'a slam bonus only for a slam made');
+  }
+  { // whole duplicate scores, as printed in the usual tables (not vulnerable, vulnerable)
+    const both = (lv, st, x, tricks) => [bridge.contractScore(lv, st, x, false, tricks), bridge.contractScore(lv, st, x, true, tricks)];
+    assert.deepStrictEqual(both(1, 'C', 0, 7), [70, 70], 'a part score: 50');
+    assert.deepStrictEqual(both(1, 'N', 0, 7), [90, 90]);
+    assert.deepStrictEqual(both(2, 'S', 0, 8), [110, 110]);
+    assert.deepStrictEqual(both(3, 'N', 0, 9), [400, 600], 'a game: 300 or 500');
+    assert.deepStrictEqual(both(4, 'H', 0, 10), [420, 620]);
+    assert.deepStrictEqual(both(4, 'S', 0, 12), [480, 680]);
+    assert.deepStrictEqual(both(5, 'C', 0, 11), [400, 600]);
+    assert.deepStrictEqual(both(4, 'C', 0, 10), [130, 130], 'four of a minor is a part score');
+    assert.deepStrictEqual(both(6, 'S', 0, 12), [980, 1430]);
+    assert.deepStrictEqual(both(6, 'N', 0, 13), [1020, 1470]);
+    assert.deepStrictEqual(both(7, 'N', 0, 13), [1520, 2220]);
+    assert.deepStrictEqual(both(7, 'C', 0, 13), [1440, 2140]);
+    assert.deepStrictEqual(both(1, 'N', 1, 7), [180, 180], 'doubled into a part score');
+    assert.deepStrictEqual(both(1, 'C', 1, 8), [240, 340]);
+    assert.deepStrictEqual(both(2, 'H', 1, 8), [470, 670], 'doubled into game');
+    assert.deepStrictEqual(both(1, 'N', 2, 7), [560, 760], 'redoubled into game');
+    assert.deepStrictEqual(both(4, 'H', 1, 11), [690, 990]);
+    assert.deepStrictEqual(both(4, 'H', 2, 11), [1080, 1480]);
+    assert.deepStrictEqual(both(7, 'N', 2, 13), [2280, 2980]);
+  }
+  // Rubber scoring: the trick score below the line, the rest above.
+  assert.deepStrictEqual(rs(4, 'C', 2, true, 10), [320, 100], 'redoubled: four times the trick score below, 100 above for making it');
+
+  { // Duplicate boards: dealer and vulnerability as printed on boards 1 to 16, then round again
+    const table = '- N E B N E B - E B - N B - N E'.split(' ');
+    for (let b = 1; b <= 32; b++) {
+      const x = table[(b - 1) % 16];
+      assert.deepStrictEqual(bridge.boardVul(b), [x === 'N' || x === 'B', x === 'E' || x === 'B'], 'board ' + b);
+    }
+    const s = bridge.create({ scoring: 'duplicate', deals: 0 }, names(4), C.seeded(4));
+    for (let b = 1; b <= 20; b++) {
+      assert.strictEqual(s.board, (b - 1) % 16 + 1);
+      assert.strictEqual(s.dealer, [2, 3, 0, 1][(b - 1) % 4], 'board ' + b + ' is dealt by North, East, South, West in turn');
+      assert.deepStrictEqual(s.vul, bridge.boardVul(s.board));
+      while (s.phase !== 'handOver') { if (s.auto) bridge.advance(s); else bridge.act(s, bridge.pending(s)[0], { type: 'call', call: 'P' }); }
+      assert.deepStrictEqual(s.result.passedOut && s.history[s.history.length - 1].score, [0, 0], 'a board passed out counts, and scores nothing');
+      bridge.next(s);
+    }
+  }
+
+  // A deal brought to its end with the declaring side taking so many tricks (no honours unless given).
+  const finish = (s, seat, call, doubled, tricks, dealt) => {
+    s.phase = 'play'; s.auction = [{ seat, call }];
+    s.contract = { level: Number(call[0]), strain: call[1], doubled }; s.trump = call[1] === 'N' ? null : call[1];
+    s.declarer = seat; s.dummy = (seat + 2) % 4; s.hands = [[], [], [], []]; s.trick = [];
+    s.dealt = dealt || [[], [], [], []];
+    s.tricks = [0, 0, 0, 0];
+    if (tricks === 13) { s.tricks[seat] = 12; s.trickWinner = seat; } else { s.tricks[seat] = tricks; s.tricks[(seat + 1) % 4] = 12 - tricks; s.trickWinner = (seat + 1) % 4; }
+    s.auto = 1300; bridge.advance(s);
+    assert(s.phase === 'handOver' || s.phase === 'gameOver');
+    return s.result;
+  };
+  const passOut = (s) => { for (let k = 0; k < 4; k++) bridge.act(s, s.turn, { type: 'call', call: 'P' }); };
+  const fresh = (opts, seed) => { const s = bridge.create(opts, names(4), C.seeded(seed || 1)); s.dealer = 0; return s; };
+
+  { // Rubber: part scores wiped by a game, vulnerability from games, 700 and 500, honours either side
+    let s = fresh({ scoring: 'rubber', rubbers: 2 });
+    let r = finish(s, 0, '2S', 0, 8); // N-S 60 below
+    assert.deepStrictEqual([r.got, s.rubber.below, s.rubber.games], [[60, 0], [60, 0], [0, 0]]);
+    bridge.next(s);
+    assert.deepStrictEqual(s.vul, [false, false]);
+    r = finish(s, 1, '3N', 0, 10); // E-W game: 100 below, 30 above, and N-S's 60 no longer counts towards game
+    assert.deepStrictEqual([r.got, r.game, s.rubber.below, s.rubber.games], [[0, 130], 1, [0, 0], [0, 1]]);
+    bridge.next(s);
+    assert.deepStrictEqual(s.vul, [false, true], 'a side with a game is vulnerable');
+    r = finish(s, 1, '4H', 1, 8); // E-W vulnerable, doubled, two down: 500 above to N-S
+    assert.deepStrictEqual(r.got, [500, 0]);
+    bridge.next(s);
+    const aces = [['AS', 'AH', 'AD', 'AC'], [], [], []];
+    r = finish(s, 1, '1N', 0, 7, aces); // E-W part score; N-S hold all four aces: 150 to N-S
+    assert.deepStrictEqual([r.got, r.honours.team, r.honours.points], [[150, 40], 0, 150], 'honours go to whoever holds them, defenders too');
+    bridge.next(s);
+    r = finish(s, 1, '2S', 0, 9); // 60 more makes 100: the second game, and the rubber 2-0
+    assert.deepStrictEqual([r.game, r.rubberWon, r.bonus, r.got], [1, 1, 700, [0, 60 + 30 + 700]]);
+    assert.strictEqual(s.phase, 'handOver');
+    bridge.next(s);
+    assert.deepStrictEqual([s.rubber.no, s.rubber.games, s.vul], [2, [0, 0], [false, false]], 'the next rubber starts afresh');
+    const five = [['AH', 'KH', 'QH', 'JH', 'TH'], [], [], []];
+    r = finish(s, 0, '4H', 0, 10, five); // N-S game, and 150 for all five honours
+    assert.deepStrictEqual(r.got, [120 + 150, 0]);
+    bridge.next(s);
+    r = finish(s, 1, '6C', 0, 12, [[], ['AC', 'KC', 'QC', 'JC'], [], []]); // E-W slam: 120 below, 500 above, 100 honours
+    assert.deepStrictEqual(r.got, [0, 120 + 500 + 100]);
+    bridge.next(s);
+    r = finish(s, 2, '7N', 0, 13); // N-S vulnerable grand slam, the rubber 2-1
+    assert.deepStrictEqual([r.rubberWon, r.bonus, r.got], [0, 500, [220 + 1500 + 500, 0]]);
+    assert.strictEqual(s.phase, 'gameOver');
+    assert.deepStrictEqual(s.history.map((e) => e.score), [[60, 0], [0, 130], [500, 0], [150, 40], [0, 790], [270, 0], [0, 720], [2220, 0]]);
+    assert.deepStrictEqual(s.history.map((e) => e.gameNo), [1, 1, 2, 2, 2, 1, 2, 3], 'each deal knows which game of its rubber it was towards');
+    assert.deepStrictEqual(s.history[0].items, [{ team: 0, line: 'below', what: 'contract', pts: 60 }]);
+    assert.deepStrictEqual(s.scores, s.history.reduce((t, e) => [t[0] + e.score[0], t[1] + e.score[1]], [0, 0]));
+
+    s = fresh({ scoring: 'rubber', honours: false });
+    r = finish(s, 0, '4H', 0, 10, five);
+    assert.deepStrictEqual([r.got, r.honours], [[120, 0], null], 'honours can be left out');
+  }
+
+  { // Chicago: four deals, part scores carried within them, 300 or 500 a game, 100 for a part score on the fourth
+    const s = fresh({ scoring: 'four', deals: 8 });
+    const vulOf = (k) => [k === 3 || ((k === 1 || k === 2) && s.dealer % 2 === 0), k === 3 || ((k === 1 || k === 2) && s.dealer % 2 === 1)];
+    assert.deepStrictEqual([s.chicago.no, s.vul], [1, [false, false]]);
+    let r = finish(s, 0, '2S', 0, 8);
+    assert.deepStrictEqual([r.got, s.chicago.below], [[60, 0], [60, 0]], 'no bonus for a part score before the fourth deal');
+    bridge.next(s);
+    const d2 = s.dealer;
+    passOut(s);
+    assert.deepStrictEqual([s.dealNo, s.dealer, s.phase], [2, d2, 'auction'], 'a deal passed out does not count: the same dealer deals again');
+    assert.deepStrictEqual(s.vul, vulOf(1), 'second deal: the dealer’s side vulnerable');
+    r = finish(s, 1, '2H', 0, 8);
+    assert.deepStrictEqual([r.got, s.chicago.below], [[0, 60], [60, 60]]);
+    bridge.next(s);
+    assert.deepStrictEqual(s.vul, vulOf(2));
+    r = finish(s, 2, '2C', 0, 8); // 40 on top of 60 is a game
+    const v3 = s.vul[0];
+    assert.deepStrictEqual([r.game, r.got, s.chicago.below], [0, [40 + (v3 ? 500 : 300), 0], [0, 0]], 'a game made of part scores: the bonus as vulnerable when it is made');
+    bridge.next(s);
+    assert.deepStrictEqual(s.vul, [true, true], 'fourth deal: everybody vulnerable');
+    r = finish(s, 1, '1N', 0, 8);
+    assert.deepStrictEqual([r.game, r.partBonus, r.got], [null, 100, [0, 40 + 30 + 100]], 'a part score on the fourth deal: 100');
+    bridge.next(s);
+    assert.deepStrictEqual([s.chicago.no, s.chicago.below, s.vul], [2, [0, 0], [false, false]], 'the next four deals start with no part scores');
+    finish(s, 0, '3D', 0, 9);
+    bridge.next(s);
+    finish(s, 0, '1S', 0, 7); // 60 + 30: still short of game
+    bridge.next(s);
+    finish(s, 0, '1C', 0, 7); // and 20 more: still short
+    bridge.next(s);
+    r = finish(s, 1, '3N', 1, 8); // doubled and one down, vulnerable: no bonus for anybody
+    assert.deepStrictEqual([r.partBonus, r.got], [0, [200, 0]]);
+    assert.strictEqual(s.phase, 'gameOver');
+    assert.deepStrictEqual(s.history.map((e) => e.chicagoNo), [1, 1, 1, 1, 2, 2, 2, 2]);
+    const t = fresh({ scoring: 'four', deals: 4 });
+    for (let k = 0; k < 3; k++) { finish(t, 0, '2C', 0, 8); bridge.next(t); }
+    // 40 a deal: a game on the third (120), and 40 on the fourth with nothing carried
+    assert.deepStrictEqual(t.history.map((e) => e.score[0]), [40, 40, 40 + (t.history[2].vul[0] ? 500 : 300)]);
+    r = finish(t, 0, '1N', 0, 7);
+    assert.deepStrictEqual(r.got, [140, 0]);
+    const u = fresh({ scoring: 'four', deals: 4 });
+    for (let k = 0; k < 3; k++) { finish(u, 0, '1C', 0, 7); bridge.next(u); } // 60 carried
+    r = finish(u, 0, '2D', 0, 8); // and 40 more on the fourth deal: a game, not a part score
+    assert.deepStrictEqual([r.game, r.partBonus, r.got], [0, 0, [40 + 500, 0]]);
+  }
+
+  { // Duplicate: every deal on its own, the part score bonus each time and nothing carried
+    const s = fresh({ scoring: 'duplicate' });
+    finish(s, 0, '2S', 0, 8);
+    assert.deepStrictEqual(s.history[0].score, [110, 0]);
+    bridge.next(s);
+    const r = finish(s, 0, '2S', 0, 8);
+    assert.deepStrictEqual([r.score, s.history[1].score], [110, [110, 0]], 'two part scores do not make a game');
+  }
+
+  { // A game saved before the scoring methods were added loads and plays on exactly as before.
+    for (const opts of [{}, { scoring: 'rubber', rubbers: 2 }]) {
+      const a = bridge.create(opts, names(4), C.seeded(77)), b = bridge.create(opts, names(4), C.seeded(77));
+      delete b.history; delete b.board; delete b.opts.honours; // what such a game lacks
+      run(bridge, a); run(bridge, b);
+      assert.deepStrictEqual(b.scores, a.scores); assert.deepStrictEqual(b.log, a.log);
+      assert(b.history.length && bridge.view(b, 0).history.length, 'and keeps its score sheet from then on');
+    }
+  }
 
   { // three-handed Singapore: one chance each to swap for the face-down hand, and only one swap in a deal
     const fresh = (seed) => {
@@ -330,7 +534,8 @@ function run(game, s, check) {
   assert.strictEqual(bridge.normalise({ style: 'singapore' }).wash, false, 'weak hands are played as dealt unless the table says otherwise');
   assert.strictEqual(bridge.normalise({ style: 'contract', wash: true }).wash, false);
   let rubbers = 0, games2 = 0, honoured = 0;
-  for (const cfg of [{ style: 'contract' }, { style: 'contract', scoring: 'rubber', rubbers: 2 }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
+  let chicagoGames = 0, partBonuses = 0;
+  for (const cfg of [{ style: 'contract' }, { style: 'contract', scoring: 'rubber', rubbers: 2 }, { style: 'contract', scoring: 'four' }, { style: 'contract', scoring: 'duplicate' }, { style: 'singapore' }, { style: 'singapore', players: 3 }, { style: 'singapore', wash: true }, { style: 'singapore', players: 3, wash: true }]) {
     const style = cfg.style, seats = bridge.seats(cfg);
     let deals = 0, made = 0, played = 0, levels = 0, doubled = 0, passedOut = 0, alone = 0;
     const strains = {};
@@ -368,6 +573,14 @@ function run(game, s, check) {
             }
           }
         }
+        if (st.chicago && st.phase === 'auction' && !st.auction.length) {
+          const k = (st.dealNo - 1) % 4, ds = st.dealer % 2;
+          assert.deepStrictEqual(st.vul, [k === 3 || ((k === 1 || k === 2) && ds === 0), k === 3 || ((k === 1 || k === 2) && ds === 1)], 'Chicago: none, dealer\u2019s side, dealer\u2019s side, both');
+          assert(st.chicago.below.every((x) => x < 100), 'a game is won at 100');
+          if (k === 0) assert.deepStrictEqual(st.chicago.below, [0, 0], 'each set of four starts with no part scores');
+          assert.strictEqual(st.chicago.no, Math.floor((st.dealNo - 1) / 4) + 1);
+        }
+        if (st.board && st.phase === 'auction' && !st.auction.length) assert.deepStrictEqual(st.vul, bridge.boardVul(st.board));
         if (st.rubber && st.phase === 'auction' && !st.auction.length) {
           const R = st.rubber;
           assert.deepStrictEqual(st.vul, R.games.map((x) => x > 0), 'rubber: a side with a game is vulnerable');
@@ -376,6 +589,12 @@ function run(game, s, check) {
         }
         if ((st.phase === 'handOver' || st.phase === 'gameOver') && seen !== st.dealNo) {
           seen = st.dealNo; deals++;
+          if (style === 'contract') {
+            assert.deepStrictEqual(st.scores, st.history.reduce((t, e) => [t[0] + e.score[0], t[1] + e.score[1]], [0, 0]), 'the score sheet adds up to the scores');
+            assert.strictEqual(st.history[st.history.length - 1].no, st.dealNo);
+          }
+          if (st.chicago && st.result.game != null) chicagoGames++;
+          if (st.chicago && st.result.partBonus) { partBonuses++; assert.strictEqual((st.dealNo - 1) % 4, 3); }
           if (st.rubber && !st.result.passedOut) {
             const r = st.result, R = st.rubber, c = st.contract;
             sum[0] += r.got[0]; sum[1] += r.got[1];
@@ -407,13 +626,15 @@ function run(game, s, check) {
       });
       bridge.view(s, 0); bridge.view(s, -1);
     }
-    console.log(`bridge   ok  ${style}${cfg.scoring === 'rubber' ? ' (rubber scoring)' : ''}${seats === 3 ? ' (3 players)' : ''}${cfg.wash ? ' (weak hands dealt again)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
+    console.log(`bridge   ok  ${style}${cfg.scoring && cfg.scoring !== 'chicago' ? ` (${{ rubber: 'rubber', four: 'Chicago', duplicate: 'duplicate by board' }[cfg.scoring]} scoring)` : ''}${seats === 3 ? ' (3 players)' : ''}${cfg.wash ? ' (weak hands dealt again)' : ''}: ${deals} deals, ${passedOut} passed out, avg level ${(levels / played).toFixed(2)}, ` +
       `${Math.round((100 * made) / played)}% made, ${doubled} doubled, strains ${JSON.stringify(strains)}` +
       (seats === 3 ? `, bidder alone in ${Math.round((100 * alone) / played)}%` : ''));
   }
   assert(weakPlayed > 0, 'played as dealt: weak hands do come up and are bid on');
   assert(rubbers >= GAMES * 2 && games2 > rubbers && honoured > 10, `rubbers played through: ${rubbers} rubbers, ${games2} games, ${honoured} with honours`);
   console.log(`bridge   ok  rubber scoring: ${rubbers} rubbers, ${games2} games, honours ${honoured} times`);
+  assert(chicagoGames > GAMES && partBonuses > GAMES / 4, `Chicago played through: ${chicagoGames} games, ${partBonuses} fourth-deal part scores`);
+  console.log(`bridge   ok  Chicago scoring: ${chicagoGames} games, ${partBonuses} part scores on a fourth deal`);
   assert(secrets > 100, 'the secrecy of the partner was looked at in many deals: ' + secrets);
 }
 

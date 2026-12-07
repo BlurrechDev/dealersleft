@@ -71,7 +71,7 @@
     },
     {
       id: 'bridge', path: 'bridge', name: 'Bridge', players: [3, 4],
-      settings: 'Contract Bridge with duplicate (Chicago) or rubber scoring, or Singapore Bridge for three or four, with weak hands played as dealt or thrown in and dealt again; and how many deals or rubbers to play.',
+      settings: 'Contract Bridge scored as duplicate (vulnerability going round in fours, or by board), Chicago or rubber bridge, with or without honours, or Singapore Bridge for three or four, with weak hands played as dealt or thrown in and dealt again; and how many deals or rubbers to play.',
       blurb: 'Contract or Singapore',
       cards: ['AS', 'KH', 'QD', 'JC'], // a card of each suit
       about: 'Play Contract Bridge or Singapore Bridge free online, with the computer as partner and opponents or with friends at a shared table. No sign-up.',
@@ -79,13 +79,15 @@
         'Contract Bridge is played by two partnerships, North and South against East and West, with all 52 cards dealt. Each side bids in turn for the number of tricks over six it will take and the suit that will be trumps, or no trumps. The highest bid becomes the contract.',
         'The player who first named the contract’s suit plays the hand. The player on their left leads, and their partner lays their cards face up as the dummy, played by the declarer. Everyone follows suit if they can; the highest trump, or the highest card of the suit led, takes the trick.',
         'Making the contract scores for the declarer’s side, with bonuses for a game, a small slam or a grand slam; falling short scores for the defenders. A bid can be doubled by an opponent and redoubled.',
+        'Contract Bridge can be scored four ways. Duplicate scores each deal on its own: 300 for a game, 500 vulnerable, and 50 for a part score. Chicago plays sets of four deals, nobody vulnerable on the first, the dealer’s side on the second and third, and both on the fourth; part scores add up towards a game of 100 within the set, and a part score on the fourth deal earns 100. Rubber bridge writes tricks bid and made below the line and everything else above it, and the first side to win two games takes the rubber and 700, or 500 if the other side has a game.',
         'On your lead, once the cards on lead must take every trick left whatever anyone holds, you may claim them: those cards go face up, the tricks are yours and the deal is scored. The declarer can claim with the dummy’s cards when the dummy is on lead.',
         'Singapore Bridge has no fixed partners. The highest bidder names a card, and whoever holds it is their secret partner until it is played. Trumps cannot be led until one has been played on another suit. With three players a fourth hand lies face down, and the card called may be in it.',
       ],
       faq: [
         ['Can You Play Bridge With Three Players?', 'Contract Bridge needs four, but the computer can take any seat nobody fills. Singapore Bridge can be played by three: a fourth hand is dealt face down and left out of play.'],
         ['Do I Need a Partner to Play Bridge Online?', 'No. The computer can be your partner and both opponents, or friends can take any of the seats. Partners sit opposite each other, North with South and East with West.'],
-        ['What Is the Difference Between Chicago and Rubber Scoring?', 'Chicago scores every deal on its own, as in duplicate, with vulnerability going round in fours. Rubber scoring adds up tricks bid and made towards games of 100; a side with a game is vulnerable, and the first side to two games wins the rubber and a bonus.'],
+        ['What Is the Difference Between Duplicate, Chicago and Rubber Scoring?', 'Duplicate scores every deal on its own, with a game or part-score bonus each time; vulnerability goes round in fours, or follows the board number as at a duplicate club. Chicago plays sets of four deals with that same vulnerability, but part scores carry towards game within the set, a game is worth 300 or 500 as it is made, and a part score on the fourth deal earns 100. Rubber scoring adds up tricks bid and made towards games of 100; a side with a game is vulnerable, and the first side to two games wins the rubber and 700, or 500 if the other side has a game.'],
+        ['What Are Honours in Bridge?', 'In rubber bridge and Chicago, a player dealt four of the five top trumps (Ace, King, Queen, Jack and 10) scores 100 for their side, all five 150, and all four Aces in a no-trumps contract 150, whichever side plays the deal. Duplicate never counts them, and a table can choose to leave them out.'],
         ['What Happens If Everyone Passes in Bridge?', 'In Contract Bridge the deal is passed out and nobody scores. In Singapore Bridge the cards are dealt again.'],
         ['Can You Claim the Remaining Tricks in Bridge?', 'Yes, on your lead, when the cards on lead must win every trick left, with the trumps against you drawn first. Claim is offered only then, worked out from what you can see, so a claim can never be wrong; the cards go face up and the deal is scored straight away.'],
       ],

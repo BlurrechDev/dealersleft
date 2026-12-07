@@ -234,13 +234,50 @@ more tricks to go. `test/sim.js` plays each claim offered out against random def
 ### Bridge
 
 - **Contract:** fixed partnerships, auction with doubles and redoubles, declarer plays dummy.
-  Duplicate scoring per deal with Chicago vulnerability (none, dealer's side twice, both), or
-  **rubber scoring** as a setting: tricks bid and made go below the line and add up to games of
-  100, which wipe out both sides' part scores; overtricks, slam bonuses, penalties and honours
-  (four of the top five trumps in one hand 100, all five 150, all four Aces at no-trumps 150) go
-  above it; a side with a game is vulnerable; the first side to two games wins the rubber and 700
-  (or 500 if the other side has a game). The game is 1, 2 or 3 rubbers, or endless, and the most
-  points wins.
+  Every method uses the same contract figures (`scoreParts` in `engine/bridge.js`, the Laws of
+  Duplicate Bridge 2017, Law 77): a trick score of 20 a trick in clubs and diamonds, 30 in hearts
+  and spades, 40 then 30 in no-trumps, twice that doubled and four times redoubled; overtricks at
+  the trick's value, or 100 each doubled (200 vulnerable) and twice that redoubled; 50 for making
+  a doubled contract, 100 redoubled; 500 or 750 for a small slam and 1000 or 1500 for a grand slam
+  (not vulnerable or vulnerable); undertricks 50 or 100 each undoubled, and doubled 100, 200, 200
+  then 300 each not vulnerable, 200 then 300 each vulnerable, twice that redoubled. **Scoring** is
+  a setting, with four choices:
+  - **Duplicate, Chicago Style** (the default, and how every table was scored before the others
+    were added; its stored value is still `chicago`): each deal on its own, a trick score of 100
+    or more earning 300 for a game (500 vulnerable) and less 50 for a part score. Vulnerability
+    goes round in fours: nobody, the dealer's side, the dealer's side, both. A deal passed out
+    counts and scores nothing.
+  - **Duplicate, by Board** (`duplicate`): scored the same, but each deal is a board numbered 1 to
+    16 (and round again), with the dealer (North, East, South, West in turn) and vulnerability
+    printed on duplicate boards: 1 None, 2 N-S, 3 E-W, 4 Both, 5 N-S, 6 E-W, 7 Both, 8 None, 9 E-W,
+    10 Both, 11 None, 12 N-S, 13 Both, 14 None, 15 N-S, 16 E-W. There is no other table to compare
+    with, so the boards are simply added up.
+  - **Chicago** (`four`), four-deal bridge as in the Laws of Rubber Bridge: sets of four deals with
+    the vulnerability above. Tricks bid and made go below the line and carry towards a game of
+    100 within the set; a game is worth 300, or 500 if the side is vulnerable on the deal it is
+    made, and wipes out both sides' part scores. A part score made on the fourth deal that does
+    not complete a game earns 100 (part scores left over from earlier deals earn nothing). A deal
+    passed out does not count: the same player deals again at the same vulnerability. Each set of
+    four starts with no part scores. Honours count, as in rubber bridge. The game's length is a
+    number of deals, all multiples of four.
+  - **Rubber** (`rubber`): tricks bid and made go below the line and add up to games of 100, which
+    wipe out both sides' part scores; overtricks, slam bonuses, penalties and honours go above it;
+    a side with a game is vulnerable; the first side to two games wins the rubber and 700 (or 500
+    if the other side has a game). The game is 1, 2 or 3 rubbers, or endless, and the most points
+    wins. A rubber is always played to its end, so the unfinished-rubber bonuses (300 for a game,
+    100 for a part score) never arise.
+
+  **Honours** (rubber and Chicago only; duplicate never counts them) can be **Counted** (the
+  default, as before the setting existed) or **Not Counted**: four of the top five trumps in one
+  hand score 100, all five 150, all four Aces at no-trumps 150, to whichever side holds them.
+  The game keeps every deal it scores (`history`, the last 64) for the **score sheet**, shown with
+  each deal's result and in the Table drawer, laid out for the method: a rubber as on paper, the
+  points above the line piled up from it and the trick scores below it, game by game, with a line
+  under each game won and earlier rubbers' totals beneath; Chicago in its sets of four, each
+  deal's vulnerability, contract and result, what each side scored, the part scores carried, and
+  each set's total; duplicate a line for each deal or board with its vulnerability and score and
+  the running totals under them. A game saved before the sheet was kept starts its sheet from the
+  next deal, with what came before as one Earlier Deals line, and plays on exactly as before.
 - **Singapore (floating):** no fixed partners. The winning bidder calls a card and whoever holds it
   is the secret partner until that card is played. No dummy, no doubles. Trumps cannot be led until
   broken. The player on declarer's left leads, except in no-trumps where declarer leads. Each
