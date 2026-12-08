@@ -3326,7 +3326,8 @@ function run(game, s, check) {
   // everything plays as it did. The same seeded games, once with today's defaults and once with the
   // options as they were saved then, must come out card for card the same.
   assert.deepStrictEqual(B.normalise({}), B.defaults);
-  assert.deepStrictEqual(B.normalise({ surrender: true, decks: 2 }), Object.assign({}, B.defaults, { surrender: true, decks: 2 }), 'old options keep the casino rules for everything they do not mention');
+  assert.deepStrictEqual(B.normalise({ surrender: true, decks: 2 }), Object.assign({}, B.defaults, { surrender: true, decks: 2, style: 'custom' }), 'old options keep the casino rules for everything they do not mention (and are Custom: not Casino Blackjack)');
+  assert.strictEqual(B.normalise({ decks: 2 }).style, 'casino', 'and Casino Blackjack when they are its rules');
   for (const old of [{}, { surrender: true, insurance: true }, { holeCard: 'none', double: '9-11', soft17: 'hit' }]) {
     const play = (strip) => {
       Math.random = C.seeded(31);

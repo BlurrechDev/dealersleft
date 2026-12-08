@@ -2277,7 +2277,8 @@
         out.asked = true;
         out.prompt = 'Place Your Bet';
         // A side bet is chosen first (it stays chosen from hand to hand), then the main bet places both.
-        const side = g.opts.side !== 'off' ? Math.min(ctx.ui.bjSide || 0, Math.max(0, g.chips[me] - g.min)) : 0;
+        // (Short of chips, the largest side bet there is that still leaves the smallest bet.)
+        const side = g.opts.side !== 'off' ? [0].concat(g.sideSizes || []).filter((x) => x <= (ctx.ui.bjSide || 0) && x + g.min <= g.chips[me]).pop() || 0 : 0;
         const bets = g.betSizes.map((b) => button(fmt(b), () => ctx.act(Object.assign({ type: 'bet', amount: b }, side ? { side } : null)), 'betbtn', b + side > g.chips[me]));
         out.controls = g.opts.side === 'off' ? bets : [h('div', { class: 'bjside', role: 'group', 'aria-label': 'Side Bet' },
           h('span', { class: 'bjsidel' }, g.opts.side === 'pairs' ? 'Perfect Pairs' : '21+3'),

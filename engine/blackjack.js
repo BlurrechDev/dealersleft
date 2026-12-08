@@ -20,7 +20,7 @@
   const defaults = Object.assign({}, BASE, PRESETS.casino);
   const MIN = 10, MAX = 500;
   const BETS = [10, 20, 50, 100, 200, 500]; // every bet is a multiple of ten, so a blackjack always pays whole chips
-  const SIDE_BETS = [10, 20, 50], SIDE_MAX = 100;
+  const SIDE_BETS = [10, 20, 50], SIDE_MAX = 50;
   const STEP = 800; // the pause between the dealer's cards, in milliseconds
 
   function normalise(opts) {
@@ -46,11 +46,14 @@
     o.standMin = o.standMin === 15 ? 15 : 0;
     o.free = o.free === true;
     o.chips = [500, 1000, 2000].includes(o.chips) ? o.chips : defaults.chips;
+    // Rules from before there were rule sets name none: Casino Blackjack if that is what they are, else Custom.
+    if (!opts.style) o.style = Object.keys(PRESETS.casino).every((k) => o[k] === PRESETS.casino[k]) ? 'casino' : 'custom';
     return o;
   }
   const seats = (opts) => normalise(opts).players;
   // A game saved before these rules existed has none of them in its options: it plays as it did.
-  const rules = (s) => (s.opts.ties ? s.opts : (s.opts = normalise(Object.assign({ style: 'casino' }, s.opts))));
+  // (Nor any side bets: a hand saved while the bets were going down has no place for them.)
+  const rules = (s) => { if (!s.sides) s.sides = s.names.map(() => null); return s.opts.ties ? s.opts : (s.opts = normalise(s.opts)); };
 
   // What a card counts: an Ace 11 (or 1 when 11 would go over), a picture card 10.
   const points = (card) => (card[0] === 'A' ? 11 : 'TJQK'.includes(card[0]) ? 10 : Number(card[0]));
@@ -130,7 +133,7 @@
     for (let i = 0; i < s.n; i++) {
       const hand = s.table[i][0];
       if (isNatural(hand)) { hand.done = true; hand.natural = true; s.log.push(`${s.names[i]} Has ${naturalWord(s)}`); }
-      if (s.sides[i]) s.sides[i].cards = hand.cards.slice();
+      if (s.sides && s.sides[i]) s.sides[i].cards = hand.cards.slice();
     }
     paySides(s);
     offer(s, 0);
