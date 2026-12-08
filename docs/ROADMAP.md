@@ -9,6 +9,13 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
+### Built and Live (8 December 2026, in 7064ad5)
+
+- [x] **Rummy 500**; **Five-Card Draw, Seven-Card Stud and Razz**; **Omaha Hi-Lo, Pineapple and
+      Crazy Pineapple**; **FreeCell and Spider** and **Pyramid and TriPeaks**, each with a daily deal
+      and kept to resume when played alone; **Spanish 21** for Blackjack. Each with its page, and each
+      reviewed and its findings fixed (entries below).
+
 ### Built and Live (8 December 2026, in e95b957)
 
 - [x] **Every New Rules item** below: Hearts, Shed, Poker, Blackjack, Solitaire, Rummy and Kalooki,
@@ -31,22 +38,22 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers. Built 7 December
       2026, tested, live by e95b957 (entry below).
 - [x] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
-      Built 8 December 2026, tested, not yet live (entry below).
+      Built 8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
-      Built 8 December 2026, tested, not yet live (entry below).
+      Built 8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
       tapping, undo, races and daily deal. Built 8 December 2026 with **Spider**, tested, not yet
       live (entry below).
 - [x] **Pyramid and TriPeaks** (L): two patience games on one shared engine, with Solitaire's
-      tapping, undo, races and a daily deal each. Built 8 December 2026, tested, not yet live
+      tapping, undo, races and a daily deal each. Built 8 December 2026, tested, live by 7064ad5
       (entry below).
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
       7 December 2026, tested, live by e95b957 (entry below).
 - [x] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board. Built
-      8 December 2026, tested, not yet live (entry below).
+      8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away. Built 8 December
-      2026, tested, not yet live (entry below).
+      2026, tested, live by 7064ad5 (entry below).
 
 ### New Rules
 
@@ -84,8 +91,7 @@ The rest, by game:
   2026, with the straddle and bomb pots.
 - **Blackjack:** built 7 December 2026 (entry below): side bets, Perfect Pairs and 21+3; early
   surrender; eight decks; tens split only as the same rank; Free Bet Blackjack.
-- [x] **Blackjack: Spanish 21** (L), with a `/spanish-21` page. Built 8 December 2026, tested, not
-  yet live (entry below).
+- [x] **Blackjack: Spanish 21** (L), with a `/spanish-21` page. Built 8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **Solitaire:** any card in an empty column (S to M). Built 7 December 2026.
 - [x] **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
@@ -428,7 +434,7 @@ The rest, by game:
       eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
-- [x] **Omaha Hi-Lo, Pineapple and Crazy Pineapple, 8 December 2026** (tested, not yet live). Three
+- [x] **Omaha Hi-Lo, Pineapple and Crazy Pineapple, 8 December 2026** (tested, live by 7064ad5). Three
       Poker rule sets and two settings behind them, neither on in any rule set from before, so a
       game saved before plays exactly as it did (`test/sim.js`). Pot: Split High and Low, Eight or
       Better (half to the best hand, half to the best low of five different ranks eight or under,
@@ -468,7 +474,7 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
-- [x] **Pyramid and TriPeaks, 8 December 2026** (from the plans; tested, not yet live). Two new
+- [x] **Pyramid and TriPeaks, 8 December 2026** (from the plans; tested, live by 7064ad5). Two new
       games for one to four, each with its own tile, on one shared engine (`engine/patience.js`,
       with `engine/pyramid.js` and `engine/tripeaks.js`) and one table file (`js/patience.js`, which
       borrows `js/ui.js`'s helpers rather than adding to it). Solitaire's tapping, Undo, clock,
@@ -488,7 +494,7 @@ The rest, by game:
       with cards left in the stock; TriPeaks' ten across are about 35 pixels wide on a phone. Left
       out: dragging cards and a win animation beyond the fanfare. (A game for one is kept to resume,
       as Solitaire's is, since the review.)
-- [x] **Rummy 500, 8 December 2026** (from the plans; tested, not yet live). A new game for two to
+- [x] **Rummy 500, 8 December 2026** (from the plans; tested, live by 7064ad5). A new game for two to
       eight on Rummy's engine, as Pagat's 500 Rum page gives it: thirteen cards each for two, seven for
       more; one deck to four players, two for five or more. The whole discard pile is spread, oldest
       first, and any card in it may be taken with every card above it, the deepest going straight
@@ -508,7 +514,7 @@ The rest, by game:
       engine on 80 games. Checked in a browser at 375 and 1280 wide. Left out: calling "Rummy!",
       floating, partnerships and 5000 Rummy.
 - [x] **Contract Rummy, 7 December 2026** (from the plans; tested, live by e95b957). A new game for
-- [x] **FreeCell and Spider, 8 December 2026** (from the plans; tested, not yet live). Two new
+- [x] **FreeCell and Spider, 8 December 2026** (from the plans; tested, live by 7064ad5). Two new
       patience games on Solitaire's table, each its own game and tile, alone or raced on the same
       deal by two to four, with tapping and dragging, undo, a timer, No More Moves, the finish and
       the result. FreeCell (`engine/freecell.js`): Microsoft's deals 1 to 32,000 by the same
@@ -526,8 +532,7 @@ The rest, by game:
       daily pages of their own like
       `/daily-solitaire`, and a Spider computer that plays two or four suits well (it gets few out).
       A game for one is kept to resume, as Solitaire's is, since the review.
-- [x] **Five-Card Draw, Seven-Card Stud and Razz, 8 December 2026** (from the plans; tested, not
-      yet live). Poker without a shared board, as three more Rules on Poker's tile: the room's
+- [x] **Five-Card Draw, Seven-Card Stud and Razz, 8 December 2026** (from the plans; tested, live by 7064ad5). Poker without a shared board, as three more Rules on Poker's tile: the room's
       Poker engine is now `engine/stud.js`'s table, which plays these and hands every other game
       to poker.js (a saved Hold'em game plays move for move as before). poker.js gained exports
       and one hook (the street's bet as `betUnit`); the hands and the betting are its own. Draw:
@@ -542,7 +547,7 @@ The rest, by game:
       with How to Play, tips, questions, structured data and pictures. Checked in a browser at 375
       and 1280 wide, eight players to a shared seventh card. Left out: Jacks or better to open,
       burnt cards, Stud Hi-Lo and Pot-Limit Stud, and the pages for numbers of players.
-- [x] **Contract Rummy, 7 December 2026** (from the plans; tested, not yet live). A new game for
+- [x] **Contract Rummy, 7 December 2026** (from the plans; tested, live by e95b957). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven
       deals, Pagat), Shanghai (ten, the commonest list, with Pagat's scores where they differ: Joker
@@ -618,8 +623,7 @@ The rest, by game:
       get back about 99.7% at Casino Blackjack, 98.8% at Free Bet Blackjack and 97.9% at Pontoon.
       `test/sim.js` checks every rule, and that a game with the old options plays card for card as
       before; checked in a browser at 375 wide and on a desktop.
-- [x] **Spanish 21, 8 December 2026** (the rule set left out of Blackjack's house rules; tested, not
-      yet live). Rules gains Spanish 21, after the Wizard of Odds' Spanish 21 page, and five new
+- [x] **Spanish 21, 8 December 2026** (the rule set left out of Blackjack's house rules; tested, live by 7064ad5). Rules gains Spanish 21, after the Wizard of Odds' Spanish 21 page, and five new
       settings make it, each usable on its own: Cards in a Deck, 52 or 48 (Spanish decks, the four
       10s out, the picture cards kept); Doubling, Any Number of Cards (one card more, after any
       number taken, a split hand included); Double-Down Rescue (a doubled hand short of 21 may then

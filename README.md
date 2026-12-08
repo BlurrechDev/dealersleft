@@ -274,7 +274,7 @@ cards, and the server leaves it out of what it sends; the showdown still names e
 
 ### Five-Card Draw, Seven-Card Stud and Razz
 
-Added on 8 December 2026 (tested, not yet live). Poker without a shared board, as three more
+Added on 8 December 2026 (tested, live by 7064ad5). Poker without a shared board, as three more
 choices under Poker's **Rules** (after Short-Deck), each with a page of its own: `/five-card-draw`,
 `/seven-card-stud` and `/razz`. They are on Poker's tile rather than one of their own because
 people look for them as kinds of poker, and the room can hand them on cleanly: the engine the room
@@ -699,7 +699,7 @@ share a set, and a card taken from the discard pile may be discarded the same tu
 player already held one just like it. With Jokers on there are still two. A game saved before Decks
 was a setting has none, and is one deck.
 
-House rules added on 7 December 2026 (tested, not yet live), each off by default:
+House rules added on 7 December 2026 (tested, live by e95b957), each off by default:
 
 - **Aces: Round the Corner (Q K A 2).** A run may go on past the ace to the 2: Q K A 2 3 and K A 2
   are runs, and a King can go below a low ace (K A 2 3). A run still holds each rank once, so
@@ -741,7 +741,7 @@ top discard, the others are offered that discard in turn (only those who could m
 off are asked). Whoever buys it takes the top card of the stock with it as a penalty, and the
 drawer then draws as they meant to.
 
-House rules added on 7 December 2026 (tested, not yet live), each off by default, from Pagat's
+House rules added on 7 December 2026 (tested, live by e95b957), each off by default, from Pagat's
 Kalookie page:
 
 - **Going Past the Limit: Buy Back In Once** (offered when the game ends When One Player Is Left).
@@ -762,7 +762,7 @@ A game saved before these settings plays as it always did. Left out for now: sta
 
 ### Contract Rummy
 
-Added on 7 December 2026 (tested, not yet live). Three to eight players, a fixed number of deals,
+Added on 7 December 2026 (tested, live by e95b957). Three to eight players, a fixed number of deals,
 each with its own contract: the melds a player's first lay-down must be. It has its own page at
 `/contract-rummy` (also called Liverpool Rummy and Shanghai Rummy), and its two best-known ways
 pages at `/liverpool-rummy` and `/shanghai-rummy`. The engine is Rummy's (`engine/contract.js`
@@ -810,7 +810,7 @@ many local lists of contracts beyond these three.
 
 ### Rummy 500
 
-Added on 8 December 2026 (tested, not yet live). Two to eight players, as Pagat's 500 Rum page
+Added on 8 December 2026 (tested, live by 7064ad5). Two to eight players, as Pagat's 500 Rum page
 gives the game; it has its own page at `/rummy-500` (also called 500 Rum and Pinochle Rummy) and
 is on the pages for two, three, four and groups. The engine is Rummy's (`engine/rummy500.js` asks
 `engine/rummy.js` for it, as Kalooki and Contract Rummy do).
@@ -978,7 +978,7 @@ a side bet.
   bets go down before the first card is seen, and a 21 in two cards after a split is an ordinary 21.
 
 - **Spanish 21** (Rules: Spanish 21; a page of its own at `/spanish-21`; added 8 December 2026,
-  tested, not yet live). After the Wizard of Odds' Spanish 21 page: six Spanish decks of 48 cards,
+  tested, live by 7064ad5). After the Wizard of Odds' Spanish 21 page: six Spanish decks of 48 cards,
   the four 10s taken out and the picture cards kept (eight is a choice of Decks); the dealer hits a
   soft 17 (a setting), looks for blackjack under a picture card or an Ace, and a dealer blackjack
   ends the hand. A player's 21 always wins, against the dealer's 21 too, and a player's blackjack
