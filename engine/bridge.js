@@ -15,6 +15,13 @@
 //               called may be lying in it, and then the bidder turns out to be alone. Before the
 //               bidding each player in turn may swap their whole hand, unseen, for the face-down
 //               one; only one swap is allowed in a deal.
+//               Two settings: the bidder may call a card of their own and play alone (secretly,
+//               until it is played); and trumps may be led at any time instead of once broken.
+//   minibridge – contract bridge with no auction (opts.style 'mini' and opts.mini; s.style 'contract'):
+//               everyone's high-card points are announced, the side with more declares (the
+//               partner with more points, or on a tie the first to announce, from the dealer
+//               round), dummy goes face up at once, and declarer chooses the contract having seen
+//               it. 20 points each: dealt again. Scored deal by deal, nobody vulnerable.
 // Seats run clockwise: 0 South, 1 West, 2 North, 3 East.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
@@ -25,7 +32,7 @@
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];
   const SUITS = ['S', 'H', 'D', 'C'];
   const COMPASS = ['South', 'West', 'North', 'East'];
-  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true };
+  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true, self: false, trumps: 'broken' };
   const SCORINGS = ['chicago', 'duplicate', 'four', 'rubber'];
   // Duplicate boards, as printed on every board and repeating after sixteen: who deals (North,
   // East, South, West in turn) and who is vulnerable (None, N-S, E-W or Both).
@@ -36,11 +43,17 @@
 
   function normalise(opts) {
     const o = Object.assign({}, defaults, opts);
-    o.style = o.style === 'singapore' ? 'singapore' : 'contract';
+    const mini = o.style === 'mini' || (o.style === 'contract' && o.mini === true);
+    // Minibridge keeps its own name among the settings, so that the table's rules show it, but
+    // plays as contract bridge (s.style).
+    o.style = o.style === 'singapore' ? 'singapore' : mini ? 'mini' : 'contract';
+    o.mini = mini; // Minibridge: no auction (see the top of this file)
+    o.self = o.style === 'singapore' && o.self === true; // Singapore: the bidder may call their own card, and play alone
+    o.trumps = o.style === 'singapore' && o.trumps === 'any' ? 'any' : 'broken'; // Singapore: trumps led once broken, or at any time
     o.players = o.style === 'singapore' && Number(o.players) === 3 ? 3 : 4; // contract bridge needs four
     o.wash = o.style === 'singapore' && o.wash === true; // deal again when a hand is worth under four points
     o.deals = Math.max(0, Math.floor(o.deals) || 0);
-    o.scoring = o.style === 'contract' && SCORINGS.includes(o.scoring) ? o.scoring : 'chicago';
+    o.scoring = o.style === 'contract' && SCORINGS.includes(o.scoring) ? o.scoring : 'chicago'; // (Minibridge: deal by deal)
     o.honours = o.honours !== false; // rubber and Chicago only: duplicate never counts them
     o.rubbers = [0, 1, 2, 3].includes(Number(o.rubbers)) ? Number(o.rubbers) : defaults.rubbers; // 0: endless
     return o;
@@ -66,9 +79,9 @@
     rng = rng || Math.random;
     const n = opts.players;
     const s = {
-      game: 'bridge', style: opts.style, opts, names, n, rng, log: [],
+      game: 'bridge', style: opts.style === 'singapore' ? 'singapore' : 'contract', opts, names, n, rng, log: [],
       dealer: Math.floor(rng() * n), dealNo: 0,
-      scores: opts.style === 'contract' ? [0, 0] : new Array(n).fill(0),
+      scores: opts.style === 'singapore' ? new Array(n).fill(0) : [0, 0],
     };
     if (opts.scoring === 'rubber') s.rubber = newRubber(1);
     if (opts.scoring === 'four') s.chicago = newChicago(1);
@@ -99,7 +112,8 @@
     s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
     s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
-    s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false;
+    s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false; s.selfCall = false;
+    s.points = null;
     s.result = null; s.auto = 0; s.claim = null;
     s.dealt = s.hands.map((h) => h.slice()); // for honours, counted as the cards were dealt
     // Chicago, and duplicate going round in fours: nobody vulnerable, then the dealer's side twice,
@@ -107,11 +121,32 @@
     const k = (s.dealNo - 1) % 4, side = s.dealer % 2;
     s.vul = s.rubber ? s.rubber.games.map((g) => g > 0)
       : s.board ? boardVul(s.board)
+      : s.opts.mini ? [false, false]
       : s.style === 'contract' ? [k === 3 || ((k === 1 || k === 2) && side === 0), k === 3 || ((k === 1 || k === 2) && side === 1)]
       : [false, false];
     log(s, `${s.board ? 'Board ' + s.board : 'Deal ' + s.dealNo}: ${s.names[s.dealer]} Deals`);
     if (s.offers.length) { s.phase = 'swap'; s.turn = s.offers.shift(); }
+    if (s.opts.mini) miniDeclarer(s);
   }
+
+  // Minibridge: no auction. Everyone's high-card points are announced, from the dealer round; the
+  // side with more declares, and of the two the one with more points (level: the first to say).
+  // Dummy goes face up at once and declarer chooses the contract with it in view. 20 each: dealt again.
+  function miniDeclarer(s) {
+    const pts = s.hands.map(hcp), side = [pts[0] + pts[2], pts[1] + pts[3]];
+    s.points = pts;
+    const said = (i) => (i - s.dealer + 4) % 4;
+    log(s, 'Points: ' + [0, 1, 2, 3].map((k) => (s.dealer + k) % 4).map((i) => `${s.names[i]} ${pts[i]}`).join(', '));
+    if (side[0] === side[1]) { log(s, '20 Points Each: Dealing Again'); s.dealNo--; return deal(s); }
+    const t = side[0] > side[1] ? 0 : 1, a = t, b = t + 2;
+    const decl = pts[a] > pts[b] ? a : pts[b] > pts[a] ? b : said(a) < said(b) ? a : b;
+    s.declarer = decl; s.dummy = (decl + 2) % 4; s.dummyShown = true;
+    s.phase = 'contract'; s.turn = decl;
+    log(s, `${s.names[decl]} Declares (${side[t]} Points to ${side[1 - t]}), ${s.names[s.dummy]} Is Dummy`);
+  }
+  // The contracts declarer may choose: a part score at the one level, game (3NT, 4♥ or 4♠, 5♣ or
+  // 5♦), or a slam, in any strain.
+  const GAME = { N: 3, S: 4, H: 4, D: 5, C: 5 };
 
   function lastBid(s) {
     for (let i = s.auction.length - 1; i >= 0; i--) if (isBid(s.auction[i].call)) return s.auction[i];
@@ -142,7 +177,7 @@
       const follow = hand.filter((c) => c[1] === s.trick[0].card[1]);
       return follow.length ? follow : hand.slice();
     }
-    if (s.style === 'singapore' && s.trump && !s.trumpBroken) {
+    if (s.style === 'singapore' && s.trump && !s.trumpBroken && s.opts.trumps !== 'any') {
       const other = hand.filter((c) => c[1] !== s.trump);
       if (other.length) return other;
     }
@@ -210,10 +245,13 @@
     }
     if (a.type === 'partner') {
       if (s.phase !== 'partner' || s.declarer !== seat) throw new Error('Only the declarer calls a partner');
-      if (!C.deck().includes(a.card) || s.hands[seat].includes(a.card)) throw new Error('Call a card you do not hold');
+      // Where the table allows it, the bidder may call a card of their own: they play alone, though
+      // nobody else knows until they play it.
+      if (!C.deck().includes(a.card) || (s.hands[seat].includes(a.card) && s.opts.self !== true)) throw new Error('Call a card you do not hold');
       s.partnerCard = a.card;
       const holder = s.hands.findIndex((h) => h.includes(a.card));
-      s.partner = holder < 0 ? null : holder; // nobody: the card is in the face-down hand
+      s.selfCall = holder === seat;
+      s.partner = holder < 0 || holder === seat ? null : holder; // nobody: the card is in the face-down hand, or the bidder's own
       // The player on declarer's left leads, except in no-trumps where declarer leads: once the
       // table has had a moment to see which card was called (the whole deal turns on it).
       s.leader = s.contract.strain === 'N' ? seat : (seat + 1) % s.n;
@@ -231,13 +269,25 @@
       s.played.push(a.card);
       if (s.dummy != null) s.dummyShown = true; // dummy goes down after the opening lead
       if (s.trump && a.card[1] === s.trump) s.trumpBroken = true;
-      if (a.card === s.partnerCard) { s.partnerRevealed = true; log(s, `${s.names[who]} Is ${s.names[s.declarer]}'s Partner`); }
+      if (a.card === s.partnerCard) { s.partnerRevealed = true; log(s, s.selfCall ? `${s.names[who]} Called Their Own Card: They Play Alone` : `${s.names[who]} Is ${s.names[s.declarer]}'s Partner`); }
       if (s.trick.length === s.n) {
         s.trickWinner = C.trickWinner(s.trick, s.trump).seat;
         s.turn = null; s.auto = 1300;
       } else {
         s.turn = (who + 1) % s.n;
       }
+      return;
+    }
+    if (a.type === 'contract') {
+      // Minibridge: declarer, having seen dummy, names the contract.
+      if (s.phase !== 'contract' || s.declarer !== seat) throw new Error('Only the declarer chooses the contract');
+      if (!isBid(String(a.call))) throw new Error('Choose a contract');
+      const level = Number(a.call[0]), strain = a.call[1];
+      s.contract = { level, strain, doubled: 0 };
+      s.trump = strain === 'N' ? null : strain;
+      s.leader = s.turn = (s.declarer + 1) % 4;
+      s.phase = 'play';
+      log(s, `Contract: ${contractText(s)} by ${name}`);
       return;
     }
     if (a.type === 'claim') {
@@ -262,7 +312,7 @@
     if (s.phase !== 'play' || s.turn == null || actor(s) !== seat || s.trick.length || s.calling || s.trickWinner != null) return false;
     const hand = s.hands[s.turn];
     if (hand.length < 2) return false;
-    return C.winsAll(hand, s.played, s.trump, !(s.style === 'singapore' && !s.trumpBroken));
+    return C.winsAll(hand, s.played, s.trump, !(s.style === 'singapore' && !s.trumpBroken && s.opts.trumps !== 'any'));
   }
 
   function finalize(s, lb) {
@@ -463,9 +513,9 @@
     for (const i of side) s.scores[i]++;
     const alone = s.partner == null;
     const text = `${contractText(s)} by ${s.names[s.declarer]}${alone ? ' Alone' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
-    s.result = { declarer: s.declarer, partner: s.partner, alone, made, winners: side, text };
+    s.result = { declarer: s.declarer, partner: s.partner, alone, made, winners: side, text, self: !!s.selfCall };
     s.partnerRevealed = true;
-    if (alone) log(s, `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
+    if (alone) log(s, s.selfCall ? `The ${C.label(s.partnerCard)} Was ${s.names[s.declarer]}'s Own Card` : `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
     log(s, text);
     endDeal(s);
   }
@@ -493,7 +543,7 @@
   }
 
   function pending(s) {
-    if (s.phase === 'swap' || s.phase === 'auction' || s.phase === 'partner' || s.phase === 'play') {
+    if (s.phase === 'swap' || s.phase === 'auction' || s.phase === 'partner' || s.phase === 'contract' || s.phase === 'play') {
       const a = actor(s);
       return a == null ? [] : [a];
     }
@@ -527,6 +577,10 @@
       spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
       swapped: s.swapped == null ? null : s.swapped, maySwap: mine && s.phase === 'swap' && s.turn === seat,
       partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,
+      // The bidder called their own card and plays alone: known to them at once, to the rest when it is played.
+      alone: !!s.selfCall && (s.partnerRevealed || over || (mine && seat === s.declarer)),
+      // Minibridge: everyone's high-card points, as announced, and whether this is the game.
+      mini: !!s.opts.mini, points: s.points || null,
       scores: s.scores, result: s.result, lastTrick: s.lastTrick, winners: s.winners || null,
       log: s.log.slice(-40),
     };
@@ -740,6 +794,11 @@
 
   function botPartner(s, seat) {
     const hand = s.hands[seat], L = lens(hand), tr = s.trump;
+    // Where it may call its own card: with tricks enough for the contract on its own, it plays alone
+    // (an Ace of its own, the trump Ace first, so nobody can tell from the call).
+    if (s.opts.self === true && ownTricks(hand, tr || 'N') >= 7 + s.contract.level) {
+      return hand.find((c) => c === 'A' + tr) || hand.find((c) => c[0] === 'A') || C.highest(hand);
+    }
     const sides = SUITS.filter((x) => x !== tr).sort((a, b) => L[b] - L[a]);
     const wish = [];
     if (tr) wish.push('A' + tr);
@@ -749,6 +808,19 @@
     if (tr) wish.push('Q' + tr);
     for (const st of sides) wish.push('Q' + st);
     return wish.find((c) => !hand.includes(c)) || C.deck().find((c) => !hand.includes(c));
+  }
+
+  // Minibridge: the contract, from declarer's hand and dummy's together. A fit of eight or more in
+  // a major plays there, otherwise no-trumps, or a minor fit with points enough for five; the level
+  // from the combined points (25 for game, 33 a small slam, 37 a grand), else a part score.
+  function botContract(s, seat) {
+    const both = s.hands[seat].concat(s.hands[(seat + 2) % 4]), L = lens(both), pts = hcp(both);
+    const fits = SUITS.filter((x) => L[x] >= 8).sort((a, b) => (('SH'.includes(b) ? 1 : 0) - ('SH'.includes(a) ? 1 : 0)) || L[b] - L[a]);
+    const major = fits.find((x) => 'SH'.includes(x)), minor = fits.find((x) => 'DC'.includes(x));
+    const short = SUITS.some((x) => L[x] <= 2);
+    const strain = major || (minor && (short || pts >= 29) ? minor : 'N');
+    const level = pts >= 37 ? 7 : pts >= 33 ? 6 : pts >= (strain === 'N' || 'SH'.includes(strain) ? 25 : 29) ? GAME[strain] : 1;
+    return level + (level === 1 && strain === 'N' && fits.length ? fits[0] : strain);
   }
 
   // ---------- card play bot (both styles) ----------
@@ -848,6 +920,7 @@
     if (s.phase === 'swap') return { type: 'swap', take: washPoints(s.hands[seat]) < 8 };
     if (s.phase === 'auction') return { type: 'call', call: s.style === 'contract' ? botCallContract(s, seat) : botCallSingapore(s, seat) };
     if (s.phase === 'partner') return { type: 'partner', card: botPartner(s, seat) };
+    if (s.phase === 'contract') return { type: 'contract', call: botContract(s, seat) };
     return { type: 'play', card: botPlay(s) };
   }
 
@@ -864,17 +937,19 @@
     if (a.type === 'swap') return a.take ? 'Swapped Hands With the Face-Down Hand' : 'Kept the Hand Dealt';
     if (a.type === 'claim') return 'Claimed the Rest';
     if (a.type === 'partner') return `Called the ${C.label(a.card)} as Partner`;
+    if (a.type === 'contract') return 'Chose ' + callText(a.call);
     if (a.type === 'play') return 'Played ' + C.label(a.card) + (s.turn !== seat ? ' From Dummy' : '');
     return null;
   }
   const handName = (s) => 'Deal ' + s.dealNo;
 
   // Decisions that get a longer turn clock: a call in the auction, and choosing a partner.
-  const slow = (s) => s.phase === 'auction' || s.phase === 'partner';
+  const slow = (s) => s.phase === 'auction' || s.phase === 'partner' || s.phase === 'contract';
 
   return {
     id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    legalCalls, legalPlays, contractScore, rubberScore, scoreParts, undertricks, boardVul, BOARD_DEALER, callText, isBid, bidRank, hcp, washPoints, weak,
+    legalCalls, legalPlays, contractScore, GAME, botContract,
+ rubberScore, scoreParts, undertricks, boardVul, BOARD_DEALER, callText, isBid, bidRank, hcp, washPoints, weak,
   };
 });

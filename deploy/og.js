@@ -35,6 +35,7 @@ const VARIANT_CARDS = {
   '5-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD'], // five hole cards
   '6-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD', 'JD'], // six
   'short-deck-poker': ['AS', '6S'],
+  'rummoli': ['AD', 'KD'], // the board's pair that pays only together
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
 };
 // The pages whose cards are thrown about rather than fanned.

@@ -35,18 +35,24 @@
 // name (and a card in the spare stops the run at once). Leads are always in turn. Jumping in, a
 // player without the card wanted may pass, and nobody else is told; when everyone has passed (the
 // computer passes at once on a card it does not hold), the card is missed as if its time had run out.
+// The layout (a setting): Tripoley's board, or Rummoli's, the Canadian board, whose stakes are other
+// cards (see RUMMOLI). The sequence stake (a setting): the 8, 9 and 10 of one suit, or the 7, 8 and 9,
+// or the 6, 7 and 8. At the end (a setting): whatever is left on the layout after the last deal is
+// shared out, or played for with one last poker hand, five cards each from a fresh deck (lastHand).
+// The spare hand may also be left alone: nobody swaps (a setting).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'), require('./poker.js'));
   else (root.CT = root.CT || {}).tripoley = factory(root.CT.cards, root.CT.poker);
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any', guide: true, tellHand: true };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any', guide: true, tellHand: true, layout: 'tripoley', run: 8, end: 'share' };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
   const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
 
-  // The layout. `cards` are the hearts that win a stake outright.
+  // The layout. `cards` are the cards that win a stake outright; `run` is the sequence of three in
+  // one suit (which three is a setting, see runOf). Tripoley's board pays the top hearts.
   const STAKES = [
     { id: 'AH', name: 'Ace of Hearts', cards: ['AH'] },
     { id: 'KH', name: 'King of Hearts', cards: ['KH'] },
@@ -58,6 +64,30 @@
     { id: 'kitty', name: 'Kitty' },
     { id: 'pot', name: 'Pot' },
   ];
+  // Rummoli, the Canadian board: the same nine places but its own cards, as Wikipedia's Rummoli
+  // article gives them (the most common set; boards differ): the 10♠, J♦, Q♣, K♥ and A♠, the A♦ and
+  // K♦ together, and a sequence of 7, 8 and 9 in one suit. The Kitty is its centre, the Rummoli pot.
+  const RUMMOLI = [
+    { id: 'TS', name: 'Ten of Spades', cards: ['TS'] },
+    { id: 'JD', name: 'Jack of Diamonds', cards: ['JD'] },
+    { id: 'QC', name: 'Queen of Clubs', cards: ['QC'] },
+    { id: 'KH', name: 'King of Hearts', cards: ['KH'] },
+    { id: 'AS', name: 'Ace of Spades', cards: ['AS'] },
+    { id: 'AKD', name: 'Ace and King of Diamonds', cards: ['AD', 'KD'] },
+    { id: 'run', name: '7, 8 and 9 of One Suit' },
+    { id: 'kitty', name: 'Rummoli Pot' },
+    { id: 'pot', name: 'Poker Pot' },
+  ];
+  const LAYOUTS = { tripoley: STAKES, rummoli: RUMMOLI };
+  // (A game saved before these settings has Tripoley's board and the 8, 9 and 10.)
+  const rummoli = (s) => s.opts.layout === 'rummoli';
+  const stakesOf = (s) => (rummoli(s) ? RUMMOLI : STAKES);
+  const runFrom = (s) => ([6, 7, 8].includes(s.opts.run) ? s.opts.run : 8);
+  // The three cards of the sequence stake in a suit, and their ranks in words: "8, 9 and 10".
+  const runOf = (s, suit) => [0, 1, 2].map((k) => C.RANKS[runFrom(s) + k - 2] + suit);
+  const runText = (s) => `${runFrom(s)}, ${runFrom(s) + 1} and ${runFrom(s) + 2}`;
+  const stakeName = (s, st) => (st.id === 'run' ? `${runText(s)} of One Suit` : st.name);
+  const kittyName = (s) => (rummoli(s) ? 'Rummoli Pot' : 'Kitty');
 
   function normalise(opts) {
     const o = Object.assign({}, defaults, opts);
@@ -69,10 +99,15 @@
     o.cornerBet = o.cornerBet === 'one' ? 'one' : 'any';
     o.lead = o.lead === 'any' ? 'any' : 'lowest';
     o.newSuit = o.newSuit === 'other' ? 'other' : 'any';
-    o.spare = ['bid', 'auction'].includes(o.spare) ? o.spare : 'swap';
+    o.spare = ['bid', 'auction', 'none'].includes(o.spare) ? o.spare : 'swap';
     o.betting = ['nolimit', 'fixed', 'limit'].includes(o.betting) ? o.betting : defaults.betting;
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
     o.hearts = o.hearts === 'held' ? 'held' : 'rummy';
+    o.layout = o.layout === 'rummoli' ? 'rummoli' : 'tripoley';
+    // The sequence stake, by the lowest of its three cards. Rummoli's board has the 7, 8 and 9 unless set.
+    const run = Number(opts && opts.run);
+    o.run = [6, 7, 8].includes(run) ? run : o.layout === 'rummoli' ? 7 : 8;
+    o.end = o.end === 'poker' ? 'poker' : 'share';
     o.play = o.play === 'auto' ? 'auto' : 'manual';
     o.order = o.order === 'turns' ? 'turns' : 'open';
     // The poker hands, best to worst, as a button on the table; and each player's own poker hand
@@ -112,7 +147,7 @@
       dealNo: 0, dealer: Math.floor(rng() * n), chips: names.map(() => opts.chips),
       layout: {}, corners: { S: 0, H: 0, D: 0, C: 0 }, log: [], winners: null,
     };
-    for (const st of STAKES) s.layout[st.id] = 0;
+    for (const st of stakesOf(s)) s.layout[st.id] = 0;
     startDeal(s);
     return s;
   }
@@ -122,15 +157,16 @@
     s.dealer = (s.dealer + 1) % s.n;
     s.dealFrom = s.chips.slice(); // what each player had before the deal, to show what it won or lost them
     // Everyone dresses the layout: one chip on each stake.
-    for (let i = 0; i < s.n; i++) s.chips[i] -= STAKES.length;
-    for (const st of STAKES) s.layout[st.id] += s.n;
+    const stakes = stakesOf(s);
+    for (let i = 0; i < s.n; i++) s.chips[i] -= stakes.length;
+    for (const st of stakes) s.layout[st.id] += s.n;
     s.hands = s.names.map(() => []); s.spare = [];
     s.swapped = null; s.sale = null;
     s.claims = [];
     s.bet = null; s.poker = null; s.best = {};
     s.pile = []; s.played = []; s.by = {}; s.missed = null; s.lastSuit = null; s.leader = null; s.next = null; s.stopped = false;
     s.result = null; s.corner = null;
-    log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals, Everyone Puts ${chipsText(STAKES.length)} on the Layout`);
+    log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals, Everyone Puts ${chipsText(stakes.length)} on the Layout`);
     if (s.opts.corners) {
       // The corners are bet on blind, so no card is dealt until everyone has answered. Everyone
       // answers at once, each on their own turn clock.
@@ -156,6 +192,8 @@
     s.hands = hands.slice(0, s.n);
     s.spare = hands[s.n];
     s.phase = 'swap'; s.turn = s.dealer; s.auto = 0;
+    // Nobody swaps: the spare hand stays face down and the deal goes straight on.
+    if (s.opts.spare === 'none') toHearts(s);
   }
 
   // ---------- the corner Aces ----------
@@ -238,10 +276,11 @@
   // wait for the rummy.
   function toHearts(s) {
     if (cornersBet(s.corner).length) log(s, 'The Corners Wait for the Rummy: a Bettor Who Plays Their Ace Takes Its Corner');
-    if (inRummy(s)) log(s, 'The Hearts Stakes Wait for the Rummy: Whoever Plays a Paying Card Takes Its Stake');
+    if (inRummy(s)) log(s, `The ${rummoli(s) ? 'Card' : 'Hearts'} Stakes Wait for the Rummy: Whoever Plays a Paying Card Takes Its Stake`);
     else payStakes(s);
     s.phase = 'hearts'; s.turn = null;
-    s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + 1600; // (the dealer's swap, keep or sale is shown to the table meanwhile)
+    // (The dealer's swap, keep or sale is shown to the table meanwhile; with nobody swapping there is none.)
+    s.auto = (s.claims.length ? 1400 + 900 * s.claims.length : 1200) + (s.opts.spare === 'none' ? 0 : 1600);
   }
 
   // Selling the spare: from the dealer's left, each player in turn bids more than the last bid or
@@ -339,34 +378,34 @@
     s.layout[id] = amount - share * seatsWon.length; // an odd chip stays for next time
     for (const i of seatsWon) s.chips[i] += share;
     s.claims.push({ stake: id, seats: seatsWon, amount: share, cards, played: played || null });
-    const st = STAKES.find((x) => x.id === id);
+    const name = stakeName(s, stakesOf(s).find((x) => x.id === id));
     log(s, played
-      ? `${s.names[seatsWon[0]]} Plays the ${C.label(played)}: Takes the ${st.name} (${chipsText(share)})`
-      : `${list(seatsWon.map((i) => s.names[i]))} ${seatsWon.length > 1 ? 'Share' : 'Takes'} the ${st.name}: ${chipsText(share)}${seatsWon.length > 1 ? ' Each' : ''}`);
+      ? `${s.names[seatsWon[0]]} Plays the ${C.label(played)}: Takes the ${name} (${chipsText(share)})`
+      : `${list(seatsWon.map((i) => s.names[i]))} ${seatsWon.length > 1 ? 'Share' : 'Takes'} the ${name}: ${chipsText(share)}${seatsWon.length > 1 ? ' Each' : ''}`);
   }
 
   function payStakes(s) {
-    for (const st of STAKES) {
+    for (const st of stakesOf(s)) {
       if (!st.cards) continue;
       const holder = s.hands.findIndex((h) => st.cards.every((c) => h.includes(c)));
       if (holder >= 0) win(s, st.id, [holder], st.cards);
     }
     const runs = [], shown = [];
     s.hands.forEach((h, i) => {
-      const suit = C.SUITS.find((su) => ['8', '9', 'T'].every((r) => h.includes(r + su)));
-      if (suit) { runs.push(i); shown.push('8' + suit, '9' + suit, 'T' + suit); }
+      const suit = C.SUITS.find((su) => runOf(s, su).every((c) => h.includes(c)));
+      if (suit) { runs.push(i); shown.push(...runOf(s, suit)); }
     });
     win(s, 'run', runs, shown);
-    if (!s.claims.length) log(s, 'Nobody Holds a Paying Heart: The Stakes Stay on the Layout');
+    if (!s.claims.length) log(s, `Nobody Holds a Paying ${rummoli(s) ? 'Card' : 'Heart'}: The Stakes Stay on the Layout`);
   }
 
   // Paid in the rummy: a card just played takes any stake whose cards that player has now played.
   function payPlayed(s, seat, card) {
     s.by[card] = seat;
-    for (const st of STAKES) {
+    for (const st of stakesOf(s)) {
       if (st.cards && st.cards.includes(card) && st.cards.every((c) => s.by[c] === seat)) win(s, st.id, [seat], st.cards, card);
     }
-    const three = ['8', '9', 'T'].map((r) => r + card[1]);
+    const three = runOf(s, card[1]);
     if (three.includes(card) && three.every((c) => s.by[c] === seat) && !s.claims.some((c) => c.stake === 'run')) win(s, 'run', [seat], three, card);
   }
 
@@ -536,7 +575,7 @@
     left.forEach((k, i) => { if (i !== winner) { s.chips[i] -= k; paid += k; } });
     s.chips[winner] += paid;
     s.result = { winner, kitty, left, paid, shared: null, blocked: false };
-    log(s, `${s.names[winner]} Is Out of Cards: Takes the Kitty (${chipsText(kitty)}) and ${chipsText(paid)} for the Cards Left`);
+    log(s, `${s.names[winner]} Is Out of Cards: Takes the ${kittyName(s)} (${chipsText(kitty)}) and ${chipsText(paid)} for the Cards Left`);
     endDeal(s, winner);
   }
 
@@ -548,7 +587,7 @@
     left.forEach((k, i) => { s.chips[i] -= k; });
     s.layout.kitty += paid;
     s.result = { winner: null, kitty: 0, left, paid, shared: null, blocked: true };
-    log(s, `Nobody Can Start Another Suit: ${chipsText(paid)} Go Into the Kitty, a Chip for Each Card Left`);
+    log(s, `Nobody Can Start Another Suit: ${chipsText(paid)} Go Into the ${kittyName(s)}, a Chip for Each Card Left`);
     endDeal(s, s.poker && s.poker.winners.length ? s.poker.winners[0] : s.leader);
   }
 
@@ -556,20 +595,44 @@
     if (s.corner && s.corner.won) cornersLeft(s);
     s.auto = 0; s.turn = null; s.next = null; s.stopped = false;
     if (s.dealNo >= s.opts.deals) {
-      // The last deal: whatever is still on the layout is shared out, any odd chips to the last winner.
-      const rest = STAKES.reduce((t, st) => t + s.layout[st.id], 0) + cornerTotal(s);
-      const share = Math.floor(rest / s.n);
-      for (let i = 0; i < s.n; i++) s.chips[i] += share;
-      s.chips[winner] += rest - share * s.n;
-      for (const st of STAKES) s.layout[st.id] = 0;
+      // The last deal: whatever is still on the layout is shared out, any odd chips to the last
+      // winner; or, where the table says, played for with a last poker hand.
+      const rest = stakesOf(s).reduce((t, st) => t + s.layout[st.id], 0) + cornerTotal(s);
+      if (s.opts.end === 'poker' && rest) lastHand(s, rest);
+      else {
+        const share = Math.floor(rest / s.n);
+        for (let i = 0; i < s.n; i++) s.chips[i] += share;
+        s.chips[winner] += rest - share * s.n;
+        s.result.shared = rest ? share : null;
+        if (rest) log(s, `The Layout Is Shared Out: ${chipsText(share)} Each`);
+      }
+      for (const st of stakesOf(s)) s.layout[st.id] = 0;
       if (s.corners) for (const su of C.SUITS) s.corners[su] = 0;
-      s.result.shared = rest ? share : null;
-      if (rest) log(s, `The Layout Is Shared Out: ${chipsText(share)} Each`);
       const high = Math.max(...s.chips);
       s.winners = s.chips.map((c, i) => (c === high ? i : -1)).filter((i) => i >= 0);
       log(s, `${list(s.winners.map((i) => s.names[i]))} Won the Game`);
       s.phase = 'gameOver';
     } else s.phase = 'handOver';
+  }
+
+  // At the End: Played for With a Last Poker Hand. Five cards each from a fresh deck, face up, with
+  // no betting: the best hand takes everything left on the layout (the corners too), tied hands
+  // share it, any odd chips to the first of them from the dealer's left.
+  function lastHand(s, rest) {
+    const deck = C.shuffle(C.deck(), s.rng);
+    const hands = s.names.map((_, i) => {
+      const cards = deck.slice(i * 5, i * 5 + 5).sort((a, b) => C.rv(b) - C.rv(a));
+      const sc = poker.evaluate(cards);
+      return { cards, sc, text: poker.describe(sc) };
+    });
+    const top = hands.reduce((a, x) => (poker.cmp(x.sc, a.sc) > 0 ? x : a), hands[0]);
+    const winners = s.names.map((_, i) => i).filter((i) => poker.cmp(hands[i].sc, top.sc) === 0)
+      .sort((a, b) => ((a - s.dealer - 1 + s.n) % s.n) - ((b - s.dealer - 1 + s.n) % s.n));
+    const share = Math.floor(rest / winners.length);
+    for (const i of winners) s.chips[i] += share;
+    s.chips[winners[0]] += rest - share * winners.length;
+    s.result.last = { hands: hands.map((x) => ({ cards: x.cards, text: x.text })), winners, amount: share, rest };
+    log(s, `A Last Poker Hand for the ${chipsText(rest)} Left on the Layout: ${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? `Share It (${chipsText(share)} Each)` : 'Takes It'} With ${top.text}`);
   }
 
   // ---------- moves ----------
@@ -698,18 +761,19 @@
 
   // ---------- the computer ----------
 
-  const PAYING = ['AH', 'KH', 'QH', 'JH', 'TH'];
+  // The cards that pay a stake on their own (on Tripoley's board the A♥, K♥, Q♥, J♥ and 10♥).
+  const paying = (s) => stakesOf(s).filter((st) => st.cards && st.cards.length === 1).map((st) => st.cards[0]);
   // Roughly what a hand is worth on the layout: the stakes it would take, and a share of the Pot for a good poker hand.
   function handWorth(s, hand) {
     let v = 0;
-    for (const st of STAKES) if (st.cards && st.cards.every((c) => hand.includes(c))) v += s.layout[st.id];
-    if (C.SUITS.some((su) => ['8', '9', 'T'].every((r) => hand.includes(r + su)))) v += s.layout.run;
+    for (const st of stakesOf(s)) if (st.cards && st.cards.every((c) => hand.includes(c))) v += s.layout[st.id];
+    if (C.SUITS.some((su) => runOf(s, su).every((c) => hand.includes(c)))) v += s.layout.run;
     const cat = bestFive(hand).sc[0];
     return v + (cat >= 5 ? s.layout.pot * 0.6 : cat >= 3 ? s.layout.pot * 0.25 : 0);
   }
-  // What an unseen hand is worth on average: each paying heart is in it about one time in n + 1.
-  const spareWorth = (s) => (PAYING.reduce((t, c) => t + s.layout[c], 0) + s.layout.KQ / (s.n + 1)) / (s.n + 1) + s.layout.pot * 0.15;
-  const weakHand = (hand) => !hand.some((c) => PAYING.includes(c)) && bestFive(hand).sc[0] < 5;
+  // What an unseen hand is worth on average: each paying card is in it about one time in n + 1, a pair of them more rarely.
+  const spareWorth = (s) => stakesOf(s).filter((st) => st.cards).reduce((t, st) => t + s.layout[st.id] / (st.cards.length > 1 ? s.n + 1 : 1), 0) / (s.n + 1) + s.layout.pot * 0.15;
+  const weakHand = (s, hand) => !hand.some((c) => paying(s).includes(c)) && bestFive(hand).sc[0] < 5;
   // The most this player would pay for the spare: what it looks worth over this hand, kept to a
   // margin so that buying it pays.
   const spareOffer = (s, seat) => Math.min(s.chips[seat], Math.floor((spareWorth(s) - handWorth(s, s.hands[seat])) * 0.6));
@@ -742,7 +806,7 @@
     if (s.phase === 'swap') {
       // A hand with a paying heart or a made poker hand is worth keeping; a dull one is worth the gamble.
       // A dealer with a good hand would rather sell the spare, where the table allows it.
-      const hand = s.hands[seat], weak = weakHand(hand);
+      const hand = s.hands[seat], weak = weakHand(s, hand);
       if (weak && Math.random() < 0.8) return { type: 'swap', take: true };
       if (s.opts.spare === 'auction' && !s.sale && Math.random() < 0.75) return { type: 'sell' };
       return { type: 'swap', take: false };
@@ -851,11 +915,14 @@
       stopCard: s.stopped ? s.stopCard || null : null,
       mustPlay: mine && s.phase === 'rummy' && s.turn === seat && s.next && !s.next.lead ? s.next.card : null,
       result: s.result, winners: s.winners, log: s.log,
+      // The layout's stakes in order (Tripoley's board or Rummoli's), with their cards and names.
+      stakes: stakesOf(s).map((st) => ({ id: st.id, cards: st.cards || null, name: stakeName(s, st) })),
     };
   }
 
   return {
-    id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES,
+    id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES, LAYOUTS,
+
     seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, botWait, PLAY_MS, BID_MS,
     bestFive, leadsFor,
   };
