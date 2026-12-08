@@ -88,8 +88,8 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Seven ways of playing that people search for by name have pages of
-their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/singapore-bridge`,
+**Pages for ways of playing.** Eight ways of playing that people search for by name have pages of
+their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/spot-hearts`, `/singapore-bridge`,
 `/solitaire-race`, `/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
@@ -222,14 +222,38 @@ cards, and the server leaves it out of what it sends; the showdown still names e
 | When the moon is shot | the hand ends at once | (no moon) |
 
 Every row is its own option, along with the number of cards passed (1–4), eight passing patterns
-(Left, Right, Hold among them), the target score, and three or four players (with three, one low
-card is set aside, and nothing passes across: the patterns offered are the ones that make sense).
+(Left, Right, Hold among them), the target score (50, 100, 150, 250 or 500), and three, four or
+five players. With three, one low card is set aside, and nothing passes across: the patterns
+offered are the ones that make sense. With five, the 2♦ and the 2♣ are set aside, everyone has ten
+cards, the 3♣ leads where the 2♣ would, and passing across becomes two places to the left one time
+and two to the right the next, so Left, Right, Across, Hold plays as Left, Right, Two Left, Two
+Right, Hold; Pagat's other pattern for five, Left, Right, Two Left, Hold, Left, Right, Two Right,
+Hold, is offered too. **Leading Hearts** can also be Once a Heart or the Q♠ Has Been Played: the Q♠
+breaks hearts as a heart does.
 The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
 fuller Black Maria count. With shooting the moon on, the hand ends the moment one player has taken
 every penalty card, since the tricks left cannot change anything; a table can have it played out
-instead, and can choose how a moon is scored: everyone else takes the points, or the shooter
-takes them off their own score. **Jack of Diamonds** (a setting, off by default) takes 10 off the
-points of whoever wins it in a trick; it is not a penalty card, so it plays no part in a moon.
+instead, and can choose how a moon is scored: everyone else takes the points, the shooter
+takes them off their own score, or Whichever Is Better for the Shooter, chosen for them: the others
+take the points unless that would make one of them the winner (alone or sharing it), and then the
+shooter takes them off instead. **Shooting the Sun (Every Trick)** (off by default) can Count
+Double: a moon made by taking every trick scores twice the points; while the shooter has every
+trick so far, a hand where the moon ends play goes on until they lose one. **Jack of Diamonds** (a
+setting, off by default) takes 10 off the points of whoever wins it in a trick; it is not a penalty
+card, so it plays no part in a moon. **Ten of Clubs** (off by default) Doubles the Taker's Points:
+whatever its taker scores for the hand, after the moon and the J♦, is doubled (nothing doubled is
+nothing; a shooter taking the points off their own score takes twice as many off).
+
+**Heart Values** can be Face Value (Spot Hearts): each heart counts its rank, 2 to 10, the J♥ 11 up
+to the A♥ 14, and the Q♠ 25, 129 in a hand (146 with the K♠ and A♠); the moon is whatever every
+penalty card adds up to, never a fixed 26. `/spot-hearts` starts a game that way, played to 500.
+**Reaching the Target Exactly** can cut a score that lands exactly on the target at the end of a
+hand to half the target (Score Halved: 50 when playing to 100) or to nothing (Score Back to Zero);
+Pagat gives 50 or nothing for a game to 100, and half keeps that true at any target. The cut comes
+before the game is judged over, so that player plays on unless someone else has gone past. **A
+Tie for Lowest** can be Play Another Hand instead of a Shared Win: hands go on until one player is
+lowest alone. Each of these rules is off in both presets, and a game saved before they existed
+(its options without them) plays exactly as it did.
 **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
 and other penalty cards each player has taken in the hand lie face up beside them. When hearts are broken everyone at the table hears it (a glass-breaking
 sound made in the page; Sound can be turned off in the table's menu).
@@ -239,7 +263,11 @@ of high cards), they try to shoot it. And when one player has taken every penalt
 keeps winning tricks with hearts in them, the others notice: they lead high hearts, win a trick
 with points in it when they can, and hold their penalty cards back rather than hand them over.
 Against a player trying for the moon on purpose, this cut how often it succeeds from about a third
-of hands to about one in twenty, without changing how well they play an ordinary hand.
+of hands to about one in twenty, without changing how well they play an ordinary hand. Where the
+sun counts, a shooter with every trick so far keeps playing high, and the others lead their
+highest cards and beat them whenever they can. At face value they pass and throw away high hearts
+sooner, and where the 10♣ doubles they treat it as a small penalty card, passing it, keeping it off
+their own tricks and throwing it on someone else's.
 
 ### Claiming the rest (Hearts and Bridge)
 

@@ -116,6 +116,16 @@ function run(game, s, check) {
     { style: 'american', showTaken: true },
     { style: 'american', moonEnds: false },
     { style: 'british', spades: true, showTaken: true, players: 3 },
+    // The house rules added in December 2026, and five players.
+    { style: 'american', players: 5 },
+    { style: 'british', players: 5 },
+    { style: 'american', players: 5, passMode: 'rotate8', moonScore: 'best', showTaken: true },
+    { style: 'american', players: 5, passMode: 'rotate3', exact: 'zero', moonEnds: false, sun: true },
+    { style: 'american', spot: true, target: 500 },
+    { style: 'british', spot: true, spades: true, ten: true, showTaken: true, players: 3, target: 250 },
+    { style: 'american', moonScore: 'best', sun: true, ten: true },
+    { style: 'american', heartsLead: 'queen', safeFirstTrick: false, tie: 'play', exact: 'half', target: 50 },
+    { style: 'american', spot: true, sun: true, moonScore: 'self', jack: true, tie: 'play', target: 250 },
   ];
   // The Queen of Spades is the only spade penalty unless a table asks for more.
   assert.strictEqual(hearts.PRESETS.american.spades, false); assert.strictEqual(hearts.PRESETS.british.spades, false);
@@ -155,7 +165,7 @@ function run(game, s, check) {
     for (let g = 0; g < Math.ceil(GAMES / 4); g++) {
       const o = hearts.normalise(opts);
       const s = hearts.create(opts, names(o.players), C.seeded(ci * 1000 + g));
-      const deckPts = o.spades ? 43 : 26;
+      const deckPts = hearts.allPen({ opts: o });
       let seenHand = 0, leadChecked = -1;
       run(hearts, s, (st) => {
         // Penalty cards taken are only on show where the table asks for it, and then they are
@@ -163,35 +173,42 @@ function run(game, s, check) {
         const seen = hearts.view(st, 0).takenPen;
         if (!o.showTaken) assert.strictEqual(seen, null);
         else {
-          const worth = (c) => (c[1] === 'H' ? 1 : c === 'QS' ? 13 : o.spades && c === 'KS' ? 10 : o.spades && c === 'AS' ? 7 : 0);
+          const worth = (c) => (c[1] === 'H' ? (o.spot ? C.rv(c) : 1) : c === 'QS' ? (o.spot ? 25 : 13) : o.spades && c === 'KS' ? 10 : o.spades && c === 'AS' ? 7 : 0);
           seen.forEach((cards, i) => {
-            assert(cards.every((c) => worth(c) > 0) && cards.every((c) => st.taken[i].includes(c)));
+            assert(cards.every((c) => worth(c) > 0 || (o.ten && c === 'TC')) && cards.every((c) => st.taken[i].includes(c)));
             assert.strictEqual(cards.reduce((t, c) => t + worth(c), 0), st.taken[i].reduce((t, c) => t + worth(c), 0));
           });
           assert.deepStrictEqual(hearts.view(st, 1).takenPen, seen, 'everyone sees the same');
         }
         if (st.phase === 'pass') {
-          const want = hearts.PASS_MODES[o.passMode].filter((d) => !(st.n === 3 && d === 'across'));
+          const want = hearts.PASS_MODES[o.passMode].filter((d) => !(st.n === 3 && d === 'across')).flatMap((d) => (st.n === 5 && d === 'across' ? ['left2', 'right2'] : [d]));
           assert(want.includes(st.passDir), 'pass direction follows the option');
         }
         if (st.phase === 'play' && st.trickNo === 0 && st.trick.length === 1 && leadChecked !== st.handNo) {
           leadChecked = st.handNo;
           const lead = st.trick[0];
-          if (o.firstLead === 'twoClubs') assert.strictEqual(lead.card, '2C', 'two of clubs leads');
+          if (o.firstLead === 'twoClubs') assert.strictEqual(lead.card, st.n === 5 ? '3C' : '2C', 'two of clubs leads (the three with five players)');
           else assert.strictEqual(lead.seat, (st.dealer + 1) % st.n, "dealer's left leads");
         }
-        if (st.phase === 'play' && st.trick.length === 1 && o.heartsLead === 'broken') {
+        if (st.phase === 'play' && st.trick.length === 1 && (o.heartsLead === 'broken' || o.heartsLead === 'queen')) {
           const lead = st.trick[0];
           // A heart lead before hearts were broken is only legal from a hand of nothing but hearts.
           if (lead.card[1] === 'H' && st.heartsLedEarly !== st.handNo) {
-            const brokenBefore = st.taken.some((t) => t.some((c) => c[1] === 'H'));
+            const brokenBefore = st.taken.some((t) => t.some((c) => c[1] === 'H' || (o.heartsLead === 'queen' && c === 'QS')));
             if (!brokenBefore) assert(st.hands[lead.seat].every((c) => c[1] === 'H'), 'hearts led before being broken');
           }
         }
         if ((st.phase === 'handOver' || st.phase === 'gameOver') && seenHand !== st.handNo) {
           seenHand = st.handNo; handsPlayed++;
-          const sum = st.handResult.points.reduce((a, b) => a + b, 0);
-          assert.strictEqual(sum, st.handResult.moon == null ? deckPts : deckPts * (st.n - 1), 'hand points add up');
+          const sum = st.handResult.points.reduce((a, b) => a + b, 0), r = st.handResult, worth = deckPts * (r.sun ? 2 : 1);
+          const jd = o.jack && st.taken.some((t) => t.includes('JD')) ? -10 : 0;
+          if (!o.ten) assert.strictEqual(sum, jd + (r.moon == null ? deckPts : r.how === 'self' ? -worth : worth * (st.n - 1)), 'hand points add up');
+          assert(!r.sun || (o.sun && r.moon != null), 'the sun only where it counts, and only with the moon');
+          if (o.moonScore !== 'best' && r.moon != null) assert.strictEqual(r.how, o.moonScore);
+          if (r.tie) assert(o.tie === 'play' && st.phase === 'handOver');
+          if (st.phase === 'gameOver' && o.tie === 'play') assert.strictEqual(st.winners.length, 1, 'a tie for lowest plays on');
+          if (r.exact) assert(o.exact !== 'none' && r.exact.every((i) => st.scores[i] === (o.exact === 'half' ? Math.floor(o.target / 2) : 0)));
+          if (o.exact !== 'none') assert(!st.scores.includes(o.target), 'nobody is left on the target exactly');
           if (!o.moon) assert.strictEqual(st.handResult.moon, null);
           // A hand only stops short when the moon has been shot, and only where the table plays it so.
           const left = st.hands[0].length;
@@ -224,6 +241,167 @@ function run(game, s, check) {
     assert.deepStrictEqual(finish({ jack: true }, split).points, [6, 20, -10, 0]);
     const s = hearts.create({ players: 4, jack: true, safeFirstTrick: true }, names(4), C.seeded(2));
     assert.strictEqual(hearts.points(s, 'JD'), -10);
+  }
+  // The house rules of December 2026, each on its own.
+  {
+    const hearts13 = '23456789TJQKA'.split('').map((r) => r + 'H');
+    const others = C.deck().filter((c) => !hearts13.includes(c) && c !== 'QS' && !['2C', '3C', '4C', '5C'].includes(c));
+    const finish = (opts, taken, scores, winner) => {
+      const s = hearts.create(Object.assign({ players: 4 }, opts), names(4), C.seeded(2));
+      s.phase = 'play'; s.hands = [[], [], [], []]; s.taken = taken.map((t) => t.slice());
+      if (scores) s.scores = scores.slice();
+      s.trick = [{ seat: 0, card: '2C' }, { seat: 1, card: '3C' }, { seat: 2, card: '4C' }, { seat: 3, card: '5C' }];
+      s.trickWinner = winner == null ? 2 : winner; s.auto = 1;
+      hearts.advance(s);
+      return s;
+    };
+    // Play a hand on to its end, the computer in every seat.
+    const playOut = (s) => {
+      for (let k = 0; k < 500 && s.phase === 'play'; k++) {
+        if (s.auto) hearts.advance(s); else hearts.act(s, s.turn, hearts.bot(s, s.turn));
+      }
+      return s;
+    };
+    const moonTaken = [hearts13.concat('QS'), [], [], []];
+    // A game saved before these rules has none of them in its options, and plays exactly as before.
+    for (const opts of [{}, { style: 'british', players: 3 }, { style: 'american', target: 50, spades: true }]) {
+      const a = hearts.create(opts, names(hearts.normalise(opts).players), C.seeded(77));
+      const b = hearts.create(opts, names(hearts.normalise(opts).players), C.seeded(77));
+      for (const k of ['spot', 'sun', 'ten', 'tie', 'exact']) delete b.opts[k];
+      run(hearts, a, () => {}); run(hearts, b, () => {});
+      assert.deepStrictEqual(b.scores, a.scores, 'a game saved before the new rules plays as before');
+      assert.deepStrictEqual(b.log, a.log);
+      assert.deepStrictEqual(b.winners, a.winners);
+    }
+    for (const k of ['spot', 'sun', 'ten', 'tie', 'exact']) {
+      assert.strictEqual(hearts.PRESETS.american[k], hearts.normalise({})[k], 'the new rules start as the game always played');
+      assert.strictEqual(hearts.PRESETS.british[k], hearts.PRESETS.american[k]);
+    }
+    assert.deepStrictEqual([hearts.normalise({}).moonScore, hearts.normalise({}).heartsLead, hearts.normalise({}).target, hearts.normalise({}).players], ['others', 'broken', 100, 4]);
+
+    // Moon Scoring, Whichever Is Better for the Shooter: the others take 26 unless that makes one of them the winner.
+    let s = finish({ moonScore: 'best' }, moonTaken, [80, 90, 95, 70]);
+    assert.deepStrictEqual([s.handResult.points, s.handResult.how, s.phase, s.winners], [[0, 26, 26, 26], 'others', 'gameOver', [0]], 'the others take it, and the shooter wins');
+    s = finish({ moonScore: 'best' }, moonTaken, [90, 60, 85, 99]);
+    assert.deepStrictEqual([s.handResult.points, s.handResult.how, s.scores, s.phase], [[-26, 0, 0, 0], 'self', [64, 60, 85, 99], 'handOver'], 'the others taking it would make Bob the winner: 26 off instead');
+    assert(s.log.includes('Ann Shoots the Moon! 26 Off Their Score'));
+    s = finish({ moonScore: 'best' }, moonTaken, [10, 20, 30, 40]);
+    assert.deepStrictEqual([s.handResult.points, s.handResult.how], [[0, 26, 26, 26], 'others'], 'nobody would reach the target: the others take it');
+    s = finish({ moonScore: 'best' }, moonTaken, [60, 60, 80, 34]);
+    assert.strictEqual(s.handResult.how, 'self', 'a shared win would make one of the others a winner too');
+
+    // Leading Hearts, Once a Heart or the Q♠ Has Been Played.
+    for (const lead of ['queen', 'broken']) {
+      const t = hearts.create({ players: 4, passMode: 'none', heartsLead: lead, safeFirstTrick: false }, names(4), C.seeded(5));
+      t.hands = [['AD', '3H', '4S'], ['QS', '5H', '6S'], ['KD', '7H', '8S'], ['2D', '9H', 'TS']];
+      t.trick = []; t.trickNo = 1; t.leader = t.turn = 0; t.heartsBroken = false;
+      hearts.act(t, 0, { type: 'play', card: 'AD' }); hearts.act(t, 1, { type: 'play', card: 'QS' });
+      assert.strictEqual(t.heartsBroken, lead === 'queen', 'the Q♠ breaks hearts only where the table plays it');
+      if (lead === 'queen') assert(t.log.includes('The Q♠ Breaks Hearts'));
+      hearts.act(t, 2, { type: 'play', card: 'KD' }); hearts.act(t, 3, { type: 'play', card: '2D' });
+      hearts.advance(t);
+      assert.deepStrictEqual(hearts.legal(t, 0), lead === 'queen' ? ['3H', '4S'] : ['4S']);
+    }
+
+    // A Tie for Lowest: a shared win, or another hand.
+    const split = [[], [], hearts13, ['QS']];
+    s = finish({ tie: 'play' }, split, [80, 80, 90, 95]);
+    assert.deepStrictEqual([s.phase, s.handResult.tie, s.scores], ['handOver', true, [80, 80, 103, 108]]);
+    assert(s.log.includes('Ann and Bob Tie for the Lowest Score: Another Hand'));
+    s = finish({}, split, [80, 80, 90, 95]);
+    assert.deepStrictEqual([s.phase, s.winners, s.handResult.tie], ['gameOver', [0, 1], false], 'a shared win, as always');
+    s = finish({ tie: 'play' }, split, [80, 81, 90, 95]);
+    assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [0]], 'no tie: the game ends');
+
+    // Reaching the Target Exactly: no effect, halved, or back to nothing.
+    const exactly = [hearts13.slice(0, 6).concat('QS'), hearts13.slice(6), [], []]; // Ann 19, Bob 7
+    for (const [exact, want, phase] of [['none', 100, 'gameOver'], ['half', 50, 'handOver'], ['zero', 0, 'handOver']]) {
+      s = finish({ exact }, exactly, [81, 50, 60, 60]);
+      assert.deepStrictEqual([s.scores[0], s.phase, s.handResult.points[0]], [want, phase, 19], 'landing on 100 exactly: ' + exact);
+      if (exact !== 'none') { assert.deepStrictEqual(s.handResult.exact, [0]); assert(s.log.includes(`Ann Lands on 100 Exactly: Back to ${want}`)); } else assert.strictEqual(s.handResult.exact, null);
+    }
+    s = finish({ exact: 'half', target: 50 }, exactly, [31, 0, 0, 0]);
+    assert.strictEqual(s.scores[0], 25, 'half of whatever the target is');
+    s = finish({ exact: 'zero' }, exactly, [81, 95, 60, 60]);
+    assert.deepStrictEqual([s.scores, s.phase, s.winners], [[0, 102, 60, 60], 'gameOver', [0]], 'back to nothing as Bob goes over: Ann wins');
+
+    // Heart Values, Face Value (Spot Hearts): 2 to 14 a heart, the Q♠ 25; the moon is all of it.
+    s = finish({ spot: true }, exactly, null);
+    assert.deepStrictEqual(s.handResult.points, [2 + 3 + 4 + 5 + 6 + 7 + 25, 8 + 9 + 10 + 11 + 12 + 13 + 14, 0, 0]);
+    assert.strictEqual(hearts.allPen(s), 129);
+    assert.strictEqual(hearts.allPen({ opts: hearts.normalise({ spot: true, spades: true }) }), 146);
+    assert.strictEqual(hearts.allPen({ opts: hearts.normalise({}) }), 26);
+    assert.deepStrictEqual(finish({ spot: true }, moonTaken).handResult.points, [0, 129, 129, 129]);
+    assert.deepStrictEqual(finish({ spot: true, moonScore: 'self' }, moonTaken).handResult.points, [-129, 0, 0, 0]);
+    // The hand ends at once when every penalty card is taken, at face value too. With the sun, not
+    // while the shooter has taken every trick.
+    for (const [opts, everyTrick, ends] of [[{ spot: true }, false, true], [{ sun: true }, true, false], [{ sun: true }, false, true], [{}, true, true]]) {
+      const t = hearts.create(Object.assign({ style: 'american', passMode: 'none' }, opts), names(4), C.seeded(3));
+      const pen = t.hands.flat().filter((c) => c[1] === 'H' || c === 'QS'), rest = t.hands.flat().filter((c) => !pen.includes(c));
+      t.taken = everyTrick ? [[], pen.filter((c) => c !== 'AH').concat(rest.slice(12, 35)), [], []]
+        : [[], pen.filter((c) => c !== 'AH').concat(rest.slice(16, 35)), rest.slice(12, 16), []];
+      t.hands = [rest.slice(0, 3), rest.slice(3, 6), rest.slice(6, 9), [rest[9], rest[10], rest[11]]];
+      t.trick = [{ seat: 1, card: 'AH' }, { seat: 2, card: rest[35] }, { seat: 3, card: rest[36] }, { seat: 0, card: rest[37] }];
+      t.trickWinner = 1; t.turn = null; t.auto = 1300; t.trickNo = 9;
+      hearts.advance(t);
+      assert.strictEqual(t.phase !== 'play', ends, `${JSON.stringify(opts)}, every trick ${everyTrick}`);
+      if (ends) { assert.strictEqual(t.handResult.early, 3); assert.strictEqual(t.handResult.points[0], hearts.allPen(t)); }
+      else {
+        playOut(t);
+        assert.strictEqual(t.handResult.moon, 1, 'the moon is shot whatever happens');
+        assert.strictEqual(t.handResult.points[0], t.handResult.sun ? 52 : 26);
+      }
+    }
+
+    // Shooting the Sun: every trick scores the moon twice over.
+    const all = [hearts13.concat('QS', others), [], [], []];
+    assert.deepStrictEqual(finish({ sun: true }, all, null, 0).handResult.points, [0, 52, 52, 52]);
+    assert(finish({ sun: true }, all, null, 0).log.includes('Ann Shoots the Sun!'));
+    assert.deepStrictEqual(finish({ sun: true, moonScore: 'self' }, all, null, 0).handResult.points, [-52, 0, 0, 0]);
+    assert.deepStrictEqual(finish({}, all, null, 0).handResult.points, [0, 26, 26, 26], 'off: only a moon');
+    assert.strictEqual(finish({}, all, null, 0).handResult.sun, false);
+    const lost = finish({ sun: true }, all, null, 2).handResult;
+    assert.deepStrictEqual([lost.points, lost.sun], [[0, 26, 26, 26], false], 'one trick lost: a moon');
+
+    // Ten of Clubs, Doubles the Taker's Points.
+    const tens = [hearts13.slice(0, 6).concat('QS'), hearts13.slice(6).concat('TC'), ['JD'], []];
+    assert.deepStrictEqual(finish({ ten: true }, tens).handResult.points, [19, 14, 0, 0]);
+    assert.deepStrictEqual(finish({ ten: true, jack: true }, tens).handResult.points, [19, 14, -10, 0]);
+    assert.deepStrictEqual(finish({}, tens).handResult.points, [19, 7, 0, 0], 'ordinary unless the table plays it');
+    assert.deepStrictEqual(finish({ ten: true }, [hearts13.concat('QS'), [], ['TC'], []]).handResult.points, [0, 26, 52, 26], 'the moon: whoever took the 10♣ takes 52');
+    assert.deepStrictEqual(finish({ ten: true }, [['TC'], hearts13, ['QS'], []]).handResult.points, [0, 13, 13, 0], 'nothing doubled is nothing');
+    assert.strictEqual(hearts.points(finish({ ten: true }, tens), 'TC'), 0, 'not a penalty card: no part of the moon');
+    assert.deepStrictEqual(hearts.view(finish({ ten: true, showTaken: true }, tens), 0).takenPen[1].slice(-1), ['TC'], 'shown with the penalty cards taken');
+
+    // Five players: the 2♣ and 2♦ out, ten cards each, the 3♣ leads; passing two places left and right.
+    assert.strictEqual(hearts.normalise({ players: 5 }).players, 5);
+    assert.strictEqual(hearts.normalise({ players: 6 }).players, 4);
+    assert.strictEqual(hearts.normalise({ players: 5, passMode: 'across' }).passMode, 'none');
+    assert.strictEqual(hearts.normalise({ players: 5, passMode: 'rotate8' }).passMode, 'rotate8');
+    assert.strictEqual(hearts.normalise({ players: 4, passMode: 'rotate8' }).passMode, 'rotate4');
+    assert.strictEqual(hearts.normalise({ players: 3, passMode: 'rotate8' }).passMode, 'rotate4');
+    const five = hearts.create({ players: 5 }, names(5), C.seeded(9));
+    assert(five.hands.every((h) => h.length === 10) && !five.hands.flat().includes('2C') && !five.hands.flat().includes('2D'));
+    const dirs = [];
+    for (let k = 0; k < 5; k++) {
+      dirs.push(five.passDir);
+      if (five.phase === 'pass') {
+        const sent = five.hands.map((h) => h.slice(0, 3));
+        sent.forEach((cards, i) => hearts.act(five, i, { type: 'pass', cards }));
+        const off = hearts.passOff(dirs[k], 5);
+        sent.forEach((cards, i) => assert(cards.every((c) => five.hands[(i + off) % 5].includes(c)), 'passed to the right player'));
+      }
+      assert.deepStrictEqual(hearts.legal(five, five.turn), ['3C'], 'the 3♣ leads');
+      assert.strictEqual(hearts.view(five, five.turn).opening, '3C');
+      five.phase = 'handOver'; hearts.next(five);
+    }
+    assert.deepStrictEqual(dirs, ['left', 'right', 'left2', 'right2', 'hold']);
+    assert.deepStrictEqual([hearts.passOff('left2', 5), hearts.passOff('right2', 5), hearts.passOff('right', 5), hearts.passOff('across', 4)], [2, 3, 4, 2]);
+    assert(five.log.includes('Hand 3: Pass 3 Two Places Left'));
+    const eight = hearts.create({ players: 5, passMode: 'rotate8' }, names(5), C.seeded(9)), seq = [];
+    for (let k = 0; k < 8; k++) { seq.push(eight.passDir); eight.phase = 'handOver'; hearts.next(eight); }
+    assert.deepStrictEqual(seq, ['left', 'right', 'left2', 'hold', 'left', 'right', 'right2', 'hold']);
+    console.log('hearts   ok  house rules: moon for the shooter, the Q♠ breaking hearts, ties, the target exactly, Spot Hearts, the sun, the 10♣, five players');
   }
   // The computer players stop a moon: a player who tries to win every trick (highest card always,
   // never giving a penalty card away) shot it in about a third of hands against the old computer

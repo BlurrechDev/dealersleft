@@ -671,8 +671,12 @@
       h('div', { class: 'scards' }, (order ? sortShown(claim.hand, order) : claim.hand).map((x) => cardEl(x, 'mini')))));
   }
 
+  // Hearts passing: how many seats to the left each pass goes, its arrow, and its words.
+  const PASS_WAY = { left: [1, '←', 'Left'], right: [-1, '→', 'Right'], across: [2, '↑', 'Across'], left2: [2, '←←', 'Two Places Left'], right2: [-2, '→→', 'Two Places Right'] };
+
   function heartsUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
+    const way = PASS_WAY[g.passDir] || [0, '', ''], off = (way[0] + n) % n;
     const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`], prompt: '', controls: null, hand: null, panel: null };
     const myTurn = seated && g.phase === 'play' && g.turn === me;
     // Where the table shows them: the penalty cards a player has taken this hand, as small face-up
@@ -704,14 +708,13 @@
     out.felt.push(...trickEls(T, g.trick, g.trickWinner));
 
     if (g.phase === 'pass') {
-      const off = { left: 1, right: n - 1, across: 2 }[g.passDir];
-      const arrow = { left: '←', right: '→', across: '↑' }[g.passDir];
-      out.felt.push(h('div', { class: 'note' }, `Pass ${plural(g.passCount, 'Card')} ${cap(g.passDir)} ${arrow}`));
+      const arrow = way[1];
+      out.felt.push(h('div', { class: 'note' }, `Pass ${plural(g.passCount, 'Card')} ${way[2]} ${arrow}`));
       if (!seated) out.prompt = 'Players Are Choosing Cards to Pass';
       else if (g.passed) { out.prompt = 'Waiting for the Others to Pass'; out.hand = handEl(g.hand); }
       else {
         ui.sel = ui.sel.filter((c) => g.hand.includes(c)).slice(0, g.passCount);
-        out.prompt = `Choose ${plural(g.passCount, 'Card')} to Pass ${cap(g.passDir)} to ${v.seats[(me + off) % n].name}`;
+        out.prompt = `Choose ${plural(g.passCount, 'Card')} to Pass ${way[2]} to ${v.seats[(me + off) % n].name}`;
         const ready = ui.sel.length === g.passCount;
         out.controls = [button(`Pass ${arrow}  ${ui.sel.length}/${g.passCount}`, () => {
           const cards = ui.sel.slice(); ui.sel = [];
@@ -728,7 +731,9 @@
       }
     } else if (g.phase === 'play') {
       if (myTurn) {
-        if (!g.trick.length) out.prompt = g.legal.length === 1 && g.legal[0] === '2C' ? rich('Your Lead: The 2♣ Starts') : 'Your Lead';
+        // (The 3♣ with five players, who play without the 2♣. A game from before `opening` has none.)
+        const opening = g.opening !== undefined ? g.opening : g.legal.length === 1 && g.legal[0] === '2C' ? '2C' : null;
+        if (!g.trick.length) out.prompt = opening ? rich(`Your Lead: The ${C.label(opening)} Starts`) : 'Your Lead';
         else {
           const st = g.trick[0].card[1], follow = g.hand.some((c) => c[1] === st);
           out.prompt = follow ? ['Your Turn: Follow ', h('span', { class: 's' + st }, SYM[st])] : ['Your Turn: No ', h('span', { class: 's' + st }, SYM[st]), ', Play Anything'];
@@ -745,7 +750,7 @@
         // For the first trick, a line above the hand shows the cards this player was passed, and by whom.
         const got = g.received || [];
         if (got.length) {
-          const from = (me - { left: 1, right: n - 1, across: 2 }[g.passDir] + n) % n;
+          const from = (me - off + n) % n;
           const shown = got.slice().sort((a, b) => 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]) || C.rv(a) - C.rv(b));
           out.hand = h('div', { class: 'handwrap' },
             h('div', { class: 'handkey' }, 'You Were Passed',
@@ -757,10 +762,13 @@
       const over = g.phase === 'gameOver';
       const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: '+' + g.handResult.points[i], value: g.scores[i], win: over && g.winners.includes(i), i }));
       if (over) rows.sort((a, b) => a.value - b.value);
-      const moon = g.handResult.moon;
+      const r = g.handResult, moon = r.moon, how = r.how || g.opts.moonScore;
+      const exact = (r.exact || []).map((i) => `${T.name(i)} ${i === v.you ? 'Land' : 'Lands'} on ${g.opts.target} Exactly: Back to ${g.scores[i]}`);
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Hand ${g.handNo}`),
-        moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the Moon!` + (g.opts.moonScore === 'self' ? ` ${moon === v.you ? 'Your' : 'Their'} Score Goes Down Instead` : '')) : null,
+        moon != null ? h('p', { class: 'gold' }, `${T.name(moon)} Shot the ${r.sun ? 'Sun, Every Trick' : 'Moon'}!` + (how === 'self' ? ` ${moon === v.you ? 'Your' : 'Their'} Score Goes Down Instead` : '')) : null,
+        exact.map((line) => h('p', null, line)),
+        r.tie ? h('p', null, 'A Tie for the Fewest Points: Another Hand Is Played') : null,
         g.handResult.early ? h('p', null, `Every Penalty Card Was Taken, So the Hand Ended With ${plural(g.handResult.early, 'Trick')} Unplayed`) : null,
         claimShown(T, g.claim),
         over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
@@ -770,7 +778,7 @@
       if (over && seated) {
         const place = 1 + g.scores.filter((x) => x < g.scores[me]).length;
         tell = g.winners.includes(me) ? `I won at Hearts with ${g.scores[me]} points, the fewest at the table.` : `I came ${ordinal(place)} of ${n} at Hearts with ${g.scores[me]} points.`;
-      } else if (moon === v.you) tell = 'I shot the moon at Hearts: every penalty card in one hand.';
+      } else if (moon === v.you) tell = r.sun ? 'I shot the sun at Hearts: every trick in one hand.' : 'I shot the moon at Hearts: every penalty card in one hand.';
       out.controls = endControls(T, 'Deal Next Hand', tell);
     }
     return out;
