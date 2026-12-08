@@ -135,14 +135,23 @@
         hint: 'Always: a 2 goes on anything and anything follows it, a 10 burns the pile, and four of a kind burns the pile. Standard is the game as most often written up online.' },
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']], hint: 'The computer takes any seat nobody fills.' },
       { key: 'decks', label: 'Decks', choices: [[1, 'One'], [2, 'Two']],
-        hint: 'Six or more players need two decks shuffled together, and Decks turns to Two by itself; a smaller table can choose two for a longer game. Four of a kind is still four, and any four of the same rank in a row burn the pile.' },
+        hint: 'Six or more players need two decks shuffled together (five or more with 4 cards each), and Decks turns to Two by itself; a smaller table can choose two for a longer game. Four of a kind is still four, and any four of the same rank in a row burn the pile.' },
+      { key: 'dealt', label: 'Cards Dealt', choices: [[3, '3 Each'], [4, '4 Each']], hint: 'The same number face down, face up and in the hand, which is topped up to it from the stock.' },
       { key: 'three', label: 'Threes', choices: [['power', 'Copy the Card Beneath and What It Does'], ['value', 'Copy the Card Beneath Only'], ['none', 'Ordinary']] },
-      { key: 'seven', label: 'Sevens', choices: [[true, 'Next Player Goes 7 or Lower'], [false, 'Ordinary']] },
-      { key: 'eight', label: 'Eights', choices: [[true, 'Next Player Misses a Go'], [false, 'Ordinary']] },
-      { key: 'challenge', label: 'Challenging a Missed Go', choices: [[true, 'Ten Seconds to Answer With an 8'], [false, 'No Challenge']], when: (o) => o.eight,
+      { key: 'seven', label: 'Sevens', choices: [[true, 'Next Player Goes 7 or Lower'], ['under', 'Next Player Goes Lower Than 7'], [false, 'Ordinary']] },
+      { key: 'eight', label: 'Eights', choices: [[true, 'Next Player Misses a Go'], ['see', 'See-Through: Play on the Card Beneath'], [false, 'Ordinary']],
+        hint: 'See-through: an 8 goes on anything, and the next player plays as if it were not there, on the card beneath it.' },
+      { key: 'challenge', label: 'Challenging a Missed Go', choices: [[true, 'Ten Seconds to Answer With an 8'], [false, 'No Challenge']], when: (o) => o.eight === true,
         hint: 'A player made to miss a go has ten seconds to play an 8 of their own, or a 3 where 3s copy what a card does. The miss then passes on to the next player, who may challenge it in turn.' },
-      { key: 'jack', label: 'Jacks', choices: [[true, 'Change Direction'], [false, 'Ordinary']] },
-      { key: 'stack', label: 'Several Eights or Jacks Together', choices: [[true, 'Each One Counts'], [false, 'Count Once']], when: (o) => o.eight || o.jack },
+      { key: 'jack', label: 'Change Direction', choices: [[true, 'On Jacks'], ['9', 'On Nines'], [false, 'Off']] },
+      { key: 'stack', label: 'Several Played Together', choices: [[true, 'Each One Counts'], [false, 'Count Once']], when: (o) => o.eight === true || !!o.jack || o.jokers === 'reverse',
+        hint: 'Each one counts: two 8s played together make two players miss a go, and two cards that change direction change it back.' },
+      { key: 'ten', label: 'Tens', choices: [['any', 'Burn, on Anything'], ['notFace', 'Burn, Not on a Picture Card']],
+        hint: 'Not on a picture card: a 10 cannot go on a Jack, Queen or King, or on a card that copies one. It still goes on an Ace.' },
+      { key: 'jokers', label: 'Jokers', choices: [['none', 'None'], ['reverse', 'Two, Change Direction'], ['take', 'Two, Next Player Takes the Pile']],
+        hint: 'A Joker goes on anything. Change direction: the next player plays on the card beneath it. Takes the pile: the Joker is out of the game, and the next player picks up the whole pile beneath it and misses their go. With two decks there are four Jokers, two from each.' },
+      { key: 'jump', label: 'Jumping In', choices: [[false, 'Off'], ['same', 'With the Same Card']],
+        hint: 'With the same card: when a card is played, anyone holding another of the same rank (a 6 on a 6) has four seconds to play it out of turn. Play carries on from them, and the players in between miss their go.' },
       { key: 'burnAgain', label: 'After a Burn', choices: [[true, 'Same Player Goes Again'], [false, 'Next Player']] },
       { key: 'threeBurn', label: 'Threes in Four of a Kind', choices: [[false, 'Break It Up'], [true, 'Count as the Card Copied']], when: (o) => o.three !== 'none',
         hint: 'Break It Up: the pile only burns for four of the same card played one straight after another, with no 3 before, after or between them counting.' },
@@ -297,7 +306,7 @@
   function optionsPanel(gameId, opts, onChange, disabled, shared) {
     const fields = fieldsFor(gameId, opts).map((f) => (shared && f.shared ? Object.assign({}, f, { choices: f.shared, hint: f.sharedHint || f.hint }) : f));
     const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
-    const G = GAMES[gameId], need = G.decksFor ? G.decksFor(G.normalise(opts).players) : 1;
+    const G = GAMES[gameId], norm = G.decksFor ? G.normalise(opts) : null, need = norm ? G.decksFor(norm.players, norm) : 1;
     const one = (f) => field(f, opts[f.key], set(f.key), disabled, f.key === 'decks' && need > 1 ? [1] : null);
     if (!fields[0].preset) return h('div', { class: 'options' }, fields.map(one));
     const custom = opts.style === 'custom';

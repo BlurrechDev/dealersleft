@@ -173,12 +173,13 @@
   // decks turn Decks to Two by themselves; fewer again turn it back to One, unless the player set
   // Decks themselves, when it goes back to what they chose. That choice is kept with the rules, as
   // `decksChosen`, so that it lasts while the player count goes up and down. One cannot be chosen
-  // while two are needed (the page does not offer it).
+  // while two are needed (the page does not offer it). A game may name other settings that change
+  // what is needed (`deckKeys`: Shed's four cards each).
   function deckChoice(gameId, opts, key) {
     const G = GAMES[gameId];
-    if (!G || !G.decksFor || (key !== 'players' && key !== 'decks')) return opts;
-    const next = Object.assign({}, opts);
-    const need = G.decksFor(G.normalise(next).players);
+    if (!G || !G.decksFor || (key !== 'players' && key !== 'decks' && !(G.deckKeys || []).includes(key))) return opts;
+    const next = Object.assign({}, opts), o = G.normalise(next);
+    const need = G.decksFor(o.players, o);
     if (key === 'decks') {
       if (Number(next.decks) === 1 && need > 1) return Object.assign(next, { decks: need }); // not on offer: nothing changes
       if (need === 1) next.decksChosen = Number(next.decks) === 2 ? 2 : 1; // (Two when two are needed anyway is no choice)

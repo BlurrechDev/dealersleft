@@ -416,7 +416,30 @@ async function main() {
     assert.strictEqual(s.turn, 1, 'no stale timer moves the game on');
     r.close();
   }
-  console.log('room     ok  timed window: Shed\'s ten seconds to challenge a missed go');
+  { // Shed, jumping in: a few seconds for whoever holds the same rank, and the computer player whose turn it is waits them out
+    const r = table('shed', { timeScale: 0.02 }); // four seconds pass in 80 milliseconds
+    join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    r.handle('p1', { type: 'configure', gameId: 'shed', options: { players: 3, swap: false, jump: 'same', challenge: false } });
+    r.handle('p1', { type: 'start' });
+    const s = r.state, bot = [0, 1, 2].find((i) => r.seats[i].kind === 'bot'), ann = r.seatOf('p1'), bob = r.seatOf('p2');
+    // Play goes from Ann to the computer player, then Bob.
+    const set = () => { s.jump = null; s.turn = ann; s.dir = (bot - ann + 3) % 3 === 1 ? 1 : -1; s.pile = ['4C']; s.stock = []; s.hands[ann] = ['6S', 'KD', 'KH']; s.hands[bot] = ['9C', 'QC', 'KC']; s.hands[bob] = ['6H', '5H', 'QH']; r.changed(); };
+    set();
+    r.handle('p1', { type: 'game', action: { type: 'play', cards: ['6S'] } });
+    assert(s.jump && s.turn === bot, 'a chance to jump in');
+    assert.deepStrictEqual(r.viewFor('p2').game.jumpIn.can, ['6H']);
+    assert.strictEqual(r.viewFor('p1').game.jumpIn, null);
+    await sleep(50);
+    assert.strictEqual(s.turn, bot, 'the computer player waits');
+    r.handle('p2', { type: 'game', action: { type: 'play', cards: ['6H'] } });
+    assert.deepStrictEqual([s.jump, s.turn, s.pile.slice(-1)], [null, ann, ['6H']], 'Bob jumped in: the computer player lost its go');
+    set();
+    r.handle('p1', { type: 'game', action: { type: 'play', cards: ['6S'] } });
+    await sleep(250);
+    assert(!s.jump && s.turn !== bot, 'time ran out, and then the computer player played');
+    r.close();
+  }
+  console.log('room     ok  timed window: Shed\'s ten seconds to challenge a missed go, and a few seconds to jump in');
   { // Tripoley's rummy, played by hand: ten seconds a card, timed by the table; too slow is a miss.
     // Anyone can jump in: no turn clock and no name says whose card is wanted. In turn: both do.
     for (const order of ['open', 'turns']) {
