@@ -590,8 +590,8 @@
   function keepGame(room) {
     const s = room.state, key = saveKey(room.gameId);
     if (!alonePatience(room.gameId) || !s || s.n !== 1 || (s.opts && s.opts.daily)) return;
+    if (!s.boards[0].moves) return; // a fresh deal is nothing to keep, and must not replace (or, given up, remove) a game that is
     if (s.phase !== 'play') return store.del(key);
-    if (!s.boards[0].moves) return; // a fresh deal is nothing to keep, and must not replace a game that is
     store.set(key, { v: 1, at: Date.now(), options: room.options, elapsed: s.t0 ? Date.now() - s.t0 : 0, state: s });
   }
   // What a kept game is, in a line: how far it has got, and the way it is played.

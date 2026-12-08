@@ -213,25 +213,25 @@
       if (!f || !b.tab.some((col) => fitsColumn(col, f, b))) continue;
       if (R.some((x) => fitsOnto(f, x)) || runFor(f, -1) || b.tab.some((col) => col.up.some((x, k) => k > 0 && fitsOnto(f, x)))) return false;
     }
-    if (b.anyCard && lookAhead(b, R)) return false;
+    if (lookAhead(b, R)) return false;
     return true;
   }
-  // Where any card fills an empty column there are far more ways round than the checks above see
-  // (cards brought down from the foundations to make room, columns emptied and filled again), so
-  // there the columns and foundations are also looked through, every way they can be rearranged, up
+  // There are more ways round than the checks above see (cards brought down from the foundations
+  // to make room, columns emptied and filled again, by any card or by a King), so the columns and
+  // foundations are also looked through, every way they can be rearranged, up
   // to a few thousand, for one that turns a card over, gets more cards home than now, or lets a card
   // the stock can bring up be played. Too many to look through counts as a way on. Worked out once
   // for each position.
   const LOOK = 4000, looked = new WeakMap();
   function lookAhead(b, R) {
     const state = (tab, found) => ({ tab, found });
-    const key = (st) => st.tab.map((c) => c.down + ':' + c.up.join('')).join('|') + '/' + SUITS.map((x) => st.found[x]).join(',');
+    const key = (st) => st.tab.map((c) => c.down + ':' + c.up.join('')).sort().join('|') + '/' // the columns' order does not matter + SUITS.map((x) => st.found[x]).join(',');
     const start = state(b.tab.map((c) => ({ down: c.down.length, up: c.up.slice() })), Object.fromEntries(SUITS.map((x) => [x, b.found[x].length])));
     const sig = key(start) + '/' + R.join('');
     const was = looked.get(b);
     if (was && was.sig === sig) return was.way;
     const homeOf = (st) => SUITS.reduce((t, x) => t + st.found[x], 0), home0 = homeOf(start);
-    const colFits = (col, card) => (col.up.length ? fitsOnto(top(col.up), card) : !col.down);
+    const colFits = (col, card) => (col.up.length ? fitsOnto(top(col.up), card) : !col.down && (b.anyCard || card[0] === 'K'));
     const homeFits = (st, card) => st.found[card[1]] === rank(card);
     const seen = new Set([key(start)]), todo = [start];
     let way = false;
@@ -242,7 +242,7 @@
       const next = [];
       for (let c = 0; c < 7; c++) {
         const col = st.tab[c];
-        for (let k = 0; k < col.up.length; k++) for (let d = 0; d < 7; d++) if (d !== c && colFits(st.tab[d], col.up[k])) next.push(['m', c, k, d]);
+        for (let k = 0; k < col.up.length; k++) for (let d = 0; d < 7; d++) if (d !== c && (k || col.down || st.tab[d].up.length) && colFits(st.tab[d], col.up[k])) next.push(['m', c, k, d]); // never a whole bare column to an empty one
         if (col.up.length && homeFits(st, top(col.up))) next.push(['h', c]);
       }
       for (const su of SUITS) {

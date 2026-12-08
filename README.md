@@ -455,13 +455,13 @@ more tricks to go. `test/sim.js` plays each claim offered out against random def
   English Bridge Union's way into the game, as Wikipedia's Minibridge article gives it: no
   auction. Each player's high-card points (ace 4, king 3, queen 2, jack 1) are announced and
   logged; the side with more declares, and its player with more points is declarer (level within
-  the side: whoever spoke first, from the dealer's left). With 20 points each the deal is thrown in
+  the side: whoever spoke first, starting with the dealer). With 20 points each the deal is thrown in
   and dealt again by the same dealer. The dummy goes face up for everyone at once, and only then
   does declarer choose the contract: a strain, then Part Score (one of it), Game (3NT, 4 of a
   major, 5 of a minor), Small Slam or Grand Slam. The player on declarer's left leads, and the
   deal is scored as duplicate with nobody vulnerable. The computer declares in a major with eight
-  or more between the hands, else no-trumps (or a minor with eight or more when a suit is short
-  or the hands hold 29 points), bidding game at 25 points between the hands (29 in a minor), a
+  or more between the hands, else no-trumps (or a minor with eight or more when the hands hold 29
+  points, or when a suit is short and they hold under 25), bidding game at 25 points between the hands (29 in a minor), a
   small slam at 33 and a grand slam at 37; under game it plays a part score in its longest fit.
 - **Singapore (floating):** no fixed partners. The winning bidder calls a card and whoever holds it
   is the secret partner until that card is played. No dummy, no doubles. Trumps cannot be led until
@@ -1014,9 +1014,10 @@ Klondike, alone or as a race for two to four. The four suits are built up from t
 foundations; on the seven columns cards are built down in alternating colours, and only a King
 fills an empty column, unless **Empty Columns** is set to Any Card (Kings Only is the default, and
 always the Daily Solitaire's). With any card, the computer players fill an empty column from the
-waste only with a King, and the No More Moves check also looks through, up to a few thousand
-ways, how the columns and foundations could be rearranged (cards brought down off the foundations,
-columns emptied and filled again) before it says so.
+waste only with a King. Either way, the No More Moves check also looks through, up to a few
+thousand ways, how the columns and foundations could be rearranged (cards brought down off the
+foundations, columns emptied and filled again, by any card or only a King as the table plays)
+before it says so.
 
 - **Moving.** Tap a card and it goes where it can: home to a foundation first, otherwise to the
   one column that will take it. With more than one place to go, the places light up and the

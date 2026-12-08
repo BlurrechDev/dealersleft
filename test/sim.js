@@ -542,6 +542,38 @@ function run(game, s, check) {
     }
   }
 
+  { // The computer's bidding: two of a suit over partner's 1NT is a sign-off, and the opener passes it
+    const s = bridge.create({ deals: 0 }, names(4), C.seeded(1));
+    s.hands = ['JS TS 9S 7S 4S 3S 9H 4C 3C 8D 5D 3D 2D', 'KS QS 8S 8H 6H 5H 3H 2H JC 7C 5C QD 4D', 'AS 5S KH QH TH KC 9C 8C 2C KD TD 7D 6D', '6S 2S AH JH 7H 4H AC QC TC 6C AD JD 9D'].map((x) => x.split(' '));
+    s.dealer = 2; s.turn = 2; s.auction = [];
+    const calls = [];
+    for (let k = 0; k < 5; k++) { const p = bridge.pending(s)[0], a = bridge.bot(s, p); calls.push(a.call); bridge.act(s, p, a); }
+    assert.deepStrictEqual(calls, ['1N', 'P', '2S', 'P', 'P'], '1NT, 2♠ on a one-point hand with six spades, and the opener passes');
+  }
+  { // Three-handed Singapore: a player who swapped never calls a card from the face-down hand, their old one
+    let checked = 0;
+    for (let g = 1; g <= 120; g++) {
+      const s = bridge.create({ style: 'singapore', players: 3, deals: 8 }, names(3), C.seeded(g));
+      while (s.phase !== 'gameOver') {
+        if (s.phase === 'partner') {
+          const card = bridge.bot(s, s.declarer).card;
+          if (s.swapped === s.declarer) { checked++; assert(!s.spare.includes(card), 'called ' + card + ' from the face-down hand'); }
+          bridge.act(s, s.declarer, { type: 'partner', card }); continue;
+        }
+        if (s.phase === 'handOver') { bridge.next(s); continue; }
+        if (s.auto) { bridge.advance(s); continue; }
+        const p = bridge.pending(s)[0]; bridge.act(s, p, bridge.bot(s, p));
+      }
+    }
+    assert(checked > 20, 'enough swappers declared to test: ' + checked);
+  }
+  { // Minibridge: a minor fit without the points for five plays 3NT with game points, not a part score
+    const s = { hands: [], opts: {} };
+    s.hands[0] = 'AS KS 2S AH KH 3H AD 9D 8D 7D 6D 3C 2C'.split(' ');
+    s.hands[2] = 'QS 3S QH 4H 2H KD QD 5D 4D 9C 8C 7C 6C'.split(' ');
+    assert.strictEqual(bridge.botContract(s, 0), '3N');
+  }
+
   // A deal brought to its end with the declaring side taking so many tricks (no honours unless given).
   const finish = (s, seat, call, doubled, tricks, dealt) => {
     s.phase = 'play'; s.auction = [{ seat, call }];
@@ -4958,6 +4990,13 @@ function run(game, s, check) {
       assert(!S.canMove(kings.boards[0], 't1', 't0', 1) && S.stuck(kings, kings.boards[0]), 'Kings only: no way on');
       delete st.boards[0].anyCard;
       assert(!S.canMove(st.boards[0], 't1', 't0', 1), 'a board saved before: Kings only');
+      { // Kings only, found in play: the 4♦ brought down, the lone 2♠ onto it, a King into the emptied column: a way on through a card brought down from the foundations
+        const b = { anyCard: false, passes: 3, found: { S: [], H: ['AH', '2H', '3H'], D: ['AD', '2D', '3D', '4D'], C: ['AC', '2C'] },
+          stock: ['JC', '5H', '4C', 'TS', 'KC', 'TH'], waste: ['JS', '9S', '8S', '7C', '3S', 'JH'],
+          tab: [{ down: [], up: ['KH', 'QC', 'JD', 'TC', '9D', '8C', '7D', '6S', '5D', '4S'] }, { down: ['TD'], up: ['9C', '8H', '7S', '6H', '5C'] }, { down: [], up: ['KS'] },
+            { down: ['6C'], up: ['6D', '5S'] }, { down: [], up: ['2S'] }, { down: ['9H', '8D', 'QH'], up: ['7H'] }, { down: ['QS', '3C', '4H', 'AS', 'QD'], up: ['KD'] }] };
+        assert(!S.stuck({ opts: { draw: 1, passes: 3, stuck: true } }, b), 'a way on through a card brought down from the foundations');
+      }
       // The UI asks the same question of the table as it sees it (no face-down cards, the flag from the rules).
       const seen = (x) => { const v = S.view(x, 0); return { tab: v.tab.map((c) => ({ down: Array(c.down).fill(null), up: c.up })), found: { S: [], H: [], D: [], C: [] }, waste: v.waste, stock: [], anyCard: v.opts.empty === 'any' }; };
       st = lay({ empty: 'any' }, [[[], []], [['AS'], ['5H']]]);

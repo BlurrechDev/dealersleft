@@ -598,18 +598,22 @@
     const pts = [0, 0, 0, 0];
     const len = [0, 1, 2, 3].map(() => ({ S: 0, H: 0, D: 0, C: 0 }));
     const bids = [[], [], [], []];
-    let anyBid = null;
+    const passed = [false, false, false, false]; // passed before bidding: a limit on what they can hold
+    let anyBid = null, opener = null;
     for (const { seat, call } of s.auction) {
       const pd = (seat + 2) % 4;
       const sideHasBid = bids[seat].length || bids[pd].length;
+      if (call === 'P') { if (!bids[seat].length) passed[seat] = true; continue; }
       if (call === 'X') {
-        if (!sideHasBid && anyBid && Number(anyBid[0]) <= 2) pts[seat] = Math.max(pts[seat], 13);
+        if (!sideHasBid && anyBid && Number(anyBid[0]) <= 3) pts[seat] = Math.max(pts[seat], 13); // for takeout
+        else if (bids[seat].length && !bids[pd].length && anyBid && Number(anyBid[0]) <= 2) pts[seat] = Math.max(pts[seat], 18); // the opener's again: strong
         continue;
       }
       if (!isBid(call)) continue;
       const lv = Number(call[0]), st = call[1];
       let shown;
       if (!anyBid) { // opening bid
+        opener = seat;
         if (st === 'N') { shown = lv === 1 ? 15 : lv === 2 ? 20 : 25; for (const x of SUITS) len[seat][x] = 2; }
         else { shown = lv === 1 ? 12 : 6; len[seat][st] = lv === 1 ? (st === 'S' || st === 'H' ? 5 : 4) : lv === 2 ? 6 : 7; }
       } else if (!sideHasBid) { // overcall, or an answer to partner's takeout double
@@ -618,6 +622,12 @@
         if (pts[pd] >= 13) shown = jump ? 10 : 0;
         else shown = st === 'N' ? 15 : lv === 1 ? 8 : lv === 2 ? 11 : 13;
         if (st !== 'N') len[seat][st] = pts[pd] >= 13 ? 4 : 5;
+      } else if (opener === pd && !bids[seat].length && bids[pd].length === 1 && bids[pd][0] === '1N' && lv === 2) {
+        shown = 0; // two of a suit over partner's 1NT opening: a sign-off, five cards or more
+        len[seat][st] = 5;
+      } else if (lv >= 4 && bids[pd].length && bids[pd][bids[pd].length - 1][1] === 'N' && Number(bids[pd][bids[pd].length - 1][0]) >= 3) {
+        shown = 0; // taken out of partner's no-trump game: to play, not more strength
+        len[seat][st] = Math.max(len[seat][st], 6);
       } else if (st === 'N') {
         shown = NEED_NT[lv] - pts[pd];
       } else if (bids[pd].some((b) => b[1] === st)) { // raising partner
@@ -626,10 +636,12 @@
       } else if (bids[seat].some((b) => b[1] === st)) { // rebidding own suit
         shown = lv <= 2 ? 0 : (st === 'S' || st === 'H' ? NEED_MAJOR : NEED_MINOR)[lv] - pts[pd];
         len[seat][st] = Math.max(len[seat][st] + 1, 6);
-      } else { // new suit
-        shown = lv === 1 ? 6 : lv === 2 ? 10 : 12;
+      } else { // new suit (at game or above, to play: no more than the game needs)
+        const room = Math.max(0, (st === 'S' || st === 'H' ? NEED_MAJOR : NEED_MINOR)[lv] - pts[pd]);
+        shown = lv === 1 ? 6 : lv === 2 ? 10 : lv === 3 && pts[pd] < 15 ? 12 : room; // over a strong partner, only what the level needs
         len[seat][st] = Math.max(len[seat][st], 4);
       }
+      if (passed[seat]) shown = Math.min(shown, 11); // a passed hand has no opening bid
       pts[seat] = Math.max(pts[seat], shown || 0);
       bids[seat].push(call);
       anyBid = call;
@@ -662,9 +674,15 @@
 
     if (!mine.length && !pdBids.length) {
       // Partner made a takeout double and the next hand passed: we have to answer.
-      if (lnp && lnp.seat === pd && lnp.call === 'X' && lb && Number(lb.call[0]) <= 3) {
+      const lastX = [...s.auction].reverse().find((a) => a.call === 'X');
+      const redoubled = lnp && lnp.call === 'XX' && lastX && lastX.seat === pd; // partner's double redoubled: run
+      if (lnp && ((lnp.seat === pd && lnp.call === 'X') || redoubled) && lb && Number(lb.call[0]) <= 3) {
         const theirs = lb.call[1];
-        if (theirs !== 'N' && L[theirs] >= 5 && h >= 8) return 'P';
+        if (theirs === 'N') { // a double of no-trumps is for penalties: leave it in unless weak with a long suit
+          const st = byLength(SUITS.filter((x) => L[x] >= 5))[0];
+          return h >= 6 || !st ? 'P' : cheapest(st) || 'P';
+        }
+        if (!redoubled && L[theirs] >= 5 && h >= 8) return 'P';
         const st = byLength(SUITS.filter((x) => !oppSuits.includes(x)))[0];
         let bid = cheapest(st);
         if (bid && pts >= 10 && Number(bid[0]) <= 2 && can((Number(bid[0]) + 1) + st)) bid = (Number(bid[0]) + 1) + st;
@@ -690,12 +708,38 @@
         if ((lv === 1 && pts >= 8) || (lv === 2 && pts >= 11) || (lv === 3 && L[st] >= 6 && pts >= 13)) return bid;
       }
       const theirs = lb.call[1];
-      if (can('X') && h >= 13 && Number(lb.call[0]) <= 2 && theirs !== 'N' && L[theirs] <= 2 &&
-          SUITS.every((x) => x === theirs || L[x] >= 3)) return 'X';
+      if (can('X') && theirs !== 'N' && ((Number(lb.call[0]) <= 2 && h >= 13 && L[theirs] <= 2 && SUITS.every((x) => x === theirs || L[x] >= 3)) ||
+          (Number(lb.call[0]) <= 3 && h >= 16 && L[theirs] <= 3))) return 'X'; // takeout, or too strong to pass
       return orDouble();
     }
 
-    if (!pdBids.length) return orDouble(); // we have bid, partner has not joined in
+    if (!pdBids.length) { // we have bid, partner has not joined in
+      // With 18 or more, the opponents' bid does not end it: speak again.
+      if (mine.length === 1 && h >= 18 && oppBids.length) {
+        const own = mine[0][1];
+        if (balanced(L) && oppSuits.every(stopper)) { const nt = cheapest('N'); if (nt && Number(nt[0]) <= 2) return nt; }
+        if (own !== 'N' && L[own] >= 6) { const b = cheapest(own); if (b && Number(b[0]) <= 3) return b; }
+        const st = byLength(SUITS.filter((x) => L[x] >= 4 && x !== own && !oppSuits.includes(x)))[0];
+        const b = st && cheapest(st);
+        if (b && (Number(b[0]) <= 2 || (Number(b[0]) === 3 && L[st] >= 6))) return b;
+        if (can('X') && Number(lb.call[0]) <= 2) return 'X';
+      }
+      return orDouble();
+    }
+    // Partner opened, the opponents bid, and partner has doubled them again: for takeout, so answer
+    // it unless we have their suit well held.
+    if (!mine.length && pdBids.length === 1 && lnp && lnp.seat === pd && lnp.call === 'X' && Number(lb.call[0]) <= 2 && lb.seat % 2 !== seat % 2) {
+      const theirs = lb.call[1], pds = pdBids[0][1];
+      if (theirs !== 'N' && L[theirs] >= 5 && h >= 8) return 'P';
+      if (pds !== 'N' && L[pds] >= 2 && cheapest(pds) && Number(cheapest(pds)[0]) <= 3) return cheapest(pds);
+      const st = byLength(SUITS.filter((x) => L[x] >= 4 && x !== theirs))[0];
+      const b = st && cheapest(st);
+      if (b && Number(b[0]) <= 3) return b;
+      const nt = cheapest('N');
+      return nt && Number(nt[0]) <= 2 ? nt : 'P';
+    }
+    // Partner signed off in two of a suit over our 1NT: leave it there.
+    if (mine.length === 1 && mine[0] === '1N' && pdBids.length === 1 && /^2[SHDC]$/.test(pdBids[0]) && lb.seat === pd) return 'P';
 
     // Partner has bid. Work out a fit and the combined strength, and go straight to where it belongs.
     const pLen = read.len[pd];
@@ -707,19 +751,28 @@
     let combined = pts + read.pts[pd];
     if (fit && pLen[fit] >= 4 && L[fit] >= 3) combined += SUITS.reduce((t, x) => t + (x === fit ? 0 : Math.max(0, 3 - L[x])), 0);
 
-    const levelFor = (table, max) => { for (let lv = max; lv >= 1; lv--) if (table[lv] && combined >= table[lv]) return lv; return 0; };
+    // No-trumps go by high cards alone, and a slam in a suit needs most of them too.
+    const ntCombined = h + read.pts[pd], slamOk = ntCombined >= 32, grandOk = ntCombined >= 36;
+    const levelFor = (table, max, by = combined) => { for (let lv = Math.min(max, grandOk ? 7 : 6); lv >= 1; lv--) if (table[lv] && by >= table[lv]) return lv; return 0; };
+    const longMajor = fit ? null : ['S', 'H'].find((x) => L[x] >= 6 && !oppSuits.includes(x)); // six or more of a major: play there, not no-trumps
     let target = null;
     if (fit && major(fit)) {
-      let lv = levelFor(NEED_MAJOR, 7); if (lv === 5) lv = 4;
+      let lv = levelFor(NEED_MAJOR, slamOk ? 7 : 4); if (lv === 5) lv = 4;
       if (lv) target = lv + fit;
-    } else if (combined >= 33) {
-      target = levelFor(fit ? NEED_MINOR : NEED_NT, 7) + (fit || 'N');
-    } else if (combined >= 25) {
-      target = fit && combined >= 29 ? '5' + fit : '3N';
+    } else if (longMajor && combined >= 25) {
+      target = (combined >= 33 && slamOk ? levelFor(NEED_MAJOR, 7) : 4) + longMajor;
+    } else if (fit && combined >= 33 && slamOk) {
+      target = levelFor(NEED_MINOR, 7) + fit;
+    } else if (!fit && ntCombined >= 33) {
+      target = levelFor(NEED_NT, 7, ntCombined) + 'N';
+    } else if (fit && combined >= 29) {
+      target = '5' + fit;
+    } else if (ntCombined >= 25) {
+      target = '3N';
     } else if (fit) {
       const lv = levelFor(NEED_MINOR, 3);
       if (lv) target = lv + fit;
-    } else if (combined >= 23) {
+    } else if (ntCombined >= 23) {
       target = '2N';
     }
     if (target) {
@@ -738,10 +791,12 @@
       if (!bid) continue;
       const lv = Number(bid[0]);
       if (lv === 1 && pts >= 6) return bid;
-      if (lv === 2 && ((!mine.length && pts >= 10) || combined >= 21)) return bid;
+      if (lv === 2 && ((!mine.length && pts >= 10) || combined >= 21) && !(pdBids[0] === '1N' && L[st] < 5)) return bid; // over 1NT it signs off
     }
     const pdLast = pdBids[pdBids.length - 1], pdFirst = pdBids[0];
-    const forced = mine.length === 1 && pdBids.length === 1 && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4;
+    const myFirst = s.auction.findIndex((a) => a.seat === seat && isBid(a.call));
+    const pdLastAt = s.auction.map((a) => a.seat === pd && isBid(a.call)).lastIndexOf(true);
+    const forced = mine.length === 1 && pdBids.length === 1 && pdLastAt > myFirst && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4;
     if (can('1N') && (forced || (!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))) return '1N';
     if (pdFirst[1] !== 'N' && pdLast[1] !== 'N' && pdFirst[1] !== pdLast[1] && L[pdFirst[1]] > L[pdLast[1]] && L[pdFirst[1]] >= 3) {
       const back = cheapest(pdFirst[1]);
@@ -799,6 +854,9 @@
     if (s.opts.self === true && ownTricks(hand, tr || 'N') >= 7 + s.contract.level) {
       return hand.find((c) => c === 'A' + tr) || hand.find((c) => c[0] === 'A') || C.highest(hand);
     }
+    // A player who swapped knows the face-down hand is their old one: no calling a card from it.
+    const known = seat === s.swapped && s.spare ? s.spare : [];
+    const out = (c) => !hand.includes(c) && !known.includes(c);
     const sides = SUITS.filter((x) => x !== tr).sort((a, b) => L[b] - L[a]);
     const wish = [];
     if (tr) wish.push('A' + tr);
@@ -807,7 +865,7 @@
     for (const st of sides) wish.push('K' + st);
     if (tr) wish.push('Q' + tr);
     for (const st of sides) wish.push('Q' + st);
-    return wish.find((c) => !hand.includes(c)) || C.deck().find((c) => !hand.includes(c));
+    return wish.find(out) || C.deck().find(out) || C.deck().find((c) => !hand.includes(c));
   }
 
   // Minibridge: the contract, from declarer's hand and dummy's together. A fit of eight or more in
@@ -818,7 +876,7 @@
     const fits = SUITS.filter((x) => L[x] >= 8).sort((a, b) => (('SH'.includes(b) ? 1 : 0) - ('SH'.includes(a) ? 1 : 0)) || L[b] - L[a]);
     const major = fits.find((x) => 'SH'.includes(x)), minor = fits.find((x) => 'DC'.includes(x));
     const short = SUITS.some((x) => L[x] <= 2);
-    const strain = major || (minor && (short || pts >= 29) ? minor : 'N');
+    const strain = major || (minor && (pts >= 29 || (short && pts < 25)) ? minor : 'N');
     const level = pts >= 37 ? 7 : pts >= 33 ? 6 : pts >= (strain === 'N' || 'SH'.includes(strain) ? 25 : 29) ? GAME[strain] : 1;
     return level + (level === 1 && strain === 'N' && fits.length ? fits[0] : strain);
   }
@@ -911,7 +969,7 @@
     }
 
     // Void in the suit led: ruff if it helps, otherwise throw a loser.
-    if (partnerWinning && (last || rv(win.card) >= 11 || win.card[1] === trump)) return discard();
+    if (partnerWinning && (last || isTop(win.card) || rv(win.card) >= 11 || win.card[1] === trump)) return discard();
     return beating.length ? C.lowest(beating) : discard();
   }
 

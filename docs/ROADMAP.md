@@ -1067,3 +1067,14 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
+
+## Fixed After Review (8 December 2026), tested, not yet live
+
+- Bridge, the computer's bidding: two of a suit over partner's 1NT is a sign-off, and the opener passes it (it had read it as 10 points and bid 3NT on about 21 between the hands); no-trump targets count high cards only; a suit slam needs 31 high-card points between the hands and a grand 35; six of a major plays in the major, not 3NT; a passed hand's raise shows 11 at most; an opener with 18 or more bids again over the opponents, and 16 or more doubles an opening bid whatever the shape.
+- Bridge, after a second review: doubles up to the three level read as takeout on both sides; the opener's reopening double is answered, and a redoubled takeout double is run from; a penalty double of 1NT is left in; a game-level new suit or a pull of 3NT reads as to play; slams need 32 high-card points between the hands (36 for a grand); a forced rebid only when partner bid again after us; a hand void in the suit led no longer ruffs partner's winner.
+- Singapore Bridge for three: a player who swapped never calls a partner card from the face-down hand, their own old one.
+- Minibridge: a minor fit without the points for five plays 3NT with 25 to 28 points, not a one-level part score.
+- Rubber score sheet: a passed-out deal no longer leaves a blank row below the line.
+- Solitaire: No More Moves looks further in Kings Only too (cards brought down from the foundations, columns emptied for a waiting King); about 1 notice in 25 had come on a deal that could still be played. The look-ahead treats columns as interchangeable and never moves a whole bare column to an empty one, so it finishes in a few milliseconds and no longer gives up (and misses a stuck game) at its limit.
+- Resume: giving up a fresh, untouched deal no longer deletes the game kept on the device.
+- Text: who declares in Bridge, the Chicago passed-out deal, Minibridge's tie order, Spider's dealing with fewer than ten cards out, Pyramid's passes chosen by a player alone too, and the patience pages no longer speak of a host for settings a player alone chooses.

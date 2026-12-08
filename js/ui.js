@@ -580,10 +580,11 @@
       let lined = false; // the line goes over the first row below it (a rubber resumed mid-way may start at game 2)
       below.forEach((game, k) => {
         if (!game) return;
-        const n = Math.max(game.items[0].length, game.items[1].length, 1);
+        const n = Math.max(game.items[0].length, game.items[1].length); // a passed-out deal leaves a game with nothing in it
         for (let j = 0; j < n; j++) { rows.push(h('tr', { class: lined ? '' : 'line' }, cell(game.items[a][j]), cell(game.items[b][j]))); lined = true; }
         if (game.won != null) rows.push(h('tr', { class: 'gameline' }, h('td', { colspan: 2 }, `Game ${k + 1} to ${side(game.won)}`)));
       });
+      if (!lined) rows.push(h('tr', { class: 'line blank' }, h('td', null), h('td', null)));
       const mine = sum(deals);
       const before = [...new Set(H.map((e) => e.rubberNo))].filter((x) => x != null && x !== no);
       const won = (x) => { const e = H.find((d) => d.rubberNo === x && d.rubberWon != null); return e ? e.rubberWon : null; };
