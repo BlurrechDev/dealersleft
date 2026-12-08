@@ -4573,6 +4573,152 @@ function run(game, s, check) {
   }
 }
 
+// Poker without a shared board (engine/stud.js): Five-Card Draw, Seven-Card Stud and Razz.
+{
+  const stud = require('../engine/stud.js'), T = stud.table;
+  const low = (str) => stud.lowBest(str.split(' '));
+  // Razz hands: aces low, straights and flushes ignored, compared from the top card down.
+  assert.strictEqual(stud.describeLow(low('5D 4C 3H 2S AD')), 'Wheel, 5-4-3-2-A');
+  assert(poker.cmp(low('5H 4H 3H 2H AH'), low('6D 4C 3H 2S AD')) < 0, 'razz: a flush wheel is still the best low');
+  assert(poker.cmp(low('8S 5D 4C 3H 2S'), low('8D 6C 3H 2D AS')) < 0, 'razz: 8-5-4-3-2 beats 8-6-3-2-A');
+  assert(poker.cmp(low('KS QD JC 9H 8S'), low('2S 2D 3C 4H 5S')) < 0, 'razz: any hand without a pair beats a pair');
+  assert.strictEqual(stud.describeLow(low('AS AD 2C 2H 3S KD QD')), 'King Low, K-Q-3-2-A', 'razz: the best five of seven');
+  assert.strictEqual(stud.describeLow(low('4S 4D 4C 2H 2S AD AH')), 'Two Pair, Twos and Aces', 'razz: two pair beats three of a kind');
+  assert.strictEqual(stud.describeLow(low('7C 5D 4H 2S AC 7D 9S')), 'Seven Low, 7-5-4-2-A');
+
+  // The computer's draw: stand pat on a straight, one to two pair or a four-flush, three to a pair,
+  // four keeping an ace where that is allowed.
+  const dc = (cards, o) => stud.drawChoice(stud.normalise(Object.assign({ style: 'draw' }, o)), cards.split(' ')).sort().join(' ');
+  assert.strictEqual(dc('9S 8D 7C 6H 5S'), '', 'stands pat on a straight');
+  assert.strictEqual(dc('JS JD 4C 4H AS'), 'AS', 'two pair draws one');
+  assert.strictEqual(dc('KH 9H 6H 2H QS'), 'QS', 'four to a flush draws one');
+  assert.strictEqual(dc('TS TD 8C 4H 2S'), '2S 4H 8C', 'a pair draws three');
+  assert.strictEqual(dc('AS QD 8C 5H 2S'), '2S 5H 8C QD', 'four, keeping an ace');
+  assert.strictEqual(dc('AS QD 8C 5H 2S', { drawMax: 3 }), '2S 5H 8C', 'three where four is not allowed');
+  assert.deepStrictEqual([stud.drawLimit({ drawMax: 'ace' }, ['AS']), stud.drawLimit({ drawMax: 'ace' }, ['KS']), stud.drawLimit({ drawMax: 3 }, ['AS']), stud.drawLimit({ drawMax: 5 }, [])], [4, 3, 3, 5]);
+
+  // The rules as a table gets them; an old Hold'em game (or any other) is poker.js's, move for move.
+  const d = stud.normalise({ style: 'draw' });
+  assert.deepStrictEqual([d.bet, d.forced, d.drawMax, stud.normalise({ style: 'stud', bet: 'no' }).bet], ['fixed', 'blinds', 'ace', 'fixed'], 'fixed-limit and blinds unless chosen; Stud always fixed-limit');
+  assert.deepStrictEqual([T.boardless({ style: 'razz' }), T.boardless({ style: 'holdem' }), T.boardless({}), T.seats({ style: 'stud' }), T.seats({ style: 'omaha6' })], [true, false, false, 8, 7]);
+  for (const opts of [{ style: 'holdem' }, { style: 'omaha', rebuy: 'buy', hands: 30 }]) {
+    const a = poker.create(Object.assign({ chips: 500, sb: 25 }, opts), names(4), C.seeded(5)), b = T.create(Object.assign({ chips: 500, sb: 25 }, opts), names(4), C.seeded(5));
+    run(poker, a); run(T, b);
+    assert.deepStrictEqual(b.log, a.log, `the table plays ${opts.style} exactly as poker.js does`);
+  }
+
+  // Whole games of each, every setting mixed: chips always add up, every card is in one place, the
+  // turn is on a live player, and nobody's view shows another player's cards dealt down.
+  const upOf = (p) => p.cards.filter((c, k) => p.up[k]);
+  let games = 0, hands = 0, bringChecks = 0, firstChecks = 0, shared = 0, pairBets = 0, reshuffles = 0, leaks = 0;
+  for (let g = 0; g < Math.max(30, GAMES); g++) {
+    const style = stud.STYLES[g % 3], n = 2 + (g % 7);
+    // (stakes stay level only where buying back in ends the game after 30 hands: two computer players
+    // at a small ante with deep stacks can go on for ever)
+    const opts = { style, chips: 600, sb: [5, 10, 25][g % 3], blindsUp: g % 5 === 4 ? 0 : 8, bet: ['fixed', 'pot', 'no'][Math.floor(g / 3) % 3], forced: g % 2 ? 'ante' : 'blinds', drawMax: [3, 'ace', 5][Math.floor(g / 9) % 3], rebuy: g % 5 === 4 ? 'buy' : 'out', hands: 30 };
+    const s = T.create(opts, names(n), C.seeded(3000 + g));
+    let bought = 0, lastHand = 0, street = null;
+    run(T, s, (st) => {
+      if (st.handNo !== lastHand) { lastHand = st.handNo; bought = st.rebuys.reduce((a, b) => a + b, 0); }
+      const total = st.players.reduce((t, p) => t + p.chips, 0) + (st.result ? 0 : st.players.reduce((t, p) => t + p.total, 0));
+      assert.strictEqual(total, (n + bought) * 600, `${style}: chips are conserved`);
+      const held = st.players.filter((p) => !p.folded); // (a player just knocked out still holds the hand they lost)
+      const all = held.flatMap((p) => p.cards).concat(st.deck, st.muck, st.board);
+      if (st.phase !== 'gameOver') assert.strictEqual(new Set(all).size, 52, `${style}: every card in one place`);
+      assert.strictEqual(all.length, 52);
+      if (st.turn != null && st.phase !== 'draw') assert(!st.players[st.turn].folded && !st.players[st.turn].allIn, 'turn is on a live player');
+      // Stud and Razz: the bring-in is the lowest card showing (in Razz the highest), suits breaking a tie.
+      if (st.phase === 'third' && st.bringing) {
+        const key = (i) => { const c = upOf(st.players[i])[0]; return (style === 'razz' ? (c[0] === 'A' ? 1 : C.rv(c)) : C.rv(c)) * 4 + 'CDHS'.indexOf(c[1]); };
+        const seats = st.players.map((p, i) => i).filter((i) => !st.players[i].out);
+        const want = seats.reduce((a, b) => ((style === 'razz' ? key(b) > key(a) : key(b) < key(a)) ? b : a));
+        assert.strictEqual(st.bringSeat, want, `${style}: the right player brings it in`); bringChecks++;
+      }
+      // From fourth street: the best hand showing (the lowest in Razz) acts first, unless all-in.
+      if (st.phase !== street && ['fourth', 'fifth', 'sixth', 'seventh'].includes(st.phase) && st.turn != null && !st.players.some((p) => p.acted)) {
+        const seats = st.players.map((p, i) => i).filter((i) => !st.players[i].out && !st.players[i].folded);
+        const val = (i) => (style === 'razz' ? stud.lowRank(upOf(st.players[i])) : poker.evaluate(upOf(st.players[i])));
+        const better = (a, b) => (style === 'razz' ? poker.cmp(val(b), val(a)) : poker.cmp(val(a), val(b)));
+        const top = seats.filter((i) => seats.every((j) => better(i, j) >= 0));
+        if (top.length === 1 && !st.players[top[0]].allIn) { assert.strictEqual(st.turn, top[0], `${style}: the best hand showing acts first on ${st.phase}`); firstChecks++; }
+        if (st.phase === 'fourth' && style === 'stud' && seats.some((i) => { const u = upOf(st.players[i]); return u[0][0] === u[1][0]; })) { assert(st.openPair, 'an open pair on fourth street'); assert(stud.limits(st, st.turn).sizes, 'the small bet or the big'); pairBets++; }
+        if (st.phase === 'fourth' && style === 'razz') assert(!st.openPair, 'Razz has no big bet for a pair');
+      }
+      street = st.phase;
+      if (st.board.length) shared++;
+      if (st.log.some((l) => /Shuffled to Deal From/.test(l))) reshuffles++;
+      // What each seat sees.
+      if (st.phase !== 'gameOver') for (let i = -1; i < n; i++) {
+        const v = JSON.stringify(T.view(st, i)), shown = st.result ? st.result.shown : [];
+        st.players.forEach((p, j) => { if (j !== i && !shown.includes(j) && !(p.folded && style === 'draw')) p.cards.forEach((c, k) => { if (!p.up[k] || p.folded) { leaks++; assert(!v.includes(`"${c}"`), `${style}: seat ${i} cannot see ${c}, dealt down to seat ${j}`); } }); });
+        assert(!/"deck":\[|"muck"|"dead"|"threw"/.test(v), 'the stock and discards stay hidden');
+      }
+    });
+    games++; hands += s.handNo;
+  }
+  assert(bringChecks > 50 && firstChecks > 50 && pairBets > 5 && leaks > 1000, `checked enough (${bringChecks}, ${firstChecks}, ${pairBets}, ${leaks})`);
+
+  // Eight players all to seventh street: too few cards, so one is dealt face up for everyone.
+  {
+    const s = T.create({ style: 'stud', chips: 5000 }, names(8), C.seeded(9));
+    while (s.phase !== 'handOver') { if (s.auto) T.advance(s); else { const i = T.pending(s)[0]; T.act(s, i, s.bringing ? { type: 'bring' } : { type: 'call' }); } }
+    assert.strictEqual(s.board.length, 1, 'one card shared');
+    assert(s.players.every((p) => p.cards.length === 6), 'and six each');
+    assert(s.result.showdown && Object.keys(s.result.hands).length === 8);
+    for (const i of s.result.shown) assert.strictEqual(s.result.hands[i], poker.describe(poker.evaluate(s.players[i].cards.concat(s.board))), 'the shared card plays in every hand');
+  }
+  // The draw: no more than allowed; with antes, whoever opened bets first after the draw.
+  {
+    const s = T.create({ style: 'draw', forced: 'ante', drawMax: 3 }, names(3), C.seeded(4));
+    const first = T.pending(s)[0];
+    assert.strictEqual(first, (s.button + 1) % 3, 'antes: the dealer\'s left speaks first');
+    T.act(s, first, { type: 'check' });
+    const opener = T.pending(s)[0];
+    T.act(s, opener, { type: 'raise', amount: s.small });
+    while (s.phase !== 'draw') { if (s.auto) T.advance(s); else T.act(s, T.pending(s)[0], { type: 'call' }); }
+    const drawer = T.pending(s)[0];
+    assert.throws(() => T.act(s, drawer, { type: 'draw', cards: s.players[drawer].cards.slice(0, 4) }), /at most 3/);
+    while (s.phase === 'draw') T.act(s, T.pending(s)[0], { type: 'draw', cards: [] });
+    assert.strictEqual(s.phase, 'after');
+    assert.strictEqual(T.pending(s)[0], opener, 'after the draw the opener speaks first');
+  }
+  // The bring-in: posted (no option to raise when everyone just calls it) or completed; never folded.
+  {
+    const s = T.create({ style: 'razz' }, names(3), C.seeded(12));
+    const b = T.pending(s)[0];
+    assert.strictEqual(b, s.bringSeat);
+    assert.throws(() => T.act(s, b, { type: 'fold' }), /bring-in/);
+    const L = T.view(s, b).actions;
+    assert.deepStrictEqual([L.bringIn, L.minTo, L.maxTo], [s.bringIn, s.small, s.small], 'bring it in, or complete to the small bet');
+    T.act(s, b, { type: 'bring' });
+    T.act(s, T.pending(s)[0], { type: 'call' });
+    T.act(s, T.pending(s)[0], { type: 'call' });
+    assert(s.auto && s.turn == null, 'called round: third street is over');
+    const t = T.create({ style: 'stud' }, names(3), C.seeded(12));
+    const nx = T.pending(t)[0];
+    T.act(t, nx, { type: 'bring' });
+    const c = T.pending(t)[0], LC = T.view(t, c).actions;
+    assert.deepStrictEqual([LC.minTo, LC.maxTo, LC.complete], [t.small, t.small, true], 'the next player may complete');
+    T.act(t, c, { type: 'raise', amount: t.small });
+    assert.strictEqual(T.view(t, T.pending(t)[0]).actions.minTo, 2 * t.small, 'then raises go up by the small bet');
+  }
+  // The computer's starting hands: Razz folds three high cards to a completed bet; Stud keeps
+  // three of a kind.
+  {
+    let foldedHigh = 0, keptTrips = 0;
+    for (let seed = 1; seed < 400 && (foldedHigh < 3 || keptTrips < 3); seed++) {
+      const s = T.create({ style: seed % 2 ? 'razz' : 'stud' }, names(4), C.seeded(seed));
+      if (s.bringing) T.act(s, s.bringSeat, { type: 'bring' });
+      const i = T.pending(s)[0];
+      if (s.currentBet < s.small) T.act(s, i, { type: 'raise', amount: s.small });
+      const j = T.pending(s)[0], cards = s.players[j].cards, ranks = cards.map((c) => (c[0] === 'A' ? 1 : C.rv(c)));
+      if (s.opts.style === 'razz' && Math.min(...ranks) >= 11) { assert.strictEqual(T.bot(s, j).type, 'fold', 'razz: three high cards fold'); foldedHigh++; }
+      if (s.opts.style === 'stud' && cards.every((c) => c[0] === cards[0][0])) { assert.notStrictEqual(T.bot(s, j).type, 'fold', 'stud: trips play'); keptTrips++; }
+    }
+  }
+  console.log(`stud     ok  Five-Card Draw, Seven-Card Stud, Razz: ${games} games, ${hands} hands; bring-in (${bringChecks}) and first to act (${firstChecks}) checked, the open pair (${pairBets}), a shared seventh card, the discards reshuffled (${reshuffles} times), no card dealt down seen by another (${leaks} looks); Razz hands; the computer's draws and starting hands; Hold'em through the table unchanged`);
+}
+
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.
 const room = new Room({ gameId: 'pickup', options: { players: 4, rounds: 1, pace: 'fast' }, speed: 0.002 });
 room.onUpdate = (r) => {

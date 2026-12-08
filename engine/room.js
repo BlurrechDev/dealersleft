@@ -2,13 +2,15 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
+    module.exports = factory(require('./stud.js').table,require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
+    (root.CT = root.CT || {}).room = factory(root.CT.stud.table,root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
   }
 })(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire, C) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
+  // (Poker is stud.js's table: it plays Five-Card Draw, Seven-Card Stud and Razz itself, and every
+  // other kind of poker by poker.js.)
   const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.

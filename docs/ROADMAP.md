@@ -30,7 +30,8 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
       7 December 2026, tested, not yet live (entry below).
-- [ ] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board.
+- [x] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board. Built
+      8 December 2026, tested, not yet live (entry below).
 - [ ] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away.
 
 ### New Rules
@@ -440,6 +441,22 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
+- [x] **Five-Card Draw, Seven-Card Stud and Razz, 8 December 2026** (from the plans; tested, not
+      yet live). Poker without a shared board, as three more Rules on Poker's tile: the room's
+      Poker engine is now `engine/stud.js`'s table, which plays these and hands every other game
+      to poker.js (a saved Hold'em game plays move for move as before). poker.js gained exports
+      and one hook (the street's bet as `betUnit`); the hands and the betting are its own. Draw:
+      blinds or antes, one draw of up to three or four keeping an ace (or three, or five), the
+      discards reshuffled when the stock runs out, fixed-limit, pot-limit or no-limit. Stud: antes,
+      the bring-in from the lowest up card (clubs lowest on a tie), completing, the best hand
+      showing first from fourth street, the open pair's big bet on fourth, a shared seventh card
+      for eight players. Razz: the lowest hand, the K♠ brings in, the lowest showing first, its own
+      hands guide. Fixed-limit only for Stud and Razz. The computer folds poor starting hands,
+      draws as players do, and weighs the rest against the cards it can see. A table that fits
+      eight seats of seven cards on a phone; pages `/five-card-draw`, `/seven-card-stud`, `/razz`
+      with How to Play, tips, questions, structured data and pictures. Checked in a browser at 375
+      and 1280 wide, eight players to a shared seventh card. Left out: Jacks or better to open,
+      burnt cards, Stud Hi-Lo and Pot-Limit Stud, and the pages for numbers of players.
 - [x] **Contract Rummy, 7 December 2026** (from the plans; tested, not yet live). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven

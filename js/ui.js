@@ -1243,6 +1243,162 @@
     return out;
   }
 
+  // ---------- Five-Card Draw, Seven-Card Stud and Razz (engine/stud.js) ----------
+
+  // Razz's hands, best to worst, in place of the poker hands: the lowest five cards win.
+  const RAZZ_HANDS = [
+    { name: 'Wheel', says: '5-4-3-2-A, the best hand there is', cards: ['5D', '4C', '3H', '2S', 'AD'], test: /^Wheel/ },
+    { name: 'Six Low', says: 'Highest card a Six, as 6-4-3-2-A', cards: ['6S', '4H', '3C', '2D', 'AH'], test: /^Six Low/ },
+    { name: 'Seven Low', says: 'Highest card a Seven, as 7-5-3-2-A', cards: ['7C', '5D', '3S', '2H', 'AC'], test: /^Seven Low/ },
+    { name: 'Eight Low', says: 'Highest card an Eight, as 8-6-4-2-A', cards: ['8H', '6C', '4D', '2S', 'AS'], test: /^Eight Low/ },
+    { name: 'Nine to King Low', says: 'Five different ranks, the highest a Nine or more', cards: ['KD', 'JS', '9H', '5C', '3D'], test: / Low,/ },
+    { name: 'A Pair or Worse', says: 'Any hand without a pair beats any hand with one', cards: ['4S', '4D', '7C', '3H', 'AD'], test: /^(Pair|Two|Three|Full|Four)/ },
+  ];
+  function razzHands(T, now) {
+    const ui = T.ctx.ui;
+    const close = () => { ui.ranks = false; T.ctx.rerender(); };
+    const btn = h('button', { type: 'button', class: 'icon ranksbtn', 'aria-haspopup': 'dialog', 'aria-label': 'Razz Hands, Best to Worst', title: 'Razz Hands, Best to Worst', onclick: () => { ui.ranks = true; T.ctx.rerender(); } }, ranksIcon());
+    if (!ui.ranks) return { btn, modal: null };
+    const yours = now ? RAZZ_HANDS.find((x) => x.test.test(now)) : null;
+    const modal = h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); }, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } } },
+      h('div', { class: 'box ranks', role: 'dialog', 'aria-label': 'Razz Hands, Best to Worst' },
+        h('h2', null, 'Razz Hands, Best to Worst'),
+        h('p', null, 'The lowest five of your seven cards win. Aces are low, and straights and flushes do not count. Between two hands, compare the highest cards first: 7-6-4-3-2 beats 7-6-5-2-A.'),
+        h('ol', { class: 'rankings' }, RAZZ_HANDS.map((x, i) => h('li', { class: x === yours ? 'yours' : null },
+          h('span', { class: 'rnum' }, String(i + 1)),
+          h('div', { class: 'rtext' }, h('b', null, x.name, x === yours ? h('i', null, 'You Have This') : null), h('small', null, x.says)),
+          h('div', { class: 'rcards' }, x.cards.map((c) => cardEl(c, 'mini')))))),
+        h('div', { class: 'cta' }, button('Close', close, 'primary big'))));
+    return { btn, modal };
+  }
+
+  function studUI(T) {
+    const { g, v, me, seated, ctx, n } = T, ui = ctx.ui, E = window.CT.stud;
+    const draw = g.style === 'draw', razz = g.style === 'razz';
+    const bets = `Bets ${fmt(g.small)}/${fmt(g.big)}`;
+    // (Short, for the top bar on a phone: Stud's bring-in is said in the middle of the table.)
+    const kind = g.opts.limit === 'pot' ? 'Pot-Limit' : g.opts.limit === 'no' ? 'No-Limit' : null;
+    const stakes = draw && g.opts.forced !== 'ante' ? `Blinds ${fmt(g.sb)}/${fmt(g.bb)}` + (kind ? ' · ' + kind : '') : kind ? `Ante ${fmt(g.ante)} · ${kind}` : `${bets} · Ante ${fmt(g.ante)}`;
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
+    const res = g.result, over = g.phase === 'handOver' || g.phase === 'gameOver';
+    const won = new Set();
+    if (res) for (const p of res.pots) if (!p.returned) p.winners.forEach((i) => won.add(i));
+
+    // A seat's cards: in Draw five backs (faces once shown); in Stud and Razz the cards dealt down
+    // (backs, close together) and those dealt up (faces), as the table sees them.
+    const cardsOf = (p, i) => {
+      if (!p.count || i === v.you) return null;
+      if (draw) return h('div', { class: 'holes many' }, p.cards.map((c) => cardEl(c, 'mini')));
+      const downs = p.cards.filter((c, k) => !p.up[k]), ups = p.cards.filter((c, k) => p.up[k]);
+      return h('div', { class: 'studcards' },
+        downs.length ? h('div', { class: 'sd' + (downs.some(Boolean) ? ' open' : '') }, downs.map((c) => cardEl(c, 'mini'))) : null,
+        ups.length ? h('div', { class: 'su' }, ups.map((c) => cardEl(c, 'mini' + (T.isNew('s' + c) ? ' flip' : '')))) : null);
+    };
+    for (let i = 0; i < n; i++) {
+      const p = g.players[i];
+      const badges = [];
+      if (i === g.button && !p.out) badges.push({ t: 'Dealer', title: draw ? 'Dealer Button' : 'Dealer', cls: 'word' });
+      if (draw && g.phase === 'before' && i === g.sbSeat) badges.push({ t: 'SB', title: 'Small Blind' });
+      if (draw && g.phase === 'before' && i === g.bbSeat) badges.push({ t: 'BB', title: 'Big Blind' });
+      if (i === g.bringSeat) badges.push({ t: 'Bring-In', title: 'Brings It In', cls: 'word' });
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      const drew = draw && p.drew != null && !p.folded && !over ? h('div', { class: 'made' }, p.drew ? `Drew ${p.drew}` : 'Stood Pat') : null;
+      out.plates[i] = {
+        sub, badges,
+        extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cardsOf(p, i), drew, res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
+        cls: (g.turn === i ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
+      };
+    }
+
+    // The hands guide: the poker hands, or in Razz the low ones.
+    const told = g.opts.tellHand !== false;
+    const now = (seated && told && (g.myHand || (res && res.hands[me]))) || null;
+    const ph = g.opts.guide === false ? { btn: null, modal: null } : razz ? razzHands(T, now) : pokerHands(T, now, false);
+    out.modal = ph.modal; out.ranks = ph.btn;
+
+    // The middle: the pot, the street, and the card everyone shares when the deck runs short.
+    out.felt.push(h('div', { class: 'board studmid' },
+      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
+      g.street && !over ? h('div', { class: 'street' }, g.street, g.phase === 'third' ? ` · Bring-In ${fmt(g.bringIn)}` : '') : null,
+      g.board.length ? h('div', { class: 'bcards' }, g.board.map((c) => cardEl(c, 'bcard')), h('small', null, 'Shared by All')) : null));
+
+    const mine = seated ? g.players[me] : null;
+    const drawing = g.drawing;
+    if (!drawing && ui.drawSel) ui.drawSel = null;
+    if (mine && mine.cards.length) {
+      if (draw) {
+        const sel = drawing ? (ui.drawSel || (ui.drawSel = [])) : [];
+        const tap = (c) => { const k = sel.indexOf(c); if (k >= 0) sel.splice(k, 1); else sel.push(c); ctx.rerender(); };
+        out.hand = handEl(mine.cards, { asIs: true, onTap: drawing ? tap : null, selected: drawing ? sel : null });
+      } else {
+        // Your own cards: those dealt down first, then those everyone can see, marked Up.
+        const order = mine.cards.map((c, k) => k).sort((a, b) => mine.up[a] - mine.up[b]);
+        out.hand = handEl(order.map((k) => mine.cards[k]), { asIs: true });
+        Array.from(out.hand.children).forEach((el, k) => { if (mine.up[order[k]]) { el.classList.add('upcard'); el.append(h('span', { class: 'uptag' }, 'Up')); } });
+      }
+      out.hand.classList.toggle('faded', mine.folded);
+    }
+
+    const L = g.actions;
+    const allInLabel = (amt, text) => (amt >= L.maxTo && L.maxTo === mine.bet + mine.chips ? `All-In ${fmt(amt)}` : text);
+    if (drawing) {
+      const sel = ui.drawSel || [], kept = mine.cards.filter((c) => !sel.includes(c)), most = E.drawLimit(g.opts, kept);
+      const ok = sel.length <= most;
+      out.prompt = 'Your Draw: Tap the Cards to Throw Away';
+      const go = () => { const cards = sel.slice(); ui.drawSel = null; ctx.act({ type: 'draw', cards }); };
+      out.controls = [h('p', { class: 'hint' }, g.opts.drawMax === 'ace' ? 'Up to three cards, or four if the card you keep is an Ace.' : `Up to ${g.opts.drawMax === 5 ? 'all five' : 'three'} cards.`),
+        h('div', { class: 'actions' },
+          button(!sel.length ? 'Stand Pat' : ok ? `Draw ${sel.length}` : g.opts.drawMax === 'ace' ? 'Four Only Keeping an Ace' : `${most} Cards at Most`, go, 'primary', !ok))];
+    } else if (L) {
+      const stay = [L.canCheck ? null : L.bringIn != null ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
+        L.bringIn != null ? button(`Bring It In for ${fmt(L.bringIn)}`, () => ctx.act({ type: 'bring' }))
+          : L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' }))];
+      out.prompt = L.bringIn != null ? 'Your Turn: You Bring It In' : L.toCall ? `Your Turn: ${fmt(L.toCall)} to Call` : 'Your Turn';
+      if (!L.canRaise) out.controls = [h('div', { class: 'actions' }, stay)];
+      else if (L.sizes) {
+        // An open pair on fourth street: the bet may be small or big.
+        out.controls = [h('div', { class: 'actions' }, stay, L.sizes.map((x) => button(allInLabel(x, `Bet ${fmt(x)}`), () => ctx.act({ type: 'raise', amount: x }), 'primary'))),
+          h('p', { class: 'hint' }, 'An open pair is showing: you may bet the small bet or the big bet.')];
+      } else {
+        const label = (amt) => allInLabel(amt, `${L.complete ? 'Complete to' : L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
+        out.controls = amountControls(T, { key: `${g.handNo}/${g.phase}/${g.currentBet}`, min: L.minTo, max: L.maxTo, start: L.minTo, label,
+          go: (x) => ctx.act({ type: 'raise', amount: x }), before: stay, steps: [1, 2, 5, 10, 25].map((x) => x * g.bb), pot: { to: g.currentBet, pot: L.pot, call: L.toCall } });
+      }
+    } else if (res) {
+      out.prompt = res.pots.map((p) => {
+        const who = p.winners.map(T.name).join(' and ');
+        if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
+        const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
+        return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
+      }).join(' · ');
+      const tops = g.winners || [g.winner];
+      if (g.phase === 'gameOver' && g.rebuys) {
+        const net = (i) => g.players[i].chips - g.rebuys[i] * g.opts.chips;
+        const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(net(i)) + (g.rebuys[i] ? ` (${g.rebuys[i]} Buy-Back${g.rebuys[i] > 1 ? 's' : ''})` : ''), win: tops.includes(i), n: net(i) })).sort((a, b) => b.n - a.n);
+        const most = tops.length > 1 ? `${tops.map(T.name).join(' and ')} Finish Level` : `${T.name(tops[0])} ${tops[0] === v.you ? 'Finish' : 'Finishes'} Furthest Ahead`;
+        out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, most), standings(T, rows));
+      } else if (g.phase === 'gameOver') {
+        const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(g.players[i].chips), win: i === g.winner, n: g.players[i].chips })).sort((a, b) => b.n - a.n);
+        out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, `${T.name(g.winner)} ${g.winner === v.you ? 'Have' : 'Has'} All the Chips`), standings(T, rows));
+      }
+      let tell = null;
+      if (g.phase === 'gameOver' && seated) {
+        tell = g.rebuys ? (tops.includes(me) ? `I finished furthest ahead at ${ctx.title(v)} against ${plural(n - 1, 'player')}.` : `${v.seats[g.winner].name} finished furthest ahead of me at ${ctx.title(v)}. Rematch?`)
+          : g.winner === me ? `I took every chip at ${ctx.title(v)} against ${plural(n - 1, 'player')}.` : `${v.seats[g.winner].name} took every chip from me at ${ctx.title(v)}. Rematch?`;
+      }
+      out.controls = endControls(T, 'Deal Next Hand', tell);
+    } else if (g.turn != null) {
+      out.prompt = g.phase === 'draw' ? `${v.seats[g.turn].name} Is Drawing` : `Waiting for ${v.seats[g.turn].name}`;
+    } else out.prompt = 'Dealing';
+    if (mine && mine.out && g.phase !== 'gameOver') {
+      out.prompt = ['You Are Out of Chips', out.prompt ? ' · ' : '', out.prompt];
+      if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
+    }
+    const myMade = g.myHand || (res && res.hands[me]);
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', myMade ? h('span', { class: 'gold' }, ' · ' + myMade) : null];
+    return out;
+  }
+
   // ---------- 52 Pickup ----------
 
   // The clocks on the page: the 52 Pickup stopwatch and the turn countdowns. Their elements are
@@ -2844,7 +3000,7 @@
     return out;
   }
 
-  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, contract: rummyUI, gin: ginUI, blackjack: blackjackUI, solitaire: solitaireUI };
+  const GAME_UI = { stud: studUI, poker: pokerUI,hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, contract: rummyUI, gin: ginUI, blackjack: blackjackUI, solitaire: solitaireUI };
 
   // ---------- the table screen ----------
 
@@ -3222,7 +3378,7 @@
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
       pos: (seat) => {
         const r = (seat - me + n) % n;
-        const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'contract', 'gin', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
+        const p = seatPos(r, n, ['poker', 'stud', 'tripoley', 'rummy', 'kalooki', 'contract', 'gin', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
         if (g.game === 'blackjack' && r) return bjSeat(p);
         return g.game === 'shed' && r ? shedSeats(n, g.opts && g.opts.dealt === 4 ? 4 : 3)[r] : p;
       },

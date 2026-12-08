@@ -268,8 +268,9 @@
     s.turn = nextSeat(s, s.turn, (p) => canAct(p) && !(p.acted && p.bet === s.currentBet));
   }
 
-  // Fixed-limit bet: one big blind before and on the flop, two on the turn and river.
-  const betSize = (s) => (s.phase === 'turn' || s.phase === 'river' ? s.bb * 2 : s.bb);
+  // Fixed-limit bet: one big blind before and on the flop, two on the turn and river. (Stud and Draw,
+  // in stud.js, set the street's own bet as betUnit.)
+  const betSize = (s) => s.betUnit || (s.phase === 'turn' || s.phase === 'river' ? s.bb * 2 : s.bb);
 
   function limits(s, seat) {
     const p = s.players[seat];
@@ -566,6 +567,7 @@
 
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
+    limits, put, nextSeat, canAct, shownPot, // (the betting, for Stud and Draw: stud.js)
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
     evaluate, best, cmp, describe, sidePots, equity, score,
   };

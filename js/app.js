@@ -15,7 +15,17 @@
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
   const SCHEMA = {
     poker: [
-      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['custom', 'Custom']] },
+      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['draw', 'Five-Card Draw'], ['stud', 'Seven-Card Stud'], ['razz', 'Razz'], ['custom', 'Custom']] },
+      // Poker without a shared board (engine/stud.js): these fields, and of the rest only those in
+      // POKER_SHARED (fieldsFor), are theirs.
+      { key: 'bet', label: 'Betting', stud: true, when: (o) => o.style === 'draw', choices: [['fixed', 'Fixed-Limit'], ['pot', 'Pot-Limit'], ['no', 'No-Limit']],
+        hint: 'Fixed-limit: every bet and raise is one small bet before the draw and one big bet after it, with a bet and three raises at most in a round.' },
+      { key: 'forced', label: 'Forced Bets', stud: true, when: (o) => o.style === 'draw', choices: [['blinds', 'Blinds'], ['ante', 'Antes']],
+        hint: 'Blinds, as in a card room: the two players on the dealer’s left put in the small and big blinds. Antes, as at home: everyone puts in half a small bet, and the player on the dealer’s left speaks first, and after the draw whoever opened the betting.' },
+      { key: 'drawMax', label: 'Cards You May Draw', stud: true, when: (o) => o.style === 'draw', choices: [['ace', 'Up to 3, or 4 Keeping an Ace'], [3, 'Up to 3'], [5, 'Up to 5']] },
+      { key: 'sb', label: 'Stakes', stud: true, pairs: true, when: (o) => /^(draw|stud|razz)$/.test(o.style), choices: [[5, '10 / 20'], [10, '20 / 40'], [25, '50 / 100'], [50, '100 / 200']],
+        hint: 'The small bet and the big bet. In Draw the blinds are half a small bet and a small bet. In Stud and Razz everyone antes a tenth of a small bet, and the bring-in is a quarter of one.' },
+      { key: 'blindsUp', label: 'Stakes Double', stud: true, when: (o) => /^(draw|stud|razz)$/.test(o.style), choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']] },
       { key: 'hole', label: 'Hole Cards', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']] },
       { key: 'exactlyTwo', label: 'Cards Used From Hand', choices: [[false, 'Any'], [true, 'Exactly Two']] },
       { key: 'limit', label: 'Betting', choices: [['no', 'No-Limit'], ['pot', 'Pot-Limit'], ['fixed', 'Fixed-Limit']] },
@@ -352,7 +362,11 @@
   }
 
   // Some rules only apply to one style (the player count only matters in Singapore Bridge).
-  const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => !f.when || f.when(opts));
+  // Five-Card Draw, Seven-Card Stud and Razz have no board, blinds of Hold'em's kind or straddle: of
+  // Poker's settings they keep their own (stud) and these.
+  const POKER_SHARED = ['style', 'chips', 'rebuy', 'hands', 'guide', 'tellHand'];
+  const fieldsFor = (gameId, opts) => SCHEMA[gameId].filter((f) => (!f.when || f.when(opts))
+    && !(gameId === 'poker' && GAMES.poker.boardless(opts) && !f.stud && !POKER_SHARED.includes(f.key)));
   const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : field.old && field.old[value] ? field.old[value] : String(value); };
 
   const placeText = (k) => k + (['th', 'st', 'nd', 'rd'][k % 100 > 10 && k % 100 < 14 ? 0 : k % 10] || 'th');
@@ -1623,7 +1637,9 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => ((v.gameId === 'blackjack' && v.options && v.options.style === 'pontoon' ? GUIDE.byPath('pontoon') : GUIDE.byId(v.gameId)) || {}).how || null, // a Pontoon table tells Pontoon's rules
+        howTo: (v) => ((v.gameId === 'blackjack' && v.options && v.options.style === 'pontoon' ? GUIDE.byPath('pontoon')
+          : v.gameId === 'poker' && GAMES.poker.boardless(v.options) ? GUIDE.VARIANTS.find((x) => x.id === 'poker' && x.options && x.options.style === v.options.style) // and Draw, Stud and Razz theirs
+            : GUIDE.byId(v.gameId)) || {}).how || null, // a Pontoon table tells Pontoon's rules
         daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);

@@ -10,7 +10,8 @@ const { deckChoice } = require('../engine/room.js');
 
 const GAMES = {};
 for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'contract', 'gin', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
-  GAMES[id] = require(`../engine/${id}.js`);
+  // (Poker is the room's: stud.js's table, which plays Draw, Stud and Razz and hands the rest to poker.js.)
+  GAMES[id] = id === 'poker' ? require('../engine/stud.js').table : require(`../engine/${id}.js`);
 }
 
 // The settings as the new-game page lists them, taken from the page's own code so that a setting
@@ -83,7 +84,13 @@ for (const id of Object.keys(SCHEMA)) {
   const sets = [];
   // Each choice of each setting on its own, the rest as they come.
   for (const f of fields) {
-    for (const c of f.choices) sets.push({ why: `${f.label}: ${c[1]}`, opts: withChoice(G, G.defaults, f.key, c[0]) });
+    // A setting only some rule sets have (Draw's betting) is played under the first that has it.
+    let base = G.defaults;
+    if (f.when && !f.when(base) && fields[0].preset) {
+      const style = fields[0].choices.map((c) => c[0]).find((st) => f.when(withChoice(G, base, 'style', st)));
+      if (style != null) base = withChoice(G, base, 'style', style);
+    }
+    for (const c of f.choices) sets.push({ why: `${f.label}: ${c[1]}`, opts: withChoice(G, base, f.key, c[0]) });
     for (const c of f.shared || []) sets.push({ why: `${f.label}: ${c[1]} (shared)`, opts: withChoice(G, G.defaults, f.key, c[0]) });
   }
   // Where there is a choice of decks: every player count with two decks chosen, and the decks

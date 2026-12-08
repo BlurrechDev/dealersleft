@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 20, 'the style sheet, eighteen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 21, 'the style sheet, nineteen scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -325,6 +325,15 @@ async function main() {
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
     assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
+    // Five-Card Draw, Seven-Card Stud and Razz: ways of playing Poker, each with its page and picture.
+    const studText = await fetch(B + '/seven-card-stud').then((r) => r.text());
+    const studGame = lds(studText)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    assert.deepStrictEqual([studGame.name, studGame.alternateName, studGame.numberOfPlayers.minValue, studGame.numberOfPlayers.maxValue, studGame.image],
+      ['Seven-Card Stud', ['7-Card Stud'], 2, 8, 'https://cards.example/og/seven-card-stud.png'], 'seven-card stud\'s structured data');
+    assert(['five-card-draw', 'seven-card-stud', 'razz'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'draw, stud and razz in the sitemap');
+    const pokerText = await fetch(B + '/poker').then((r) => r.text());
+    assert(['<a href="five-card-draw">Five-Card Draw</a>', '<a href="seven-card-stud">Seven-Card Stud</a>', '<a href="razz">Razz</a>'].every((x) => pokerText.includes(x)), 'and linked from Poker\'s page');
+    assert((await fetch(B + '/razz').then((r) => r.text())).includes('5-4-3-2-A'), 'razz says how it plays');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
