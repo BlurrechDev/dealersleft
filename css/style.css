@@ -1113,6 +1113,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bjown.waiting { opacity: .55; }
 .bjrow { display: flex; }
 .btn.betbtn { min-width: 54px; font-variant-numeric: tabular-nums; }
+/* Three or four hands after splitting: closer together, a hand's words wrapping under its cards. */
+.hand.bjmine.many { gap: 10px; }
+.bjmine.many .bjline { flex-wrap: wrap; gap: 3px 5px; }
+/* The side bet, chosen above the bets that place it. */
+.bjside { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.bjsidel { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
+.bjside .btn.on { background: rgba(228, 184, 92, .2); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 
 /* Solitaire: the whole felt is the board. Seven columns, with the stock, the waste and the four
    foundations in a row above them. */

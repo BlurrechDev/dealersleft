@@ -160,17 +160,34 @@
         hint: 'On: ten cards land face down. Most are worth extra, a few cost you points, and nobody knows which until they are picked up.' },
     ],
     blackjack: [
+      { key: 'style', label: 'Rules', preset: true, choices: [['casino', 'Casino Blackjack'], ['pontoon', 'Pontoon'], ['freebet', 'Free Bet Blackjack'], ['custom', 'Custom']],
+        hint: 'Pontoon is the British game: the banker wins ties and keeps both cards face down, you buy cards instead of doubling and stick only on 15 or more, and a pontoon or a five card trick pays 2 to 1. Free Bet Blackjack makes doubling on 9 to 11 and most splits free, but a dealer’s 22 is a push.' },
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'Everyone plays the dealer, not each other. The computer takes any seat nobody fills.' },
       { key: 'hands', label: 'Length', choices: [[5, '5 Hands'], [10, '10 Hands'], [20, '20 Hands'], [40, '40 Hands']] },
       { key: 'chips', label: 'Starting Chips', choices: [[500, '500'], [1000, '1,000'], [2000, '2,000']], hint: 'Bets are from 10 to 500. A player who runs out is staked again, and the new stake counts against them.' },
-      { key: 'decks', label: 'Decks', choices: [[1, '1'], [2, '2'], [4, '4'], [6, '6']] },
+      { key: 'decks', label: 'Decks', choices: [[1, '1'], [2, '2'], [4, '4'], [6, '6'], [8, '8']] },
       { key: 'soft17', label: 'Dealer on Soft 17', choices: [['stand', 'Stands'], ['hit', 'Hits']], hint: 'A soft 17 is a 17 with an Ace counted as 11: an Ace and a 6, say.' },
-      { key: 'pays', label: 'Blackjack Pays', choices: [['3:2', '3 to 2'], ['6:5', '6 to 5']] },
-      { key: 'double', label: 'Doubling', choices: [['any', 'Any First Two Cards'], ['9-11', 'Only on 9, 10 or 11']] },
-      { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'On']], hint: 'On: a hand can be given up on its first two cards for half the bet back.' },
-      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead.' },
-      { key: 'holeCard', label: "Dealer's Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays']],
-        hint: 'Checked: the dealer looks under a 10 or an Ace and a blackjack ends the hand at once. Dealt after, as in Europe: a dealer blackjack also takes any doubled or split bets.' },
+      { key: 'pays', label: 'Blackjack Pays', choices: [['3:2', '3 to 2'], ['6:5', '6 to 5'], ['2:1', '2 to 1']] },
+      { key: 'double', label: 'Doubling', choices: [['any', 'Any First Two Cards'], ['9-11', 'Only on 9, 10 or 11'], ['buy', 'Buying Cards Instead']],
+        hint: 'Buying cards, as in Pontoon: a hand may add its first bet again for each card it takes, until it first takes a card without paying, and plays on afterwards. A fifth card that cannot go over 21 may not be bought.' },
+      { key: 'das', label: 'Doubling After a Split', choices: [[true, 'Allowed'], [false, 'Not Allowed']] },
+      { key: 'splitTo', label: 'Splitting', choices: [[2, 'Once'], [4, 'Up to Four Hands']] },
+      { key: 'splitAces', label: 'Split Aces', choices: [['one', 'One Card Each'], ['resplit', 'One Card Each, May Split Again'], ['normal', 'Played as Normal Hands']],
+        hint: 'May split again: another Ace dealt to a split Ace can be split in turn, up to four hands where Splitting allows it.' },
+      { key: 'splitTens', label: 'Splitting Tens', choices: [['any', 'Any Two Tens'], ['same', 'Same Rank Only']], hint: 'Same rank only: two Kings may be split, a King and a Queen may not.' },
+      { key: 'charlie', label: 'Five-Card Charlie', choices: [[false, 'Off'], [true, 'On, Paid Evens'], ['2:1', 'On, Paid 2 to 1']],
+        hint: 'On: five cards without going over 21 win at once, whatever the dealer makes, unless the dealer has blackjack. Pontoon calls it a five card trick.' },
+      { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'Late'], ['early', 'Early']],
+        hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack.' },
+      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead.' },
+      { key: 'holeCard', label: "Dealer's Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays'], ['both', 'Both Cards Face Down, Checked']],
+        hint: 'Checked: the dealer looks under a 10 or an Ace and a blackjack ends the hand at once. Dealt after, as in Europe: a dealer blackjack also takes any doubled or split bets. Both face down, as in Pontoon: neither card is seen until everyone has played.' },
+      { key: 'ties', label: 'Ties With the Dealer', choices: [['push', 'Bet Returned'], ['dealer', 'Dealer Wins']], hint: 'Dealer wins: the same total loses, a blackjack against a dealer blackjack included.' },
+      { key: 'standMin', label: 'Standing', choices: [[0, 'On Any Total'], [15, 'Only on 15 or More']] },
+      { key: 'free', label: 'Free Bets', choices: [[false, 'Off'], [true, 'On']],
+        hint: 'On: doubling on a hard 9, 10 or 11, and splitting any pair but tens, is free. The house puts up the extra bet: a win pays it as if it were yours, a loss costs only your own. In return a dealer’s 22 is a push for every hand still in.' },
+      { key: 'side', label: 'Side Bets', choices: [['off', 'Off'], ['pairs', 'Perfect Pairs'], ['21+3', '21+3']],
+        hint: 'A second bet of 10 to 50, placed with the main one. Perfect Pairs, on your first two cards: 25 to 1 for the same card twice, 12 to 1 a pair in one colour, 6 to 1 in red and black. 21+3, your two cards and the dealer’s card on show as a poker hand: 100 to 1 suited three of a kind, 40 a straight flush, 30 three of a kind, 10 a straight, 5 a flush.' },
     ],
     solitaire: [
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
@@ -215,6 +232,8 @@
     opts: Object.fromEntries(Object.keys(GAMES).map((id) => {
       const mine = Object.assign({}, saved[id]), preset = GAMES[id].PRESETS && GAMES[id].PRESETS[mine.style];
       if (id === 'tripoley' && mine.spare === 'auction') mine.spare = 'bid'; // the sale is no longer offered: the open bidding is
+      // Blackjack rules saved before it had rule sets: the set they match, or Custom.
+      if (id === 'blackjack' && saved[id] && !mine.style) { const all = Object.assign({}, GAMES[id].defaults, mine), P = GAMES[id].PRESETS; mine.style = Object.keys(P).find((k) => Object.keys(P[k]).every((x) => all[x] === P[k][x])) || 'custom'; }
       // Decks as the player count needs them (rules saved before Decks was a setting have none).
       return [id, CT.room.deckChoice(id, Object.assign({}, GAMES[id].defaults, mine, preset || null), 'players')];
     })),
@@ -280,6 +299,7 @@
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
+    if (gameId === 'blackjack') return opts.style === 'pontoon' || opts.style === 'freebet' ? choiceText(f, opts.style) : 'Blackjack';
     return GAMES[gameId].name;
   }
 
@@ -1521,7 +1541,7 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => (GUIDE.byId(v.gameId) || {}).how || null,
+        howTo: (v) => ((v.gameId === 'blackjack' && v.options && v.options.style === 'pontoon' ? GUIDE.byPath('pontoon') : GUIDE.byId(v.gameId)) || {}).how || null, // a Pontoon table tells Pontoon's rules
         daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);

@@ -88,9 +88,10 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Seven ways of playing that people search for by name have pages of
+**Pages for ways of playing.** Ways of playing that people search for by name have pages of
 their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/singapore-bridge`,
-`/solitaire-race`, `/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
+`/solitaire-race`, `/daily-solitaire`, `/pontoon`, `/pot-limit-omaha`, `/short-deck-poker` and
+`/oklahoma-gin`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
 chosen. Every game and way page also says how to play with friends (a private table link, no
@@ -572,7 +573,8 @@ Hollywood scoring of three games at once.
 ### Blackjack
 
 Everyone plays their own hand against the dealer, who is always the computer. One to five players
-(the computer takes any seat nobody fills), over 5, 10, 20 or 40 hands.
+(the computer takes any seat nobody fills), over 5, 10, 20 or 40 hands. Rules: Casino Blackjack
+(below, and the game as it always was here), Pontoon, Free Bet Blackjack, or Custom.
 
 - **Betting.** 10 to 500 a hand from a starting stake of 500, 1,000 or 2,000. A player who cannot
   cover the smallest bet is staked again, and the new stake counts against them.
@@ -589,12 +591,51 @@ Everyone plays their own hand against the dealer, who is always the computer. On
 - **The end.** After the last hand, whoever is furthest ahead of what they were staked wins. The
   results list shows each player as so many chips ahead or behind.
 
-Settings: the number of decks (1, 2, 4 or 6; the shoe is shuffled again when it runs low),
-whether the dealer stands or hits on a soft 17, a blackjack paying 3 to 2 or 6 to 5, doubling on
-any first two cards or only on 9, 10 or 11, and Surrender (half the bet back on the first two
-cards), insurance and the hole card.
+Settings: the number of decks (1, 2, 4, 6 or 8; the shoe is shuffled again when it runs low),
+whether the dealer stands or hits on a soft 17, a blackjack paying 3 to 2, 6 to 5 or 2 to 1,
+doubling on any first two cards, only on 9, 10 or 11, or buying cards instead (Pontoon's way, below),
+doubling after a split allowed or not, splitting once or up to four hands, split Aces (one card
+each; one card each but another Ace may be split again; or played as normal hands), splitting tens
+as any two or only the same rank, a five-card charlie (five cards without going over win at once
+unless the dealer has blackjack, at evens or 2 to 1), Surrender (half the bet back on the first two
+cards: Late, once the dealer has looked for blackjack, or Early, a step before the dealer looks, when
+an Ace or a ten shows), insurance, the hole card (or both the dealer's cards face down), ties with
+the dealer (the bet returned or lost), standing on any total or only on 15 or more, free bets, and
+a side bet.
 
-Left out for now: splitting a hand more than once, and side bets.
+- **Side bets.** Off, Perfect Pairs or 21+3: a second bet of 10 to 50, chosen above the bet
+  buttons (it stays chosen from hand to hand), placed with the main bet and settled as soon as its
+  cards are known. Perfect Pairs, on the first two cards: 25 to 1 for the same card twice, 12 to 1
+  for a pair in one colour, 6 to 1 for a pair in red and black. 21+3, the two cards and the dealer's
+  card on show as a three-card poker hand: suited three of a kind 100 to 1, straight flush 40,
+  three of a kind 30, straight 10 (A-2-3 and Q-K-A, not K-A-2), flush 5. With both the dealer's
+  cards face down, 21+3 waits for them to be turned over.
+- **Free Bet Blackjack** (Rules: Free Bet Blackjack; or Free Bets: On). Doubling on a hard 9, 10
+  or 11 and splitting any pair but tens (up to four hands) are free: the house puts up the extra
+  bet, a win pays it as if it were the player's, and a loss costs only the player's own. In return
+  a dealer's 22 is a push for every hand still in. The rule set also has the dealer hit a soft 17.
+  Tens may still be split at the player's own cost.
+- **Pontoon** (Rules: Pontoon; a page of its own at `/pontoon`). The British game, after Pagat: the
+  banker (still the computer) wins ties, a pontoon against the banker's pontoon included; both the
+  banker's cards stay face down until everyone has played, though a banker's pontoon is shown at
+  once and takes every stake; a player may stick only on 15 or more; a pontoon (an Ace and a ten
+  card) and a five card trick pay 2 to 1; only cards of the same rank split, up to four hands, and
+  split Aces play on as normal hands. Instead of doubling a player may buy a card, adding the first
+  bet to the stake again, until they first twist; a fifth card that cannot take the hand over 21 can
+  only be twisted. The table says Banker, Twist, Stick, Buy and Pontoon, and its drawer tells
+  Pontoon's rules. Simplified: there is no passing of the bank, the banker draws to 17 like a dealer
+  and has no five card trick of its own, a banker's pontoon takes one stake rather than two (one of
+  Pagat's variations), a buy is always the first bet again rather than any amount up to twice it,
+  bets go down before the first card is seen, and a 21 in two cards after a split is an ordinary 21.
+
+The computer plays basic strategy for the table's rules: it takes free splits and free doubles,
+surrenders early by the chart, plays for a five-card charlie on four cards, and against a banker
+whose cards are both hidden it splits Aces, 9s and 8s, buys on a hard 9 to 11 or a soft 16 or
+less, and stands on 15 or more or a soft 19. It never insures and never makes a side bet. A game
+saved before the rule sets existed has none of the new settings and plays on exactly as before.
+
+Left out for now: Spanish 21 (its 48-card shoe needs a basic strategy of its own, and its bonuses
+and doubling on any number of cards are new steps rather than settings).
 
 ### Solitaire
 
