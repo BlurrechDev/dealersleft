@@ -88,9 +88,9 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Twelve ways of playing that people search for by name have pages of
+**Pages for ways of playing.** Thirteen ways of playing that people search for by name have pages of
 their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/spot-hearts`, `/singapore-bridge`,
-`/solitaire-race`, `/daily-solitaire`, `/pontoon`, `/pot-limit-omaha`, `/5-card-omaha`, `/6-card-omaha`,
+`/solitaire-race`, `/daily-solitaire`, `/pontoon`, `/spanish-21`, `/pot-limit-omaha`, `/5-card-omaha`, `/6-card-omaha`,
 `/short-deck-poker` and `/oklahoma-gin`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
@@ -775,7 +775,7 @@ Hollywood scoring of three games at once.
 
 Everyone plays their own hand against the dealer, who is always the computer. One to five players
 (the computer takes any seat nobody fills), over 5, 10, 20 or 40 hands. Rules: Casino Blackjack
-(below, and the game as it always was here), Pontoon, Free Bet Blackjack, or Custom.
+(below, and the game as it always was here), Pontoon, Free Bet Blackjack, Spanish 21, or Custom.
 
 - **Betting.** 10 to 500 a hand from a starting stake of 500, 1,000 or 2,000. A player who cannot
   cover the smallest bet is staked again, and the new stake counts against them.
@@ -794,7 +794,9 @@ Everyone plays their own hand against the dealer, who is always the computer. On
 
 Settings: the number of decks (1, 2, 4, 6 or 8; the shoe is shuffled again when it runs low),
 whether the dealer stands or hits on a soft 17, a blackjack paying 3 to 2, 6 to 5 or 2 to 1,
-doubling on any first two cards, only on 9, 10 or 11, or buying cards instead (Pontoon's way, below),
+Spanish decks of 48 cards without the 10s, doubling on any first two cards, on any number of cards
+(Spanish 21's way), only on 9, 10 or 11, or buying cards instead (Pontoon's way, below), the
+double-down rescue, a player's 21 always winning, bonuses on 21,
 doubling after a split allowed or not, splitting once or up to four hands, split Aces (one card
 each; one card each but another Ace may be split again; or played as normal hands), splitting tens
 as any two or only the same rank, a five-card charlie (five cards without going over win at once
@@ -829,14 +831,36 @@ a side bet.
   Pagat's variations), a buy is always the first bet again rather than any amount up to twice it,
   bets go down before the first card is seen, and a 21 in two cards after a split is an ordinary 21.
 
+- **Spanish 21** (Rules: Spanish 21; a page of its own at `/spanish-21`; added 8 December 2026,
+  tested, not yet live). After the Wizard of Odds' Spanish 21 page: six Spanish decks of 48 cards,
+  the four 10s taken out and the picture cards kept (eight is a choice of Decks); the dealer hits a
+  soft 17 (a setting), looks for blackjack under a picture card or an Ace, and a dealer blackjack
+  ends the hand. A player's 21 always wins, against the dealer's 21 too, and a player's blackjack
+  beats the dealer's, paid 3 to 2. Doubling on any number of cards (one card more), doubling after a
+  split, splitting and splitting again to four hands, Aces included, split Aces played on as normal
+  hands, and late surrender. **Double-Down Rescue** (a setting): once a doubled hand has its card and
+  is short of 21, it may stand or be rescued, giving up the first bet and taking back the double.
+  **Bonuses on 21** (a setting): a 21 of five cards pays 3 to 2, six 2 to 1, seven or more 3 to 1; a
+  6-7-8 or 7-7-7 (three cards) 3 to 2, 2 to 1 in one suit, 3 to 1 in spades; never on a doubled
+  hand nor, as at most casinos (the Wizard says the game was meant to pay them), on a split one. A
+  bonus is paid when the hand wins, which a 21 always does here; with the bonuses on and the 21
+  rule off, a bonus 21 still has to beat the dealer. The suited 7-7-7 super bonus against a dealer's
+  7 (a fixed 1,000 or 5,000 dollars, with an envy bonus for the table) is left out: the chips are
+  worth nothing and it is worth about 0.03% to the player. Each rule is its own setting, so any of
+  them can be had at a Casino table, and Spanish decks with blackjack's other rules.
+
 The computer plays basic strategy for the table's rules: it takes free splits and free doubles,
 surrenders early by the chart, plays for a five-card charlie on four cards, and against a banker
 whose cards are both hidden it splits Aces, 9s and 8s, buys on a hard 9 to 11 or a soft 16 or
-less, and stands on 15 or more or a soft 19. It never insures and never makes a side bet. A game
+less, and stands on 15 or more or a soft 19. With Spanish decks it plays the Wizard of Odds' Spanish
+21 charts (one for a dealer hitting a soft 17, one standing), which hit more and count cards in the
+hand: 16 against a 2 stands on up to five cards and hits on six (on five where the dealer stands on soft 17), a 7 and an 8 against a 2 hit for a
+6-7-8, 11 against an Ace doubles on two cards only; it rescues a doubled 12 to 16 against an 8 or
+more and a doubled 17 against an Ace, and splits suited 7s against a 7 where the Wizard hits them
+for the super bonus. Over long runs of flat bets (16 million hands each) it gets back about 99.2% of its
+first bets with the dealer hitting a soft 17 and 99.6% standing (house edges the Wizard gives as
+0.76% and 0.40% with the super bonus). It never insures and never makes a side bet. A game
 saved before the rule sets existed has none of the new settings and plays on exactly as before.
-
-Left out for now: Spanish 21 (its 48-card shoe needs a basic strategy of its own, and its bonuses
-and doubling on any number of cards are new steps rather than settings).
 
 ### Solitaire
 

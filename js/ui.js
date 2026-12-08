@@ -2260,10 +2260,11 @@
     if (hand.bust) return 'Bust';
     if (hand.natural) return P ? 'Pontoon' : 'Blackjack';
     if (hand.charlie) return P ? 'Five Card Trick' : 'Five-Card Charlie';
+    if (hand.bonus) return hand.bonus; // Spanish 21: a Five-Card 21, a 6-7-8 and so on
     return (hand.soft && hand.total < 21 ? 'Soft ' : '') + hand.total;
   }
   function bjTag(hand) {
-    if (!hand.result) return hand.surrendered ? h('span', { class: 'bjres bad' }, 'Surrendered') : hand.doubled ? h('span', { class: 'bjres' }, 'Doubled') : hand.bought ? h('span', { class: 'bjres' }, 'Bought') : null;
+    if (!hand.result) return hand.surrendered ? h('span', { class: 'bjres bad' }, 'Surrendered') : hand.rescued ? h('span', { class: 'bjres bad' }, 'Rescued') : hand.doubled ? h('span', { class: 'bjres' }, 'Doubled') : hand.bought ? h('span', { class: 'bjres' }, 'Bought') : null;
     if (hand.result === 'even') return h('span', { class: 'bjres good' }, `Even Money: Won ${fmt(hand.won)}`);
     return h('span', { class: 'bjres ' + (hand.won > 0 ? 'good' : hand.won < 0 ? 'bad' : '') }, hand.won > 0 ? `Won ${fmt(hand.won)}` : hand.won < 0 ? `Lost ${fmt(-hand.won)}` : 'Push');
   }
@@ -2282,6 +2283,8 @@
     if (o.ties === 'dealer') lines.push(`${who} Wins Ties`);
     if (o.free) lines.push(`${who}’s 22 Pushes`);
     if (o.standMin) lines.push(`${P ? 'Stick' : 'Stand'} on ${o.standMin} or More`);
+    if (o.always21) lines.push('Your 21 Always Wins');
+    if (o.bonuses) lines.push('Bonuses on 21');
     return lines.flatMap((x, i) => (i ? [h('br'), x] : [x]));
   }
   const BJ_ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
@@ -2290,7 +2293,7 @@
     const { g, v, me, seated, ctx, n } = T;
     const over = g.phase === 'handOver' || g.phase === 'gameOver', betting = g.phase === 'bet';
     const P = g.opts.style === 'pontoon', who = P ? 'Banker' : 'Dealer', sides = g.sides || [];
-    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo} of ${g.hands}`, plural(g.decks, 'Deck')], prompt: '', controls: null, hand: null, panel: null };
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo} of ${g.hands}`, plural(g.decks, g.opts.deck === 'spanish' ? 'Spanish Deck' : 'Deck')], prompt: '', controls: null, hand: null, panel: null };
     const asked = (q, i) => q && q.asked.includes(i) && !q.answered[i];
 
     for (let i = 0; i < n; i++) {
@@ -2299,7 +2302,7 @@
         sub: fmt(g.chips[i]), badges: [],
         extra: betting ? [g.bets[i] != null ? h('div', { class: 'pill', title: 'Bet' }, fmt(g.bets[i])) : h('div', { class: 'made' }, 'Betting'), g.bets[i] != null ? bjSide(sides[i]) : null]
           : [h('div', { class: 'bjhands' }, hands.map((hand, k) =>
-            h('div', { class: 'bjhand' + (g.turn === i && g.hi === k ? ' live' : '') + (hand.bust || hand.surrendered ? ' dead' : '') },
+            h('div', { class: 'bjhand' + (g.turn === i && g.hi === k ? ' live' : '') + (hand.bust || hand.surrendered || hand.rescued ? ' dead' : '') },
               h('div', { class: 'holes' }, hand.cards.map((c) => cardEl(c, 'mini'))),
               h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand)),
               bjTag(hand))), g.insured[i] ? h('div', { class: 'pill', title: 'Insurance' }, `Insured ${fmt(g.insured[i])}`) : null, bjSide(sides[i]))],
@@ -2325,7 +2328,7 @@
         const count = hand.cards.length;
         const step = count > 1 ? Math.min(hands.length === 1 && count <= 3 ? sizes.cw + 8 : sizes.cw * 0.5, (avail - sizes.cw) / (count - 1)) : sizes.cw;
         const live = g.turn === me && g.hi === k;
-        return h('div', { class: 'bjown' + (live && hands.length > 1 ? ' live' : '') + (hands.length > 1 && !live && g.phase === 'play' ? ' waiting' : '') + (hand.bust || hand.surrendered ? ' dead' : '') },
+        return h('div', { class: 'bjown' + (live && hands.length > 1 ? ' live' : '') + (hands.length > 1 && !live && g.phase === 'play' ? ' waiting' : '') + (hand.bust || hand.surrendered || hand.rescued ? ' dead' : '') },
           h('div', { class: 'bjrow', style: { '--step': step + 'px' } }, hand.cards.map((c, i) => cardEl(c, T.isNew(`bjm${g.deal}.${k}.${i}`) ? 'arrive' : ''))),
           h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand), bjTag(hand)));
       }));
@@ -2371,11 +2374,12 @@
       if (seated && g.turn === me) {
         const hand = g.table[me][g.hi], can = g.can;
         out.prompt = (g.table[me].length > 1 ? `${BJ_ORDINAL[g.hi]} Hand: ` : 'Your Turn: ') + bjTotal(hand, P)
-          + (can.stand === false ? ` · ${P ? 'Twist' : 'Hit'} to ${g.opts.standMin} or More` : '');
+          + (can.stand === false ? ` · ${P ? 'Twist' : 'Hit'} to ${g.opts.standMin} or More` : can.rescue ? ' · Stand or Rescue?' : '');
         out.controls = [can.hit !== false ? button(P ? 'Twist' : 'Hit', act('hit'), 'primary') : null, button(P ? 'Stick' : 'Stand', act('stand'), 'primary', can.stand === false),
           can.buy ? button(`Buy for ${fmt(can.buy)}`, act('buy')) : null,
           can.double ? button(can.freeDouble ? 'Free Double' : 'Double', act('double')) : null, can.split ? button(can.freeSplit ? 'Free Split' : 'Split', act('split')) : null,
-          can.surrender ? button('Surrender', act('surrender')) : null];
+          can.surrender ? button('Surrender', act('surrender')) : null,
+          can.rescue ? button(`Rescue, Take Back ${fmt(can.rescueBack)}`, act('rescue')) : null];
       } else out.prompt = `${T.name(g.turn)} to Play`;
     } else if (g.phase === 'dealer') out.prompt = `The ${who}’s Turn`;
     else {
@@ -2388,7 +2392,7 @@
         const line = n === 1 ? (g.net[0] >= 0 ? `${T.name(0)} Finished ${fmt(g.net[0])} Ahead` : `${T.name(0)} Finished ${fmt(-g.net[0])} Behind`)
           : `${g.winners.map(T.name).join(' and ')} Finished Furthest Ahead`;
         out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, line), n > 1 ? standings(T, rows, 'Chips') : null);
-        if (seated && mine > 0) tell = `I finished ${fmt(mine)} chips ahead of the ${P ? 'banker at Pontoon' : 'dealer at Blackjack'}, over ${g.hands} hands.`;
+        if (seated && mine > 0) tell = `I finished ${fmt(mine)} chips ahead of the ${P ? 'banker at Pontoon' : g.opts.style === 'spanish' ? 'dealer at Spanish 21' : 'dealer at Blackjack'}, over ${g.hands} hands.`;
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);
     }

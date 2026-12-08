@@ -325,6 +325,14 @@ async function main() {
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
     assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
+    // Spanish 21, a way of playing Blackjack, with its other name, its picture, the sitemap entry and a link from Blackjack's page.
+    const s21Text = await fetch(B + '/spanish-21').then((r) => r.text());
+    const s21Game = lds(s21Text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    assert.deepStrictEqual([s21Game.name, s21Game.numberOfPlayers.minValue, s21Game.numberOfPlayers.maxValue, s21Game.image],
+      ['Spanish 21', 1, 5, 'https://cards.example/og/spanish-21.png'], 'spanish 21\'s structured data');
+    assert(s21Text.includes('Spanish Blackjack') && s21Text.includes('<a href="blackjack">Blackjack</a>'), 'its other name, and its game');
+    const bjText = await fetch(B + '/blackjack').then((r) => r.text());
+    assert(mapText.includes('<loc>https://cards.example/spanish-21</loc>') && bjText.includes('<a href="spanish-21">Spanish 21</a>'), 'spanish 21 in the sitemap, linked from Blackjack');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

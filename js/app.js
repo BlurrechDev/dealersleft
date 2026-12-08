@@ -230,16 +230,20 @@
         hint: 'On: ten cards land face down. Most are worth extra, a few cost you points, and nobody knows which until they are picked up.' },
     ],
     blackjack: [
-      { key: 'style', label: 'Rules', preset: true, choices: [['casino', 'Casino Blackjack'], ['pontoon', 'Pontoon'], ['freebet', 'Free Bet Blackjack'], ['custom', 'Custom']],
-        hint: 'Pontoon is the British game: the banker wins ties and keeps both cards face down, you buy cards instead of doubling and stick only on 15 or more, and a pontoon or a five card trick pays 2 to 1. Free Bet Blackjack makes doubling on 9 to 11 and most splits free, but a dealer’s 22 is a push.' },
+      { key: 'style', label: 'Rules', preset: true, choices: [['casino', 'Casino Blackjack'], ['pontoon', 'Pontoon'], ['freebet', 'Free Bet Blackjack'], ['spanish', 'Spanish 21'], ['custom', 'Custom']],
+        hint: 'Pontoon is the British game: the banker wins ties and keeps both cards face down, you buy cards instead of doubling and stick only on 15 or more, and a pontoon or a five card trick pays 2 to 1. Free Bet Blackjack makes doubling on 9 to 11 and most splits free, but a dealer’s 22 is a push. Spanish 21 takes the 10s out of the decks, but your 21 always wins, you may double on any number of cards and rescue a double, and a 21 of five cards or more, a 6-7-8 or a 7-7-7 pays a bonus.' },
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'Everyone plays the dealer, not each other. The computer takes any seat nobody fills.' },
       { key: 'hands', label: 'Length', choices: [[5, '5 Hands'], [10, '10 Hands'], [20, '20 Hands'], [40, '40 Hands']] },
       { key: 'chips', label: 'Starting Chips', choices: [[500, '500'], [1000, '1,000'], [2000, '2,000']], hint: 'Bets are from 10 to 500. A player who runs out is staked again, and the new stake counts against them.' },
       { key: 'decks', label: 'Decks', choices: [[1, '1'], [2, '2'], [4, '4'], [6, '6'], [8, '8']] },
+      { key: 'deck', label: 'Cards in a Deck', choices: [['standard', '52'], ['spanish', '48: Spanish, No 10s']],
+        hint: 'A Spanish deck has no 10s; the Jacks, Queens and Kings stay. Fewer tens favour the dealer, which Spanish 21’s other rules make up for.' },
       { key: 'soft17', label: 'Dealer on Soft 17', choices: [['stand', 'Stands'], ['hit', 'Hits']], hint: 'A soft 17 is a 17 with an Ace counted as 11: an Ace and a 6, say.' },
       { key: 'pays', label: 'Blackjack Pays', choices: [['3:2', '3 to 2'], ['6:5', '6 to 5'], ['2:1', '2 to 1']] },
-      { key: 'double', label: 'Doubling', choices: [['any', 'Any First Two Cards'], ['9-11', 'Only on 9, 10 or 11'], ['buy', 'Buying Cards Instead']],
-        hint: 'Buying cards, as in Pontoon: a hand may add its first bet again for each card it takes, until it first takes a card without paying, and plays on afterwards. A fifth card that cannot go over 21 may not be bought.' },
+      { key: 'double', label: 'Doubling', choices: [['any', 'Any First Two Cards'], ['cards', 'Any Number of Cards'], ['9-11', 'Only on 9, 10 or 11'], ['buy', 'Buying Cards Instead']], pairs: true,
+        hint: 'Any number of cards, as in Spanish 21: a hand may double after taking cards, for one card more. Buying cards, as in Pontoon: a hand may add its first bet again for each card it takes, until it first takes a card without paying, and plays on afterwards. A fifth card that cannot go over 21 may not be bought.' },
+      { key: 'rescue', label: 'Double-Down Rescue', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.double !== 'buy',
+        hint: 'On, as in Spanish 21: after doubling and seeing the card, a hand may be given up for the doubled part back, losing only the first bet.' },
       { key: 'das', label: 'Doubling After a Split', choices: [[true, 'Allowed'], [false, 'Not Allowed']] },
       { key: 'splitTo', label: 'Splitting', choices: [[2, 'Once'], [4, 'Up to Four Hands']] },
       { key: 'splitAces', label: 'Split Aces', choices: [['one', 'One Card Each'], ['resplit', 'One Card Each, May Split Again'], ['normal', 'Played as Normal Hands']],
@@ -247,6 +251,10 @@
       { key: 'splitTens', label: 'Splitting Tens', choices: [['any', 'Any Two Tens'], ['same', 'Same Rank Only']], hint: 'Same rank only: two Kings may be split, a King and a Queen may not.' },
       { key: 'charlie', label: 'Five-Card Charlie', choices: [[false, 'Off'], [true, 'On, Paid Evens'], ['2:1', 'On, Paid 2 to 1']],
         hint: 'On: five cards without going over 21 win at once, whatever the dealer makes, unless the dealer has blackjack. Pontoon calls it a five card trick.' },
+      { key: 'always21', label: 'Your 21', choices: [[false, 'Beats a Lower Total'], [true, 'Always Wins']],
+        hint: 'Always wins, as in Spanish 21: any 21 of yours wins, even against the dealer’s 21, and your blackjack beats the dealer’s blackjack.' },
+      { key: 'bonuses', label: 'Bonuses on 21', choices: [[false, 'Off'], [true, 'On']],
+        hint: 'On, as in Spanish 21: a 21 of five cards pays 3 to 2, six cards 2 to 1, seven or more 3 to 1; a 6-7-8 or 7-7-7 pays 3 to 2, 2 to 1 in one suit, 3 to 1 in spades. Not on a doubled or split hand.' },
       { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'Late'], ['early', 'Early']],
         hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack.' },
       { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead.' },
@@ -372,6 +380,8 @@
     return now.filter(([k, val]) => before.get(k) !== String(val)).map(([k, val]) => ({ label: k, now: val, was: before.has(k) ? before.get(k) : null }));
   }
 
+  // The Blackjack rule sets whose tables tell their own How to Play, from their pages.
+  const OWN_PAGE = { pontoon: 'pontoon', spanish: 'spanish-21' };
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : opts.style === 'mini' ? 'Minibridge' : 'Contract Bridge';
@@ -381,7 +391,7 @@
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
     if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts || opts.style] || 'Contract Rummy';
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
-    if (gameId === 'blackjack') return opts.style === 'pontoon' || opts.style === 'freebet' ? choiceText(f, opts.style) : 'Blackjack';
+    if (gameId === 'blackjack') return ['pontoon', 'freebet', 'spanish'].includes(opts.style) ? choiceText(f, opts.style) : 'Blackjack';
     return GAMES[gameId].name;
   }
 
@@ -1623,7 +1633,7 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => ((v.gameId === 'blackjack' && v.options && v.options.style === 'pontoon' ? GUIDE.byPath('pontoon') : GUIDE.byId(v.gameId)) || {}).how || null, // a Pontoon table tells Pontoon's rules
+        howTo: (v) => ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) : GUIDE.byId(v.gameId)) || {}).how || null, // a Pontoon or Spanish 21 table tells its own rules
         daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);

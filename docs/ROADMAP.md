@@ -68,8 +68,9 @@ The rest, by game:
 - [x] **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M). Built 7 December
   2026, with the straddle and bomb pots.
 - **Blackjack:** built 7 December 2026 (entry below): side bets, Perfect Pairs and 21+3; early
-  surrender; eight decks; tens split only as the same rank; Free Bet Blackjack. Still to do:
-  Spanish 21 (L), left out for the reasons given in that entry.
+  surrender; eight decks; tens split only as the same rank; Free Bet Blackjack.
+- [x] **Blackjack: Spanish 21** (L), with a `/spanish-21` page. Built 8 December 2026, tested, not
+  yet live (entry below).
 - [x] **Solitaire:** any card in an empty column (S to M). Built 7 December 2026.
 - [x] **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
@@ -94,7 +95,7 @@ The rest, by game:
       pages like them only where they do.
 - [ ] Pages for new rule sets as they are built: `/omaha-hi-lo`. (`/spot-hearts`, `/pontoon`,
       `/rummoli`, and Contract Rummy's `/contract-rummy`, `/liverpool-rummy` and `/shanghai-rummy`
-      built 7 December 2026, with their preview pictures.)
+      built 7 December 2026, with their preview pictures; `/spanish-21` 8 December 2026, with its own.)
 
 ## Before launch
 
@@ -516,6 +517,34 @@ The rest, by game:
       get back about 99.7% at Casino Blackjack, 98.8% at Free Bet Blackjack and 97.9% at Pontoon.
       `test/sim.js` checks every rule, and that a game with the old options plays card for card as
       before; checked in a browser at 375 wide and on a desktop.
+- [x] **Spanish 21, 8 December 2026** (the rule set left out of Blackjack's house rules; tested, not
+      yet live). Rules gains Spanish 21, after the Wizard of Odds' Spanish 21 page, and five new
+      settings make it, each usable on its own: Cards in a Deck, 52 or 48 (Spanish decks, the four
+      10s out, the picture cards kept); Doubling, Any Number of Cards (one card more, after any
+      number taken, a split hand included); Double-Down Rescue (a doubled hand short of 21 may then
+      stand or be given up, the first bet lost and the double taken back); Your 21, Always Wins
+      (against the dealer's 21 too, and a blackjack beats the dealer's blackjack); and Bonuses on 21
+      (five cards 3 to 2, six 2 to 1, seven or more 3 to 1; 6-7-8 and 7-7-7 3 to 2, 2 to 1 in one
+      suit, 3 to 1 in spades; not after doubling). With them the set has late surrender, splitting
+      to four hands, Aces included, split Aces played as normal hands, the dealer looking for
+      blackjack, and the dealer hitting a soft 17, as at most tables (Stands is a setting); six decks,
+      as every new game has, or eight. Chosen between versions: the bonuses are not paid on a split
+      hand, as at most casinos, though the Wizard says the game was meant to pay them (about 0.01%);
+      the suited 7-7-7 super bonus against a dealer's 7 is left out, a fixed 1,000 or 5,000 dollars
+      with an envy bonus for the table, which chips worth nothing cannot carry, and worth about 0.03%;
+      no redoubling. The computer players play the Wizard of Odds' two Spanish 21 charts, by the
+      number of cards in the hand and with the 6-7-8 plays (not on split hands, where nothing is
+      paid), and rescue a doubled 12 to 16 against an 8 or more and a doubled 17 against an Ace; they
+      split suited 7s against a 7, which the Wizard hits only for the super bonus. Over 16 million
+      flat-bet hands each way they get back about 99.2% of their first bets with the dealer hitting a
+      soft 17 and 99.6% with it standing, against the Wizard's 0.76% and 0.40% house edges with the
+      super bonus. The table says Rescue, Take Back and the bonus by name (Five-Card 21, 6-7-8 in
+      Spades), and its drawer tells Spanish 21's rules; a page at `/spanish-21` with How to Play,
+      tips, questions, structured data and a preview picture. Every other set, and a game saved
+      before this, plays card for card as before: `test/sim.js` checks each rule and the charts,
+      plays games saved without the new options against the same games with them off, and plays
+      Spanish 21 in its long run; a fingerprint of 200 seeded games across every other rule set was
+      the same before and after.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked

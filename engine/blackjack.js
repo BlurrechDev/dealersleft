@@ -2,7 +2,8 @@
 // follows fixed rules. Each hand: place a bet, then hit, stand, double or split to get nearer to
 // 21 than the dealer without going over. Whoever is furthest ahead after the last hand wins.
 // Casino Blackjack, Pontoon (the British game: the banker wins ties, both banker's cards face down,
-// buying cards, a five card trick) and Free Bet Blackjack are rule sets over the same options.
+// buying cards, a five card trick), Free Bet Blackjack and Spanish 21 (48-card decks, bonuses on 21) are
+// rule sets over the same options.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).blackjack = factory(root.CT.cards);
@@ -11,10 +12,18 @@
 
   // The rule sets. Casino is the game as it always was here, so rules saved before there were rule
   // sets (and so before any of these options) play exactly as they did.
+  // Spanish 21 (after the Wizard of Odds): Spanish decks of 48 cards, the 10s taken out, six to the
+  // shoe; a player's 21 always wins and a player's blackjack beats the dealer's; doubling on any
+  // number of cards, the double-down rescue, late surrender, splitting to four hands, Aces included;
+  // bonuses on a 21 of five or more cards and on 6-7-8 and 7-7-7. The dealer hits a soft 17, as at
+  // most tables. The other sets name its rules too, switched off, so that a set is always all its rules.
+  const OFF = { deck: 'standard', always21: false, rescue: false, bonuses: false };
   const PRESETS = {
-    casino: { soft17: 'stand', pays: '3:2', double: 'any', das: true, splitTo: 2, splitAces: 'one', splitTens: 'any', charlie: false, surrender: false, insurance: false, holeCard: 'peek', ties: 'push', standMin: 0, free: false },
-    pontoon: { soft17: 'stand', pays: '2:1', double: 'buy', das: true, splitTo: 4, splitAces: 'normal', splitTens: 'same', charlie: '2:1', surrender: false, insurance: false, holeCard: 'both', ties: 'dealer', standMin: 15, free: false },
-    freebet: { soft17: 'hit', pays: '3:2', double: 'any', das: true, splitTo: 4, splitAces: 'one', splitTens: 'any', charlie: false, surrender: false, insurance: false, holeCard: 'peek', ties: 'push', standMin: 0, free: true },
+    casino: Object.assign({ soft17: 'stand', pays: '3:2', double: 'any', das: true, splitTo: 2, splitAces: 'one', splitTens: 'any', charlie: false, surrender: false, insurance: false, holeCard: 'peek', ties: 'push', standMin: 0, free: false }, OFF),
+    pontoon: Object.assign({ soft17: 'stand', pays: '2:1', double: 'buy', das: true, splitTo: 4, splitAces: 'normal', splitTens: 'same', charlie: '2:1', surrender: false, insurance: false, holeCard: 'both', ties: 'dealer', standMin: 15, free: false }, OFF),
+    freebet: Object.assign({ soft17: 'hit', pays: '3:2', double: 'any', das: true, splitTo: 4, splitAces: 'one', splitTens: 'any', charlie: false, surrender: false, insurance: false, holeCard: 'peek', ties: 'push', standMin: 0, free: true }, OFF),
+    spanish: { soft17: 'hit', pays: '3:2', double: 'cards', das: true, splitTo: 4, splitAces: 'normal', splitTens: 'any', charlie: false, surrender: true, insurance: false, holeCard: 'peek', ties: 'push', standMin: 0, free: false,
+      deck: 'spanish', always21: true, rescue: true, bonuses: true }, // (six decks as every new game has, or eight, chosen apart)
   };
   const BASE = { style: 'casino', players: 3, hands: 10, decks: 6, side: 'off', chips: 1000 };
   const defaults = Object.assign({}, BASE, PRESETS.casino);
@@ -32,7 +41,7 @@
     o.decks = [1, 2, 4, 6, 8].includes(o.decks) ? o.decks : defaults.decks;
     o.soft17 = o.soft17 === 'hit' ? 'hit' : 'stand';
     o.pays = ['6:5', '2:1'].includes(o.pays) ? o.pays : '3:2';
-    o.double = ['9-11', 'buy'].includes(o.double) ? o.double : 'any';
+    o.double = ['9-11', 'buy', 'cards'].includes(o.double) ? o.double : 'any';
     o.das = o.das !== false;
     o.splitTo = o.splitTo === 4 ? 4 : 2;
     o.splitAces = ['resplit', 'normal'].includes(o.splitAces) ? o.splitAces : 'one';
@@ -45,6 +54,10 @@
     o.ties = o.ties === 'dealer' ? 'dealer' : 'push';
     o.standMin = o.standMin === 15 ? 15 : 0;
     o.free = o.free === true;
+    o.deck = o.deck === 'spanish' ? 'spanish' : 'standard';
+    o.always21 = o.always21 === true;
+    o.rescue = o.rescue === true;
+    o.bonuses = o.bonuses === true;
     o.chips = [500, 1000, 2000].includes(o.chips) ? o.chips : defaults.chips;
     // Rules from before there were rule sets name none: Casino Blackjack if that is what they are, else Custom.
     if (!opts.style) o.style = Object.keys(PRESETS.casino).every((k) => o[k] === PRESETS.casino[k]) ? 'casino' : 'custom';
@@ -74,9 +87,12 @@
   const naturalWord = (s) => (isPontoon(s) ? 'Pontoon' : 'Blackjack');
   const charlieWord = (s) => (isPontoon(s) ? 'a Five Card Trick' : 'a Five-Card Charlie');
 
+  // A Spanish deck is a deck without its four 10s: 48 cards, the picture cards kept.
+  const spanish = (s) => s.opts.deck === 'spanish';
+  const deckSize = (s) => (spanish(s) ? 48 : 52);
   function fillShoe(s) {
     s.shoe = [];
-    for (let d = 0; d < s.opts.decks; d++) s.shoe.push(...C.deck());
+    for (let d = 0; d < s.opts.decks; d++) s.shoe.push(...(spanish(s) ? C.deck().filter((c) => c[0] !== 'T') : C.deck()));
     C.shuffle(s.shoe, s.rng);
     s.shuffled = true;
   }
@@ -99,7 +115,7 @@
   function open(s) {
     s.handNo++;
     // The shoe is shuffled between hands once three quarters of it has gone.
-    if (s.shoe.length < Math.max(20, s.opts.decks * 13)) { fillShoe(s); s.log.push(`The ${dealerWord(s)} Shuffled the Cards`); }
+    if (s.shoe.length < Math.max(20, s.opts.decks * deckSize(s) / 4)) { fillShoe(s); s.log.push(`The ${dealerWord(s)} Shuffled the Cards`); }
     for (let i = 0; i < s.n; i++) {
       // Nobody sits a hand out: a player without the smallest bet is staked again, and it counts against them.
       if (s.chips[i] < MIN) { s.chips[i] += s.opts.chips; s.rebuys[i]++; s.log.push(`${s.names[i]} Ran Out of Chips and Bought In Again`); }
@@ -213,7 +229,9 @@
   }
 
   // Is there a hand the dealer still has to beat? Busts, surrenders, blackjacks and five-card charlies are already settled.
-  const contested = (s) => s.table.some((hands) => hands.some((x) => !x.bust && !x.surrendered && !x.natural && !x.even && !x.charlie));
+  // (So is a 21 where a player's 21 always wins, unless the dealer may yet turn up a blackjack.)
+  const won21 = (s, x) => s.opts.always21 && s.opts.holeCard !== 'none' && total(x.cards).total === 21;
+  const contested = (s) => s.table.some((hands) => hands.some((x) => !x.bust && !x.surrendered && !x.rescued && !x.natural && !x.even && !x.charlie && !won21(s, x)));
   function dealerDraws(s) {
     const t = total(s.dealer.cards);
     if (!contested(s)) return false;
@@ -287,6 +305,28 @@
     }
   }
 
+  // ---------- Spanish 21's bonuses ----------
+
+  // A 21 of five cards pays 3 to 2, six cards 2 to 1, seven or more 3 to 1; a 6-7-8 or 7-7-7 pays
+  // 3 to 2, 2 to 1 in one suit, 3 to 1 in spades. Never on a doubled hand, nor (as at most casinos)
+  // on a split one. pays: the winnings for each chip bet.
+  function bonusOf(hand) {
+    const c = hand.cards;
+    if (hand.doubled || hand.split || total(c).total !== 21) return null;
+    if (c.length === 3) {
+      const ranks = c.map((x) => x[0]).sort().join('');
+      if (ranks !== '678' && ranks !== '777') return null;
+      const name = ranks === '678' ? '6-7-8' : '7-7-7';
+      if (c.every((x) => x[1] === 'S')) return { what: `${name} in Spades`, pays: 3, odds: '3 to 1' };
+      if (c.every((x) => x[1] === c[0][1])) return { what: `${name} in One Suit`, pays: 2, odds: '2 to 1' };
+      return { what: name, pays: 1.5, odds: '3 to 2' };
+    }
+    if (c.length === 5) return { what: 'Five-Card 21', pays: 1.5, odds: '3 to 2' };
+    if (c.length === 6) return { what: 'Six-Card 21', pays: 2, odds: '2 to 1' };
+    if (c.length >= 7) return { what: `${c.length <= 10 ? C.RANK_WORD[c.length] : c.length}-Card 21`, pays: 3, odds: '3 to 1' };
+    return null;
+  }
+
   function settle(s) {
     const o = s.opts;
     const d = total(s.dealer.cards), dealerNatural = s.dealer.cards.length === 2 && d.total === 21;
@@ -300,18 +340,23 @@
         const t = total(hand.cards).total, free = hand.free || 0;
         // A win pays the whole stake at the odds; a free bet the house put up wins money but goes back to the house.
         const win = (k) => hand.bet * (1 + k) + free * k;
+        // Spanish 21: a 21 of five cards or more, or a 6-7-8 or 7-7-7, wins at bonus odds.
+        const k = o.bonuses ? bonusOf(hand) : null, odds = k ? k.pays : 1;
         let back; // what comes back for the bet: nothing, the bet, or the bet and winnings
         if (hand.even) { hand.result = 'even'; back = hand.bet * 2; }
         else if (hand.surrendered) { hand.result = 'surrender'; back = hand.bet / 2; }
+        else if (hand.rescued) { hand.result = 'rescue'; back = Math.max(0, hand.bet - stakeOf(hand)); } // the first bet lost, the double back
         else if (hand.bust) { hand.result = 'bust'; back = 0; }
         else if (hand.natural) {
-          if (dealerNatural) { hand.result = tie; back = tie === 'push' ? hand.bet : 0; }
+          // (Where a player's 21 always wins, a blackjack beats the dealer's blackjack.)
+          if (dealerNatural && !o.always21) { hand.result = tie; back = tie === 'push' ? hand.bet : 0; }
           else { hand.result = 'blackjack'; back = hand.bet * (1 + bonus); }
         }
         else if (dealerNatural) { hand.result = 'lose'; back = 0; }
         else if (hand.charlie) { hand.result = 'charlie'; back = win(trick); }
+        else if (o.always21 && t === 21) { hand.result = k ? 'bonus' : 'win'; back = win(odds); }
         else if (push22) { hand.result = 'push'; back = hand.bet; }
-        else if (d.total > 21 || t > d.total) { hand.result = 'win'; back = win(1); }
+        else if (d.total > 21 || t > d.total) { hand.result = k ? 'bonus' : 'win'; back = win(odds); }
         else if (t === d.total) { hand.result = tie; back = tie === 'push' ? hand.bet : 0; }
         else { hand.result = 'lose'; back = 0; }
         hand.won = back - hand.bet;
@@ -352,12 +397,17 @@
     const hand = liveHand(s);
     if (!hand) return {};
     const o = s.opts, seat = s.turn, two = hand.cards.length === 2, t = total(hand.cards);
+    // A doubled hand still open has had its card: it stands, or is rescued (the double-down rescue).
+    // (rescueBack: what comes back, the doubled part of the bet.)
+    if (hand.doubled) return { hit: false, stand: true, double: false, split: false, surrender: false, rescue: true, rescueBack: Math.max(0, hand.bet - stakeOf(hand)) };
     const stake = stakeOf(hand), afford = s.chips[seat] >= stake;
     const locked = oneCard(s, hand); // split Aces, one card each: kept, or split again where allowed
     const pair = isPair(s, hand.cards) && s.table[seat].length < o.splitTo && (!locked || o.splitAces === 'resplit');
     const fs = pair && freeSplit(s, hand);
-    const mayDouble = two && !locked && o.double !== 'buy' && (!hand.split || o.das) && (o.double === 'any' || (t.total >= 9 && t.total <= 11));
-    const fd = mayDouble && o.free && !t.soft && t.total >= 9 && t.total <= 11; // Free Bet: doubling on a hard 9, 10 or 11 is free
+    // Spanish 21 doubles on any number of cards.
+    const mayDouble = (two || o.double === 'cards') && !locked && o.double !== 'buy' && (!hand.split || o.das)
+      && (o.double === 'any' || o.double === 'cards' || (t.total >= 9 && t.total <= 11));
+    const fd = mayDouble && two && o.free && !t.soft && t.total >= 9 && t.total <= 11; // Free Bet: doubling on a hard 9, 10 or 11 is free
     // Pontoon: a card may be bought (the stake raised) until the first twist, but not a fifth card that cannot bust.
     const buy = o.double === 'buy' && !locked && !hand.twisted && hand.cards.length < 5 && t.total < 21 && afford
       && (!hand.split || o.das) && !(hand.cards.length === 4 && hardTotal(hand.cards) <= 11);
@@ -378,6 +428,7 @@
     if (t > 21) { hand.bust = true; hand.done = true; }
     else if (s.opts.charlie && hand.cards.length >= 5) { hand.charlie = true; hand.done = true; }
     else if (t === 21) hand.done = true;
+    if (t === 21 && s.opts.bonuses) { const k = bonusOf(hand); if (k) hand.bonus = k.what; }
     return t;
   }
 
@@ -470,8 +521,15 @@
         hand.cards.push(card);
         const t = total(hand.cards).total;
         if (t > 21) hand.bust = true;
-        hand.done = true;
+        // With the double-down rescue, a doubled hand short of 21 may still be given up: it waits for Stand or Rescue.
+        hand.done = !s.opts.rescue || t >= 21;
         s.log.push(`${name} Doubled${can.freeDouble ? ' for Free' : ''} and Drew ${C.label(card)}${which}: ${t > 21 ? 'Bust' : t}`);
+        break;
+      }
+      case 'rescue': {
+        if (!can.rescue) throw new Error('Only a doubled hand can be rescued');
+        hand.rescued = true; hand.done = true;
+        s.log.push(`${name} Rescued the Double${which}: Lost ${stakeOf(hand)}, Took Back ${can.rescueBack}`);
         break;
       }
       case 'split': {
@@ -497,6 +555,7 @@
       default: throw new Error('Unknown move');
     }
     if (hand.charlie) s.log.push(`${name} Has ${charlieWord(s)}${which}`);
+    else if (hand.bonus) { s.log.push(`${name} Has a ${hand.bonus}${which}, Paid ${bonusOf(hand).odds}`); }
     if (hand.done) nextTurn(s);
   }
 
@@ -504,9 +563,11 @@
 
   // Basic strategy: the best play for a hand against the dealer's card on show (`up`; null when
   // both the dealer's cards are face down, as in Pontoon). o: the table's rules, where they matter.
-  function advise(cards, up, can, noHole, o) {
+  // split: whether the hand came from a split (Spanish 21 pays no bonus there, so none is chased).
+  function advise(cards, up, can, noHole, o, split) {
     o = o || {};
     const t = total(cards), hard = t.soft ? t.total - 10 : t.total;
+    if (can.rescue) return rescueIt(t.total, up) ? 'rescue' : 'stand';
     if (can.hit === false) return can.split ? 'split' : 'stand'; // split Aces, one card each: split again if allowed
     // Free Bet: a free split or double costs nothing. Fives are better doubled as a 10 than split.
     if (can.freeSplit && points(cards[0]) !== 5) return 'split';
@@ -514,6 +575,7 @@
     let move;
     // Four cards towards a five-card charlie: a card that cannot bust is free, and the bonus is worth a risk.
     if (o.charlie && cards.length === 4 && (hard <= 11 || (!t.soft && hard <= (o.charlie !== '2:1' ? 14 : up == null ? 17 : 16)))) move = 'hit';
+    else if (o.deck === 'spanish' && up != null) move = spanishMove(cards, up, can, o, split);
     else move = up == null ? blind(cards, can, o) : basic(cards, up, can, noHole);
     // Some tables only let a hand stand on 15 or more.
     if (move === 'stand' && can.stand === false) move = 'hit';
@@ -565,6 +627,50 @@
     return t.total >= 15 ? 'stand' : 'hit';
   }
 
+  // Spanish 21's basic strategy: the Wizard of Odds charts, one for a dealer who hits a soft 17 and
+  // one who stands, against the dealer's 2 to 9, 10 and Ace. H hit, S stand, D double, P split,
+  // RH surrender (or hit where it is not allowed), R surrender (or split). A figure after S or D is
+  // the number of cards from which the hand hits instead: S5 stands on two to four cards and hits on
+  // five or more, chasing the bonus. A mark after it hits two cards towards a 6-7-8: * any, ' in one
+  // suit, " in spades. Totals missing from a chart hit (hard 8 or less, 12, soft 14 or less) or stand
+  // (hard 18 or more, soft 20 and 21). The chart splits suited 7s against a 7, where the Wizard hits
+  // them for the 7-7-7 super bonus, which this table does not pay.
+  const SPANISH = {
+    hit: {
+      hard: { 9: 'H H H H D H H H H H', 10: 'D5 D5 D D D D4 D3 H H H', 11: 'D4 D5 D5 D5 D5 D4 D4 D4 D3 D3', 13: 'H H H H S4* H H H H H',
+        14: 'H H S4* S5\' S6" H H H H H', 15: 'S4* S5\' S6 S6 S H H H H H', 16: 'S6 S6 S6 S S H H H H RH', 17: 'S S S S S S S6 S6 S6 RH' },
+      soft: { 15: 'H H H H D4 H H H H H', 16: 'H H H D3 D4 H H H H H', 17: 'H H D3 D4 D5 H H H H H', 18: 'S4 S4 D4 D5 D6 S6 S4 H H H', 19: 'S S S S S S S S S6 S6' },
+      pair: { 2: 'P P P P P P P H H H', 3: 'P P P P P P P H H H', 6: 'H H P P P H H H H H', 7: 'P P P P P P H H H H', 8: 'P P P P P P P P P R', 9: 'S P P P P S P P S S', 11: 'P P P P P P P P P P' },
+    },
+    stand: {
+      hard: { 9: 'H H H H D4 H H H H H', 10: 'D5 D5 D D D D4 D3 H H H', 11: 'D4 D5 D5 D5 D5 D4 D4 D4 D3 D3',
+        14: 'H H S4* S5* S4* H H H H H', 15: 'S4* S5* S5" S6 S6" H H H H H', 16: 'S5 S6 S6 S S H H H H H', 17: 'S S S S S S S6 S6 S6 RH' },
+      soft: { 16: 'H H H H D4 H H H H H', 17: 'H H D3 D4 D5 H H H H H', 18: 'S4 S4 D4 D5 D5 S6 S4 H H H', 19: 'S S S S S S S S S6 S', 20: 'S S S S S S S S S6 S' },
+      pair: { 2: 'P P P P P P P H H H', 3: 'P P P P P P P H H H', 6: 'H H P P P H H H H H', 7: 'P P P P P P H H H H', 8: 'P P P P P P P P P P', 9: 'S P P P P S P P S S', 11: 'P P P P P P P P P P' },
+    },
+  };
+  function spanishMove(cards, up, can, o, split) {
+    const chart = SPANISH[o.soft17 === 'hit' ? 'hit' : 'stand'], col = points(up) - 2, t = total(cards), n = cards.length;
+    const cell = (row) => (row ? row.split(' ')[col] : null);
+    if (can.split && n === 2 && points(cards[0]) === points(cards[1])) {
+      const c = cell(chart.pair[points(cards[0])]);
+      if (c === 'P') return 'split';
+      if (c === 'R') return can.surrender ? 'surrender' : 'split';
+    }
+    const c = cell((t.soft ? chart.soft : chart.hard)[t.total]) || (t.total >= (t.soft ? 20 : 18) ? 'S' : 'H');
+    const [, act, from, mark] = c.match(/^(RH|R|H|S|D)(\d?)(.?)$/);
+    if (act === 'RH') return can.surrender ? 'surrender' : 'hit';
+    if (act === 'H') return 'hit';
+    if (from && n >= Number(from)) return 'hit';
+    if (act === 'D') return can.double ? 'double' : t.soft && t.total === 18 ? 'stand' : 'hit';
+    // Two cards towards a 6-7-8 (where it pays: not on a split hand), and all the suits it needs.
+    if (mark && o.bonuses && !split && n === 2 && cards[0][0] !== cards[1][0] && cards.every((x) => '678'.includes(x[0]))
+      && (mark === '*' || (cards[0][1] === cards[1][1] && (mark === '\'' || cards[0][1] === 'S')))) return 'hit';
+    return 'stand';
+  }
+  // The double-down rescue: give up a doubled 12 to 16 against an 8 or more, or a 17 against an Ace.
+  const rescueIt = (t, up) => { const d = up ? points(up) : 10; return (t >= 12 && t <= 16 && d >= 8) || (t === 17 && d === 11); };
+
   // Early surrender, before the dealer looks: against an Ace give up a hard 5 to 7 or 12 to 17,
   // against a ten a hard 14 to 16.
   function surrenderEarly(cards, up) {
@@ -585,7 +691,8 @@
       const fits = BETS.filter((b) => b <= s.chips[seat] && b <= Math.max(MIN, want));
       return { type: 'bet', amount: fits.length ? fits[fits.length - 1] : MIN };
     }
-    return { type: advise(liveHand(s).cards, upCard(s), legal(s), s.opts.holeCard === 'none', s.opts) };
+    const hand = liveHand(s);
+    return { type: advise(hand.cards, upCard(s), legal(s), s.opts.holeCard === 'none', s.opts, !!hand.split) };
   }
 
   // A player whose time ran out: the smallest bet, or stand (or take a card, below the least a hand may stand on).
@@ -606,7 +713,7 @@
     if (move.type === 'early') return move.give ? 'Surrendered Early' : 'Played On';
     const t = total(liveHand(s).cards).total, P = isPontoon(s), can = legal(s);
     return { hit: `${P ? 'Twisted' : 'Hit'} on ${t}`, stand: `${P ? 'Stuck' : 'Stood'} on ${t}`, buy: `Bought a Card on ${t}`, double: `Doubled${can.freeDouble ? ' for Free' : ''} on ${t}`,
-      split: `Split the Pair${can.freeSplit ? ' for Free' : ''}`, surrender: `Surrendered on ${t}` }[move.type];
+      split: `Split the Pair${can.freeSplit ? ' for Free' : ''}`, surrender: `Surrendered on ${t}`, rescue: `Rescued the Double on ${t}` }[move.type];
   }
   const handName = (s) => `Hand ${s.handNo}`;
 
@@ -616,7 +723,7 @@
     const show = (hand) => {
       const t = total(hand.cards);
       const o = { cards: hand.cards.slice(), bet: hand.bet, total: t.total, soft: t.soft && t.total <= 21 };
-      for (const k of ['done', 'bust', 'natural', 'doubled', 'split', 'surrendered', 'even', 'result', 'won', 'free', 'bought', 'charlie']) if (hand[k] != null) o[k] = hand[k];
+      for (const k of ['done', 'bust', 'natural', 'doubled', 'split', 'surrendered', 'even', 'result', 'won', 'free', 'bought', 'charlie', 'rescued', 'bonus']) if (hand[k] != null) o[k] = hand[k];
       return o;
     };
     const both = s.opts.holeCard === 'both';
@@ -641,6 +748,6 @@
 
   return {
     id: 'blackjack', name: 'Blackjack', defaults, PRESETS, normalise, seats, create, act, advance, next, pending, view, bot, idleMove, say, handName,
-    total, points, advise, net, legal, pairBet, threeBet, MIN, MAX, BETS, SIDE_BETS,
+    total, points, advise, net, legal, pairBet, threeBet, bonusOf, MIN, MAX, BETS, SIDE_BETS,
   };
 });
