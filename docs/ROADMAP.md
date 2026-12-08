@@ -26,8 +26,9 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 - [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
       tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
-- [ ] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
-      and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page.
+- [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
+      and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
+      7 December 2026, tested, not yet live (entry below).
 - [ ] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board.
 - [ ] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away.
 
@@ -39,15 +40,17 @@ The top ten for what they give against the work:
        standard. Built 7 December 2026 (entry below).
 2. [x] **Hearts: the Q♠ breaks hearts; a tie for lowest plays another hand** (S each). Built
        7 December 2026.
-3. [ ] **Blackjack: Doubling After a Split (Allowed / Not Allowed); splitting up to four hands;
-       Split Aces rules** (S to M). Closes a gap the README lists.
+3. [x] **Blackjack: Doubling After a Split (Allowed / Not Allowed); splitting up to four hands;
+       Split Aces rules** (S to M). Closes a gap the README lists. Built 7 December 2026 (entry
+       below).
 4. [x] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
        picture card** (S to M, one shared change: the power cards as data). Built 7 December 2026,
        with the Shed items below (entry under Before launch).
 5. [x] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages. Built 7 December 2026.
 6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
 7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
-8. [ ] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above.
+8. [x] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above. Both built
+       7 December 2026 (entry below).
 9. [x] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
        `/spot-hearts` page. Built 7 December 2026.
 10. [x] **Poker: straddle and bomb pots** (S to M). Built 7 December 2026.
@@ -61,8 +64,9 @@ The rest, by game:
   2026. (Six players already came with two decks; Jokers do not stretch one deck to six.)
 - [x] **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M). Built 7 December
   2026, with the straddle and bomb pots.
-- **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
-  split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
+- **Blackjack:** built 7 December 2026 (entry below): side bets, Perfect Pairs and 21+3; early
+  surrender; eight decks; tens split only as the same rank; Free Bet Blackjack. Still to do:
+  Spanish 21 (L), left out for the reasons given in that entry.
 - **Solitaire:** any card in an empty column (S to M).
 - **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
@@ -84,8 +88,8 @@ The rest, by game:
 - [ ] Run a few pages through Google's Rich Results Test (the fourth pass is live).
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
-- [ ] Pages for new rule sets as they are built: `/pontoon`, `/omaha-hi-lo`, `/rummoli`, Contract
-      Rummy's names. (`/spot-hearts` is built, 7 December 2026, with its preview picture.)
+- [ ] Pages for new rule sets as they are built: `/omaha-hi-lo`, `/rummoli`, Contract Rummy's
+      names. (`/spot-hearts` and `/pontoon` built 7 December 2026, with their preview pictures.)
 
 ## Before launch
 
@@ -432,6 +436,39 @@ The rest, by game:
       them (options without them) plays move for move as before. Not checked: a whole five-player
       hand to its end in the browser, and the end-of-hand lines for the sun, a tie and the target
       exactly, which were only checked through the engine.
+- [x] **Blackjack's house rules, Free Bet Blackjack and Pontoon, 7 December 2026** (from the
+      house-rules review; tested, not yet live). Blackjack now has Rules: Casino Blackjack (the game
+      exactly as it was, and what every game and every set of rules saved before plays), Pontoon,
+      Free Bet Blackjack or Custom, and new settings: Doubling After a Split; Splitting Once or Up
+      to Four Hands; Split Aces One Card Each, One Card Each and May Split Again, or Played as Normal
+      Hands; Splitting Tens, any two or the same rank only; Five-Card Charlie, off, at evens or at
+      2 to 1; Surrender Off, Late or Early (a step before the dealer looks, as insurance is); Side
+      Bets, Perfect Pairs (25, 12 and 6 to 1) or 21+3 (100, 40, 30, 10 and 5 to 1), a second bet
+      of 10 to 50 chosen above the bets; eight decks; Blackjack Pays 2 to 1; Ties With the Dealer;
+      Standing only on 15 or more; Free Bets (free doubles on a hard 9 to 11, free splits but for
+      tens, the dealer's 22 a push); the dealer's two cards both face down; and Buying Cards instead
+      of doubling. Split hands are called First to Fourth, and four of them fit a phone's width.
+      Pontoon is those settings together, with British words at its table (the Banker; Twist,
+      Stick, Buy; a pontoon and a five card trick) and its own page at `/pontoon` with How to Play,
+      tips, questions, structured data and a preview picture; a Pontoon table's drawer tells
+      Pontoon's rules. Kept from Pagat: the banker wins ties, both banker's cards face down and
+      checked for pontoon, sticking on 15 or more, buying until the first twist (no bought fifth
+      card that cannot bust, one of Pagat's variations), splitting only cards of the same rank up to
+      four hands, and a pontoon or a five card trick paid 2 to 1. Simplified: the computer is always
+      the banker (no bank passing on a pontoon); a banker's pontoon takes one stake, not two
+      (another of Pagat's variations); the banker draws to 17 like a dealer and has no five card
+      trick of its own; a buy is always the first bet again, rather than any amount up to twice it;
+      bets go down before the first card is seen; a 21 in two cards after a split is an ordinary 21.
+      Spanish 21 was left out: its 48-card shoe needs a basic strategy of its own for the computer
+      players, and its rules (a player's 21 always winning, doubling on any number of cards and
+      the double-down rescue, five-, six- and seven-card 21 bonuses, the 6-7-8 and 7-7-7 bonuses)
+      are a game's worth of new steps, not settings over this one. The computer players play each
+      rule: free splits and doubles always, early surrender by the chart, towards a five-card
+      charlie on four cards, and against hidden cards a strategy found by playing Pontoon a few
+      hundred thousand hands each way; they never take side bets or insurance. Over long runs they
+      get back about 99.7% at Casino Blackjack, 98.8% at Free Bet Blackjack and 97.9% at Pontoon.
+      `test/sim.js` checks every rule, and that a game with the old options plays card for card as
+      before; checked in a browser at 375 wide and on a desktop.
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked

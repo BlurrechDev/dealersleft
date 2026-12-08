@@ -169,13 +169,13 @@
     },
     {
       id: 'blackjack', path: 'blackjack', name: 'Blackjack', aka: ['Twenty-One'], players: [1, 5],
-      settings: 'One to five players, the number of hands and decks, the starting chips, whether the dealer hits a soft 17, blackjack paying 3 to 2 or 6 to 5, when you may double, surrender, insurance, and whether the dealer’s second card is checked for blackjack.',
+      settings: 'The rules, Casino Blackjack, Pontoon or Free Bet Blackjack, or each rule on its own: one to five players, the number of hands and decks, the starting chips, whether the dealer hits a soft 17, what a blackjack pays, when you may double, doubling after a split, splitting up to four hands, split Aces, splitting tens, a five-card charlie, early or late surrender, insurance, side bets (Perfect Pairs or 21+3), ties, and the dealer’s second card.',
       blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.',
       cards: ['AS', 'JC'], // an Ace and a black Jack
       about: 'Play Blackjack free online: hit, stand, double or split to beat the dealer to 21. Alone or at a table with friends, no money and no account.',
       how: [
         'Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over. Picture cards count 10, an Ace 1 or 11, whichever suits the hand.',
-        'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card. A pair can be Split, once, into two hands with a bet on each; split Aces get one card each.',
+        'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card. A pair can be Split, once, into two hands with a bet on each; split Aces get one card each. A host can allow splitting again, up to four hands.',
         'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17. A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
         "An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays; at a table where the dealer's second card comes after everyone has played, a dealer blackjack takes doubled and split bets too.",
         'With insurance on, when the dealer shows an Ace anyone may stake half their bet that the dealer has blackjack. It pays 2 to 1 if so, and is lost if not. A player holding a blackjack may take even money instead: their bet paid 1 to 1 at once.',
@@ -187,6 +187,8 @@
         ['Can You Split Tens in Blackjack?', 'Yes. Any two first cards of the same value can be split, once, a King and a 10 included. It is seldom wise, though: 20 is a hand worth keeping.'],
         ['Is 21 After a Split a Blackjack?', 'No. A blackjack is an Ace and a 10 or picture card as the first two cards of a hand that has not been split. After a split, the same two cards count as an ordinary 21.'],
         ['Is Blackjack Here Played for Money?', 'No. The chips are worth nothing and there is nothing to buy. A player who runs out is staked again, and the new stake counts against them at the end.'],
+        ['What Is Free Bet Blackjack?', 'A casino game where doubling on a hard 9, 10 or 11 and splitting any pair but tens are free: the house puts up the extra bet, a win pays it as if it were yours, and a loss costs only your own. In return a dealer’s 22 is a push for every hand still in. Choose Free Bet Blackjack under Rules.'],
+        ['What Do Perfect Pairs and 21+3 Pay?', 'Perfect Pairs pays 25 to 1 for two of the same card, 12 to 1 for a pair in one colour and 6 to 1 for a pair in red and black. 21+3 takes your two cards and the dealer’s card on show as a poker hand: 100 to 1 for suited three of a kind, 40 a straight flush, 30 three of a kind, 10 a straight and 5 a flush.'],
       ],
       tips: [
         'Stand on a hard 17 or more. With 12 to 16, stand when the dealer shows a 2 to 6 and hit when they show a 7 or higher, but hit 12 against a 2 or 3.',
@@ -528,6 +530,36 @@
         ['Can Every Daily Solitaire Be Won?', 'Yes. Each day’s deal is picked from deals that can be won, so there is always a way to get all 52 cards home.'],
         ['When Does the Daily Solitaire Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
         ['Can I Play an Earlier Day’s Solitaire?', 'Yes, from the list of previous days on the Solitaire page. You are timed as usual, but your time does not go on that day’s board.'],
+      ],
+    },
+    {
+      id: 'blackjack', path: 'pontoon', name: 'Pontoon', players: [1, 5],
+      options: { style: 'pontoon', decks: 1 },
+      pick: 'Start a new game of Blackjack and choose Pontoon under Rules; a new Pontoon game is dealt from one deck, as at home.',
+      blurb: 'British Twenty-One: Twist, Stick or Buy',
+      cards: ['2C', '3H', '4S', '5D', '6C'], // a five card trick
+      about: 'Play Pontoon free online, the British game of twenty-one: twist, stick or buy against a banker who wins ties. Alone or with friends, no sign-up.',
+      how: [
+        'Pontoon is the British form of twenty-one. Everyone plays their own hand against the banker, here always the computer. Get nearer to 21 than the banker without going over: picture cards count 10, an Ace 1 or 11.',
+        'Place a bet, and two cards are dealt to each player and to the banker, whose cards both stay face down until everyone has played. An Ace with a 10 or a picture card is a pontoon, the best hand there is. If the banker has one, it is shown at once and takes every bet.',
+        'On your turn, Twist takes a card. Buy takes a card and adds your first bet to the stake again, and can be done until you first twist; a fifth card that cannot take you over 21 can only be twisted. Stick keeps what you have, but only on 15 or more. Over 21 is bust, and the bet is lost at once.',
+        'Two cards of the same rank can be split into two hands, with a bet on each, and split again up to four hands. A King and a Queen are not a pair.',
+        'Five cards without going over 21 make a five card trick, which beats everything but a pontoon. A pontoon or a five card trick is paid 2 to 1, any other winning hand at evens.',
+        'When everyone has played, the banker turns both cards over and draws to 17. The banker wins ties: to win, a hand must beat the banker’s total. After the last hand, whoever is furthest ahead of what they were staked wins.',
+      ],
+      faq: [
+        ['What Is the Difference Between Pontoon and Blackjack?', 'In Pontoon both the banker’s cards are face down, the banker wins ties, you may stick only on 15 or more, and you buy cards rather than double. A pontoon and a five card trick pay 2 to 1. In Blackjack one of the dealer’s cards is on show, a tie gets your bet back, and a blackjack pays 3 to 2.'],
+        ['What Do Twist, Stick and Buy Mean?', 'Twist is to take another card, as hit is in Blackjack, and stick is to stand. To buy is to take a card and raise your stake for it, by your first bet each time here.'],
+        ['What Beats a Five Card Trick?', 'Only a pontoon. A five card trick beats a 21 made with three or four cards, and wins whatever the banker makes unless the banker has a pontoon.'],
+        ['Can You Stick on 14 in Pontoon?', 'No. Below 15 you must twist or buy until your hand reaches 15 or more, or goes bust.'],
+        ['Does the Bank Change Hands?', 'At home the bank often passes to a player who makes a pontoon. Here the computer is always the banker, so everyone plays against the same house all game.'],
+      ],
+      tips: [
+        'Stick on 15 or more, and twist a soft hand (one with an Ace counted as 11) until it makes 19 or more.',
+        'Buy on 9, 10 or 11, and on an Ace with a 5 or less. Many cards make a good hand of it, and unlike a double in Blackjack you can still take more cards after.',
+        'Split Aces, 9s and 8s. Keep 10s, 5s and 4s together.',
+        'With four cards, twist on 17 or less: a five card trick pays 2 to 1, which is worth the risk of going bust.',
+        'The banker wins ties, so a hand that only matches the banker loses. A 17 or 18 is less safe than it looks.',
       ],
     },
     {

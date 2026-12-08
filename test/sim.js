@@ -3322,20 +3322,230 @@ function run(game, s, check) {
   assert.strictEqual(B.advise(['AS', 'AD'], 'TH', all, true), 'split', 'except Aces against a ten');
   assert.strictEqual(B.advise(['8S', '8D'], '9H', all, true), 'split');
 
-  let games = 0, hands = 0, staked = 0, won = 0, insured = 0, evens = 0;
-  // The computer never insures; here it insures at random, to play the rule through.
+  // Rules saved before there were rule sets, or a game saved part-way with none of the new options:
+  // everything plays as it did. The same seeded games, once with today's defaults and once with the
+  // options as they were saved then, must come out card for card the same.
+  assert.deepStrictEqual(B.normalise({}), B.defaults);
+  assert.deepStrictEqual(B.normalise({ surrender: true, decks: 2 }), Object.assign({}, B.defaults, { surrender: true, decks: 2 }), 'old options keep the casino rules for everything they do not mention');
+  for (const old of [{}, { surrender: true, insurance: true }, { holeCard: 'none', double: '9-11', soft17: 'hit' }]) {
+    const play = (strip) => {
+      Math.random = C.seeded(31);
+      const st = B.create(Object.assign({ players: 3, hands: 10 }, old), names(3), C.seeded(32));
+      if (strip) st.opts = Object.fromEntries(['players', 'hands', 'decks', 'soft17', 'pays', 'double', 'surrender', 'insurance', 'holeCard', 'chips'].map((k) => [k, st.opts[k]]));
+      run(B, st);
+      return JSON.stringify([st.log, st.chips]);
+    };
+    const random = Math.random;
+    assert.strictEqual(play(true), play(false), `a game saved with the old options plays as before: ${JSON.stringify(old)}`);
+    Math.random = random;
+  }
+
+  // Eight decks.
+  assert.strictEqual(B.create({ players: 1, decks: 8 }, ['Ann'], C.seeded(4)).shoe.length, 8 * 52);
+
+  // Doubling after a split, allowed or not.
+  s = hand({}, 100, '8S', '6H', '8D', 'TC', '3S');
+  B.act(s, 0, { type: 'split' });
+  assert(B.view(s, 0).can.double, 'a split 8 and a 3 may double');
+  s = hand({ das: false }, 100, '8S', '6H', '8D', 'TC', '3S');
+  B.act(s, 0, { type: 'split' });
+  assert(!B.view(s, 0).can.double, 'not where doubling after a split is not allowed');
+  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/);
+
+  // Splitting up to four hands: each new hand is played straight after the one it came from, and
+  // the hands are named in order.
+  s = hand({ splitTo: 4 }, 100, '8S', '6H', '8D', 'TC', '8C', '8H', '2S', 'TS', '3D', 'TD', '9C');
+  B.act(s, 0, { type: 'split' });
+  assert.deepStrictEqual(s.table[0][0].cards, ['8S', '8C']);
+  assert(B.view(s, 0).can.split, 'a pair again: split again');
+  B.act(s, 0, { type: 'split' });
+  assert.deepStrictEqual(s.table[0].map((x) => x.cards.join()), ['8S,8H', '8C', '8D']);
+  B.act(s, 0, { type: 'split' });
+  assert.strictEqual(s.table[0].length, 4);
+  assert.deepStrictEqual(s.table[0][0].cards, ['8S', '2S']);
+  assert(!B.view(s, 0).can.split, 'four hands at most');
+  B.act(s, 0, { type: 'stand' });
+  assert.strictEqual(s.hi, 1);
+  B.act(s, 0, { type: 'stand' });
+  B.act(s, 0, { type: 'hit' });
+  assert(s.log.some((l) => / on the Third Hand: /.test(l)), 'the third hand is called the third');
+  assert.strictEqual(s.chips[0], 600, 'four bets down');
+  s = hand({}, 100, '8S', '6H', '8D', 'TC', '8C');
+  B.act(s, 0, { type: 'split' });
+  assert(!B.view(s, 0).can.split, 'split once, by default');
+
+  // Split Aces: one card each, one card each but split again, or played as normal hands.
+  s = hand({ splitTo: 4, splitAces: 'resplit' }, 100, 'AS', '6H', 'AD', 'TC', 'AC', '9S', '8D', '7C');
+  B.act(s, 0, { type: 'split' });
+  assert.deepStrictEqual([s.phase, s.hi, B.view(s, 0).can.split, B.view(s, 0).can.hit], ['play', 0, true, false], 'another Ace: split again, or keep it, but no more cards');
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /no more cards/);
+  B.act(s, 0, { type: 'split' });
+  finish(s);
+  assert.deepStrictEqual(s.table[0].map((x) => x.cards.join()), ['AS,9S', 'AC,8D', 'AD,7C'], 'three hands of an Ace and one card');
+  s = hand({ splitTo: 4 }, 100, 'AS', '6H', 'AD', 'TC', 'AC', '9S');
+  B.act(s, 0, { type: 'split' });
+  assert.strictEqual(s.table[0][0].done, true, 'one card each: another Ace is not split again');
+  s = hand({ splitAces: 'normal' }, 100, 'AS', '6H', 'AD', 'TC', '5C');
+  B.act(s, 0, { type: 'split' });
+  assert.deepStrictEqual([s.hi, B.view(s, 0).can.hit, B.view(s, 0).can.double], [0, true, true], 'played as normal hands: hit or double a split Ace');
+
+  // Splitting tens: any two, or the same rank only.
+  assert(B.view(hand({}, 100, 'KS', '6H', 'QD', 'TC'), 0).can.split);
+  assert(!B.view(hand({ splitTens: 'same' }, 100, 'KS', '6H', 'QD', 'TC'), 0).can.split, 'a King and a Queen are not a pair');
+  assert(B.view(hand({ splitTens: 'same' }, 100, 'KS', '6H', 'KD', 'TC'), 0).can.split, 'two Kings are');
+
+  // Five-card charlie: five cards without going over win at once, and the dealer does not draw against them.
+  s = hand({ charlie: true }, 100, '2S', 'TH', '3D', '7C', '2C', '4H', '5D', '4C');
+  go(s, 'hit', 'hit');
+  assert.strictEqual(s.phase, 'play');
+  go(s, 'hit');
+  assert.deepStrictEqual([s.table[0][0].charlie, s.table[0][0].result, s.chips[0]], [true, 'charlie', 1100], 'paid at evens; the dealer does not draw');
+  assert.strictEqual(s.dealer.cards.length, 2);
+  s = go(hand({ charlie: '2:1' }, 100, '2S', 'TH', '3D', '7C', '2C', '4H', '5D'), 'hit', 'hit', 'hit');
+  assert.strictEqual(s.chips[0], 1200, 'or 2 to 1');
+  s = go(hand({}, 100, '2S', 'TH', '3D', '7C', '2C', '4H', '5D', '2H'), 'hit', 'hit', 'hit', 'stand');
+  assert.deepStrictEqual([s.table[0][0].charlie, s.chips[0]], [undefined, 900], 'off: five cards is just 16');
+  s = go(hand({ charlie: true, holeCard: 'none' }, 100, '2S', 'AH', '3D', '2C', '4H', '5D', 'KC'), 'hit', 'hit', 'hit');
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['lose', 900], 'a dealer blackjack still beats it');
+
+  // Side bets: Perfect Pairs and 21+3, placed with the bet and settled at the deal.
+  assert.deepStrictEqual(['8S 8S', '8H 8D', '8H 8C', '8H 9H'].map((x) => B.pairBet(x.split(' ')).pays), [25, 12, 6, 0]);
+  assert.deepStrictEqual(['7H 7H 7H', '7H 8H 9H', '7H 7D 7C', '2C 3H AD', 'QC KH AD', 'KC AH 2D', '2H 9H KH', '2H 9D KH'].map((x) => B.threeBet(x.split(' ')).pays), [100, 40, 30, 10, 10, 0, 5, 0]);
+  assert.throws(() => B.act(B.create({ players: 1 }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 10 }), /no side bets/);
+  assert.throws(() => B.act(B.create({ players: 1, side: 'pairs' }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 15 }), /Side bets/);
+  s = B.create({ players: 1, side: 'pairs' }, ['Ann'], C.seeded(5));
+  s.shoe = s.shoe.filter((c) => !['8S', '9H', 'TC'].includes(c)).concat(['8S', '9H', '8S', 'TC'].reverse());
+  B.act(s, 0, { type: 'bet', amount: 100, side: 10 });
+  assert.deepStrictEqual([s.chips[0], s.sides[0].what, s.sides[0].won], [1150, 'Perfect Pair', 250], 'a perfect pair pays 25 to 1 at once');
+  go(s, 'stand');
+  assert.deepStrictEqual([s.round[0], s.chips[0]], [150, 1150], 'the side bet counts in the hand’s result');
+  s = B.create({ players: 1, side: '21+3' }, ['Ann'], C.seeded(5));
+  s.shoe = s.shoe.filter((c) => !['7H', '9H', '8H', 'TC'].includes(c)).concat(['7H', '9H', '8H', 'TC'].reverse());
+  B.act(s, 0, { type: 'bet', amount: 100, side: 20 });
+  assert.deepStrictEqual([s.sides[0].what, s.sides[0].won], ['Straight Flush', 800], 'the two cards and the dealer’s card');
+  s = B.create({ players: 1, side: '21+3', holeCard: 'both' }, ['Ann'], C.seeded(5));
+  s.shoe = s.shoe.filter((c) => !['7H', '9H', '8H', 'TC'].includes(c)).concat(['7H', '9H', '8H', 'TC'].reverse());
+  B.act(s, 0, { type: 'bet', amount: 100, side: 20 });
+  assert.strictEqual(s.sides[0].won, undefined, 'with both the dealer’s cards face down, it waits for them');
+  go(s, 'stand');
+  assert.strictEqual(s.sides[0].won, 800);
+
+  // Early surrender: before the dealer looks, so half comes back even against a blackjack.
+  s = hand({ surrender: 'early' }, 100, 'TS', 'AH', '6D', 'KC');
+  assert.deepStrictEqual([s.phase, B.pending(s)], ['early', [0]]);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /surrender/);
+  B.act(s, 0, { type: 'early', give: true });
+  finish(s);
+  assert.deepStrictEqual([s.chips[0], s.table[0][0].result], [950, 'surrender']);
+  s = hand({ surrender: 'early' }, 100, 'TS', 'AH', '6D', 'KC');
+  B.act(s, 0, { type: 'early', give: false });
+  assert.strictEqual(finish(s).chips[0], 900, 'turned down, the blackjack takes the bet');
+  assert.strictEqual(hand({ surrender: 'early' }, 100, 'TS', '6H', '6D', 'KC').phase, 'play', 'nothing to ask against a 6');
+  assert.strictEqual(hand({ surrender: true }, 100, 'TS', 'AH', '6D', 'KC').phase, 'dealer', 'late surrender comes too late against a blackjack');
+  s = hand({ surrender: 'early', insurance: true }, 100, 'TS', 'AH', '6D', '7C');
+  B.act(s, 0, { type: 'early', give: false });
+  assert.strictEqual(s.phase, 'insure', 'then insurance');
+  B.act(s, 0, { type: 'insure', take: false });
+  assert(B.view(s, 0).can.surrender, 'and still late surrender once the dealer has looked');
+  assert.strictEqual(B.bot(hand({ surrender: 'early' }, 100, 'TS', 'AH', '6D', 'KC'), 0).give, true, 'the computer gives up 16 against an Ace');
+  assert.strictEqual(B.bot(hand({ surrender: 'early' }, 100, 'TS', 'AH', '9D', 'KC'), 0).give, false, 'but plays 19');
+
+  // Free Bet Blackjack: free doubles on a hard 9 to 11, free splits but for tens, and a dealer's 22 pushes.
+  s = hand({ style: 'freebet' }, 100, '6S', '9H', '4D', '8C', '9D');
+  assert(B.view(s, 0).can.freeDouble);
+  go(s, 'double');
+  assert.deepStrictEqual([s.table[0][0].bet, s.table[0][0].free, s.chips[0]], [100, 100, 1200], 'the free double wins as if paid for');
+  s = go(hand({ style: 'freebet' }, 100, '6S', '9H', '4D', 'TC', '2D'), 'double');
+  assert.strictEqual(s.chips[0], 900, 'and a lost free double costs only the bet');
+  s = hand({ style: 'freebet' }, 100, '8S', '6H', '8D', 'TC', 'TS', 'TD', '6C');
+  assert(B.view(s, 0).can.freeSplit);
+  B.act(s, 0, { type: 'split' });
+  assert.deepStrictEqual([s.chips[0], s.table[0][1].bet, s.table[0][1].free], [900, 0, 100], 'a free split costs nothing');
+  go(s, 'stand', 'stand');
+  assert.deepStrictEqual([B.total(s.dealer.cards).total, s.table[0].map((x) => x.result), s.chips[0]], [22, ['push', 'push'], 1000], 'the dealer’s 22 pushes');
+  s = hand({ style: 'freebet' }, 100, 'KS', '6H', 'QD', 'TC');
+  assert(B.view(s, 0).can.split && !B.view(s, 0).can.freeSplit, 'tens are split at the player’s own cost');
+  assert(!B.view(hand({ style: 'freebet' }, 100, 'AS', '6H', '8D', 'TC'), 0).can.freeDouble, 'a soft 19 is no free double');
+  assert.strictEqual(B.advise(['8S', '8D'], 'TH', B.legal(hand({ style: 'freebet' }, 100, '8S', 'TH', '8D', '7C'))), 'split', 'the computer takes free splits');
+  assert.strictEqual(B.advise(['5S', '5D'], 'TH', B.legal(hand({ style: 'freebet' }, 100, '5S', 'TH', '5D', '7C'))), 'double', 'and doubles fives');
+
+  // Pontoon: the banker's cards both face down, sticking on 15 or more, buying, a pontoon and a
+  // five card trick paid 2 to 1, and the banker winning ties.
+  const pon = (bet, ...cards) => hand({ style: 'pontoon' }, bet, ...cards);
+  assert.deepStrictEqual([B.normalise({ style: 'pontoon' }).ties, B.normalise({ style: 'pontoon' }).holeCard, B.normalise({ style: 'pontoon' }).double], ['dealer', 'both', 'buy']);
+  s = pon(100, 'TS', '7H', '3D', '9C', '5C', '4C');
+  assert.deepStrictEqual(B.view(s, 0).dealer.cards, [null, null], 'neither of the banker’s cards is seen');
+  assert.strictEqual(B.view(s, 0).dealer.total, 0);
+  assert.throws(() => B.act(s, 0, { type: 'stand' }), /only stick on 15/, 'no sticking on 13');
+  assert.deepStrictEqual(B.idleMove(s), { type: 'hit' });
+  B.act(s, 0, { type: 'hit' });
+  assert(s.log.includes('Ann Twisted and Drew 5♣: 18'), s.log.slice(-1));
+  assert(!B.view(s, 0).can.buy, 'no buying after a twist');
+  go(s, 'stand');
+  assert(s.log.includes('Ann Stuck on 18') && s.log.includes('The Banker Turned Over 7♥ and 9♣: 16'), s.log.slice(-6).join(' / '));
+  assert.deepStrictEqual([B.total(s.dealer.cards).total, s.chips[0]], [20, 900], 'the banker drew to 20');
+  s = go(pon(100, 'TS', '8H', '8D', 'KC'), 'stand');
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['lose', 900], 'the banker wins a tie');
+  s = finish(pon(100, 'AS', '7H', 'KD', '9C'));
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['blackjack', 1200], 'a pontoon pays 2 to 1');
+  assert(s.log.includes('Ann Has Pontoon'));
+  s = pon(100, 'TS', 'AH', '9D', 'KC');
+  assert.strictEqual(s.phase, 'dealer', 'a banker’s pontoon ends the hand at once');
+  finish(s);
+  assert.deepStrictEqual([s.chips[0], s.log.includes('The Banker Has Pontoon')], [900, true], 'and takes the stake');
+  assert.strictEqual(finish(pon(100, 'AS', 'AH', 'KD', 'KC')).chips[0], 900, 'even from a pontoon');
+  s = pon(100, '2S', 'TH', '3D', '8C', '4C', '2H', '5D');
+  assert.strictEqual(B.view(s, 0).can.buy, 100, 'a card bought for the first bet again');
+  B.act(s, 0, { type: 'buy' });
+  assert.deepStrictEqual([s.table[0][0].bet, s.chips[0]], [200, 800]);
+  B.act(s, 0, { type: 'buy' });
+  assert(!B.view(s, 0).can.buy, 'four cards on 11: the fifth cannot bust, so it is twisted, not bought');
+  B.act(s, 0, { type: 'hit' });
+  finish(s);
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['charlie', 1600], 'a five card trick pays 2 to 1 on everything staked');
+  assert(s.log.includes('Ann Has a Five Card Trick'));
+  assert(!B.view(pon(100, 'KS', '7H', 'QD', '9C'), 0).can.split, 'only cards of the same rank split');
+  s = pon(100, '8S', '7H', '8D', '9C', '8C');
+  B.act(s, 0, { type: 'split' });
+  assert(B.view(s, 0).can.split, 'and split again, up to four hands');
+  assert.strictEqual(B.bot(pon(100, '6S', '7H', '4D', '9C'), 0).type, 'buy', 'the computer buys on 10');
+  assert.strictEqual(B.bot(pon(100, 'TS', '7H', '4D', '9C'), 0).type, 'hit', 'and never sticks below 15');
+  assert.strictEqual(B.bot(pon(100, 'TS', '7H', '6D', '9C'), 0).type, 'stand', 'but stands on 16');
+  assert.strictEqual(B.say(pon(100, 'TS', '7H', '6D', '9C'), 0, { type: 'stand' }), 'Stuck on 16');
+
+  let games = 0, hands = 0, insured = 0, evens = 0, sided = 0, charlies = 0, frees = 0, bought = 0;
+  // What the computer players staked and got back, by rule set (custom mixes kept apart).
+  const back = { casino: [0, 0], pontoon: [0, 0], freebet: [0, 0], mix: [0, 0] };
+  // The computer never insures or makes a side bet; here it does both at random, to play the rules through.
   const coin = C.seeded(77);
-  const BI = Object.assign({}, B, { bot: (st, i) => (st.phase === 'insure' ? { type: 'insure', take: coin() < 0.5 } : B.bot(st, i)) });
+  const BI = Object.assign({}, B, { bot: (st, i) => (st.phase === 'insure' ? { type: 'insure', take: coin() < 0.5 }
+    : st.phase === 'bet' && st.opts.side !== 'off' && coin() < 0.4 ? Object.assign(B.bot(st, i), { side: 10 }) : B.bot(st, i)) });
   for (let players = 1; players <= 5; players++) {
     for (const o of [{}, { decks: 1, hands: 20 }, { soft17: 'hit', pays: '6:5', double: '9-11', surrender: true, hands: 40, chips: 500 },
-      { insurance: true, hands: 40 }, { insurance: true, holeCard: 'none', surrender: true, hands: 40 }]) {
-      for (let k = 0; k < Math.max(2, GAMES / 10); k++) {
+      { insurance: true, hands: 40 }, { insurance: true, holeCard: 'none', surrender: true, hands: 40 },
+      { style: 'pontoon', hands: 40 }, { style: 'freebet', hands: 40 },
+      { style: 'custom', charlie: true, splitTo: 4, splitAces: 'resplit', das: false, surrender: 'early', insurance: true, side: 'pairs', decks: 8, hands: 20 },
+      { style: 'custom', splitTo: 4, splitAces: 'normal', splitTens: 'same', side: '21+3', holeCard: 'both', double: 'buy', ties: 'dealer', hands: 20 }]) {
+      const kind = back[o.style] ? o.style : o.style ? 'mix' : 'casino', many = o.style === 'pontoon' || o.style === 'freebet';
+      for (let k = 0; k < Math.max(2, GAMES / (many ? 5 : 10)); k++) {
         s = B.create(Object.assign({ players }, o), names(players), C.seeded(players * 1000 + k));
-        run(o.insurance ? BI : B, s, (st) => {
+        run(o.insurance || o.side ? BI : B, s, (st) => {
           assert(st.chips.every((c) => c >= 0 && Number.isInteger(c)), `chips stay whole and never go below nought: ${st.chips}`);
           if (st.phase === 'handOver' || st.phase === 'gameOver') {
             hands++;
-            for (const seat of st.table) for (const x of seat) { staked += x.bet; won += x.won; assert(x.result, 'every hand is settled'); if (x.even) evens++; }
+            for (const seat of st.table) {
+              for (const x of seat) {
+                back[kind][0] += x.bet; back[kind][1] += x.won; assert(x.result, 'every hand is settled');
+                if (x.even) evens++;
+                if (x.charlie) charlies++;
+                if (x.free) frees++;
+                if (x.bought) bought++;
+                assert(x.cards.length <= 5 || !st.opts.charlie, 'five cards end a hand where they count as a charlie');
+                assert(!x.bought || st.opts.double === 'buy');
+              }
+              assert(seat.length <= st.opts.splitTo, 'no more hands than splitting allows');
+            }
+            for (const sb of st.sides) if (sb) { sided++; assert(Number.isInteger(sb.won), 'side bets are settled by the end'); }
             insured += st.insured.filter((x) => x).length;
             assert.strictEqual(st.dealer.cards.length >= 2, true, 'the dealer always has two cards by the end');
             const d = B.total(st.dealer.cards).total;
@@ -3353,8 +3563,11 @@ function run(game, s, check) {
     }
   }
   assert(insured > 20 && evens > 0, `insurance was played through: ${insured} insured, ${evens} even money`);
+  assert(sided > 50 && charlies > 10 && frees > 50 && bought > 50, `the new rules were played through: ${sided} side bets, ${charlies} charlies, ${frees} free bets, ${bought} hands bought`);
+  const pct = ([staked, won]) => `${(100 + (100 * won) / staked).toFixed(1)}%`;
   console.log(`blackjack ok  naturals, the dealer's hidden card, doubling, splitting, surrender, soft 17, bets and buying in again, insurance, even money, no hole card`);
-  console.log(`blackjack ok  ${games} games, ${hands} hands; the computer players got back ${(100 + (100 * won) / staked).toFixed(1)}% of what they staked`);
+  console.log(`blackjack ok  rules saved before rule sets, eight decks, doubling after a split, four hands, split Aces, tens, five-card charlie, side bets, early surrender, Free Bet, Pontoon`);
+  console.log(`blackjack ok  ${games} games, ${hands} hands; the computer players got back ${pct(back.casino)} of what they staked (${pct(back.pontoon)} at Pontoon, ${pct(back.freebet)} at Free Bet Blackjack)`);
 }
 
 // ---------- solitaire ----------
