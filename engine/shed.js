@@ -166,7 +166,7 @@
   function fourOnTop(s) {
     const p = s.pile;
     if (p.length < 4) return false;
-    if (p.slice(-4).every((c) => c[0] === p[p.length - 1][0])) return true;
+    if (p[p.length - 1][0] !== 'X' && p.slice(-4).every((c) => c[0] === p[p.length - 1][0])) return true; // (four Jokers do what Jokers do)
     if (!copies(s) || !s.opts.threeBurn) return false;
     let rank = null, count = 0;
     for (let i = p.length - 1; i >= 0; i--) {
@@ -419,6 +419,7 @@
     if (s.phase === 'play' && s.jump && seat !== s.turn) { // jumping in on the card just played, or letting it go
       const jp = s.jump;
       if (!jumpers(s).includes(seat)) throw new Error('It is not your turn');
+      if (a.jump != null && a.jump !== jp.id) throw new Error('Too Late to Jump In');
       if (a.type === 'pass') {
         jp.waived.push(seat);
         if (!jumpers(s).length) s.jump = null;
@@ -432,8 +433,10 @@
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src, 'jump');
     }
+    if (a.jump != null) throw new Error('Too Late to Jump In'); // a jump that arrived after its chance: never a turn's play
     if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
-    s.jump = null; // the player whose turn it is plays: too late to jump in
+    // The player whose turn it is plays: too late to jump in. (Cleared only once the move is good:
+    // a refused one leaves the chance open.)
     const src = source(s, seat), can = playable(s, seat);
     if (a.type === 'play') {
       if (src === 'down') throw new Error('Turn over one of your face-down cards');
@@ -441,6 +444,7 @@
       if (!canPlay(s, cards[0])) {
         throw new Error(cards[0][0] === 'T' ? 'A 10 cannot go on a picture card' : goLower(s) ? `That needs ${lowest(s) === 7 ? 'a 7 or lower' : 'lower than a 7'}` : 'That card is too low');
       }
+      s.jump = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src);
     }
@@ -450,7 +454,9 @@
       if (can.length && s.opts.mustPlay) throw new Error('You have a card you can play');
       // Stuck on the face-up cards, the ones tried come up with the pile. Picking up by choice takes the pile alone.
       let extra = [];
-      if (src === 'up' && s.opts.takeUp && !can.length) { extra = chosen(a.cards, s.up[seat]); take(s, seat, 'up', extra, a.at); }
+      if (src === 'up' && s.opts.takeUp && !can.length) extra = chosen(a.cards, s.up[seat]);
+      s.jump = null;
+      if (extra.length) take(s, seat, 'up', extra, a.at);
       const took = takePile(s, seat, extra, src);
       log(s, `${s.names[seat]} ${extra.length ? `Tried ${labels(extra)} and ` : ''}Picked Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
@@ -460,6 +466,7 @@
       if (src !== 'down') throw new Error('Play the cards you can see first');
       const i = Math.floor(Number(a.i));
       if (!(i >= 0 && i < s.down[seat].length)) throw new Error('Choose a face-down card');
+      s.jump = null;
       // The place it lay in is marked empty, so a face-down card the same as it keeps its own.
       if (s.under) { const k = slotsOf(s.down[seat], s.under[seat])[i]; if (k >= 0) s.under[seat][k] = null; }
       const card = s.down[seat].splice(i, 1)[0];
@@ -588,6 +595,8 @@
   return {
     id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: MAX, defaults, PRESETS, normalise, decksFor, deckKeys,
     seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE, JUMP, JOKER,
+    // While a chance to jump in is open no turn clock runs: a clock on a plate would say who holds the rank.
+    open: (s) => s.phase === 'play' && !!s.jump,
     stillIn: (s) => s.names.map((_, i) => i).filter((i) => isIn(s, i)), // who is still playing: the table can finish the game at once when they are all the computer's
     canPlay, topOf, fourOnTop, source, playable, challengeCards, jumpCards,
   };

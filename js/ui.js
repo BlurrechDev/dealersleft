@@ -2004,7 +2004,8 @@
 
     if (!g.grace) ctx.ui.graceNow = null;
     // Cards played from the table say which places they were in, so that of two the same, the one tapped goes.
-    const go = (from, at) => { ctx.ui.ssel = null; ctx.act(Object.assign({ type: 'play', cards: at.map((i) => poolOf(from)[i]) }, from === 'up' ? { at } : null)); };
+    // A jump says which chance it was for, so one that arrives too late is refused, never played as a turn.
+    const go = (from, at) => { ctx.ui.ssel = null; ctx.act(Object.assign({ type: 'play', cards: at.map((i) => poolOf(from)[i]) }, from === 'up' ? { at } : null, seated && g.jumpIn ? { jump: g.jumpIn.id } : null)); };
     // Tap to choose; cards of one rank can be chosen together. With a mouse, a card with no twin is played at once.
     const pick = (from, direct) => (card, i) => {
       const pool = poolOf(from), cur = chosenAt(from);
@@ -2093,7 +2094,7 @@
       if (ji.from === 'hand') handOpts = { asIs: true, legal: ji.can, selAt: gotAt, onTap: on };
       else tableOpts = { cls: 'me', legal: ji.can, selAt: gotAt, onUp: on };
       out.controls = [button(['Jump In With', texts(cardsAt(ji.from, useAt))], () => go(ji.from, useAt), 'primary playbtn'),
-        button('Let It Go', () => { ctx.ui.ssel = null; ctx.act({ type: 'pass' }); })];
+        button('Let It Go', () => { ctx.ui.ssel = null; ctx.act({ type: 'pass', jump: ji.id }); })];
     } else if (my) {
       const pickUp = (at) => button(`Pick Up ${plural(g.pileCount + (at ? at.length : 0), 'Card')}`, () => { ctx.ui.ssel = null; ctx.act(at ? { type: 'pickup', cards: cardsAt('up', at), at } : { type: 'pickup' }); }, 'primary', at && !at.length);
       if (my.from === 'down') {

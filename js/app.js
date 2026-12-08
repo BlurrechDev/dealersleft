@@ -269,7 +269,8 @@
     // A pattern only five can play becomes Left, Right, Across, Hold for fewer (CT.hearts.fitPass).
     const fit = (o) => { if (gameId === 'hearts') o.passMode = CT.hearts.fitPass(o.players, o.passMode); return o; };
     if (!presets) return next;
-    if (key === 'style') return fit(presets[value] ? Object.assign(next, presets[value]) : next);
+    // (A preset may change what the decks need, as Shed's cards dealt: they are judged again after it.)
+    if (key === 'style') return fit(presets[value] ? CT.room.deckChoice(gameId, Object.assign(next, presets[value]), 'players') : next);
     const keys = Object.keys(Object.values(presets)[0]);
     const was = next.passMode;
     fit(next);

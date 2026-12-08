@@ -2214,6 +2214,16 @@ function run(game, s, check) {
   play(s, '6S'); S.act(s, 2, { type: 'pass' }); assert.deepStrictEqual([s.jump, s.turn], [null, 1], 'let go');
   s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH'];
   play(s, '6S'); S.timeUp(s); assert.deepStrictEqual([s.jump, s.turn, S.timed(s)], [null, 1, null], 'time up');
+  // A move refused for the player whose turn it is leaves the chance open; no turn clock runs meanwhile.
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH']; s.hands[1] = ['4D', '9D'];
+  play(s, '6S'); assert.strictEqual(S.open(s), true, 'no clock on a plate to say who holds a 6');
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /too low/);
+  assert.deepStrictEqual(s.jump && s.jump.can, [2], 'a refused move closes nothing');
+  // A jump that arrives after its chance is refused, never played as the player's turn.
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j0' }), /Too Late/);
+  S.act(s, 1, { type: 'play', cards: ['9D'] }); assert.strictEqual(S.open(s), false);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j1' }), /Too Late/);
+  assert.deepStrictEqual(s.hands[2], ['6H', '9H', 'KH']);
   s = jt(['9S', 'KD'], ['4C']); play(s, '9S'); assert.strictEqual(s.jump, null, 'nobody holding a 9: no wait at all');
   s = jt(['6S', 'KD'], ['4C']); s.hands[1] = ['6D', '9D']; play(s, '6S');
   assert.strictEqual(s.jump, null, 'the player whose turn it is just plays');
