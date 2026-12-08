@@ -170,7 +170,11 @@
     tripeaks: (s) => patienceFinal(tripeaks, s),
     // FreeCell likewise; Spider, the suits taken off, of eight.
     freecell: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(freecell.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
-    spider: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(spider.runsOff), winners: s.winners, unit: 'Suits', ms: done ? done.ms : null, day: s.day }; },
+    spider: (s) => {
+      // (A game alone scored as Windows scores it keeps its points.)
+      const done = s.boards.find((b) => b.out === 'won'), sc = s.boards.length === 1 ? spider.score(s, s.boards[0]) : null;
+      return { scores: s.boards.map(spider.runsOff), winners: s.winners, unit: 'Suits', ms: done ? done.ms : null, day: s.day, ...(sc ? { points: sc.total } : null) };
+    },
   };
   function patienceFinal(E, s) {
     const done = s.boards.find((b) => b.out === 'won');

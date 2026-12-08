@@ -1418,7 +1418,8 @@
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
-        : (r.game === 'freecell' || r.game === 'spider') && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : r.game === 'spider' ? ` Got ${r.players[0].score} of 8 Suits Off` : ` Got ${r.players[0].score} of 52 Cards Home`)
+        : (r.game === 'freecell' || r.game === 'spider') && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : r.game === 'spider' ? ` Got ${r.players[0].score} of 8 Suits Off` : ` Got ${r.players[0].score} of 52 Cards Home`)
+          + (r.points == null ? '' : ` · ${r.points.toLocaleString()} Points`))
         : GAMES[r.game] && GAMES[r.game].patience && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Cleared It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Cleared ${r.players[0].score} of 28 Cards`)
           + (r.points == null ? '' : ` · ${r.points.toLocaleString()} Points`))
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)

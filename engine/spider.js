@@ -448,7 +448,7 @@
 
   return {
     id: 'spider', name: 'Spider', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, sendTo, runLength, canDeal, runsOff, stuck, deck, board, rank, POINTS,
+    canMove, targets, sendTo, runLength, canDeal, runsOff, stuck, score, deck, board, rank, POINTS,
     today, since: DAILY_SINCE, dailyDeck,
   };
 });
