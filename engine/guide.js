@@ -31,7 +31,7 @@
         ['What Beats What in Poker?', 'From the top: royal flush, straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, then the highest card. Short-Deck is the one exception here: with the small cards taken out, a flush beats a full house.'],
         ['What Is the Difference Between Texas Hold’em and Omaha?', 'In Hold’em you have two cards of your own and may use both, one or neither with the five shared cards. In Pot-Limit Omaha you have four and must use exactly two of them with exactly three shared cards, and no bet can be bigger than the pot.'],
         ['How Many Players Can Sit at a Poker Table?', 'Two to eight. Play against the computer, or host a table for friends and give any empty seat to the computer.'],
-        ['Is It Played for Real Money?', 'No. The chips are worth nothing, there is nothing to buy and no account to make. A player who runs out of chips is out of that game, and the last one with chips wins.'],
+        ['Is It Played for Real Money?', 'No. The chips are worth nothing, there is nothing to buy and no account to make. A player who runs out of chips is out of that game, and the last one with chips wins, unless the table plays Buy Back In: then a player out of chips is given the starting chips again, and whoever is furthest ahead after the hands chosen wins.'],
       ],
       tips: [
         'Play fewer hands, and play the ones you keep firmly. Pairs, two high cards and suited aces are worth playing; most other hands are worth folding, above all when several players are still to act after you.',
@@ -926,12 +926,12 @@
         'The two players on the dealer’s left put in the small and big blinds, and there is a round of betting, starting with the player after the big blind: fold, call or raise.',
         'Then the draw. In turn from the dealer’s left, everyone still in throws away the cards they do not want, up to three, or four if the card they keep is an Ace, and is dealt as many new ones. Keeping all five is standing pat.',
         'A second round of betting starts from the dealer’s left, and then comes the showdown: the best poker hand takes the pot. A player who runs out of chips is out, and the last one with chips wins.',
-        'The betting is fixed-limit: a small bet before the draw and a big bet, twice as much, after it, with a bet and three raises at most in a round. A table may play pot-limit or no-limit instead, use antes rather than blinds, or allow only three cards drawn, or all five.',
+        'The betting is fixed-limit: a small bet before the draw and a big bet, twice as much, after it, with a bet and three raises at most in a round, and no limit to the raises once only two players are left to bet. A table may play pot-limit or no-limit instead, use antes rather than blinds, or allow only three cards drawn, or all five.',
       ],
       faq: [
         ['How Many Cards Can You Draw in Five-Card Draw?', 'Up to three here, or four if the one card you keep is an Ace, the most common house rule. A table can allow three at most, or all five.'],
         ['Blinds or Antes in Five-Card Draw?', 'Card rooms play with blinds and home games usually with antes. Blinds are the default here. With antes, everyone puts in half a small bet each hand, the player on the dealer’s left speaks first, and after the draw whoever opened the betting speaks first.'],
-        ['What Happens if the Deck Runs Out During the Draw?', 'The cards thrown away so far, but not those of the player drawing, are shuffled and dealt from, as in a card room.'],
+        ['What Happens if the Deck Runs Out During the Draw?', 'The cards thrown away so far and the folded hands, but not the cards the player drawing has just thrown away, are shuffled and dealt from, as in a card room.'],
       ],
       tips: [
         'Open with a pair of Jacks or better. With a smaller pair, play when it is cheap and few players have come in.',
@@ -952,7 +952,7 @@
         'There are no shared cards. Everyone antes, then is dealt two cards face down and one face up: third street. Your hand is the best five of the seven cards you will end with.',
         'The lowest card showing must bring it in, a small forced bet, or may complete it to a full small bet. On a tie of rank, the lowest suit brings it in: clubs, then diamonds, hearts and spades. The betting goes round to the left from there.',
         'Three more cards are dealt face up, on fourth, fifth and sixth street, and the last face down, on seventh street, with a round of betting after each. From fourth street the best hand showing bets first; on a tie, the player nearest the dealer’s left.',
-        'The bets are fixed: a small bet on third and fourth street, and a big bet, twice as much, from fifth street on. When anyone shows a pair on fourth street, a player may bet the big bet there.',
+        'The bets are fixed: a small bet on third and fourth street, and a big bet, twice as much, from fifth street on. When anyone shows a pair on fourth street, a player may bet or raise by the big bet there.',
         'The best hand at the showdown takes the pot. With eight players still in on seventh street there are too few cards to go round, so one card is dealt face up in the middle for everyone to use.',
       ],
       faq: [

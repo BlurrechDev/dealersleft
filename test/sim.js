@@ -1941,6 +1941,86 @@ function run(game, s, check) {
   console.log(`poker    ok  an unmatched all-in bet goes back and is announced (${found} cases)`);
 }
 
+// Fixed after review (8 December 2026), as Robert's Rules have them.
+{
+  const lim = (n) => poker.create({ style: 'limit', chips: 1000, sb: 10 }, names(n), C.seeded(5));
+  // A short all-in raise in fixed-limit does not reopen the betting for a player who has acted, nor count to the cap.
+  {
+    const s = lim(3), utg = s.turn;
+    poker.act(s, utg, { type: 'call' }); poker.act(s, s.turn, { type: 'call' });
+    s.players[s.bbSeat].chips = 5;
+    poker.act(s, s.bbSeat, { type: 'raise', amount: 25 });
+    assert.strictEqual(s.turn, utg);
+    assert(!poker.limits(s, utg).canRaise && s.raises === 1, 'fixed-limit: a short all-in raise only asks the others to call');
+  }
+  // A short all-in bet (5 into a 20 bet) may be completed; one of half a bet or more counts as a whole one.
+  {
+    const s = lim(3);
+    while (s.phase === 'preflop' && s.turn != null) poker.act(s, s.turn, { type: 'call' });
+    poker.advance(s);
+    s.players[s.turn].chips = 5;
+    poker.act(s, s.turn, { type: 'raise', amount: 5 });
+    const L = poker.limits(s, s.turn);
+    assert.deepStrictEqual([L.toCall, L.minTo, L.complete, s.raises], [5, 20, true, 0], 'complete a short all-in bet to the whole bet');
+    poker.act(s, s.turn, { type: 'raise', amount: 20 });
+    assert(/Completes to 20$/.test(s.log[s.log.length - 1]) && s.raises === 1 && poker.limits(s, s.turn).minTo === 40);
+    const t = lim(3);
+    while (t.phase === 'preflop' && t.turn != null) poker.act(t, t.turn, { type: 'call' });
+    poker.advance(t);
+    const a = t.turn;
+    poker.act(t, a, { type: 'raise', amount: 20 });
+    t.players[t.turn].chips = 30;
+    poker.act(t, t.turn, { type: 'raise', amount: 30 });
+    assert.deepStrictEqual([t.raises, poker.limits(t, t.turn).minTo], [2, 60], 'an all-in raise of half a bet counts as a whole raise');
+    poker.act(t, t.turn, { type: 'call' });
+    assert(poker.limits(t, a).canRaise, 'and reopens the betting');
+  }
+  // A bet and three raises, except heads-up before the cap: then no limit. A cap reached three-handed stays.
+  for (const n of [2, 3]) {
+    const s = lim(n);
+    let k = 0;
+    while (k < 30 && poker.limits(s, s.turn).canRaise) { poker.act(s, s.turn, { type: 'raise', amount: poker.limits(s, s.turn).minTo }); k++; }
+    assert.strictEqual(k, n === 2 ? 30 : 3, `raises with ${n} players`);
+  }
+  {
+    const s = lim(3);
+    while (s.raises < 4) poker.act(s, s.turn, { type: 'raise', amount: poker.limits(s, s.turn).minTo });
+    poker.act(s, s.turn, { type: 'fold' });
+    assert(!poker.limits(s, s.turn).canRaise, 'the cap stays once reached');
+  }
+  // Short deck, three hole cards used as Any: a flush and a full house together is the flush; two flushes, the better.
+  const sd = poker.normalise({ style: 'custom', hole: 3, exactlyTwo: false, deck: 'short', limit: 'no', discard: 'none' });
+  const both = poker.best(sd, ['AH', 'AS', 'KH'], ['AD', 'KS', '9H', '8H', '7H']);
+  assert.strictEqual(poker.describe(both, true), 'Flush, Ace High');
+  assert(poker.cmp(both, poker.best(sd, ['QH', '6H', '6C'], ['AD', 'KS', '9H', '8H', '7H'])) > 0);
+  const six = poker.normalise({ style: 'custom', hole: 6, exactlyTwo: false, deck: 'full', limit: 'no' });
+  assert.strictEqual(poker.describe(poker.best(six, ['AH', 'KH', 'QH', '2S', '3S', '4S'], ['JH', '9H', '7S', '8S', '5D'])), 'Flush, Ace High', 'two flushes: the better');
+  assert.strictEqual(poker.describe(poker.best(six, ['9H', 'TH', 'JH', 'AS', 'KS', 'QS'], ['QH', 'KH', '2S', '3S', '8D'])), 'Straight Flush, King High', 'a straight flush in either suit');
+  // A folded player's chips in the last side pot are won; only the part above everyone else's goes back.
+  {
+    const s = poker.create({ style: 'holdem', sb: 10, chips: 2000 }, names(4), C.seeded(4));
+    while (s.phase === 'preflop' && s.turn != null) poker.act(s, s.turn, { type: 'call' });
+    poker.advance(s);
+    const [X, Y, Z, W] = [0, 1, 2, 3].map((k) => (s.turn + k) % 4);
+    s.players[Y].chips = 200;
+    poker.act(s, X, { type: 'raise', amount: 500 }); poker.act(s, Y, { type: 'call' });
+    poker.act(s, Z, { type: 'raise', amount: 1500 }); poker.act(s, W, { type: 'fold' }); poker.act(s, X, { type: 'fold' });
+    assert.strictEqual(poker.shownPot(s), 1280, 'the pot shown keeps the dead money');
+    while (s.phase !== 'handOver') { if (s.auto) poker.advance(s); else poker.act(s, s.turn, { type: 'check' }); }
+    assert.strictEqual(s.log[s.log.length - 1], `${s.names[Z]} Gets 1000 Back: Nobody Could Match the Bet`);
+    assert.strictEqual(s.result.pots.filter((p) => !p.returned).reduce((a, p) => a + p.amount, 0), 1280);
+  }
+  // Buying back in, the blinds stop doubling once the big blind is a quarter of the starting chips.
+  for (const [rebuy, want] of [['out', '20 40 80 160 320 640'], ['buy', '20 40 80 160 320 320']]) {
+    const o = poker.normalise({ chips: 1000, sb: 10, blindsUp: 8, rebuy });
+    assert.strictEqual([1, 9, 17, 25, 33, 41].map((h) => 2 * o.sb * poker.blindMult(o, h)).join(' '), want);
+  }
+  const g = poker.create({ chips: 1000, sb: 10, blindsUp: 1, rebuy: 'buy' }, names(2), C.seeded(1));
+  g.handNo = 20; g.phase = 'handOver'; g.players.forEach((p) => { p.chips = 1000; }); poker.next(g);
+  assert.strictEqual(g.bb, 320);
+  console.log('poker    ok  fixed-limit short all-ins (completed, half a bet), no cap heads-up, Short-Deck flush over full house, two flushes, dead money in an unmatched bet, blinds with buy-back');
+}
+
 // A table may keep each player's own poker hand to themselves (Your Own Hand: Not Named), and turn
 // off the list of poker hands (Poker Hands Guide: Hidden); a game saved before has both on.
 {
@@ -5615,7 +5695,8 @@ function run(game, s, check) {
       if (st.phase === 'third' && st.bringing) {
         const key = (i) => { const c = upOf(st.players[i])[0]; return (style === 'razz' ? (c[0] === 'A' ? 1 : C.rv(c)) : C.rv(c)) * 4 + 'CDHS'.indexOf(c[1]); };
         const seats = st.players.map((p, i) => i).filter((i) => !st.players[i].out);
-        const want = seats.reduce((a, b) => ((style === 'razz' ? key(b) > key(a) : key(b) < key(a)) ? b : a));
+        let want = seats.reduce((a, b) => ((style === 'razz' ? key(b) > key(a) : key(b) < key(a)) ? b : a));
+        if (st.players[want].allIn) want = poker.nextSeat(st, want, poker.canAct); // (all-in from the ante: the next who can bet brings it in)
         assert.strictEqual(st.bringSeat, want, `${style}: the right player brings it in`); bringChecks++;
       }
       // From fourth street: the best hand showing (the lowest in Razz) acts first, unless all-in.
@@ -5698,6 +5779,74 @@ function run(game, s, check) {
       const j = T.pending(s)[0], cards = s.players[j].cards, ranks = cards.map((c) => (c[0] === 'A' ? 1 : C.rv(c)));
       if (s.opts.style === 'razz' && Math.min(...ranks) >= 11) { assert.strictEqual(T.bot(s, j).type, 'fold', 'razz: three high cards fold'); foldedHigh++; }
       if (s.opts.style === 'stud' && cards.every((c) => c[0] === cards[0][0])) { assert.notStrictEqual(T.bot(s, j).type, 'fold', 'stud: trips play'); keptTrips++; }
+    }
+  }
+  // Fixed after review (8 December 2026), as Robert's Rules have them.
+  {
+    // The next hand with Ann short of chips (`chips` after the hand before), from the first seed where want(s).
+    const rig = (n, chips, want) => {
+      for (let seed = 1; seed < 400; seed++) {
+        const s = T.create({ style: 'stud', chips: 1000, sb: 10 }, names(n), C.seeded(seed));
+        s.phase = 'handOver'; s.players.forEach((p) => { p.chips = 1000; }); s.players[0].chips = chips;
+        T.next(s);
+        if (want(s)) return s;
+      }
+      throw new Error('no seed');
+    };
+    // A bring-in all-in for less: the others still come in for the whole bring-in.
+    const b = rig(3, 4, (s) => s.bringSeat === 0);
+    T.act(b, 0, { type: 'bring' });
+    assert.deepStrictEqual([b.currentBet, stud.limits(b, b.turn).toCall], [b.bringIn, b.bringIn], 'a short bring-in: the others come in for the bring-in');
+    // A bring-in player all-in from the ante: the next who can bet brings it in.
+    const a = rig(3, 2, (s) => s.log[s.log.length - 1].startsWith('Ann Is All-In From the Ante'));
+    assert(a.bringing && a.bringSeat !== 0 && a.turn === a.bringSeat, 'the bring-in passes on');
+    assert.throws(() => T.act(a, a.turn, { type: 'check' }), /bring-in/);
+    // The open pair: after a small bet, a raise by the small or the big bet; after a big one, by the big bet.
+    let pairs = 0;
+    const toFourth = (s) => { while (s.phase === 'third' || s.auto) { if (s.auto) { T.advance(s); continue; } T.act(s, s.turn, s.bringing ? { type: 'bring' } : { type: 'call' }); } };
+    for (let seed = 1; seed < 3000 && pairs < 2; seed++) {
+      const s = T.create({ style: 'stud', chips: 1000, sb: 10 }, names(3), C.seeded(seed));
+      toFourth(s);
+      if (s.phase !== 'fourth' || !s.openPair || s.players.filter(poker.canAct).length < 3) continue;
+      T.act(s, s.turn, { type: 'raise', amount: s.small });
+      assert.deepStrictEqual(stud.limits(s, s.turn).sizes, [2 * s.small, s.small + s.big], 'open pair: raise small or big');
+      T.act(s, s.turn, { type: 'raise', amount: s.small + s.big });
+      const L = stud.limits(s, s.turn);
+      assert(!L.sizes && L.minTo === s.small + 2 * s.big, 'then by the big bet');
+      pairs++;
+      // A stack short of the small bet: one button, not two the same.
+      const t = T.create({ style: 'stud', chips: 1000, sb: 10 }, names(3), C.seeded(seed));
+      toFourth(t);
+      t.players[t.turn].chips = 7;
+      assert.deepStrictEqual(stud.limits(t, t.turn).sizes, [7]);
+    }
+    assert.strictEqual(pairs, 2);
+    // The odd chip: in Stud to the highest card by suit, in Razz the lowest (not the seat nearest the dealer's left).
+    for (const [style, mine, theirs] of [['stud', 'AS KS QD JC 9H 4C 3D', 'AH KH QC JD 9S 4D 3H'], ['razz', 'AC 2S 3H 4D 5C KD QD', 'AH 2H 3S 4C 5D KS QS']]) {
+      const s = T.create({ style, chips: 1000, sb: 10 }, names(3), C.seeded(2));
+      while (!(s.phase === 'seventh' && s.turn != null)) { if (s.auto) T.advance(s); else T.act(s, s.turn, s.bringing ? { type: 'bring' } : { type: 'call' }); }
+      const first = (s.button + 1) % 3, second = (s.button + 2) % 3;
+      s.players[second].cards = mine.split(' '); s.players[first].cards = theirs.split(' ');
+      const before = s.players.map((p) => p.chips);
+      while (s.phase === 'seventh') { if (s.auto) T.advance(s); else T.act(s, s.turn, s.turn === s.button ? { type: 'fold' } : { type: 'check' }); }
+      const pot = s.result.pots[0].amount;
+      assert(pot % 2 === 1 && s.result.pots[0].winners.length === 2, 'an odd pot split');
+      assert.deepStrictEqual([s.players[second].chips - before[second], s.players[first].chips - before[first]], [(pot + 1) / 2, (pot - 1) / 2], `${style}: the odd chip by suit`);
+    }
+    // The computer bets a strong start: never folds it to a single bet, and raises it more often than not.
+    for (const [style, hand, n] of [['stud', 'KS KD 7C', 8], ['draw', 'AS AD 9C 7H 3D', 6], ['draw', 'KS KD 9C 7H 3D', 6]]) {
+      const tally = { raise: 0, fold: 0 };
+      for (let seed = 1; seed <= 40; seed++) {
+        const s = T.create({ style, chips: 1000, sb: 10 }, names(n), C.seeded(seed));
+        if (s.bringing) T.act(s, s.turn, { type: 'bring' });
+        const seat = s.turn, p = s.players[seat], cards = hand.split(' '), used = new Set(cards);
+        for (const q of s.players) if (q !== p) q.cards = q.cards.map((c) => (used.has(c) ? s.deck.pop() : c));
+        s.deck = s.deck.filter((c) => !used.has(c));
+        p.cards = cards; s.style[seat] = 0;
+        const m = T.bot(s, seat).type;
+        if (m in tally) tally[m]++;
+      }
+      assert(tally.fold === 0 && tally.raise > 20, `${style} ${hand}: ${JSON.stringify(tally)}`);
     }
   }
   console.log(`stud     ok  Five-Card Draw, Seven-Card Stud, Razz: ${games} games, ${hands} hands; bring-in (${bringChecks}) and first to act (${firstChecks}) checked, the open pair (${pairBets}), a shared seventh card, the discards reshuffled (${reshuffles} times), no card dealt down seen by another (${leaks} looks); Razz hands; the computer's draws and starting hands; Hold'em through the table unchanged`);

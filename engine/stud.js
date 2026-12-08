@@ -127,8 +127,7 @@
   function startHand(s) {
     const o = s.opts;
     s.handNo++;
-    const mult = o.blindsUp ? Math.pow(2, Math.floor((s.handNo - 1) / o.blindsUp)) : 1;
-    s.sb = o.sb * mult; s.bb = s.sb * 2; s.small = s.bb; s.big = s.bb * 2;
+    s.sb = o.sb * P.blindMult(o, s.handNo); s.bb = s.sb * 2; s.small = s.bb; s.big = s.bb * 2;
     if (o.rebuy === 'buy') {
       s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = o.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
     }
@@ -137,7 +136,7 @@
     s.button = P.nextSeat(s, s.button, alive);
     s.deck = C.shuffle(C.deck(), s.rng);
     Object.assign(s, { board: [], muck: [], dead: [], result: null, auto: 0, winner: null, winners: null, opener: null, bringSeat: null, bringing: false, sbSeat: null, bbSeat: null, ante: 0, bringIn: 0, openPair: false });
-    s.currentBet = 0; s.raises = 0; s.betUnit = s.small; s.minRaise = s.bb;
+    s.currentBet = 0; s.raises = 0; s.betUnit = s.small; s.minRaise = s.bb; s.fullTo = null; s.noCap = false;
     const seats = fromLeft(s, s.players.map((p, i) => i).filter((i) => alive(s.players[i])));
     const dead = (p, a) => { a = Math.min(a, p.chips); p.chips -= a; p.total += a; if (!p.chips) p.allIn = true; };
     const deal = (up) => { for (const i of seats) { s.players[i].cards.push(s.deck.pop()); s.players[i].up.push(up); } };
@@ -173,7 +172,13 @@
     const card = upCards(s.players[s.bringSeat])[0];
     log(s, `Hand ${s.handNo}: Ante ${s.ante}, ${s.names[s.bringSeat]} Brings It In With the ${C.label(card)}`);
     s.turn = s.bringSeat;
-    // (A bring-in left with nothing after the ante is all-in: the next player starts the betting.)
+    // A bring-in left with nothing after the ante is all-in: the next player who can bet brings it in
+    // in their place (or completes), unless nobody else is left to bet against.
+    if (!canAct(s.players[s.bringSeat]) && s.players.filter(canAct).length >= 2) {
+      const all = s.bringSeat;
+      s.bringSeat = s.turn = P.nextSeat(s, all, canAct);
+      log(s, `${s.names[all]} Is All-In From the Ante: ${s.names[s.bringSeat]} Brings It In`);
+    }
     if (canAct(s.players[s.bringSeat])) s.bringing = true;
     else moveOn(s);
   }
@@ -202,13 +207,19 @@
     if (s.bringing) {
       return Object.assign(L, { bringIn: Math.min(s.bringIn, p.chips), toCall: 0, canCheck: false, canRaise: stack > s.bringIn, minTo: Math.min(stack, s.small), maxTo: Math.min(stack, s.small), isBet: true, complete: true });
     }
-    if (s.opts.style !== 'draw' && s.phase === 'third' && s.currentBet > 0 && s.currentBet < s.small) {
+    const base = P.fullBase(s);
+    if (completing(s)) {
       L.minTo = L.maxTo = Math.min(stack, s.small); L.complete = true;
-    } else if (s.openPair && s.phase === 'fourth' && s.currentBet === 0) {
-      L.minTo = Math.min(stack, s.small); L.maxTo = Math.min(stack, s.big); L.sizes = [L.minTo, L.maxTo];
+    } else if (s.openPair && s.phase === 'fourth' && s.betUnit !== s.big) {
+      // The open pair: until somebody bets or raises by the big bet, each bet or raise may be small or big.
+      L.minTo = Math.min(stack, base + s.small); L.maxTo = Math.min(stack, base + s.big);
+      L.sizes = L.minTo === L.maxTo ? [L.minTo] : [L.minTo, L.maxTo];
     }
     return L;
   }
+
+  // Third street, the bring-in made: the next bet completes it to the small bet.
+  const completing = (s) => s.opts.style !== 'draw' && s.phase === 'third' && s.currentBet > 0 && P.fullBase(s) < s.small;
 
   function act(s, seat, a) {
     if (s.turn !== seat) throw new Error('It is not your turn');
@@ -219,7 +230,8 @@
       if (a.type === 'fold' || a.type === 'check') throw new Error('The bring-in has to be put in');
       if (a.type === 'bring' || a.type === 'call') {
         const paid = P.put(s, seat, s.bringIn);
-        s.currentBet = p.bet; s.bringing = false; p.acted = true;
+        // (Short of the bring-in and all-in, the others still come in for the whole bring-in.)
+        s.currentBet = Math.max(p.bet, s.bringIn); s.bringing = false; p.acted = true;
         log(s, `${name} Brings It In for ${paid}${p.allIn ? ' and Is All-In' : ''}`);
         return moveOn(s);
       }
@@ -239,19 +251,23 @@
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You cannot raise here');
       if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The bet is ${L.sizes.join(' or ')}` : `Raise must be between ${L.minTo} and ${L.maxTo}`);
-      const opening = s.currentBet === 0 && !s.bringing, size = to - s.currentBet, allIn = to === p.bet + p.chips;
-      // The open pair: a big bet on fourth street makes it a big-bet round.
-      if (L.sizes && to > s.small) s.betUnit = s.big;
+      const fixed = s.opts.limit === 'fixed', base = P.fullBase(s), third = completing(s) || s.bringing;
+      const opening = s.currentBet === 0 && !s.bringing, size = to - base, allIn = to === p.bet + p.chips;
+      // The open pair: a big bet or raise on fourth street makes it a big-bet round.
+      if (L.sizes && to - base >= s.big) s.betUnit = s.big;
       // A full raise reopens the betting; a short all-in only asks the others to call. (In fixed-limit
       // an all-in of half a bet or more counts as a full one.)
-      const full = s.opts.limit === 'fixed' ? !allIn || size * 2 >= (L.complete ? s.small - s.currentBet : s.betUnit) : size >= s.minRaise;
+      const unit = third ? s.small - base : s.betUnit;
+      const full = fixed ? !allIn || size * 2 >= unit : size >= s.minRaise;
       P.put(s, seat, to - p.bet);
       for (const q of s.players) {
         if (q === p || !canAct(q)) continue;
         if (full) { q.acted = false; q.capped = false; } else if (q.acted) { q.acted = false; q.capped = true; }
       }
-      if (full && s.opts.limit !== 'fixed') s.minRaise = size;
-      s.currentBet = to; s.raises++;
+      if (full && !fixed) s.minRaise = size;
+      s.currentBet = to;
+      if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
+      P.counted(s, to, base, full, unit);
       if (s.opener == null) s.opener = seat;
       log(s, `${name} ${L.complete ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       s.bringing = false;
@@ -285,7 +301,7 @@
         s.deck = C.shuffle(s.muck, s.rng); s.muck = [];
         // (folded hands go in with them, so a player who folded no longer holds cards someone may be dealt)
         for (const q of s.players) if (q.folded) { q.cards = []; q.up = []; }
-        log(s, 'The Stock Has Run Out: the Cards Thrown Away Are Shuffled to Deal From');
+        log(s, 'The Stock Has Run Out: The Cards Thrown Away Are Shuffled to Deal From');
       }
       if (!s.deck.length) break; // (cannot happen with eight players and five cards each)
       p.cards.push(s.deck.pop()); p.up.push(false);
@@ -303,7 +319,7 @@
   // A betting round after the first: bets back to nothing, and who starts it.
   function startRound(s, phase) {
     for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
-    s.phase = phase; s.currentBet = 0; s.raises = 0; s.minRaise = s.bb;
+    s.phase = phase; s.currentBet = 0; s.raises = 0; s.minRaise = s.bb; s.fullTo = null; s.noCap = false;
     s.betUnit = ['fifth', 'sixth', 'seventh', 'after'].includes(phase) ? s.big : s.small;
     s.openPair = false;
     if (s.players.filter(canAct).length <= 1) { s.turn = null; s.auto = 1300; return; } // all-in: deal the rest out
@@ -344,8 +360,16 @@
     startRound(s, street);
   }
 
-  // The showdown, or the last player in: each pot to its best hand (in Razz the lowest), odd chips to
-  // the first winner clockwise from the dealer.
+  // Players in order of their highest card by suit (in Razz, their lowest: the ace low, clubs lowest).
+  function bySuit(s, list) {
+    const key = (c) => (isRazz(s) ? -(low(rv(c)) * 4 + SUIT_ORDER.indexOf(c[1])) : rv(c) * 4 + SUIT_ORDER.indexOf(c[1]));
+    const top = (i) => Math.max(...s.players[i].cards.map(key));
+    return list.slice().sort((a, b) => top(b) - top(a));
+  }
+
+  // The showdown, or the last player in: each pot to its best hand (in Razz the lowest). Odd chips, in
+  // Draw, to the first winner clockwise from the dealer; in Stud to the highest card by suit, in Razz
+  // the lowest, as Robert's Rules have it (of the player's own cards, not one shared by all).
   function finish(s, showdown) {
     s.turn = null; s.auto = 0; s.bringing = false;
     const live = inHand(s);
@@ -354,17 +378,25 @@
     if (showdown) for (const i of live) { sc[i] = valueOf(s, handOf(s, i)); result.hands[i] = nameOf(s, sc[i]); }
     const pots = P.sidePots(s);
     pots.forEach((pot, idx) => {
+      // A bet nobody could match goes back, less any that came from a player who folded, which is won.
       if (pot.eligible.length === 1 && pots.length > 1 && idx > 0) {
-        s.players[pot.eligible[0]].chips += pot.amount;
-        result.pots.push({ amount: pot.amount, winners: pot.eligible, returned: true });
-        return log(s, `${s.names[pot.eligible[0]]} Gets ${pot.amount} Back: Nobody Could Match the Bet`);
+        const back = P.unmatched(s, pots), won = pot.amount - back;
+        if (won) {
+          s.players[pot.eligible[0]].chips += won;
+          result.pots.push({ amount: won, winners: pot.eligible, returned: false });
+          log(s, `${s.names[pot.eligible[0]]} Wins ${won}`);
+        }
+        if (!back) return;
+        s.players[pot.eligible[0]].chips += back;
+        result.pots.push({ amount: back, winners: pot.eligible, returned: true });
+        return log(s, `${s.names[pot.eligible[0]]} Gets ${back} Back: Nobody Could Match the Bet`);
       }
       let winners = pot.eligible;
       if (showdown && winners.length > 1) {
         const top = winners.reduce((b, i) => (better(s, sc[i], sc[b]) > 0 ? i : b));
         winners = winners.filter((i) => better(s, sc[i], sc[top]) === 0);
       }
-      const order = fromLeft(s, winners), share = Math.floor(pot.amount / order.length);
+      const order = s.opts.style === 'draw' ? fromLeft(s, winners) : bySuit(s, winners), share = Math.floor(pot.amount / order.length);
       let odd = pot.amount - share * order.length;
       for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); odd--; }
       result.pots.push({ amount: pot.amount, winners, returned: false });
@@ -527,11 +559,20 @@
     const L = limits(s, seat);
     let opps = inHand(s).filter((i) => i !== seat);
     const early = s.phase === 'before' || s.phase === 'third';
+    const start = early ? starting(s, p) : 0;
     // Starting hands: a hand not worth playing is folded to a bet before any sums are done. Facing a
     // raise (in Stud a completed bet) it takes more than to call the blind or the bring-in.
     if (early && L.toCall > 0 && !s.bringing) {
       const raised = draw ? s.raises > 1 || (s.opts.forced === 'ante' && s.currentBet > 0) : s.currentBet > s.bringIn;
-      if (starting(s, p) + s.style[seat] < (raised ? 0.6 : 0.4)) return { type: 'fold' };
+      if (start + s.style[seat] < (raised ? 0.6 : 0.4)) return { type: 'fold' };
+    }
+    // A strong start is bet (in Stud completed, or raised) by its own worth, not by sums against random
+    // hands, which a full table makes look poor: the best always while no more than a bet has been made
+    // before it (or two raises, three of a kind), a good one most of the time while nobody has raised.
+    if (early && L.canRaise && ((start >= 1 && s.raises <= 2) || (start >= 0.7 && s.raises <= 1 && s.rng() < 0.75))) {
+      if (L.sizes || L.fixed || L.complete) return { type: 'raise', amount: L.minTo };
+      const to = s.currentBet + Math.max(s.minRaise, Math.round((L.pot * 0.75) / s.sb) * s.sb);
+      return { type: 'raise', amount: Math.max(L.minTo, Math.min(L.maxTo, to >= L.maxTo * 0.75 ? L.maxTo : to)) };
     }
     if (early && opps.length > 1) {
       // Most players fold early: weigh the hand against the most threatening half (in Stud the highest
@@ -544,7 +585,7 @@
     const decent = fair + (1 - fair) * 0.2, strong = fair + (1 - fair) * 0.42, monster = fair + (1 - fair) * 0.68;
     const r = rng();
     const raise = (frac) => {
-      if (L.sizes) return { type: 'raise', amount: eq > strong ? L.sizes[1] : L.sizes[0] };
+      if (L.sizes) return { type: 'raise', amount: eq > strong ? L.sizes[L.sizes.length - 1] : L.sizes[0] };
       if (L.fixed || L.complete) return { type: 'raise', amount: L.minTo };
       let to = s.currentBet + Math.max(s.minRaise, Math.round((L.pot * frac) / s.sb) * s.sb);
       if (to >= L.maxTo * 0.75) to = L.maxTo;
@@ -567,6 +608,7 @@
     if (L.canRaise && eq > monster && r < 0.7) return raise(0.8);
     if (L.canRaise && eq > strong && r < 0.3 && !big) return raise(0.6);
     if (eq - margin >= odds) return { type: 'call' };
+    if (early && start >= 0.7 && s.raises <= 1) return { type: 'call' }; // (a strong start is not given up to a single bet)
     return { type: 'fold' };
   }
 

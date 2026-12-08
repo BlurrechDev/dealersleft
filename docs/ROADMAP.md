@@ -1063,3 +1063,23 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
+
+## Fixed After Review (8 December 2026), tested, not yet live
+
+- [x] Poker, fixed-limit: a short all-in bet or raise no longer reopens the betting or counts
+      towards the cap (it was judged after the chips went in, when every all-in looked full); the
+      half-bet rule, and completing a short all-in bet. No raise cap once only two can act.
+- [x] Poker: Short-Deck with three or more hole cards (Any) ranks a hand with both a flush and a
+      full house as the flush; with two flushes in ten cards or more, the better one counts.
+- [x] Poker, Stud and Draw: a folded player's dead money in the last side pot is shown and logged
+      as won, and only the part above everyone else's stake as given back.
+- [x] Poker, Stud and Draw: with Buy Back In, the blinds (stakes) stop doubling once the big blind
+      (small bet) is a quarter of the starting chips; said in the hint.
+- [x] Stud and Razz: a short bring-in no longer lets others in for less than the bring-in; a
+      bring-in player all-in from the ante passes the bring-in on; open-pair raises may be small
+      or big until a big bet (no more two identical Bet buttons); odd chip by highest (Razz:
+      lowest) card by suit.
+- [x] Stud and Draw computer: raises or completes strong starting hands (it almost never did at a
+      full table) and does not fold them to a single bet.
+- [x] Text: Your Own Hand hint for Poker, the Real Money FAQ with Buy Back In, Draw's deck-runs-out
+      FAQ (folded hands go in too), the stock log line, and Draw's top bar showing the bets.
