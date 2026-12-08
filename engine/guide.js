@@ -931,7 +931,7 @@
       title: 'Play Five-Card Draw Poker Online, Free',
       pick: 'Start a new game of Poker and choose Five-Card Draw under Rules.',
       blurb: 'Five Cards Each, One Draw to Improve',
-      about: 'Play Five-Card Draw poker free online: five cards each, one draw of up to three, fixed-limit betting. Against the computer or with friends, no sign-up.',
+      about: 'Play Five-Card Draw poker free online: five cards each, one draw of up to three (four keeping an Ace), fixed-limit betting. Against the computer or with friends, no sign-up.',
       how: [
         'Everyone is dealt five cards face down, and there are no shared cards: your hand is the five you hold.',
         'The two players on the dealer’s left put in the small and big blinds, and there is a round of betting, starting with the player after the big blind: fold, call or raise.',
@@ -964,7 +964,7 @@
         'The lowest card showing must bring it in, a small forced bet, or may complete it to a full small bet. On a tie of rank, the lowest suit brings it in: clubs, then diamonds, hearts and spades. The betting goes round to the left from there.',
         'Three more cards are dealt face up, on fourth, fifth and sixth street, and the last face down, on seventh street, with a round of betting after each. From fourth street the best hand showing bets first; on a tie, the player nearest the dealer’s left.',
         'The bets are fixed: a small bet on third and fourth street, and a big bet, twice as much, from fifth street on. When anyone shows a pair on fourth street, a player may bet or raise by the big bet there.',
-        'The best hand at the showdown takes the pot. When eight start and too few cards are left to go round on seventh street, so one card is dealt face up in the middle for everyone to use.',
+        'The best hand at the showdown takes the pot. When eight start and too few cards are left to go round on seventh street, one card is dealt face up in the middle for everyone to use.',
       ],
       faq: [
         ['Who Brings It In in Seven-Card Stud?', 'The player with the lowest card showing, an Ace counting high. On a tie, suits decide: clubs are lowest, then diamonds, hearts and spades, so the 2♣ always brings it in.'],

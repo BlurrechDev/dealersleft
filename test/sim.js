@@ -6216,7 +6216,7 @@ function run(game, s, check) {
     british: [{ style: 'british' }, 4, '4a2e160a42b13d19 fffb5f96f32f9adf'],
     spot: [{ style: 'custom', spot: true, spades: true, target: 500 }, 4, 'dfff74526f9297d3 44c31140038d8d39'],
     // (8 December 2026: the computer no longer throws the J♦ under a winning card, so this game plays differently.)
-    extras: [{ style: 'custom', jack: true, ten: true, sun: true, moonScore: 'best', exact: 'half', tie: 'play' }, 4, '2b62be0117de3a6b d94d906e5357ad17'],
+    extras: [{ style: 'custom', jack: true, ten: true, sun: true, moonScore: 'best', exact: 'half', tie: 'play' }, 4, '2ed2da2392ac7ed8 4afb4a06164cc4af'],
     three: [{ style: 'american', players: 3, passCount: 2 }, 3, '942b6afa40a03eea db62581083382aff'],
     five: [{ style: 'american', players: 5, moonEnds: false, moonScore: 'self' }, 5, '1452f13c4a803942 59dda32d19308db0'],
     queen: [{ style: 'custom', heartsLead: 'queen', spades: true, target: 50 }, 4, '17e8b2deb3b035b1 98054b9c824b6e55'],

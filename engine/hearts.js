@@ -559,7 +559,7 @@
           const over = cards.filter((c) => rv(c) > rv(top.card)).sort(byRank);
           if (top.seat === threat && trickPen > 0 && over.length) return over[0];
           // Cannot take it from them: keep the high cards, which may stop them later.
-          if (!over.length || s.trick.some((t) => t.seat === threat) === false) return cards.slice().sort(byRank)[0];
+          if (!over.length || s.trick.some((t) => t.seat === threat) === false) { const k = cards.filter((c) => points(s, c) >= 0); return (k.length ? k : cards).slice().sort(byRank)[0]; } // (never the J♦ onto a shooter's trick)
         } else if (top.seat === threat || !s.trick.some((t) => t.seat === threat)) {
           // They are winning this trick, or have still to play and may take it: give them nothing.
           const safe = cards.filter((c) => !penalty(s, c) && points(s, c) >= 0); // and never a card worth points off
@@ -587,6 +587,7 @@
         if (c[1] === 'S') v += queenOut ? (rv(c) > 12 ? 20 : -3) : 0;
         if (c === 'QS') v += 30;
         if (c[1] === 'H') v += 1;
+        if (points(s, c) < 0) v += 20; // (the J♦ is not led into higher diamonds)
         return v;
       };
       return cards.slice().sort((a, b) => score(a) - score(b))[0];
@@ -604,14 +605,16 @@
         if (over.length) return s.trick.length === s.n - 1 ? over[0] : over[over.length - 1];
       }
       const under = cards.filter((c) => rv(c) < top).sort(byRank);
-      if (under.length) {
-        const keep = under.filter((c) => pen(c) >= 0), pool = keep.length ? keep : under; // a card worth points off is kept
+      const trickPts = s.trick.reduce((t, x) => t + pen(x.card), 0);
+      // A card worth points off is kept: ducked with only if the trick already holds points that would be worse to take.
+      const keep = under.filter((c) => pen(c) >= 0), pool0 = keep.length ? keep : trickPts > 0 ? under : [];
+      if (pool0.length) {
+        const pool = pool0;
         const worst = pool.filter((c) => pen(c) > 0).sort((a, b) => pen(b) - pen(a))[0];
         return worst && pen(worst) > 1 ? worst : pool[pool.length - 1];
       }
-      const trickPts = s.trick.reduce((t, x) => t + pen(x.card), 0);
       const last = s.trick.length === s.n - 1;
-      const clean = cards.filter((c) => pen(c) <= 1).sort(byRank);
+      const clean = cards.filter((c) => pen(c) <= 1 && pen(c) >= 0).sort(byRank);
       const pool = clean.length ? clean : cards.slice().sort(byRank);
       // Forced to win: shed a high card if the trick is harmless and nobody plays after, else stay low.
       return last && trickPts === 0 ? pool[pool.length - 1] : pool[0];

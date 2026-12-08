@@ -426,7 +426,7 @@
       s.currentBet = to;
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       counted(s, to, base, full, betSize(s));
-      log(s, `${name} ${L.complete && to === L.minTo ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      log(s, `${name} ${L.complete && to === base + betSize(s) ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
     } else {
       throw new Error('Unknown action');
     }

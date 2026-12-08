@@ -86,12 +86,12 @@
         hint: 'Takes 10 Off: whoever wins the J♦ in a trick takes 10 off their points for the hand. It is not a penalty card, so it plays no part in shooting the moon.' },
       { key: 'ten', label: 'Ten of Clubs', choices: [[false, 'Ordinary'], [true, 'Doubles the Taker\u2019s Points']],
         hint: 'Doubles: whoever wins the 10♣ in a trick scores double for the hand, whatever they scored. It is not a penalty card, so it plays no part in shooting the moon.' },
-      { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
-      { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon,
+      { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']], when: (o) => (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2) }, // (points of a table's own with fewer than two cards costing points: no moon, as Hearts plays it)
+      { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2),
         hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. It is played on while the tricks left could still change the score: while the sun counts and that player has taken every trick so far, or while a card that changes the score (the J♦ that takes 10 off, the 10♣ that doubles) is still in someone\u2019s hand.' },
       { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon && o.points === undefined, // with points of the table's own, always everyone else
         hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, 129 at face value, or 146 at face value with the spade penalties), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
-      { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon,
+      { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2),
         hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
       { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
         hint: 'Cards Shown: the hearts and other penalty cards each player has taken this hand lie face up beside them, for everyone to see.' },
@@ -443,6 +443,7 @@
     // Buying cards leaves no double to rescue: the hidden rescue setting is turned off, so the rules can match a preset.
     if (gameId === 'blackjack' && key === 'double' && value === 'buy') next.rescue = false;
     if (gameId === 'blackjack' && key === 'holeCard' && value === 'both') next.insurance = false;
+    if (gameId === 'bridge' && key === 'style') delete next.mini; // (the style alone says Minibridge)
     if (!presets) return next;
     // (A preset may change what the decks need, as Shed's cards dealt: they are judged again after it.)
     // A rule set is a whole set of rules: choosing one takes away anything set in Advanced Rules.
@@ -503,6 +504,12 @@
 
   // The Blackjack rule sets whose tables tell their own How to Play, from their pages.
   const OWN_PAGE = { pontoon: 'pontoon', spanish: 'spanish-21' };
+  // A Shed table with its card effects moved (Advanced Rules): How to Play's line naming the 2s and
+  // 10s gives way to one that says where each effect is listed.
+  function shedHow(v, how) {
+    if (!how || v.gameId !== 'shed' || !v.options || !GAMES.shed.bespoke || !GAMES.shed.bespoke(v.options)) return how;
+    return how.map((line) => (typeof line === 'string' && line.startsWith('A 2 goes on anything') ? 'Four of a kind burns the pile. What each card does at this table is under Card Effects in the Rules below.' : line));
+  }
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : opts.style === 'mini' ? 'Minibridge' : 'Contract Bridge';
@@ -581,7 +588,7 @@
       const was = norm(base), rows = [];
       for (const f of fieldsFor(gameId, opts)) {
         if (f.preset || skip.includes(f.key) || rows.some((r) => r.key === f.key)) continue;
-        if (JSON.stringify(now[f.key]) !== JSON.stringify(was[f.key])) rows.push({ key: f.key, row: [f.label, choiceText(f, opts[f.key])] });
+        if (JSON.stringify(now[f.key]) !== JSON.stringify(was[f.key])) rows.push({ key: f.key, row: [f.label, choiceText(f, now[f.key] !== undefined ? now[f.key] : opts[f.key])] }); // (as played)
       }
       return rows.map((r) => r.row).concat(advancedSummary(gameId, opts));
     };
@@ -597,6 +604,14 @@
   function resetRules(gameId, opts, base) {
     const G = GAMES[gameId], keep = kept(gameId, opts);
     return base ? applyOption(gameId, Object.assign({}, G.defaults, keep, { style: base }), 'style', base) : usual(gameId, keep);
+  }
+  // Rules saved as Custom that a rule set covers once its hidden settings are left out (Hearts' moon
+  // rules with the moon off, say): that set again, matched as a change made now would be.
+  for (const id of Object.keys(app.opts)) {
+    const o = app.opts[id], P = GAMES[id].PRESETS;
+    if (!P || o.style !== 'custom') continue;
+    const k = Object.keys(Object.values(P)[0]).find((x) => o[x] !== undefined);
+    if (k) app.opts[id] = applyOption(id, o, k, o[k]);
   }
   const changeCount = (n) => `${n} Change${n === 1 ? '' : 's'}`;
   function changesBox(gameId, opts, onChange, disabled, d) {
@@ -1953,7 +1968,7 @@
     const panel = open === 'rules' ? h('dl', { class: 'rules' }, rulesShown(v.gameId, v.options).concat(tableSummary(v)).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))
       : open === 'change' ? [
         others ? h('p', { class: 'hint first' }, 'Everyone at the table is shown what you change.') : null,
-        optionsPanel(v.gameId, v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
+        optionsPanel(v.gameId, v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
         GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
         h('h3', null, 'If a Player Leaves or Goes Quiet'),
         tableFields(v).map((f) => field(f, v[f.key], (value) => configure({ [f.key]: value })))]
@@ -2015,10 +2030,10 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesShown(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) // a Pontoon or Spanish 21 table tells its own rules
+        howTo: (v) => shedHow(v, ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) // a Pontoon or Spanish 21 table tells its own rules
           : v.gameId === 'blackjack' && v.options && v.options.style === 'freebet' ? { how: GUIDE.byId('blackjack').freebet } // a Free Bet table too, from Blackjack's page (it has none of its own)
           : v.gameId === 'poker' && GAMES.poker.boardless(v.options) ? GUIDE.VARIANTS.find((x) => x.id === 'poker' && x.options && x.options.style === v.options.style) // and Draw, Stud and Razz theirs
-            : GUIDE.byId(v.gameId)) || {}).how || null,
+            : GUIDE.byId(v.gameId)) || {}).how || null),
         daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },
       });
     } else if (app.view) screen = lobbyScreen(app.view);

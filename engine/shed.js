@@ -222,7 +222,7 @@
   function canPlay(s, card) {
     const t = topOf(s), f = fx(s);
     // Tens restricted: a 10 burns, but not on a Jack, Queen or King.
-    if (card[0] === f.burn && s.opts.ten === 'notFace' && t && t.rank !== f.reset && PICTURES.includes(t.rank)) return false;
+    if (card[0] === f.burn && s.opts.ten === 'notFace' && t && !(t.rank === f.reset && !t.copied) && PICTURES.includes(t.rank)) return false;
     if (isWild(s, card)) return true;
     if (!t || (t.rank === f.reset && !t.copied)) return true; // a card copied for its value only is just that value
     return goLower(s) ? val(card[0]) <= lowest(s) : val(card[0]) >= val(t.rank);

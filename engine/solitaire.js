@@ -225,7 +225,7 @@
   const LOOK = 4000, looked = new WeakMap();
   function lookAhead(b, R) {
     const state = (tab, found) => ({ tab, found });
-    const key = (st) => st.tab.map((c) => c.down + ':' + c.up.join('')).sort().join('|') + '/' // the columns' order does not matter + SUITS.map((x) => st.found[x]).join(',');
+    const key = (st) => st.tab.map((c) => c.down + ':' + c.up.join('')).sort().join('|') + '/' + SUITS.map((x) => st.found[x]).join(','); // (the columns' order does not matter)
     const start = state(b.tab.map((c) => ({ down: c.down.length, up: c.up.slice() })), Object.fromEntries(SUITS.map((x) => [x, b.found[x].length])));
     const sig = key(start) + '/' + R.join('');
     const was = looked.get(b);

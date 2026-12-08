@@ -822,8 +822,8 @@ One deck serves up to six players; seven or eight play with two shuffled togethe
 to Two by itself and back to One as the player count goes up and down, as in Shed (unless the
 player chose Decks themselves). A smaller table may choose Two for a longer stock. With two decks
 every card is there twice: a set is still three or four cards of different suits, so the two never
-share a set, and a card taken from the discard pile may be discarded the same turn only if the
-player already held one just like it. With Jokers on there are still two. A game saved before Decks
+share a set, and neither a card taken from the discard pile nor its twin may go straight back the
+same turn (unless the hand is nothing but that card). With Jokers on there are still two. A game saved before Decks
 was a setting has none, and is one deck.
 
 House rules added on 7 December 2026 (tested, live by e95b957), each off by default:

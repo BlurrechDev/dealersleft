@@ -170,18 +170,22 @@
     const key = (i) => { const c = upCards(s.players[i])[0]; return (isRazz(s) ? low(rv(c)) : rv(c)) * 4 + SUIT_ORDER.indexOf(c[1]); };
     s.bringSeat = seats.reduce((a, b) => (isRazz(s) ? key(b) > key(a) : key(b) < key(a)) ? b : a);
     const card = upCards(s.players[s.bringSeat])[0];
+    // (With fewer than two players able to bet, nobody brings it in: the cards are dealt out.)
+    if (s.players.filter(canAct).length < 2) {
+      log(s, `Hand ${s.handNo}: Ante ${s.ante}, Nobody Is Left to Bet Against`);
+      s.turn = s.bringSeat; s.bringSeat = null;
+      return moveOn(s);
+    }
     log(s, `Hand ${s.handNo}: Ante ${s.ante}, ${s.names[s.bringSeat]} Brings It In With the ${C.label(card)}`);
     s.turn = s.bringSeat;
     // A bring-in left with nothing after the ante is all-in: the next player who can bet brings it in
     // in their place (or completes), unless nobody else is left to bet against.
-    if (!canAct(s.players[s.bringSeat]) && s.players.filter(canAct).length >= 2) {
+    if (!canAct(s.players[s.bringSeat])) {
       const all = s.bringSeat;
       s.bringSeat = s.turn = P.nextSeat(s, all, canAct);
       log(s, `${s.names[all]} Is All-In From the Ante: ${s.names[s.bringSeat]} Brings It In`);
     }
-    // (Nor is the only player who can still bet made to bring it in against nobody.)
-    if (canAct(s.players[s.bringSeat]) && s.players.filter(canAct).length >= 2) s.bringing = true;
-    else moveOn(s);
+    s.bringing = true;
   }
 
   // Draw hands are kept high to low, as Hold'em's hole cards are.
@@ -272,7 +276,7 @@
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       P.counted(s, to, base, full, unit);
       if (s.opener == null) s.opener = seat;
-      log(s, `${name} ${L.complete && to === L.minTo ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      log(s, `${name} ${L.complete && to === base + unit ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       s.bringing = false;
     } else {
       throw new Error('Unknown action');
@@ -563,6 +567,7 @@
     let opps = inHand(s).filter((i) => i !== seat);
     const early = s.phase === 'before' || s.phase === 'third';
     const start = early ? starting(s, p) : 0;
+    const bets = draw && s.opts.forced !== 'ante' ? s.raises - 1 : s.raises; // (in Draw with blinds the big blind counts as the bet)
     // Starting hands: a hand not worth playing is folded to a bet before any sums are done. Facing a
     // raise (in Stud a completed bet) it takes more than to call the blind or the bring-in.
     if (early && L.toCall > 0 && !s.bringing) {
@@ -611,7 +616,7 @@
     if (L.canRaise && eq > monster && r < 0.7) return raise(0.8);
     if (L.canRaise && eq > strong && r < 0.3 && !big) return raise(0.6);
     if (eq - margin >= odds) return { type: 'call' };
-    if (early && start >= 0.7 && s.raises <= 1) return { type: 'call' }; // (a strong start is not given up to a single bet)
+    if (early && start >= 0.7 && bets <= 1) return { type: 'call' }; // (a strong start is not given up to a single bet)
     return { type: 'fold' };
   }
 

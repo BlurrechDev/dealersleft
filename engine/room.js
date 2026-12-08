@@ -278,7 +278,8 @@
     fit(options) {
       const g = this.game, o = this.hosted && g.shared ? g.shared(options) : options, P = g.PRESETS;
       if (!P || o.style === 'custom') return o;
-      const n = g.normalise ? g.normalise(Object.assign({}, o)) : o, set = Object.prototype.hasOwnProperty.call(P, n.style) ? P[n.style] : null;
+      const n = g.normalise ? g.normalise(Object.assign({}, o)) : o, name = o.style !== undefined ? o.style : n.style;
+      const set = Object.prototype.hasOwnProperty.call(P, name) ? P[name] : null;
       const fits = (g.boardless && g.boardless(n)) || (set && Object.keys(set).every((k) => JSON.stringify(n[k]) === JSON.stringify(set[k])));
       return !fits || (g.bespoke && g.bespoke(o)) ? Object.assign({}, o, { style: 'custom' }) : o;
     }
@@ -924,6 +925,9 @@
         code: this.code, gameId: this.gameId, public: this.public, quick: this.quick, hosted: this.hosted,
         cover: this.cover, turnLimit: this.turnLimit, onTimeout: this.onTimeout,
         options: this.game.normalise ? this.game.normalise(this.options) : Object.assign({}, this.game.defaults, this.options),
+        // (The rules as the host set them, for the host's Change Rules panel: tidied by normalise, a
+        // setting another has forced off would stick when the host changed something else.)
+        rules: pid === this.hostPid ? this.options : undefined,
         host: pid === this.hostPid, hostName: host ? host.name : null, you: seat, watchers,
         seats: this.seats.map((s) => ({
           kind: s.kind, name: s.name || null, host: s.kind === 'human' && s.pid === this.hostPid,

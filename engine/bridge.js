@@ -599,13 +599,14 @@
     const len = [0, 1, 2, 3].map(() => ({ S: 0, H: 0, D: 0, C: 0 }));
     const bids = [[], [], [], []];
     const passed = [false, false, false, false]; // passed before bidding: a limit on what they can hold
+    const doubled = [false, false, false, false]; // made a takeout double: their first say, as good as a bid
     let anyBid = null, opener = null;
     for (const { seat, call } of s.auction) {
       const pd = (seat + 2) % 4;
       const sideHasBid = bids[seat].length || bids[pd].length;
       if (call === 'P') { if (!bids[seat].length) passed[seat] = true; continue; }
       if (call === 'X') {
-        if (!sideHasBid && anyBid && Number(anyBid[0]) <= 3) pts[seat] = Math.max(pts[seat], 13); // for takeout
+        if (!sideHasBid && anyBid && Number(anyBid[0]) <= 3) { pts[seat] = Math.max(pts[seat], 13); doubled[seat] = true; } // for takeout
         else if (bids[seat].length && !bids[pd].length && anyBid && Number(anyBid[0]) <= 2) pts[seat] = Math.max(pts[seat], 18); // the opener's again: strong
         continue;
       }
@@ -622,8 +623,8 @@
         if (pts[pd] >= 13) shown = jump ? 10 : 0;
         else shown = st === 'N' ? 15 : lv === 1 ? 8 : lv === 2 ? 11 : 13;
         if (st !== 'N') len[seat][st] = pts[pd] >= 13 ? 4 : 5;
-      } else if (opener === pd && !bids[seat].length && bids[pd].length === 1 && bids[pd][0] === '1N' && lv === 2) {
-        shown = 0; // two of a suit over partner's 1NT opening: a sign-off, five cards or more
+      } else if (!bids[seat].length && !doubled[seat] && bids[pd].length === 1 && bids[pd][0] === '1N' && lv === 2) {
+        shown = 0; // two of a suit over partner's 1NT, opening or overcall: a sign-off, five cards or more
         len[seat][st] = 5;
       } else if (lv >= 4 && bids[pd].length && bids[pd][bids[pd].length - 1][1] === 'N' && Number(bids[pd][bids[pd].length - 1][0]) >= 3) {
         shown = 0; // taken out of partner's no-trump game: to play, not more strength
@@ -642,6 +643,9 @@
         len[seat][st] = Math.max(len[seat][st], 4);
       }
       if (passed[seat]) shown = Math.min(shown, 11); // a passed hand has no opening bid
+      // A second say with partner silent or showing next to nothing: strong, but no more than about 19
+      // (what the level needs less partner's nothing would read as 23 or more).
+      if ((bids[seat].length || doubled[seat]) && pts[pd] < 6) shown = Math.min(shown, 19);
       pts[seat] = Math.max(pts[seat], shown || 0);
       bids[seat].push(call);
       anyBid = call;
@@ -784,6 +788,7 @@
     // Not enough for a fit bid or no-trumps yet: describe the hand cheaply.
     if (!mine.length && pts < 6) return 'P';
     const bidSuits = mine.concat(pdBids, oppBids).map((b) => b[1]);
+    const iDoubled = s.auction.some((a) => a.seat === seat && a.call === 'X'); // (a takeout double was this hand's say: no new suit as a responder)
     const fresh = SUITS.filter((x) => L[x] >= 4 && !bidSuits.includes(x))
       .sort((a, b) => (L[b] >= 5) - (L[a] >= 5) || L[b] - L[a] || bidRank('1' + a) - bidRank('1' + b));
     for (const st of fresh) {
@@ -791,12 +796,16 @@
       if (!bid) continue;
       const lv = Number(bid[0]);
       if (lv === 1 && pts >= 6) return bid;
-      if (lv === 2 && ((!mine.length && pts >= 10) || combined >= 21) && !(pdBids[0] === '1N' && L[st] < 5)) return bid; // over 1NT it signs off
+      if (lv === 2 && ((!mine.length && !iDoubled && pts >= 10) || combined >= 21) && !(pdBids[0] === '1N' && L[st] < 5)) return bid; // over 1NT it signs off
     }
     const pdLast = pdBids[pdBids.length - 1], pdFirst = pdBids[0];
     const myFirst = s.auction.findIndex((a) => a.seat === seat && isBid(a.call));
     const pdLastAt = s.auction.map((a) => a.seat === pd && isBid(a.call)).lastIndexOf(true);
-    const forced = mine.length === 1 && pdBids.length === 1 && pdLastAt > myFirst && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4;
+    // (Not forced: a weak opening of two or more, already limited, nor an answer to partner's takeout double.)
+    const opened = s.auction.findIndex((a) => isBid(a.call)) === myFirst;
+    const answeredDouble = s.auction.some((a, i) => a.seat === pd && a.call === 'X' && i < myFirst);
+    const forced = mine.length === 1 && pdBids.length === 1 && pdLastAt > myFirst && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4
+      && !(opened && Number(mine[0][0]) >= 2) && !answeredDouble;
     if (can('1N') && (forced || (!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))) return '1N';
     if (pdFirst[1] !== 'N' && pdLast[1] !== 'N' && pdFirst[1] !== pdLast[1] && L[pdFirst[1]] > L[pdLast[1]] && L[pdFirst[1]] >= 3) {
       const back = cheapest(pdFirst[1]);

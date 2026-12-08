@@ -513,7 +513,9 @@
       // (Nor its twin from a second deck: that would be a turn where nothing changed. Unless the hand
       // is nothing but that card, its twins with it: then there is no other way out of the turn.)
       // (Rummy 500: after taking more than one card from the pile, any card may be thrown, the old top card too.)
-      if (!kal && s.took === card && !(r5 && s.taken && s.taken.length > 1) && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
+      // (Kalooki: only a twin the player already held, not the card taken itself.)
+      const twin = kal && s.hands[seat].filter((c) => c === card).length > 1;
+      if (!twin && s.took === card && !(r5 && s.taken && s.taken.length > 1) && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
       return null;
     }
 
@@ -970,8 +972,9 @@
     // among those the one that would cost the most to be left with.
     function pickDiscard(s, seat) {
       const o = s.opts, hand = s.hands[seat];
-      let pool = hand.filter((c) => !isJoker(c) && (kal || c !== s.took));
-      if (!pool.length) pool = hand.filter((c) => kal || c !== s.took);
+      const may = (c) => c !== s.took || (kal && hand.filter((x) => x === c).length > 1); // (Kalooki: a twin already held)
+      let pool = hand.filter((c) => !isJoker(c) && may(c));
+      if (!pool.length) pool = hand.filter(may);
       if (!pool.length) pool = hand.slice();
       const use = (c) => hand.reduce((t, x) => {
         if (x === c || isJoker(x)) return t + (isJoker(x) ? 1 : 0);
