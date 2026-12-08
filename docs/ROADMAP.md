@@ -41,8 +41,9 @@ The top ten for what they give against the work:
        7 December 2026.
 3. [ ] **Blackjack: Doubling After a Split (Allowed / Not Allowed); splitting up to four hands;
        Split Aces rules** (S to M). Closes a gap the README lists.
-4. [ ] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
-       picture card** (S to M, one shared change: the power cards as data).
+4. [x] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
+       picture card** (S to M, one shared change: the power cards as data). Built 7 December 2026,
+       with the Shed items below (entry under Before launch).
 5. [ ] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages.
 6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
 7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
@@ -55,8 +56,9 @@ The rest, by game:
 
 - [x] **Hearts:** Shooting the Sun (every trick); the 10♣ doubles the taker's points; five players
   (M). Built 7 December 2026.
-- **Shed:** two Jokers (change direction, or the next player takes the pile) and six players (M);
-  four cards each in the hand, face up and face down (M); jumping in with the same card (L).
+- [x] **Shed:** two Jokers (change direction, or the next player takes the pile) (M); four cards
+  each in the hand, face up and face down (M); jumping in with the same card (L). Built 7 December
+  2026. (Six players already came with two decks; Jokers do not stretch one deck to six.)
 - **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M).
 - **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
   split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
@@ -367,6 +369,23 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
+- [x] **Shed house rules: see-through 8s, lower than 7, 9s, tens, Jokers, four each and jumping in,
+      7 December 2026** (from the house-rules review; tested, not yet live). Sevens: Next Player
+      Goes Lower Than 7 as a third choice. Eights: See-Through, Play on the Card Beneath (an 8 goes
+      on anything and is looked through, a 7 beneath it still counting; the challenge is only for
+      8s that skip). Change Direction: On Jacks, On Nines or Off, replacing Jacks. Tens: Burn, Not
+      on a Picture Card (still on an Ace). Jokers: None, Two Change Direction (see-through as well),
+      or Two Next Player Takes the Pile (the Joker then leaves the game: handed on, it went round
+      for ever in simulated games); two to a deck, so four with two decks. Cards Dealt: 3 or 4 Each,
+      and four each need two decks from five players (Decks follows, as with the player count).
+      Jumping In, With the Same Card: four seconds after a play, timed by the table like the
+      challenge, for anyone holding the same rank; the next player is not held up, a computer
+      player whose turn it is waits, and the window opens only when somebody could jump in (which a
+      pause can give away). The old settings keep their values (an 8 or a Jack that is true is
+      what it was), both presets are unchanged, and a game saved before plays move for move as
+      it did (`test/sim.js`). Power words under the cards follow the rules (See-Through, Give the
+      Pile, Reverse under a 9). Checked in a browser at 375 and 1280 wide with two and eight
+      players, four each.
 - [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, live by 34c7b6f). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock

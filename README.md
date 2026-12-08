@@ -437,7 +437,8 @@ Get rid of every card; the last player left holding any is the Shed. Two to eigh
 - **A turn.** Play a card equal to or higher than the one on top of the pile, or several of one
   rank together. If you can play you must; if you cannot, you pick up the whole pile.
 - **Always.** A 2 goes on anything and anything follows it. A 10 goes on anything and burns the
-  pile (it is out of the game), and so does four of a kind on top of the pile.
+  pile (it is out of the game), and so does four of a kind on top of the pile. (The Tens setting
+  below can keep a 10 off picture cards.)
 - **The end of your cards.** With the stock and your hand gone you play your face-up cards, then
   your face-down ones, turned over unseen: one that will not go comes into your hand with the pile.
 
@@ -459,8 +460,9 @@ Get rid of every card; the last player left holding any is the Shed. Two to eigh
 - Stuck on your face-up cards, you take up the pile and the face-up cards you tried.
 
 **Decks** is One or Two, and is not part of either preset. One deck deals nine cards each to five
-players at most, so six to eight play with two decks shuffled together: choosing six or more
-players turns Decks to Two by itself, and One cannot be chosen until there are fewer again. Going
+players at most (twelve each to four, with Cards Dealt at 4 Each), so six to eight play with two
+decks shuffled together (five to eight with four each): choosing that many players, or four each,
+turns Decks to Two by itself, and One cannot be chosen until there are fewer again. Going
 back down to five or fewer turns it back to One, unless the player chose Decks themselves, when it
 goes back to what they chose (kept with the rules as `decksChosen`; the rule is `deckChoice` in
 `engine/room.js`). A smaller table may choose Two for a longer game. With two decks there are
@@ -472,6 +474,36 @@ tapped is the one played. A game saved before Decks was a setting has none, and 
 none of the 3, 7, 8 and Jack rules, the lowest card starts (a 3 showing face up, failing that a 3
 in a hand, then 4s and so on), you may pick the pile up even when you could play, and stuck on
 your face-up cards you take the pile alone.
+
+**More house rules**, all off (the game as above) in both presets, so choosing one makes the rules
+Custom. A game saved before they were added has none of them, and plays exactly as it did.
+
+- **Sevens** can also send the next player **lower than 7** (a 6 or below; a 2, a 10 and the cards
+  that go on anything still go).
+- **Eights** can be **see-through** instead of making the next player miss a go: an 8 goes on
+  anything, and the next player plays as if it were not there, on the card beneath it. A 7
+  beneath one still sends them lower. Challenging a missed go is only offered when 8s skip.
+- **Change Direction** is on Jacks (House Rules), **on Nines**, or off. Several played together each
+  count, as with 8s, unless that setting says Count Once.
+- **Tens** can be **not on a picture card**: a 10 still burns the pile, but not on a Jack, Queen or
+  King (or a 3 copying one). It goes on an Ace.
+- **Jokers**: none, or two to a deck (four with two decks). A Joker goes on anything. **Two, Change
+  Direction**: it changes the direction of play, and the next player plays on the card beneath it,
+  as with a see-through card. **Two, Next Player Takes the Pile**: the Joker goes out of the game,
+  and the next player picks up the pile beneath it and misses their go. (Handed on with the pile,
+  a Joker would go round the table for ever.) Jokers do not stretch one deck to a sixth player:
+  54 cards would deal six exactly, with no stock.
+- **Cards Dealt**: 3 Each or **4 Each**, face down, face up and in the hand, which is topped up to
+  four. Four each need two decks from five players.
+- **Jumping In, With the Same Card**: when a card is played, anyone holding another of the same
+  rank, in their hand or (with the hand gone) face up, may play it out of turn within four
+  seconds, timed by the table like the challenge. Play carries on from them, and the players in
+  between lose their go; four of a kind made by jumping in burns the pile, and the jumper goes
+  again. The player whose turn it is may play straight away, which ends the chance; a computer
+  player whose turn it is waits the four seconds out. The chance is offered only to those who
+  could take it, and the table waits only when somebody could (so a pause can tell the others
+  that somebody holds that rank). There is no chance to jump in after a burn, nor while a missed
+  go may be challenged.
 
 The cards on the table keep their places: one that is played leaves a gap, as it would with real
 cards. Each other player's hand is shown face down beside their name, the cards packed tightly, so

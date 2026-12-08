@@ -2040,6 +2040,244 @@ function run(game, s, check) {
   console.log(`shed     ok  challenging a missed go: ${windows} windows in those games, and the rules for who may answer and with what`);
 }
 
+// ---------- shed: the newer house rules ----------
+{
+  const S = shed;
+  const { deckChoice } = require('../engine/room.js');
+  const table = (opts, hand, pile, n) => {
+    const s = S.create(Object.assign({ players: n || 3, swap: false, challenge: false }, opts), names(n || 3), C.seeded(7));
+    s.turn = 0; s.dir = 1; s.pile = pile.slice(); s.stock = [];
+    s.hands = s.names.map((_, i) => (i === 0 ? hand.slice() : ['4C', '5C', '6C'].map((c) => c[0] + 'CDHS'[i])));
+    s.up = s.names.map(() => []); s.down = s.names.map((_, i) => ['9C', '9D', '9H', '9S'].slice(i, i + 1));
+    return s;
+  };
+  const play = (s, ...cards) => S.act(s, s.turn, { type: 'play', cards });
+  const lastLog = (s) => s.log[s.log.length - 1];
+  let s;
+
+  // A game saved before these settings has none of them, and plays exactly as it did: the same
+  // moves made on it and on a new game with the defaults leave the two the same at every step.
+  const NEW = ['ten', 'jokers', 'dealt', 'jump'];
+  for (const style of ['house', 'standard']) {
+    const o = S.normalise({ style });
+    assert.deepStrictEqual(NEW.map((k) => o[k]), ['any', 'none', 3, false], `${style}: the new settings default to the game as it was`);
+    assert.deepStrictEqual(['seven', 'eight', 'jack'].map((k) => o[k]), style === 'house' ? [true, true, true] : [false, false, false], 'and true is what it always was');
+  }
+  assert.deepStrictEqual([S.normalise({ seven: 'under' }).seven, S.normalise({ eight: 'see' }).eight, S.normalise({ jack: '9' }).jack, S.normalise({ jack: 'x' }).jack], ['under', 'see', '9', false]);
+  let twins = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const n = 2 + (seed % 7), opts = { players: n, style: seed % 2 ? 'house' : 'standard' };
+    const a = S.create(opts, names(n), C.seeded(seed)), b = S.create(opts, names(n), C.seeded(seed));
+    for (const k of NEW) delete b.opts[k];
+    delete b.jump; delete b.jumpNo;
+    const strip = (x) => JSON.stringify(Object.keys(x).filter((k) => !['opts', 'rng', 'jump', 'jumpNo'].includes(k)).sort().map((k) => [k, x[k]]));
+    for (let guard = 0; a.phase !== 'gameOver'; guard++) {
+      assert(guard < 20000, 'the game ends');
+      if (a.grace && guard % 4 === 0) { S.timeUp(a); S.timeUp(b); continue; }
+      const seat = S.pending(a)[0];
+      assert.deepStrictEqual(S.pending(b), S.pending(a));
+      const move = S.bot(a, seat);
+      S.act(a, seat, move); S.act(b, seat, JSON.parse(JSON.stringify(move)));
+      assert.strictEqual(strip(b), strip(a), 'the saved game and the new one stay the same');
+      assert.deepStrictEqual(S.view(b, seat).my, S.view(a, seat).my);
+      twins++;
+    }
+  }
+
+  // Eights, see-through: an 8 goes on anything and the next player plays on the card beneath it.
+  assert.strictEqual(S.normalise({ eight: 'see', challenge: true }).challenge, false, 'nothing to challenge when 8s do not skip');
+  s = table({ eight: 'see' }, ['8S', 'KD'], ['4C', 'KC'], 4);
+  assert(S.canPlay(s, '8S'), 'an 8 goes on a King');
+  play(s, '8S');
+  assert.deepStrictEqual([s.turn, s.grace], [1, null], 'nobody misses a go');
+  assert(S.canPlay(s, 'KD') && S.canPlay(s, 'AD') && !S.canPlay(s, 'QD'), 'the King beneath is what to beat');
+  s = table({ eight: 'see' }, ['8S', 'KD'], ['4C', '7C']);
+  play(s, '8S'); assert(S.canPlay(s, '5D') && !S.canPlay(s, '9D'), 'a 7 beneath an 8 still sends the next player lower');
+  s = table({ eight: 'see', three: 'value' }, ['3S', 'KD'], ['4C', '7C', '8D']);
+  play(s, '3S'); assert(S.canPlay(s, '9D'), 'a 3 that copies the value only takes the 7 away, through the 8');
+  s = table({ eight: 'see' }, ['3S', 'KD'], ['4C', 'JC', '8D'], 4);
+  play(s, '3S'); assert.deepStrictEqual([s.dir, s.turn], [-1, 3], 'a 3 copies the Jack through the 8');
+  s = table({ eight: 'see' }, ['8S', 'KD'], []);
+  play(s, '8S'); assert(S.canPlay(s, '4D'), 'an 8 on an empty pile asks for nothing');
+  s = table({ eight: 'see' }, ['8S', '8H', 'KD'], ['4C', '8C', '8D']);
+  play(s, '8S', '8H'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'four 8s burn');
+  s = table({ eight: false }, ['8S', 'KD'], ['4C', 'KC']);
+  assert.throws(() => play(s, '8S'), /too low/, 'Ordinary: just an 8');
+
+  // Sevens, lower than 7.
+  s = table({ seven: 'under' }, ['7S', 'KD'], ['4C']);
+  play(s, '7S');
+  assert(S.canPlay(s, '6D') && !S.canPlay(s, '7D') && !S.canPlay(s, '8D') && S.canPlay(s, 'TD') && S.canPlay(s, '2D'));
+  s.turn = 1; s.hands[1] = ['7D', 'KD'];
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['7D'] }), /lower than a 7/);
+  assert.strictEqual(S.view(s, 1).lower, true);
+
+  // Change direction on nines, or not at all.
+  s = table({ jack: '9' }, ['9S', 'JS', 'KD'], ['4C'], 4);
+  play(s, '9S'); assert.deepStrictEqual([s.dir, s.turn], [-1, 3], 'a 9 changes direction');
+  assert(/Play Changes Direction/.test(lastLog(s)));
+  s = table({ jack: '9' }, ['JS', 'KD'], ['4C'], 4);
+  play(s, 'JS'); assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'and a Jack is just a Jack');
+  s = table({ jack: '9' }, ['9S', '9H', 'KD'], ['4C'], 4);
+  play(s, '9S', '9H'); assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'two together change it back');
+  s = table({ jack: false }, ['JS', 'KD'], ['4C'], 4);
+  play(s, 'JS'); assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'Off');
+  s = table({ jack: '9' }, ['3S', 'KD'], ['4C', '9C'], 4);
+  play(s, '3S'); assert.strictEqual(s.dir, -1, 'a 3 copies a 9 that changes direction');
+
+  // Tens, not on a picture card.
+  for (const [pile, ok] of [[['KC'], false], [['QC'], false], [['JC'], false], [['AC'], true], [['9C'], true], [['7C'], true], [['KC', '3D'], false], [['2C'], true]]) {
+    s = table({ ten: 'notFace' }, ['TS', '4S'], pile);
+    assert.strictEqual(S.canPlay(s, 'TS'), ok, `a 10 on ${pile.join(' ')}`);
+  }
+  s = table({ ten: 'notFace' }, ['TS', '4S'], ['KC']);
+  assert.throws(() => play(s, 'TS'), /picture card/);
+  assert.deepStrictEqual(S.view(s, 0).my.can, [], 'so nothing will go');
+  s = table({ ten: 'notFace' }, ['TS', '4S'], ['9C', 'AC']);
+  play(s, 'TS'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'on an Ace it still burns');
+  s = table({ ten: 'notFace' }, [], ['KC']); s.down[0] = ['TS'];
+  S.act(s, 0, { type: 'flip', i: 0 }); assert.deepStrictEqual(s.hands[0].sort(), ['KC', 'TS'], 'turned over on a King, a 10 comes up with the pile');
+
+  // Jokers: two to a deck.
+  const all = (x) => x.hands.concat(x.up, x.down, [x.stock]).flat();
+  s = S.create({ players: 3, jokers: 'reverse' }, names(3), C.seeded(2));
+  assert.deepStrictEqual([all(s).length, all(s).filter((c) => c === S.JOKER).length], [54, 2]);
+  s = S.create({ players: 7, jokers: 'take' }, names(7), C.seeded(2));
+  assert.deepStrictEqual([all(s).length, all(s).filter((c) => c === S.JOKER).length], [108, 4], 'two decks, four Jokers');
+  assert.strictEqual(S.normalise({ players: 6, jokers: 'reverse' }).decks, 2, 'Jokers do not stretch one deck to six');
+  // Change direction: on anything, and the next player plays on the card beneath.
+  s = table({ jokers: 'reverse' }, ['XX', '4S'], ['4C', 'KC'], 4);
+  assert(S.canPlay(s, 'XX'));
+  play(s, 'XX');
+  assert.deepStrictEqual([s.dir, s.turn], [-1, 3]);
+  assert(S.canPlay(s, 'AD') && !S.canPlay(s, 'QD'), 'the King beneath is what to beat');
+  assert(/Ann Played Joker: Play Changes Direction/.test(lastLog(s)), lastLog(s));
+  s = table({ jokers: 'reverse', jack: false }, ['XX', 'XX', '4S'], ['4C'], 4);
+  play(s, 'XX', 'XX'); assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'two together change it back, with the Jacks off');
+  // Next player takes the pile and misses their go; the Joker is out of the game.
+  s = table({ jokers: 'take' }, ['XX', '4S'], ['4C', 'KC'], 4);
+  play(s, 'XX');
+  assert.deepStrictEqual([s.pile, s.hands[1].length, s.turn, s.dir, s.burnt], [[], 5, 2, 1, 1]);
+  assert(!s.hands[1].includes('XX'), 'the Joker is not handed on');
+  assert.strictEqual(lastLog(s), 'Ann Played Joker: Bob Takes the Pile (2 Cards)');
+  assert.deepStrictEqual([s.picked.seat, s.picked.from], [1, 'joker']);
+  s = table({ jokers: 'take' }, ['XX', '4S'], [], 4);
+  play(s, 'XX'); assert.deepStrictEqual([s.turn, lastLog(s)], [2, 'Ann Played Joker: Bob Misses a Go'], 'on an empty pile there is nothing to take');
+  s = table({ jokers: 'take' }, ['XX', '4S'], ['4C'], 2);
+  play(s, 'XX'); assert.deepStrictEqual([s.hands[1].length, s.turn], [4, 0], 'with two players it comes back round');
+  s = table({ jokers: 'take' }, ['XX'], ['4C'], 3); s.down[0] = [];
+  play(s, 'XX'); assert.deepStrictEqual([s.out, s.hands[1].length, s.turn], [[0], 4, 2], 'a Joker played as a last card still hands over the pile');
+
+  // Cards dealt: four each, and two decks for five or more.
+  s = S.create({ players: 4, dealt: 4 }, names(4), C.seeded(3));
+  assert.deepStrictEqual([s.hands[0].length, s.up[0].length, s.down[0].length, s.stock.length], [4, 4, 4, 4]);
+  assert.deepStrictEqual([4, 5, 8].map((n) => S.normalise({ players: n, dealt: 4 }).decks), [1, 2, 2]);
+  assert.deepStrictEqual([S.decksFor(5, { dealt: 4 }), S.decksFor(5, { dealt: 3 }), S.decksFor(5)], [2, 1, 1]);
+  let o = Object.assign({}, S.defaults, { players: 5 });
+  o = deckChoice('shed', Object.assign(o, { dealt: 4 }), 'dealt'); assert.strictEqual(o.decks, 2, 'four each at five players: Decks turns to Two');
+  o = deckChoice('shed', Object.assign(o, { dealt: 3 }), 'dealt'); assert.strictEqual(o.decks, 1, 'and back');
+  s = S.create({ players: 8, dealt: 4 }, names(8), C.seeded(3));
+  assert.deepStrictEqual([all(s).length, s.stock.length], [104, 8]);
+  s = S.create({ players: 4, dealt: 4, swap: true }, names(4), C.seeded(3));
+  assert.throws(() => S.act(s, 0, { type: 'ready', up: s.hands[0].slice(0, 3) }), /four of your cards/);
+  S.act(s, 0, { type: 'ready', up: s.hands[0].slice() });
+  assert.strictEqual(S.bot(s, 1).up.length, 4);
+  s = table({ dealt: 4 }, ['5S', '6S'], ['4C']); s.stock = ['AC', 'AD', 'AH', 'KC'];
+  play(s, '5S'); assert.deepStrictEqual([s.hands[0].length, s.stock.length], [4, 1], 'the hand is topped up to four');
+
+  // Jumping in with the same rank.
+  const jt = (hand, pile, n, opts) => {
+    const x = table(Object.assign({ jump: 'same' }, opts), hand, pile, n || 4);
+    x.hands = x.hands.map((h, i) => (i ? ['4', '5', 'Q'].map((r) => r + 'CDHS'[i]) : h)); // nobody else holds a 6 or a 7
+    return x;
+  };
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH'];
+  play(s, '6S');
+  assert.deepStrictEqual([s.turn, S.pending(s), s.jump.can], [1, [1, 2], [2]], 'the next player may play; Cy may jump in');
+  assert.deepStrictEqual(S.timed(s), { id: 'j1', ms: 4000 });
+  assert.deepStrictEqual(S.view(s, 2).jumpIn, { id: 'j1', rank: '6', can: ['6H'], from: 'hand' });
+  assert.strictEqual(S.view(s, 1).jumpIn, null); assert.strictEqual(S.view(s, 3).jumpIn, null, 'nobody else is told');
+  assert.strictEqual(S.bot(s, 1), null, 'a computer player whose turn it is waits for the time to run');
+  assert.strictEqual(S.idleMove(s, 1).type, 'play', 'but a move played for a player out of time is made');
+  assert.deepStrictEqual(S.idleMove(s, 2), { type: 'pass' });
+  assert.throws(() => S.act(s, 3, { type: 'play', cards: ['6D'] }), /not your turn/);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['9H'] }), /Only a 6/);
+  assert.throws(() => S.act(s, 2, { type: 'pickup' }), /Jump in with a 6/);
+  assert.strictEqual(S.say(s, 2, { type: 'play', cards: ['6H'] }), 'Jumped In With 6♥');
+  S.act(s, 2, { type: 'play', cards: ['6H'] });
+  assert.deepStrictEqual([s.turn, s.jump, s.last.jump, s.pile], [3, null, true, ['4C', '6S', '6H']], 'play carries on from Cy: Bob loses his go');
+  assert.strictEqual(lastLog(s), 'Cy Jumps In With 6♥');
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH'];
+  s.hands[1] = ['6D', '9D']; play(s, '6S'); S.act(s, 1, { type: 'play', cards: ['6D'] });
+  assert.deepStrictEqual([s.turn, s.jump && s.jump.can], [2, null], 'the next player played first: too late (and a 6 on Cy\'s turn is just a 6)');
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH'];
+  play(s, '6S'); S.act(s, 2, { type: 'pass' }); assert.deepStrictEqual([s.jump, s.turn], [null, 1], 'let go');
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH'];
+  play(s, '6S'); S.timeUp(s); assert.deepStrictEqual([s.jump, s.turn, S.timed(s)], [null, 1, null], 'time up');
+  s = jt(['9S', 'KD'], ['4C']); play(s, '9S'); assert.strictEqual(s.jump, null, 'nobody holding a 9: no wait at all');
+  s = jt(['6S', 'KD'], ['4C']); s.hands[1] = ['6D', '9D']; play(s, '6S');
+  assert.strictEqual(s.jump, null, 'the player whose turn it is just plays');
+  // Two 6s jumped in on two make four, which burn; the jumper goes again.
+  s = jt(['6S', '6C', 'KD'], ['4C']); s.hands[3] = ['6H', '6D', 'KH'];
+  play(s, '6S', '6C');
+  assert.deepStrictEqual(S.bot(s, 3), { type: 'play', cards: ['6H', '6D'] }, 'the computer never misses four of a kind');
+  S.act(s, 3, { type: 'play', cards: ['6H', '6D'] });
+  assert.deepStrictEqual([s.pile.length, s.turn, s.jump], [0, 3, null]);
+  // From the face-up cards, with the hand gone; not with a 7 on a 7 when 7s ask for lower.
+  s = jt(['6S', 'KD'], ['4C']); s.hands[2] = []; s.up[2] = ['6H', 'QH'];
+  play(s, '6S'); assert.deepStrictEqual(S.view(s, 2).jumpIn.can, ['6H']);
+  S.act(s, 2, { type: 'play', cards: ['6H'] }); assert.deepStrictEqual(s.up[2], ['QH']);
+  s = jt(['7S', 'KD'], ['4C'], 4, { seven: 'under' }); s.hands[2] = ['7H', '9H'];
+  play(s, '7S'); assert.strictEqual(s.jump, null, 'a 7 is not lower than 7');
+  s = jt(['TS', 'KD'], ['4C']); s.hands[2] = ['TH', '9H'];
+  play(s, 'TS'); assert.strictEqual(s.jump, null, 'nothing to jump in on once the pile has burned');
+  s = jt(['8S', 'KD'], ['4C'], 4, { challenge: true }); s.hands[1] = ['8H', '9H'];
+  play(s, '8S'); assert(s.grace && !s.jump, 'a missed go is challenged, not jumped in on');
+
+  // Whole games with every new rule in the mix: no card is made or lost, every move is legal,
+  // and everyone but the Shed gets out.
+  let games = 0, turns = 0, jumps = 0, windows = 0, taken = 0;
+  const pick = (list, k) => list[k % list.length];
+  for (let seed = 1; seed <= 240; seed++) {
+    const n = 2 + (seed % 7);
+    const opts = {
+      players: n, seven: pick([true, 'under', false], seed), eight: pick([true, 'see', false], seed >> 1), jack: pick([true, '9', false], seed >> 2),
+      ten: pick(['any', 'notFace'], seed >> 3), jokers: pick(['none', 'reverse', 'take'], seed >> 4), dealt: pick([3, 4], seed >> 5), jump: pick([false, 'same', 'same'], seed),
+      three: pick(['power', 'value', 'none'], seed >> 6),
+    };
+    s = S.create(opts, names(n), C.seeded(seed));
+    const size = s.opts.decks * 52 + (s.opts.jokers === 'none' ? 0 : 2 * s.opts.decks);
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 30000, 'the game ends');
+      const held = s.hands.concat(s.up, s.down).reduce((a, x) => a + x.length, 0);
+      assert.strictEqual(held + s.stock.length + s.pile.length + s.burnt, size, 'every card is somewhere');
+      if (s.jump) {
+        windows++;
+        assert(!s.grace && s.turn != null && !s.jump.can.includes(s.turn) && !s.jump.can.includes(s.jump.by));
+        if ((seed + guard) % 5 === 0) { S.timeUp(s); continue; }
+      }
+      if (s.grace && (seed + guard) % 3 === 0) { S.timeUp(s); continue; }
+      const pend = S.pending(s);
+      let seat = pend[(seed + guard) % pend.length], move = S.bot(s, seat);
+      if (move == null) { seat = pend.find((i) => i !== s.turn); move = S.bot(s, seat); }
+      if (s.jump && seat !== s.turn && move.type === 'play') jumps++;
+      if (s.phase === 'play' && seat === s.turn && !s.grace) assert(s.hands[seat].length >= s.opts.dealt || !s.stock.length, 'hands are topped up while the stock lasts');
+      const before = s.picked && s.picked.no;
+      S.act(s, seat, move);
+      if (s.picked && s.picked.no !== before && s.picked.from === 'joker') taken++;
+      JSON.stringify(S.view(s, seat));
+      turns++;
+    }
+    assert.strictEqual(s.out.length, n - 1);
+    assert(!s.out.includes(s.shed) && S.source(s, s.shed), 'the Shed is the one still holding cards');
+    games++;
+  }
+  assert(jumps > 100 && windows > jumps && taken > 20, `jumping in and Jokers came up in the games (${jumps} jumps, ${windows} windows, ${taken} piles handed over)`);
+  console.log(`shed     ok  a game saved before the new rules plays as it did: ${twins} moves made on both, the same at every step`);
+  console.log('shed     ok  see-through 8s, 7s lower than 7, change direction on 9s, 10s not on a picture card, Jokers, four cards each');
+  console.log(`shed     ok  jumping in: ${games} games with the new rules mixed, ${turns} moves, ${jumps} jumps in from ${windows} chances, ${taken} piles handed over by a Joker`);
+}
+
 // ---------- rummy and kalooki ----------
 {
   const R = rummy, K = kalooki, J = R.JOKER;
