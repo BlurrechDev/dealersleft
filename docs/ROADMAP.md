@@ -43,8 +43,8 @@ The top ten for what they give against the work:
 4. [ ] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
        picture card** (S to M, one shared change: the power cards as data).
 5. [ ] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages.
-6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
-7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
+6. [x] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
+7. [x] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
 8. [ ] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above.
 9. [ ] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
        `/spot-hearts` page.
@@ -59,14 +59,14 @@ The rest, by game:
 - **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M).
 - **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
   split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
-- **Solitaire:** any card in an empty column (S to M).
+- [x] **Solitaire:** any card in an empty column (S to M). Built, 7 December 2026.
 - **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
   most on one end of a run, calling at three cards (S to M each).
-- **Tripoley:** the sequence stake 7-8-9 or 6-7-8 (S); Nobody Swaps (S); the Rummoli layout
-  (M, and a `/rummoli` page).
-- **Bridge:** Singapore, calling your own card to play alone (S); trumps led at any time (S);
-  Minibridge, no bidding (M).
+- [x] **Tripoley:** the sequence stake 7-8-9 or 6-7-8 (S); Nobody Swaps (S); the Rummoli layout
+  (M, and a `/rummoli` page). Built, 7 December 2026.
+- [x] **Bridge:** Singapore, calling your own card to play alone (S); trumps led at any time (S);
+  Minibridge, no bidding (M). Built, 7 December 2026.
 - **52 Pickup:** nothing worth adding.
 
 ### At the Table
@@ -81,7 +81,7 @@ The rest, by game:
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
 - [ ] Pages for new rule sets as they are built: `/pontoon`, `/spot-hearts`, `/omaha-hi-lo`,
-      `/rummoli`, Contract Rummy's names.
+      Contract Rummy's names. (`/rummoli` is built, with its preview picture, 7 December 2026.)
 
 ## Before launch
 
@@ -366,6 +366,22 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
+- [x] **House rules for Tripoley, Solitaire and Bridge, 7 December 2026** (asked for by the
+      owner; tested, not yet live). Tripoley: At the End (Layout Shared Out, or Played for With a
+      Last Poker Hand: five cards each from a fresh deck, the hands shown under the result);
+      Sequence Stake (8, 9 and 10; 7, 8 and 9; 6, 7 and 8); The Spare Hand gains Nobody Swaps;
+      Layout, Tripoley or Rummoli, the stakes now data, Rummoli's cards as Wikipedia's Rummoli
+      article gives them (10♠, J♦, Q♣, K♥, A♠, A♦ with K♦, 7-8-9), with a `/rummoli` page and
+      preview picture. Solitaire: Scoring (Time; Standard Points as in Windows; Vegas, $52 a deal
+      and $5 a card; Vegas with a running total kept on the device), for one player only: races
+      and the Daily Solitaire stay timed. Empty Columns: Kings Only or Any Card, the computer and
+      the No More Moves check following it. Bridge: Singapore's Calling Your Own Card (Not
+      Allowed, or Allowed: Play Alone, secret until the card is played) and Leading Trumps (Once
+      Broken, or At Any Time); Minibridge (No Bidding) as a Contract Bridge rule set: points
+      announced, the side with more declares and chooses the contract after seeing the dummy,
+      scored as duplicate with nobody vulnerable, 20 each dealt again. Every default is as it was,
+      and a game saved before plays on as before. Checked in a browser at phone width and on a
+      desktop (Tripoley also in a short laptop window).
 - [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock

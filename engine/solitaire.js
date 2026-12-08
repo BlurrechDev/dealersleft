@@ -13,13 +13,26 @@
 // No more moves (a setting, on unless turned off, and always on for the daily deal): once a player
 // has turned through the whole stock with nothing moved, and nothing in the stock, the waste or on
 // the columns can help (see stuck), they are told, and may take back their last move or give up.
+//
+// Empty columns (a setting): only a King, or a run headed by one, may fill an empty column, as in
+// Klondike; or any card or run may. Scoring (a setting, playing alone): by the time taken, as it
+// always was; Windows-style standard points (see POINTS and score); Vegas, 52 to deal and 5 back
+// for each card home; or Vegas with a running total over games, which the page keeps on the
+// device. Races and the daily deal are always by time and cards home.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).solitaire = factory(root.CT.cards);
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { players: 1, draw: 1, passes: 0, stuck: true, daily: false };
+  const defaults = { players: 1, draw: 1, passes: 0, stuck: true, daily: false, scoring: 'time', empty: 'king' };
+  // Standard points, as Windows Solitaire scored them: a card from the waste to a column 5, to a
+  // foundation 10, from a column to a foundation 10, a face-down card turned over 5, a card brought
+  // back down from a foundation -15, and the waste turned over in Draw One -100; never below 0.
+  // At the end 2 points come off for every 10 seconds, and a game solved in 30 seconds or more
+  // gains 700,000 divided by its seconds.
+  const POINTS = { wasteCol: 5, wasteHome: 10, colHome: 10, flip: 5, homeCol: -15, recycle: -100 };
+  const VEGAS = { cost: 52, card: 5 };
   const SUITS = ['S', 'H', 'D', 'C'];
   const ORDER = 'A23456789TJQK'; // Ace low
   const UNDO = 400; // moves that can be taken back
@@ -32,7 +45,10 @@
     o.passes = [0, 1, 3].includes(o.passes) ? o.passes : 0; // times through the stock; 0 is as often as you like
     o.stuck = o.stuck !== false;
     o.daily = o.daily === true; // the day's deal: one player, and the same rules for everyone
-    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; o.stuck = true; }
+    o.scoring = ['standard', 'vegas', 'running'].includes(o.scoring) ? o.scoring : 'time';
+    o.empty = o.empty === 'any' ? 'any' : 'king';
+    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; o.stuck = true; o.empty = 'king'; }
+    if (o.daily || o.players > 1) o.scoring = 'time'; // a race, and the day's deal, go by cards home and the clock
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's deal, played again: it stays off that day's board
     return o;
@@ -48,9 +64,12 @@
 
   // One player's cards. `out` is how they stopped: 'won' (every card home) or 'gaveUp'. `homeAt` is
   // how far into the game they reached the number of cards they have home.
-  function board(deck) {
+  // anyCard: any card may fill an empty column, not only a King (a board saved before: Kings only).
+  // points: the standard points so far (a board saved before has none: 0).
+  function board(deck, anyCard) {
     deck = deck.slice();
-    const b = { tab: [], found: { S: [], H: [], D: [], C: [] }, stock: [], waste: [], moves: 0, passes: 1, idle: 0, undo: [], out: null, ms: null, homeAt: 0 };
+    const b = { tab: [], found: { S: [], H: [], D: [], C: [] }, stock: [], waste: [], moves: 0, passes: 1, idle: 0, undo: [], out: null, ms: null, homeAt: 0, points: 0 };
+    if (anyCard) b.anyCard = true;
     for (let c = 0; c < 7; c++) {
       const down = deck.splice(0, c);
       b.tab.push({ down, up: deck.splice(0, 1) });
@@ -65,7 +84,7 @@
     const deck = day ? dailyDeck(day) : C.shuffle(C.deck(), rng || Math.random);
     return {
       game: 'solitaire', opts, names: names.slice(0, n), n,
-      boards: Array.from({ length: n }, () => board(deck)), // the same deal for everyone
+      boards: Array.from({ length: n }, () => board(deck, opts.empty === 'any')), // the same deal for everyone
       // Alone, the clock starts with the first move; a race starts with the deal.
       t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
       deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
@@ -74,11 +93,12 @@
 
   const pending = (s) => (s.phase === 'play' ? s.boards.map((b, i) => (b.out ? -1 : i)).filter((i) => i >= 0) : []);
 
-  // May `card` go on a foundation? On a column whose last card is `onto` (or which is empty)?
+  // May `card` go on a foundation? On a column whose last card is `onto` (or which is empty: a
+  // King, or any card where the table allows it)?
   const fitsFound = (b, card) => b.found[card[1]].length === rank(card);
-  const fitsColumn = (col, card) => {
+  const fitsColumn = (col, card, b) => {
     const onto = top(col.up);
-    if (!onto) return !col.down.length && card[0] === 'K';
+    if (!onto) return !col.down.length && (card[0] === 'K' || !!(b && b.anyCard));
     return red(onto) !== red(card) && rank(onto) === rank(card) + 1;
   };
 
@@ -108,7 +128,7 @@
     try { cards = lift(b, from, count); } catch (e) { return false; }
     if (to === 'f') return cards.length === 1 && from[0] !== 'f' && fitsFound(b, cards[0]);
     const col = colOf(b, to);
-    return !!col && to !== from && fitsColumn(col, cards[0]);
+    return !!col && to !== from && fitsColumn(col, cards[0], b);
   }
 
   function took(b, from, n) {
@@ -160,24 +180,28 @@
   // Is there nothing left that could help? Nothing the stock or waste can bring up goes home or onto
   // a column; no column's top card goes home; no run moves to uncover a face-down card; no run moved
   // aside leaves a card that could go home or take a card waiting for it, or empties a column a King
-  // is waiting for; and no card brought back down from a foundation would take one. It errs towards
-  // "there is still a move": it says stuck only when there is no way on.
+  // (or, where any card fills one, any card) is waiting for; and no card brought back down from a
+  // foundation would take one. It errs towards "there is still a move": it says stuck only when
+  // there is no way on.
   function stuck(s, b) {
     const R = reachable(s, b);
-    if (R.some((c) => fitsFound(b, c) || b.tab.some((col) => fitsColumn(col, c)))) return false;
-    // A King that an empty column would let move to some use: from the stock, or heading cards that
-    // cover others.
-    const kingWaits = (except) => R.some((c) => c[0] === 'K') || b.tab.some((col, j) => j !== except && col.up.some((x, k) => x[0] === 'K' && (k > 0 || col.down.length)));
+    if (R.some((c) => fitsFound(b, c) || b.tab.some((col) => fitsColumn(col, c, b)))) return false;
+    // A card that an empty column would let move to some use: from the stock, or heading cards that
+    // cover others. Kings only, a King; any card, any of those.
+    const kingWaits = b.anyCard
+      ? (except) => R.length > 0 || b.tab.some((col, j) => j !== except && col.up.length && (col.down.length || col.up.length > 1))
+      : (except) => R.some((c) => c[0] === 'K') || b.tab.some((col, j) => j !== except && col.up.some((x, k) => x[0] === 'K' && (k > 0 || col.down.length)));
     // A run that could move onto `under` to some use: one with a face-down card beneath it.
     const runFor = (under, except) => b.tab.some((col, j) => j !== except && col.up.length && col.down.length && fitsOnto(under, col.up[0]));
     for (let c = 0; c < 7; c++) {
       const col = b.tab[c];
       if (col.up.length && fitsFound(b, top(col.up))) return false;
       for (let k = 0; k < col.up.length; k++) {
-        if (!b.tab.some((o, j) => j !== c && fitsColumn(o, col.up[k]))) continue;
+        if (!b.tab.some((o, j) => j !== c && fitsColumn(o, col.up[k], b))) continue;
         if (k === 0) {
           if (col.down.length) return false; // turns a card over
-          if (col.up[0][0] !== 'K' && kingWaits(c)) return false; // empties a column for a King
+          // Empties a column for a King (any card: moved onto another card, not just to another empty column).
+          if (b.anyCard ? b.tab.some((o, j) => j !== c && o.up.length && fitsColumn(o, col.up[0], b)) && kingWaits(c) : col.up[0][0] !== 'K' && kingWaits(c)) return false;
           continue;
         }
         const under = col.up[k - 1];
@@ -186,11 +210,63 @@
     }
     for (const su of SUITS) {
       const f = top(b.found[su]);
-      if (!f || !b.tab.some((col) => fitsColumn(col, f))) continue;
+      if (!f || !b.tab.some((col) => fitsColumn(col, f, b))) continue;
       if (R.some((x) => fitsOnto(f, x)) || runFor(f, -1) || b.tab.some((col) => col.up.some((x, k) => k > 0 && fitsOnto(f, x)))) return false;
     }
+    if (b.anyCard && lookAhead(b, R)) return false;
     return true;
   }
+  // Where any card fills an empty column there are far more ways round than the checks above see
+  // (cards brought down from the foundations to make room, columns emptied and filled again), so
+  // there the columns and foundations are also looked through, every way they can be rearranged, up
+  // to a few thousand, for one that turns a card over, gets more cards home than now, or lets a card
+  // the stock can bring up be played. Too many to look through counts as a way on. Worked out once
+  // for each position.
+  const LOOK = 4000, looked = new WeakMap();
+  function lookAhead(b, R) {
+    const state = (tab, found) => ({ tab, found });
+    const key = (st) => st.tab.map((c) => c.down + ':' + c.up.join('')).join('|') + '/' + SUITS.map((x) => st.found[x]).join(',');
+    const start = state(b.tab.map((c) => ({ down: c.down.length, up: c.up.slice() })), Object.fromEntries(SUITS.map((x) => [x, b.found[x].length])));
+    const sig = key(start) + '/' + R.join('');
+    const was = looked.get(b);
+    if (was && was.sig === sig) return was.way;
+    const homeOf = (st) => SUITS.reduce((t, x) => t + st.found[x], 0), home0 = homeOf(start);
+    const colFits = (col, card) => (col.up.length ? fitsOnto(top(col.up), card) : !col.down);
+    const homeFits = (st, card) => st.found[card[1]] === rank(card);
+    const seen = new Set([key(start)]), todo = [start];
+    let way = false;
+    search: for (let n = 0; todo.length; n++) {
+      if (n >= LOOK) { way = true; break; }
+      const st = todo.pop();
+      if (R.some((c) => homeFits(st, c) || st.tab.some((col) => colFits(col, c)))) { way = true; break; }
+      const next = [];
+      for (let c = 0; c < 7; c++) {
+        const col = st.tab[c];
+        for (let k = 0; k < col.up.length; k++) for (let d = 0; d < 7; d++) if (d !== c && colFits(st.tab[d], col.up[k])) next.push(['m', c, k, d]);
+        if (col.up.length && homeFits(st, top(col.up))) next.push(['h', c]);
+      }
+      for (const su of SUITS) {
+        if (!st.found[su]) continue;
+        const card = ORDER[st.found[su] - 1] + su;
+        for (let d = 0; d < 7; d++) if (colFits(st.tab[d], card)) next.push(['d', su, d]);
+      }
+      for (const m of next) {
+        const y = state(st.tab.map((col) => ({ down: col.down, up: col.up.slice() })), Object.assign({}, st.found));
+        if (m[0] === 'd') { y.found[m[1]]--; y.tab[m[2]].up.push(ORDER[y.found[m[1]]] + m[1]); }
+        else {
+          const from = y.tab[m[1]];
+          if (m[0] === 'm') y.tab[m[3]].up.push(...from.up.splice(m[2]));
+          else { const card = from.up.pop(); y.found[card[1]]++; }
+          if ((!from.up.length && from.down) || homeOf(y) > home0) { way = true; break search; } // a card turned over, or more home
+        }
+        const kk = key(y);
+        if (!seen.has(kk)) { seen.add(kk); todo.push(y); }
+      }
+    }
+    looked.set(b, { sig, way });
+    return way;
+  }
+
   // How many turns of the stock it takes to see every card in it once: each turn, and turning the
   // waste over.
   const tripTurns = (s, b) => Math.ceil((b.stock.length + b.waste.length) / s.opts.draw) + 1;
@@ -203,6 +279,21 @@
   const canFinish = (b) => !b.out && allFaceUp(b) && !b.stock.length && !b.waste.length;
 
   const elapsed = (s) => (s.t0 == null ? 0 : Date.now() - s.t0);
+
+  // Standard points: what a move earns (see POINTS), kept with the move so that taking it back
+  // puts the points back as they were. Never below 0.
+  function earn(b, pts) { const was = b.points || 0; b.points = Math.max(0, was + pts); return was; }
+  // A board's score as the table scores it, or null when it goes by time. ms: how long it took.
+  function score(s, b, ms) {
+    const kind = s.opts.scoring;
+    if (kind === 'vegas' || kind === 'running') return { kind, total: VEGAS.card * homeCount(b) - VEGAS.cost, home: homeCount(b) };
+    if (kind !== 'standard') return null;
+    const points = b.points || 0;
+    if (!b.out && s.phase === 'play') return { kind, points, total: points };
+    const secs = Math.floor((ms || 0) / 1000);
+    const bonus = b.out === 'won' && secs >= 30 ? Math.floor(700000 / secs) : 0, penalty = 2 * Math.floor(secs / 10);
+    return { kind, points, bonus, penalty, total: Math.max(0, points + bonus - penalty) };
+  }
 
   function finish(s, winners) {
     s.winners = winners;
@@ -269,7 +360,7 @@
           if (s.opts.passes && b.passes >= s.opts.passes) throw new Error('That was the last time through the stock');
           b.stock = b.waste.reverse(); b.waste = [];
           b.passes++;
-          remember(b, ['r']);
+          remember(b, ['r', earn(b, s.opts.draw === 1 ? POINTS.recycle : 0)]);
         }
         b.idle++;
         moved(s, seat);
@@ -287,7 +378,8 @@
         let flipped = false;
         const src = colOf(b, from);
         if (src && !src.up.length && src.down.length) { src.up.push(src.down.pop()); flipped = true; }
-        remember(b, ['m', from, to === 'f' ? 'f' + cards[0][1] : to, cards.length, flipped ? 1 : 0]);
+        const pts = (from === 'waste' ? (to === 'f' ? POINTS.wasteHome : POINTS.wasteCol) : from[0] === 'f' ? POINTS.homeCol : to === 'f' ? POINTS.colHome : 0) + (flipped ? POINTS.flip : 0);
+        remember(b, ['m', from, to === 'f' ? 'f' + cards[0][1] : to, cards.length, flipped ? 1 : 0, earn(b, pts)]);
         b.idle = 0;
         moved(s, seat);
         return;
@@ -300,6 +392,7 @@
           const card = b.tab[from].up.pop();
           b.found[card[1]].push(card);
           b.homeAt = elapsed(s);
+          earn(b, POINTS.colHome);
           moved(s, seat);
         }
         b.undo = [];
@@ -318,9 +411,10 @@
         if (!e) throw new Error('There is nothing to take back');
         b.idle = 0; // a new line of play: the stock must be gone through again before it is called stuck
         if (e[0] === 'd') for (let k = 0; k < e[1]; k++) b.stock.push(b.waste.pop());
-        else if (e[0] === 'r') { b.waste = b.stock.reverse(); b.stock = []; b.passes--; }
+        else if (e[0] === 'r') { b.waste = b.stock.reverse(); b.stock = []; b.passes--; if (e[1] != null) b.points = e[1]; }
         else {
-          const [, from, to, n, flipped] = e;
+          const [, from, to, n, flipped, was] = e;
+          if (was != null) b.points = was; // (a move kept before points were: nothing to put back)
           const src = colOf(b, from);
           if (flipped) src.down.push(src.up.pop());
           const pile = to[0] === 'f' ? b.found[to[1]] : colOf(b, to).up;
@@ -359,8 +453,9 @@
     const home = sources.filter((from) => canMove(b, from, 'f', 1));
     if (home.length) return { type: 'move', from: any(home), to: 'f', count: 1 };
     // A card from the waste onto a column (a King only to an empty one).
+    // (Where any card fills an empty column, one is kept for a King or a run that uncovers a card.)
     const fromWaste = () => {
-      const to = b.waste.length ? targets(b, 'waste', 1).filter((t) => t !== 'f') : [];
+      const to = b.waste.length ? targets(b, 'waste', 1).filter((t) => t !== 'f' && (top(b.waste)[0] === 'K' || colOf(b, t).up.length)) : [];
       return to.length ? { type: 'move', from: 'waste', to: any(to), count: 1 } : null;
     };
     // A whole face-up run that would uncover a face-down card: usually from the deepest column.
@@ -446,11 +541,14 @@
       canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canFinish: s.phase === 'play' && canFinish(b),
       canDraw: b.stock.length > 0 || (b.waste.length > 0 && !(s.opts.passes && b.passes >= s.opts.passes)),
       stuck: noMoves(s, b), canUndoMove: s.phase === 'play' && !b.out && b.undo.some((x) => x[0] === 'm'),
+      // The score where the table keeps one (Standard Points or Vegas), else null.
+      score: score(s, b, b.out ? b.ms : s.phase === 'play' ? elapsed(s) : s.ms),
     });
   }
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable,
+    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable, score, POINTS, VEGAS,
+
   };
 });

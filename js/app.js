@@ -55,36 +55,49 @@
       { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points']] },
     ],
     bridge: [
-      { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['singapore', 'Singapore (Floating Partner)']] },
+      { key: 'style', label: 'Rules', choices: [['contract', 'Contract (Fixed Partners)'], ['mini', 'Minibridge (No Bidding)'], ['singapore', 'Singapore (Floating Partner)']],
+        hint: 'Minibridge, the way bridge is taught: no auction. Everyone’s high-card points are announced (Ace 4, King 3, Queen 2, Jack 1), the side with more plays the hand, and its stronger player declares. Dummy goes face up straight away, and declarer chooses the trumps and a part score, game or slam having seen it. Each deal is scored on its own, nobody vulnerable; at 20 points each the cards are dealt again.' },
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4']], when: (o) => o.style === 'singapore',
         hint: 'With 3, a fourth hand is dealt face down and left out of play, so the card you call may be in it. Before the bidding each player in turn may swap their whole hand for it, unseen; only one swap is allowed.' },
+      { key: 'self', label: 'Calling Your Own Card', choices: [[false, 'Not Allowed'], [true, 'Allowed: Play Alone']], when: (o) => o.style === 'singapore',
+        hint: 'Allowed: the bidder may call a card from their own hand and play alone against everyone else. Nobody else knows until that card is played.' },
+      { key: 'trumps', label: 'Leading Trumps', choices: [['broken', 'Once Broken'], ['any', 'At Any Time']], when: (o) => o.style === 'singapore',
+        hint: 'Once broken: trumps cannot be led until one has been played on another suit, unless a player has nothing else. At any time: trumps may be led from the first trick.' },
       { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
         hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
-      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style !== 'singapore', pairs: true,
+      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style === 'contract', pairs: true,
         hint: 'Duplicate: each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score. Chicago style: vulnerability goes round in fours, nobody, the dealer\u2019s side twice, then both. By board: dealer and vulnerability as on duplicate boards 1 to 16. Chicago: the same fours, but part scores carry towards game within each set of four, a game is worth 300 or 500 as it is made, a part score on the fourth deal 100, and a deal passed out is dealt again. Rubber: games of 100 below the line, a side with a game is vulnerable, and the first side to two games wins 700, or 500 if the other side has one.' },
-      { key: 'honours', label: 'Honours', choices: [[true, 'Counted'], [false, 'Not Counted']], when: (o) => o.style !== 'singapore' && (o.scoring === 'rubber' || o.scoring === 'four'),
+      { key: 'honours', label: 'Honours', choices: [[true, 'Counted'], [false, 'Not Counted']], when: (o) => o.style === 'contract' && (o.scoring === 'rubber' || o.scoring === 'four'),
         hint: 'Counted: four of the top five trumps in one hand score 100 for that side, all five 150, and all four Aces at no-trumps 150, whichever side played the deal. Many tables leave them out.' },
-      { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style === 'singapore' || o.scoring !== 'rubber' },
-      { key: 'rubbers', label: 'Length', choices: [[1, '1 Rubber'], [2, '2 Rubbers'], [3, '3 Rubbers'], [0, 'Endless']], when: (o) => o.style !== 'singapore' && o.scoring === 'rubber' },
+      { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style !== 'contract' || o.scoring !== 'rubber' },
+      { key: 'rubbers', label: 'Length', choices: [[1, '1 Rubber'], [2, '2 Rubbers'], [3, '3 Rubbers'], [0, 'Endless']], when: (o) => o.style === 'contract' && o.scoring === 'rubber' },
+
     ],
     tripoley: [
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], hint: 'The computer takes any seat nobody fills.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
+      { key: 'layout', label: 'Layout', choices: [['tripoley', 'Tripoley'], ['rummoli', 'Rummoli']],
+        hint: 'Tripoley: the A♥, K♥, Q♥, J♥ and 10♥ each have a stake, the K♥ and Q♥ together another. Rummoli, the Canadian board: the 10♠, J♦, Q♣, K♥ and A♠, and the A♦ and K♦ together, with the Rummoli pot in the middle. Both have a sequence stake, the Kitty and the Pot.' },
+      { key: 'run', label: 'Sequence Stake', choices: [[8, '8, 9 and 10'], [7, '7, 8 and 9'], [6, '6, 7 and 8']],
+        hint: 'Three cards in a row of one suit that win a stake together. Rummoli boards usually have the 7, 8 and 9.' },
       { key: 'betting', label: 'Poker Betting', choices: [['nolimit', 'No-Limit'], ['fixed', 'Fixed Bets'], ['limit', 'Any Amount to a Limit']],
         hint: 'No-limit: each bet or raise can be any number of chips, up to what the shortest stack still in can match, raised as often as you like. Fixed: every bet and raise is the same size. To a limit: any number of chips up to the limit. Fixed or to a limit, there are at most two raises.' },
       { key: 'bet', label: 'Poker Bet', choices: [[1, '1 Chip'], [2, '2 Chips'], [5, '5 Chips']], when: (o) => o.betting === 'fixed' },
       { key: 'limit', label: 'Betting Limit', choices: [[5, '5 Chips'], [10, '10 Chips'], [20, '20 Chips']], when: (o) => o.betting === 'limit' },
-      { key: 'spare', label: 'The Spare Hand', choices: [['swap', 'Dealer May Swap'], ['bid', 'Dealer May Swap, or Keep and the Others Bid']],
+      { key: 'spare', label: 'The Spare Hand', choices: [['swap', 'Dealer May Swap'], ['bid', 'Dealer May Swap, or Keep and the Others Bid'], ['none', 'Nobody Swaps']],
         // (A game saved when the dealer could sell the spare, the others bidding in turn, still plays that way.)
         old: { auction: 'Dealer May Swap or Sell' },
-        hint: 'Either way the dealer looks at their hand and keeps it or swaps it, unseen, for the spare hand. Others bid: if the dealer keeps their hand, the other players may bid for the spare, unseen, any of them at any moment, any number of chips above the high bid, up to all they have. Each bid starts fifteen seconds again, and when they run out the highest bidder pays the dealer and swaps their hand for the spare. If nobody bids, nobody buys it.' },
+        hint: 'The dealer looks at their hand and keeps it or swaps it, unseen, for the spare hand. Others bid: if the dealer keeps their hand, the other players may bid for the spare, unseen, any of them at any moment, any number of chips above the high bid, up to all they have. Each bid starts fifteen seconds again, and when they run out the highest bidder pays the dealer and swaps their hand for the spare. If nobody bids, nobody buys it. Nobody swaps: the spare hand stays face down and the deal goes straight on.' },
       { key: 'corners', label: 'Corner Aces', choices: [[false, 'Off'], [true, 'On']],
         hint: 'A blind side bet. Before the cards are dealt everyone at once may put chips on one of four corners, one for each Ace. A bettor who plays that Ace in the rummy takes everything on its corner; otherwise the chips stay.' },
       { key: 'cornerBet', label: 'Corner Bets', choices: [['any', 'Any Amount'], ['one', 'One Chip']], when: (o) => o.corners === true,
         hint: 'Any amount: each player puts as many chips as they like, up to all they have, on their corner. One chip: one each.' },
-      { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']],
-        hint: 'Played in the rummy: a paying card\u2019s stake goes to whoever plays it in the rummy, the K\u2665 and Q\u2665 stake to whoever plays both, and the 8, 9 and 10 stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
+      { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']], when: (o) => o.layout !== 'rummoli',
+        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the K♥ and Q♥ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
+      // (Rummoli's board pays other cards than hearts.)
+      { key: 'hearts', label: 'Card Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']], when: (o) => o.layout === 'rummoli',
+        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the A♦ and K♦ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
       { key: 'play', label: 'Rummy Play', choices: [['manual', 'Play Each Card Yourself'], ['auto', 'Automatic']],
         hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, within ten seconds, with any cards that follow on from it. Too slow and you miss your chance: the card stays in your hand and the run stops there, as if the card were in the spare hand, or your lead passes to the left. Automatic: the cards in sequence play themselves, and only a lead with a choice waits for you.' },
       { key: 'lead', label: 'Rummy Leads', choices: [['lowest', 'Your Lowest Card of the Suit'], ['any', 'Any Card']],
@@ -93,6 +106,8 @@
         hint: 'After a run stops, whoever played last starts the next. Any suit: whichever they like, the one just played included. A different suit: any suit but the one just played, as the game is often played.' },
       { key: 'order', label: 'Rummy Order', choices: [['open', 'Anyone Can Jump In'], ['turns', 'In Turn']], when: (o) => o.play !== 'auto',
         hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
+      { key: 'end', label: 'At the End', choices: [['share', 'Layout Shared Out'], ['poker', 'Played for With a Last Poker Hand']],
+        hint: 'What happens to the chips still on the layout after the last deal. Shared out: everyone gets an equal share. A last poker hand: everyone is dealt five cards from a fresh deck, face up with no betting, and the best hand takes it all.' },
       { key: 'guide', label: 'Poker Hands Guide', choices: [[true, 'Shown'], [false, 'Hidden']],
         hint: 'Shown: a button in the top bar (a fan of cards, a question mark on the front one) lists the poker hands, best to worst, with an example of each. Hidden: players go by what they know.' },
       { key: 'tellHand', label: 'Your Own Hand', choices: [[true, 'Named for You'], [false, 'Not Named']],
@@ -178,6 +193,11 @@
         sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
       { key: 'draw', label: 'Draw', choices: [[1, 'Draw One'], [3, 'Draw Three']] },
       { key: 'passes', label: 'Times Through the Stock', choices: [[0, 'No Limit'], [3, 'Three'], [1, 'Once']] },
+      { key: 'empty', label: 'Empty Columns', choices: [['king', 'Kings Only'], ['any', 'Any Card']],
+        hint: 'Kings only: an empty column takes only a King, or a run headed by one, as in Klondike. Any card: any card or run may fill it, which makes more deals come out. The Daily Solitaire is always Kings only.' },
+      { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['standard', 'Standard Points'], ['vegas', 'Vegas'], ['running', 'Vegas, Running Total']], when: (o) => o.players === 1, pairs: true,
+        hint: 'Time: how long it takes. Standard points, as Windows scored them: 10 for a card home, 5 for a card from the waste to a column or a card turned over, 15 off for a card taken back from a foundation, 100 off each time through the stock in Draw One, 2 off for every 10 seconds, and a bonus for a game solved in 30 seconds or more. Vegas: the deal costs $52 and every card home wins $5 back; Vegas is usually played Once through the stock in Draw One, three times in Draw Three. Running total: the dollars add up from game to game on this device.' },
+
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: once you have turned through the whole stock with nothing moved, and nothing in it or on the columns can be played, you are told, and can take back your last move or give up. Always on for the Daily Solitaire.' },
     ],
@@ -241,6 +261,8 @@
     const presets = GAMES[gameId].PRESETS;
     // Three-player Hearts has no passing across: the pattern chosen becomes the same one without it.
     const fit = (o) => { if (gameId === 'hearts' && o.players === 3 && CT.hearts.THREE_PASS[o.passMode]) o.passMode = CT.hearts.THREE_PASS[o.passMode]; return o; };
+    // Tripoley's layout brings its own sequence stake (Rummoli boards have the 7, 8 and 9), which can be changed after.
+    if (gameId === 'tripoley' && key === 'layout') next.run = value === 'rummoli' ? 7 : 8;
     if (!presets) return next;
     if (key === 'style') return fit(presets[value] ? Object.assign(next, presets[value]) : next);
     const keys = Object.keys(Object.values(presets)[0]);
@@ -276,7 +298,9 @@
 
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
-    if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : 'Contract Bridge';
+    if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : opts.style === 'mini' ? 'Minibridge' : 'Contract Bridge';
+    if (gameId === 'tripoley' && opts.layout === 'rummoli') return 'Rummoli';
+
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;

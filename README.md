@@ -301,12 +301,30 @@ more tricks to go. `test/sim.js` plays each claim offered out against random def
   each set's total; duplicate a line for each deal or board with its vulnerability and score and
   the running totals under them. A game saved before the sheet was kept starts its sheet from the
   next deal, with what came before as one Earlier Deals line, and plays on exactly as before.
+- **Minibridge (No Bidding)** (a choice under Rules, `style: 'mini'`, played by the contract engine with `mini` set), the
+  English Bridge Union's way into the game, as Wikipedia's Minibridge article gives it: no
+  auction. Each player's high-card points (ace 4, king 3, queen 2, jack 1) are announced and
+  logged; the side with more declares, and its player with more points is declarer (level within
+  the side: whoever spoke first, from the dealer's left). With 20 points each the deal is thrown in
+  and dealt again by the same dealer. The dummy goes face up for everyone at once, and only then
+  does declarer choose the contract: a strain, then Part Score (one of it), Game (3NT, 4 of a
+  major, 5 of a minor), Small Slam or Grand Slam. The player on declarer's left leads, and the
+  deal is scored as duplicate with nobody vulnerable. The computer declares in a major with eight
+  or more between the hands, else no-trumps (or a minor with eight or more when a suit is short
+  or the hands hold 29 points), bidding game at 25 points between the hands (29 in a minor), a
+  small slam at 33 and a grand slam at 37; under game it plays a part score in its longest fit.
 - **Singapore (floating):** no fixed partners. The winning bidder calls a card and whoever holds it
   is the secret partner until that card is played. No dummy, no doubles. Trumps cannot be led until
-  broken. The player on declarer's left leads, except in no-trumps where declarer leads. Each
+  broken, unless **Leading Trumps** is set to At Any Time (Once Broken is the default, and what a
+  game saved before the setting plays). The player on declarer's left leads, except in no-trumps where declarer leads. Each
   player on the winning side scores a win. Weak hands are played as dealt; a table can instead
   choose **Dealt Again**, the "wash" some groups play, where a hand worth under four points
   means the cards are thrown in and dealt again.
+  **Calling Your Own Card** can be Not Allowed (the default) or Allowed: Play Alone: the bidder may
+  call a card they hold, and then plays alone against everyone, needing the same tricks and
+  scoring a win alone. Nobody else is told until the card is played ("Ann Called Their Own Card:
+  They Play Alone"). The computer does it only with tricks enough on its own, calling its own
+  trump Ace first.
 - **Singapore with three players:** four hands are dealt as usual and the fourth lies face down,
   out of play, so each trick has three cards. Before the bidding each player in turn (the dealer
   first, the order they will bid in) may swap their whole hand for the face-down one, unseen;
@@ -323,7 +341,15 @@ a casual game, not experts.
 Three games in one deal, played for chips over 4, 8 or 12 deals, for three to seven players.
 
 - **The layout.** Every deal each player puts one chip on each of nine stakes: A♥, K♥, Q♥, J♥, 10♥,
-  K♥ with Q♥, the 8-9-10 of one suit, the Kitty and the Pot. The whole deck is dealt, with one spare
+  K♥ with Q♥, the 8-9-10 of one suit, the Kitty and the Pot. **Sequence Stake** moves the run to
+  the 7, 8 and 9 or the 6, 7 and 8 of one suit (a game saved before the setting keeps the 8, 9 and
+  10). **Layout** can be Tripoley (the default) or Rummoli, the Canadian board, with the cards
+  Wikipedia's Rummoli article gives (the set most often printed; boards differ): 10♠, J♦, Q♣, K♥,
+  A♠, A♦ with K♦, a 7-8-9 of one suit (choosing Rummoli sets the sequence to 7, 8 and 9), the
+  Poker Pot and the Rummoli Pot (the Kitty, in the middle). The stakes are data
+  (`STAKES` and `RUMMOLI` in `engine/tripoley.js`): everything else plays as Tripoley, Michigan
+  rummy included, and the hearts setting is called Card Stakes there. It has a page of its own,
+  `/rummoli`. The whole deck is dealt, with one spare
   hand that nobody plays. The dealer may swap their hand for the spare one, unseen. With **The Spare
   Hand** set to Dealer May Swap, or Keep and the Others Bid, a dealer who keeps their hand puts the
   spare up for open bidding: any other player may bid at any moment, any number of chips above the
@@ -334,7 +360,8 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   it closes at once. A computer player that will not go higher, whether it has bid or not, folds as
   soon as it is asked. The bid is made with the same control as every bet (see Choosing
   an Amount, below), running up to all the player's chips. A game saved under the old Dealer May Swap or Sell, where the others bid in turn, plays on
-  that way.
+  that way. **Nobody Swaps** leaves the spare hand face down all deal: nobody swaps or bids, and
+  the deal goes straight on.
 - **Hearts.** With **Hearts Stakes** set to Paid When Played in the Rummy (the default), a paying
   card's stake goes to whoever plays that card in the rummy: the K♥ with Q♥ stake to whoever plays
   both, the 8-9-10 stake to whoever plays all three of one suit. A paying card left in a hand or in
@@ -376,8 +403,12 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   player for every card they still hold. If nobody can start another suit (only at A Different Suit), nobody goes out: each
   player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
   winners: the one nearest the dealer's left starts.
-- **The end.** After the last deal whatever is left on the layout is shared out evenly (a house
-  simplification: at a real table it is often played off with a final poker hand). Most chips wins.
+- **The end.** **At the End** decides what happens to whatever is left on the layout (and the
+  corners) after the last deal: Layout Shared Out (the default, and what a game saved before the
+  setting does) shares it out evenly; Played for With a Last Poker Hand deals five cards each from a
+  fresh deck, and the best hand takes it all (tied, it is split, an odd chip to the winner nearest
+  the dealer's left). The hands, the winner and the amount are shown under the deal's result.
+  Most chips wins.
 - **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
   Before the cards are dealt everyone at once, each on the table's usual turn clock, may put chips on
   any one corner, or none: a blind side bet. **Corner Bets** sets how many: Any Amount (the default
@@ -600,7 +631,11 @@ Left out for now: splitting a hand more than once, and side bets.
 
 Klondike, alone or as a race for two to four. The four suits are built up from the Ace on the
 foundations; on the seven columns cards are built down in alternating colours, and only a King
-fills an empty column.
+fills an empty column, unless **Empty Columns** is set to Any Card (Kings Only is the default, and
+always the Daily Solitaire's). With any card, the computer players fill an empty column from the
+waste only with a King, and the No More Moves check also looks through, up to a few thousand
+ways, how the columns and foundations could be rearranged (cards brought down off the foundations,
+columns emptied and filled again) before it says so.
 
 - **Moving.** Tap a card and it goes where it can: home to a foundation first, otherwise to the
   one column that will take it. With more than one place to go, the places light up and the
@@ -618,6 +653,17 @@ fills an empty column.
   face up and the stock is used up, and plays out the rest.
 - **Solved.** When the last card goes home the four piles fly apart, kings first, each card
   bouncing away across the felt, with a short flourish of sound. A tap stops it.
+- **Scoring** (a setting for one player; races and the Daily Solitaire are always timed, since a
+  race is decided by cards home and the daily board by time). **Time** (the default) as before.
+  **Standard Points**, as in Windows Solitaire (Wikipedia's Klondike article): 5 for a card from the
+  waste to a column, 10 for a card home from the waste or a column, 5 for turning a card over, 15
+  off for a card brought back down off a foundation, 100 off each time through the stock again
+  when drawing one (none when drawing three), never below nothing; when the game ends, 2 off for
+  every ten seconds and, for a game that comes out in 30 seconds or more, a bonus of 700,000
+  divided by the seconds. Undo takes the points back with the move. **Vegas**: the deal costs $52
+  and each card home pays $5, so 11 home breaks even. **Vegas, Running Total** keeps a total from
+  game to game on the device (`ct.solitaire.vegas`), with a button to start it again. The score
+  shows in the prompt and in the result.
 - **One player.** The result is the time taken when the game comes out, or the number of cards
   got home when it is given up. A game for one is kept on the device as it is played
   (`ct.solitaire.save` in the browser's storage): leave it, or close the page, and the Solitaire

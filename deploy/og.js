@@ -32,6 +32,7 @@ const VARIANT_CARDS = {
   'daily-solitaire': ['KD', 'QC', 'JH', 'TS'],
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards
   'short-deck-poker': ['AS', '6S'],
+  'rummoli': ['AD', 'KD'], // the board's pair that pays only together
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
 };
 // The pages whose cards are thrown about rather than fanned.
