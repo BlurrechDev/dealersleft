@@ -741,6 +741,12 @@ top discard, the others are offered that discard in turn (only those who could m
 off are asked). Whoever buys it takes the top card of the stock with it as a penalty, and the
 drawer then draws as they meant to.
 
+A turn that runs out of time (8 December 2026, here, in Rummy and in Contract Rummy): any cards
+put down that cannot stay (a first meld short of the 40, part of a contract, a loose Joker) and
+any discard taken for them go back, and the turn is played out from the stock with the dearest
+card thrown (a Joker only if nothing else can go), all in one move, so it costs one strike. A
+card put back is not offered for buying.
+
 House rules added on 7 December 2026 (tested, not yet live), each off by default, from Pagat's
 Kalookie page:
 
@@ -792,7 +798,7 @@ the sets of one contract are of different ranks; a run is four or more in one su
 is laid in one turn, exactly the melds asked for (each may be longer), and until then nothing may
 be laid off; after it, cards go on any meld, the same turn included. Holding the card a Joker in a
 run stands for, a player who is down may swap it in and take the Joker. A discard passed over is
-offered for buying round the table, with a penalty card from the stock: three buys a deal each,
+offered for buying round the table (only to a player it could help), with a penalty card from the stock: three buys a deal each,
 and none once down. Up to four players use two packs and four Jokers, five or six three packs and
 six Jokers, seven or eight four packs and eight. Liverpool and Shanghai remake the stock as often
 as it runs out (ten times in a deal at most), and if it is gone for good everyone counts what they
@@ -824,7 +830,8 @@ is on the pages for two, three, four and groups. The engine is Rummy's (`engine/
   dims. On a phone the pile wraps ten cards a row in the clear strip between the side seats.
 - **Taking from it.** Any card, with every card above it; the deepest card taken must be used at
   once, in a new meld or laid off on one on the table (Pagat allows either), and the table refuses
-  a take whose deepest card would go nowhere. It must go down before any other meld or lay-off
+  a take whose deepest card would go nowhere (8 December 2026: or, Going Out Only on a Discard,
+  would go down only with every card left, keeping none back for the discard). It must go down before any other meld or lay-off
   that turn, and before the discard. Until it has, the cards can be put back where they were.
   **The Top Discard** setting: Must Be Used at Once (the default; Pagat notes that the books
   generally require any card taken from the pile to be melded) or May Be Kept (Pagat's main rule:
@@ -893,11 +900,14 @@ called Gin; it has its own page at `/gin-rummy`, and Oklahoma Gin one at `/oklah
 - **A drawn hand.** If only two cards are left in the stock and the player who drew the
   third-last discards without knocking, nobody scores and the same dealer deals again. Otherwise
   the winner of a hand deals the next (the usual rule; some play the loser, some take turns).
-- **The game** goes to 100 (150 or 250 as settings). The winner adds a game bonus of 100, both
-  players add 25 for every hand they won (the line or box bonus, which does not count towards the
-  target), and a winner whose opponent scored nothing at all (a shutout, or schneider) has their
-  whole total doubled. The result records these totals, and the score sheet puts the bonuses on
-  the last hand's line, so it still adds up.
+- **The game** goes to 100 (150 or 250 as settings). The player who gets there adds a game bonus
+  of 100, both players add 25 for every hand they won (the line or box bonus, which does not count
+  towards the target), and one whose opponent scored nothing at all (a shutout, or schneider) has
+  their whole total doubled. Then, as Pagat has it, the higher total wins, by the difference: the
+  box bonuses can carry the other player past the one who reached the target (since 8 December
+  2026; before, the player who reached it was named the winner even on the lower total). Equal
+  totals are a draw. The result records these totals, and the score sheet puts the bonuses on the
+  last hand's line, so it still adds up.
 
 Settings: **Big Gin** (off by default): with all eleven cards in melds after the draw, a player
 may go out without discarding, for 31 and the defender's count. **Oklahoma** (off by default): the

@@ -1063,3 +1063,20 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
+
+## Fixed After Review (8 December 2026), tested, not yet live
+
+- [x] Rummy, Kalooki and Contract Rummy: a turn that runs out of time with cards down that cannot
+      stay (a first meld short of the 40, part of a contract, a loose Joker) puts them back and
+      plays the turn out from the stock in the same move, so it costs one strike, not two; with
+      Kalooki buying, the card put back is no longer offered round (the quiet turn skipped its
+      discard); and the card thrown for a quiet player is never a Joker while another can go.
+- [x] Rummy 500, Going Out Only on a Discard: a discard that could go down only with every card
+      left (5♠ 6♠ with the 7♠ on top) is no longer lit or taken by the computer, and the table
+      says why it is refused.
+- [x] Gin Rummy: as Pagat scores it, the higher total after the game and box bonuses wins, by the
+      difference, even over the player who reached the target (the box bonuses could leave them
+      lower, 700 to 774, yet named the winner); equal totals are a draw. The panel, the log, the
+      result and the guide say so.
+- [x] Contract Rummy's guide: aces high only in Shanghai; only a player a passed-over discard could
+      help is offered it.
