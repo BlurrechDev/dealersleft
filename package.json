@@ -1,7 +1,7 @@
 {
   "name": "dealersleft",
   "version": "1.0.0",
-  "description": "Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser: against the computer, or with friends over the network.",
+  "description": "Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, FreeCell, Spider and 52 Pickup in the browser: against the computer, or with friends over the network.",
   "private": true,
   "license": "MIT",
   "scripts": {

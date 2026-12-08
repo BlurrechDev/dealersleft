@@ -273,7 +273,31 @@
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: once you have turned through the whole stock with nothing moved, and nothing in it or on the columns can be played, you are told, and can take back your last move or give up. Always on for the Daily Solitaire.' },
     ],
+    freecell: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
+        hint: 'One plays alone, with hints. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
+        sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
+      { key: 'cells', label: 'Free Cells', choices: [[4, '4'], [3, '3'], [2, '2']],
+        hint: 'Fewer free cells make it harder: with three a few deals cannot be won, with two a good many. Microsoft\u2019s deal numbers are the same whatever you choose. The Daily FreeCell always has four.' },
+      { key: 'auto', label: 'Safe Cards Go Home', choices: [[true, 'By Themselves'], [false, 'By Hand']],
+        hint: 'By themselves: a card no card still out could need (an Ace or a 2, or a card whose two cards of the other colour a rank below are home) goes home at once, as in Windows FreeCell. By hand: every card is played by you.' },
+      { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
+        hint: 'Say so: once nothing you could do would ever get another card home, you are told, and can take back your last move or give up. Always on for the Daily FreeCell.' },
+    ],
+    spider: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
+        hint: 'One plays alone. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills (it plays one suit well, two or four suits poorly).',
+        sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
+      { key: 'suits', label: 'Suits', choices: [[1, 'One'], [2, 'Two'], [4, 'Four']],
+        hint: 'One: eight runs of spades, and most deals can be won. Two: spades and hearts. Four: the two packs as they are; hard, and many deals cannot be won. The Daily Spider is always one suit.' },
+      { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['points', 'Points']], when: (o) => o.players === 1,
+        hint: 'Time: how long it takes. Points, as Windows Spider scores them: 500 to start, a point off for every move and deal, and 100 for each suit completed. Taking a move back does not give its point back.' },
+      { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
+        hint: 'Say so: once the stock is used up and nothing on the columns could ever turn a card over or complete a suit, you are told, and can take back your last move or give up. Always on for the Daily Spider.' },
+    ],
   };
+  // The patience games: played alone or raced on the same deal, with nobody taking turns.
+  const PATIENCE = ['solitaire', 'freecell', 'spider'];
 
   const SPEED = { label: 'Computer Speed', choices: [[false, 'Normal'], ['fast', 'Fast'], [true, 'Instant']] };
   // What a shared table does about players who leave or go quiet. The host sets these in the lobby.
@@ -760,6 +784,20 @@
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
+    freecell: {
+      game: 'freecell', since: GAMES.freecell.since,
+      name: 'Daily FreeCell', today: 'Today\u2019s FreeCell', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailyFreecell', mine: 'dailyFreecellMine',
+      lead: 'The same deal for everyone, new every day, and always one that can be won. Get every card home as fast as you can.',
+      none: 'Nobody has solved today\u2019s deal yet. Be the first.',
+      time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
+    },
+    spider: {
+      game: 'spider', since: GAMES.spider.since,
+      name: 'Daily Spider', today: 'Today\u2019s Spider', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailySpider', mine: 'dailySpiderMine',
+      lead: 'One suit, the same deal for everyone, new every day, and always one that can be won. Get all eight suits off as fast as you can.',
+      none: 'Nobody has solved today\u2019s deal yet. Be the first.',
+      time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
+    },
   };
   // The daily games played at a game (52 Pickup has two), and which one a result was.
   const dailiesOf = (gameId) => Object.keys(DAILY).filter((k) => DAILY[k].game === gameId);
@@ -1113,7 +1151,7 @@
         list(
           [h('b', null, 'Your name at a table. '), 'The name you type is shown to the other people at that table, and to anyone looking at the list of open public tables. Use any name you like.'],
           [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
-          [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
+          [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, FreeCell or Spider, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
           [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
           [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen your browser tells the server which game it is every half minute, and once more as you switch away from it, so the list of games can show how many people are playing; after ten minutes without a touch or a key it stops, until you play on. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping, or a few minutes after you switch away.'],
           [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
@@ -1138,8 +1176,9 @@
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
+        h('p', { class: 'hint lead' }, PATIENCE.includes(game.id) ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
         h('div', { class: 'cta' }, button('Start a New Game', () => { if (way && way.options) app.opts[game.id] = Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]); nav('new'); }, kept ? 'big' : 'primary big'))),
+      game.id === 'freecell' ? dealSheet() : null,
       dailiesOf(game.id).map(dailySheet),
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
@@ -1298,7 +1337,7 @@
     const took = r.secs ? `Took ${r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
     const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
-      : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
+      : PATIENCE.includes(r.game) && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
       : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
         : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
@@ -1311,7 +1350,7 @@
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
         h('small', null, whenText(r.at))),
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
-      r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
+      PATIENCE.includes(r.game) && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : r.game === 'spider' ? ` Got ${r.players[0].score} of 8 Suits Off` : ` Got ${r.players[0].score} of 52 Cards Home`)
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
@@ -1390,6 +1429,8 @@
     const name = GAMES[r.game] ? GAMES[r.game].name : r.game;
     const won = r.players.filter((p) => p.won), alone = r.players.length === 1, first = won[0] || r.players[0];
     if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
+    if (r.game === 'freecell' && alone) return first.won ? `${first.name} solved FreeCell${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at FreeCell at Dealer's Left.`;
+    if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 8 suits off at Spider Solitaire at Dealer's Left.`;
     if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
     const names = won.map((p) => p.name).join(' and ');
     const score = r.unit === 'Place' ? '' : r.game === 'blackjack' ? '' : ` with ${first.score.toLocaleString()} ${(r.unit || 'Pts').toLowerCase().replace('pts', 'points')}`;
@@ -1451,9 +1492,9 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId), opts = app.opts[app.gameId];
     const maxBots = GAMES.poker.seats(app.opts.poker) - 1;
     const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
-    const solo = app.gameId === 'solitaire' && opts.players === 1; // one player and nobody else: no table to host
+    const solo = PATIENCE.includes(app.gameId) && opts.players === 1; // one player and nobody else: no table to host
     const kept = solo ? resumeSheet() : null;
-    const playLabel = solo ? 'Deal the Cards' : app.gameId === 'solitaire' ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
+    const playLabel = solo ? 'Deal the Cards' : PATIENCE.includes(app.gameId) ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton(app.server ? `Back to ${game.name}` : 'All Games', () => nav(app.server ? 'game' : 'home')),
@@ -1468,7 +1509,27 @@
           button(playLabel, playLocal, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', hostTable, 'big', !app.server)),
         app.server || solo ? null : h('p', { class: 'hint' }, 'To play with friends, start the server with ', h('code', null, 'node server.js'), ' and open the address it prints.')),
+      !app.server && app.gameId === 'freecell' ? dealSheet() : null,
       !app.server ? dailiesOf(app.gameId).map(dailySheet) : null);
+  }
+
+  // FreeCell's deals by number, as Microsoft numbered them: one typed in is played alone.
+  function dealSheet() {
+    const G = GAMES.freecell;
+    const play = (e) => {
+      e.preventDefault();
+      const n = Number(String(e.target.elements.deal.value).trim());
+      if (!Number.isInteger(n) || n < 1 || n > G.DEALS) return toast(`A Deal Number Is 1 to ${G.DEALS.toLocaleString('en-GB')}`);
+      app.gameId = 'freecell'; saveSetup();
+      startLocal(Object.assign({}, app.opts.freecell, { players: 1, number: n }));
+    };
+    const box = h('input', { name: 'deal', type: 'text', maxLength: 5, placeholder: 'Deal Number', 'aria-label': 'Deal Number' });
+    const off = { autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', inputmode: 'numeric', pattern: '[0-9]*', enterkeyhint: 'go', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other' };
+    for (const k in off) box.setAttribute(k, off[k]);
+    return h('form', { class: 'sheet codejoin', onsubmit: play },
+      h('h2', null, 'Play a Deal by Number'),
+      h('p', { class: 'hint lead' }, `Microsoft\u2019s FreeCell deals, 1 to ${G.DEALS.toLocaleString('en-GB')}, dealt exactly as Windows deals them. All can be won but ${G.UNSOLVABLE[0]}.`),
+      h('div', { class: 'row' }, box, h('button', { class: 'btn', type: 'submit' }, 'Play This Deal')));
   }
 
   // Arriving by an invitation link.

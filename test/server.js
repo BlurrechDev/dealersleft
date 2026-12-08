@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 20, 'the style sheet, eighteen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 22, 'the style sheet, twenty scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -224,6 +224,7 @@ async function main() {
   // And a time on today's Daily Solitaire board, for that game's page.
   const today = new Date().toISOString().slice(0, 10);
   require('fs').writeFileSync(path.join(dataB, 'daily-solitaire.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k1', name: '<i>Ada</i>', ms: 185300, at: Date.now(), id: 'd1' }) + '\n');
+  require('fs').writeFileSync(path.join(dataB, 'daily-freecell.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k2', name: 'Bea', ms: 241000, at: Date.now(), id: 'd2' }) + '\n');
   child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1', DATA_DIR: dataB });
   try {
     const html = await (await fetch(B + '/')).text();
@@ -325,6 +326,19 @@ async function main() {
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
     assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
+    // FreeCell and Spider, for one to four, each with its picture, in the sitemap; Spider by its other name.
+    for (const [p, name, aka] of [['freecell', 'FreeCell', undefined], ['spider-solitaire', 'Spider', ['Spider Solitaire']]]) {
+      const text = await fetch(B + '/' + p).then((r) => r.text());
+      const g = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      assert.deepStrictEqual([g.name, g.alternateName, g.numberOfPlayers.minValue, g.numberOfPlayers.maxValue, g.image], [name, aka, 1, 4, `https://cards.example/og/${p}.png`], `${name}'s structured data`);
+      assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && html.includes(`<li><a href="${p}">`), `${name} in the sitemap and the game list`);
+      assert.strictEqual((await fetch(B + `/og/${p}.png`)).status, 200, `${name}'s picture`);
+    }
+    // Their daily boards, each its own.
+    const board = (game) => fetch(B + '/api/daily?game=' + game).then((r) => r.json());
+    const [fcBoard, spBoard] = await Promise.all([board('freecell'), board('spider')]);
+    assert.deepStrictEqual([fcBoard.game, fcBoard.count, fcBoard.top.map((e) => [e.name, e.ms])], ['freecell', 1, [['Bea', 241000]]], 'the Daily FreeCell\'s board');
+    assert.deepStrictEqual([spBoard.game, spBoard.count], ['spider', 0], 'the Daily Spider\'s, empty');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

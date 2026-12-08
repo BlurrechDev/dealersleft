@@ -74,6 +74,9 @@ const daily = {
   solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
   // The Daily Flutter: 52 Pickup with each suit in order, Ace to King, so slower than the Scatter.
   flutter: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-flutter.jsonl', minMs: 12000, maxMs: 30 * 60000 }),
+  // The Daily FreeCell and the Daily Spider (one suit), patience games of minutes like the Solitaire.
+  freecell: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-freecell.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
+  spider: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-spider.jsonl', minMs: 30000, maxMs: 2 * 60 * 60000 }),
 };
 
 // ---------- per-address limits ----------
@@ -407,10 +410,10 @@ async function api(req, res, url) {
     return r ? send(res, 200, { result: r }) : send(res, 404, { error: 'That result is no longer kept' });
   }
 
-  if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal, ?game=flutter the Flutter
+  if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal, ?game=flutter the Flutter, ?game=freecell or ?game=spider theirs
     if (!allow('page', addr)) return slowDown(res);
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
-    const game = ['solitaire', 'flutter'].includes(url.searchParams.get('game')) ? url.searchParams.get('game') : 'pickup';
+    const game = ['solitaire', 'flutter', 'freecell', 'spider'].includes(url.searchParams.get('game')) ? url.searchParams.get('game') : 'pickup';
     return send(res, 200, Object.assign({ today, game }, daily[game].top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
   }
 

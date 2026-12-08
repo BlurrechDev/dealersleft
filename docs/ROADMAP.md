@@ -25,8 +25,9 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       2026, tested, not yet live (entry below).
 - [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
 - [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
-- [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
-      tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
+- [x] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
+      tapping, undo, races and daily deal. Built 8 December 2026 with **Spider**, tested, not yet
+      live (entry below). Pyramid and TriPeaks after them.
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
       7 December 2026, tested, not yet live (entry below).
@@ -440,6 +441,23 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
+- [x] **FreeCell and Spider, 8 December 2026** (from the plans; tested, not yet live). Two new
+      patience games on Solitaire's table, each its own game and tile, alone or raced on the same
+      deal by two to four, with tapping and dragging, undo, a timer, No More Moves, the finish and
+      the result. FreeCell (`engine/freecell.js`): Microsoft's deals 1 to 32,000 by the same
+      generator, playable by number (deal 1 and 617 checked card for card; 11982, which cannot be
+      won, never dealt at random), supermoves, two to four free cells, safe cards home by
+      themselves or by hand, a Hint from a best-first solver that gets about 99 deals in 100 out,
+      and the computer racing on the same solver. Spider (`engine/spider.js`): two packs in ten
+      columns, one, two or four suits, a row dealt only with no column empty, runs King to Ace off
+      by themselves, Windows points as a setting (500, a point a move, 100 a run). A Daily FreeCell
+      (a shuffle from the date checked by the solver) and a Daily Spider (one suit, a deal the
+      computer got out), each with its own board, file and previous days; a FreeCell daily got out
+      with a hint stays off the board. Pages `/freecell` and `/spider-solitaire` with How to Play,
+      tips, questions, structured data and pictures, on the card-games-for-one page (and a
+      FreeCell race on the one for two). Checked in a browser at 375 and 1280 wide. Left out:
+      keeping a game for one to resume (Solitaire does), daily pages of their own like
+      `/daily-solitaire`, and a Spider computer that plays two or four suits well (it gets few out).
 - [x] **Contract Rummy, 7 December 2026** (from the plans; tested, not yet live). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven

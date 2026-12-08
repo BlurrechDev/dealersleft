@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'), require('./freecell.js'), require('./spider.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards, root.CT.freecell, root.CT.spider);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire, C) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire, C, freecell, spider) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire, freecell, spider };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -159,6 +159,9 @@
     blackjack: (s) => ({ scores: s.names.map((_, i) => blackjack.net(s, i)), winners: s.winners, unit: 'Chips' }),
     // Solitaire: the cards each player brought home, all 52 for one who got out; the time only for a game that came out.
     solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
+    // FreeCell likewise; Spider, the suits taken off, of eight.
+    freecell: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(freecell.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
+    spider: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(spider.runsOff), winners: s.winners, unit: 'Suits', ms: done ? done.ms : null, day: s.day }; },
   };
 
   // The score sheet. Games scored a hand (a deal, a throw) at a time have what each player scored
@@ -250,7 +253,7 @@
     isPresent(pid) { const m = this.members.get(pid); return !!m && m.connected && !m.gone; }
     // Gone for the purposes of the game: left, timed out, or disconnected for longer than the grace period.
     // How long a player who drops out of a game is waited for before they count as gone.
-    grace() { return this.wait(this.state && this.gameId === 'solitaire' && this.seats.length === 1 ? LONE_GRACE : GRACE); }
+    grace() { return this.wait(this.state && ['solitaire', 'freecell', 'spider'].includes(this.gameId) && this.seats.length === 1 ? LONE_GRACE : GRACE); }
     isAway(pid) { const m = this.members.get(pid); return !m || m.gone || (!m.connected && Date.now() - m.lostAt >= this.grace()); }
 
     notice(text) {
@@ -801,7 +804,7 @@
         // Solitaire, came out: only then is there a time). A previous day's game played again
         // does not: the board is for those who played on the day.
         const one = this.seats[0];
-        r.daily = !!(this.hosted && (this.gameId === 'pickup' || this.gameId === 'solitaire') && s.opts.daily && s.n === 1 && s.day && !s.past && r.ms > 0 && one && one.kind === 'human' && !one.helped);
+        r.daily = !!(this.hosted && ['pickup', 'solitaire', 'freecell', 'spider'].includes(this.gameId) && s.opts.daily && s.n === 1 && s.day && !s.past && r.ms > 0 && one && one.kind === 'human' && !one.helped && !(s.boards && s.boards[0].hints)); // (a FreeCell hint is the computer's help too)
         if (this.gameId === 'pickup' && s.opts.flutter) r.flutter = true; // the Daily Flutter, with a board of its own
         this.result = r;
         this.onResult(r, this);
