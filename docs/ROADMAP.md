@@ -30,7 +30,8 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 - [x] **Contract Rummy** (L): one game that gives Liverpool (7 deals), Shanghai (10 deals) and
       Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers. Built 7 December
       2026, tested, live by e95b957 (entry below).
-- [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
+- [x] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
+      Built 8 December 2026, tested, not yet live (entry below).
 - [x] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
       Built 8 December 2026, tested, not yet live (entry below).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
@@ -105,7 +106,7 @@ The rest, by game:
 - [ ] Run a few pages through Google's Rich Results Test (the fourth pass is live).
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
-- [ ] Pages for new rule sets as they are built: `/omaha-hi-lo`. (`/spot-hearts`, `/pontoon`,
+- [ ] Pages for new rule sets as they are built: `/omaha-hi-lo`. (`/rummy-500` built 8 December 2026; `/spot-hearts`, `/pontoon`,
       `/rummoli`, and Contract Rummy's `/contract-rummy`, `/liverpool-rummy` and `/shanghai-rummy`
       built 7 December 2026, with their preview pictures; `/spanish-21` 8 December 2026, with its own.)
 
@@ -484,6 +485,25 @@ The rest, by game:
       computer players and on the day's deal. For the owner to look at: clearing the pyramid wins
       with cards left in the stock; TriPeaks' ten across are about 35 pixels wide on a phone. Left
       out: dragging cards, keeping a game for one to resume, a win animation beyond the fanfare.
+- [x] **Rummy 500, 8 December 2026** (from the plans; tested, not yet live). A new game for two to
+      eight on Rummy's engine, as Pagat's 500 Rum page gives it: thirteen cards each for two, seven for
+      more; one deck to four players, two for five or more. The whole discard pile is spread, oldest
+      first, and any card in it may be taken with every card above it, the deepest going straight
+      into a meld or onto one (refused if it would go nowhere; put back until it is down). Melds score
+      for whoever lays them and lay-offs for whoever lays them off; at the end of a hand everyone
+      scores what they put down less what they hold (aces 15, 1 low in A 2 3); the stock is never
+      remade, and drawing from it empty ends the hand; to 500 or more, the highest winning and a tie
+      played off. Settings: Play To (250, 500), The Top Discard (Must Be Used at Once, as the books
+      have it, or May Be Kept, Pagat's main rule), Going Out (On Any Card, Pagat's, or Only on a
+      Discard) and Jokers (None, or Two that are never swapped out). The table lights the cards that
+      may be taken, lifts the chosen one with all above it, shows each player's melded points by
+      their name and underlines your own cards in the melds. The computer weighs what it could put
+      down against what it would hold, the held cards dearer as the hand nears its end, and takes
+      from deep only when that beats the stock by a margin. A `/rummy-500` page with How to Play,
+      tips, questions, structured data, picture and sitemap entry, and on the pages for two, three,
+      four and groups. Rummy, Kalooki and Contract Rummy were checked move for move against the old
+      engine on 80 games. Checked in a browser at 375 and 1280 wide. Left out: calling "Rummy!",
+      floating, partnerships and 5000 Rummy.
 - [x] **Contract Rummy, 7 December 2026** (from the plans; tested, live by e95b957). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven

@@ -1,6 +1,6 @@
 # Dealer's Left
 
-Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, Pyramid, TriPeaks and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Rummy 500, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, Pyramid, TriPeaks and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -101,7 +101,7 @@ games, and carries `VideoGame` and breadcrumb structured data. Other spellings o
 entry in `sitemap.xml` has a `lastmod`.
 
 **Other names.** A game known by other names says so (`aka` in `engine/guide.js`): Shed is also
-Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie; Contract Rummy is Liverpool Rummy and Shanghai Rummy;
+Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie; Contract Rummy is Liverpool Rummy and Shanghai Rummy; Rummy 500 is 500 Rum and Pinochle Rummy;
 Solitaire is Klondike and Patience; Hearts is Black Lady; Blackjack is Twenty-One. The names are in
 the page's description and an "Also Known As" line, on the app's game screen too, and in the
 structured data as `alternateName`. In the app a game's screen has its name as the page's heading,
@@ -163,7 +163,7 @@ is not counted either. The counts come with the list of open tables (`/api/rooms
 page showing the game list asks for every ten seconds; a player starting or stopping is in the
 list within a second.
 
-**The score sheet.** Games scored a hand at a time (Hearts, Rummy, Kalooki, Contract Rummy, Bridge, Tripoley,
+**The score sheet.** Games scored a hand at a time (Hearts, Rummy, Rummy 500, Kalooki, Contract Rummy, Bridge, Tripoley,
 Blackjack and 52 Pickup over several throws) keep a sheet: a line for each hand, deal or throw
 and a column for each player, with the totals beneath. Bridge partners share a column; chips in
 Tripoley and Blackjack are shown as won or lost. The sheet is under the standings when a hand or
@@ -749,6 +749,62 @@ Left out for now: Jamaican Kalooki's rule that a Joker taken back from a run mus
 end (here its Jokers are simply never taken back), a page of its own for Jamaican Kalooki, and the
 many local lists of contracts beyond these three.
 
+### Rummy 500
+
+Added on 8 December 2026 (tested, not yet live). Two to eight players, as Pagat's 500 Rum page
+gives the game; it has its own page at `/rummy-500` (also called 500 Rum and Pinochle Rummy) and
+is on the pages for two, three, four and groups. The engine is Rummy's (`engine/rummy500.js` asks
+`engine/rummy.js` for it, as Kalooki and Contract Rummy do).
+
+- **The deal.** Thirteen cards each for two players, seven for three or more. One deck up to four
+  players, two shuffled together for five to eight (Pagat: "when 5 or more people play"). The
+  stock's top card starts the discard pile.
+- **The discard pile** is spread on the table, oldest first, every card showing. On your draw the
+  cards you may take are lit; tapping one lifts it, ringed, with every card above it, and the
+  button says how many come with it ("Take the 7♥ and 3 Cards Above It"); the rest of the pile
+  dims. On a phone the pile wraps ten cards a row in the clear strip between the side seats.
+- **Taking from it.** Any card, with every card above it; the deepest card taken must be used at
+  once, in a new meld or laid off on one on the table (Pagat allows either), and the table refuses
+  a take whose deepest card would go nowhere. It must go down before any other meld or lay-off
+  that turn, and before the discard. Until it has, the cards can be put back where they were.
+  **The Top Discard** setting: Must Be Used at Once (the default; Pagat notes that the books
+  generally require any card taken from the pile to be melded) or May Be Kept (Pagat's main rule:
+  taken alone it may be kept, but not thrown straight back). After taking more than one card,
+  any card may be thrown, the old top card too (Pagat).
+- **Melds** as in Rummy: a set of three or four of one rank, each of a different suit (two decks
+  included), or a run of three or more in one suit, the ace low (A 2 3) or high (Q K A), never
+  round the corner. Cards may be laid off on anyone's meld.
+- **Scoring.** Each meld scores for whoever laid it, each card laid off for whoever laid it off
+  (each meld keeps `own`, whose each card is), and at the end of the hand everyone scores what
+  they have put down less what they still hold: aces 15, but 1 melded low in A 2 3; tens and
+  pictures 10; the rest their number; a Joker 15. Totals can go below nought. The seats show each
+  player's melded points beside their score as the hand goes ("12 Pts · Melded 45"), the line
+  above your hand shows yours and what your hand would cost, your own cards in the melds are
+  underlined in gold, and a meld's tooltip names who laid off what. The hand's result shows
+  Melded, In Hand and Total for everyone, and the score sheet keeps each hand.
+- **Going out.** A hand ends when someone has no cards left. **Going Out**: On Any Card (Pagat's
+  main rule: melding or laying off your last card ends it, no discard needed) or Only on a
+  Discard (one card always kept back). No bonus for going out in one go.
+- **The stock** is never remade. The player to draw may still take from the pile; drawing from
+  the empty stock ("End the Hand") ends the hand, and everyone scores as things stand (Pagat).
+- **The game** is to 500 (**Play To** 250 for a short one): once anyone has 500 or more after a
+  hand, the highest wins; tied for highest, another hand is played. Pagat's page says both "500
+  or more" and "exceed 500"; this takes the first. Whoever went out does not need to be the one
+  who wins.
+- **Jokers** (setting, off by default as in the American rules; Pagat has two): wild, 15 melded or
+  held, and a Joker once melded stays the card it stands for (Pagat: its rank "cannot
+  subsequently be changed"), so unlike Rummy it is never swapped out.
+
+The computer weighs a hand by what it could put down now (its best melds, and cards laid off on
+the table and on those melds) against what it would still hold, the held cards counting for more
+as the hand nears its end (an opponent down to a few cards, or the stock nearly gone). It looks up
+to fifteen cards down the pile and takes from deep in it only when what it gains beats a stock
+draw by a margin, the cards that come with it counted against it; then it puts the deepest card
+down first, melds all it can and lays off all it can.
+
+Left out: calling "Rummy!" on a discard that could have been melded (Pagat's out-of-turn claim),
+floating, partnerships, and the 1500, 2500 and 5000 forms.
+
 ### Gin Rummy
 
 Two players, one pack, ten cards each, as Pagat writes the game up (`engine/gin.js`). Also
@@ -1083,7 +1139,7 @@ css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/patience.js  drawing Pyramid and TriPeaks, with js/ui.js's helpers
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki and contract), gin, blackjack, solitaire,
+engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki, contract and rummy500), gin, blackjack, solitaire,
                 patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)

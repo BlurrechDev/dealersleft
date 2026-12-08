@@ -187,6 +187,18 @@
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']],
         hint: 'The computer takes any seat nobody fills. Up to four play with two packs and four Jokers, five or six with three packs and six Jokers, seven or eight with four packs and eight.' },
     ],
+    rummy500: [
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']],
+        hint: 'The computer takes any seat nobody fills. Two players are dealt 13 cards each, three or more 7. Up to four play with one deck, five or more with two shuffled together; a set is still of different suits.' },
+      { key: 'target', label: 'Play To', choices: [[250, '250'], [500, '500']],
+        hint: 'Each hand, everyone scores what they have put down, their melds and the cards they laid off, less what they still hold: aces 15 (1 low in A 2 3), tens and pictures 10, the rest their number. Once someone reaches the target the highest score wins; a tie for highest plays another hand.' },
+      { key: 'topCard', label: 'The Top Discard', choices: [['use', 'Must Be Used at Once'], ['free', 'May Be Kept']],
+        hint: 'Any card in the discard pile may be taken with every card above it, as long as the deepest card taken goes straight into a meld or onto one. Must be used at once: the top card taken alone is the same. May be kept: the top card alone may be kept for later, though not thrown straight back.' },
+      { key: 'lastDiscard', label: 'Going Out', choices: [[false, 'On Any Card'], [true, 'Only on a Discard']],
+        hint: 'On any card: melding or laying off your last card ends the hand. Only on a discard: one card must be kept back to throw.' },
+      { key: 'jokers', label: 'Jokers', choices: [[false, 'None'], [true, 'Two, Wild']],
+        hint: 'Two: a Joker stands for any card in a set or a run, and stays that card: it cannot be swapped out. Melded or held, it counts 15.' },
+    ],
     gin: [
       { key: 'target', label: 'Play To', choices: [[100, '100'], [150, '150'], [250, '250']],
         hint: 'Always two players. The winner adds 100 for the game, and each player 25 for every hand they won; a winner whose opponent scored nothing has their total doubled.' },
