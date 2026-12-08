@@ -618,8 +618,18 @@ async function main() {
     await sleep(40);
     assert(race.isAway('p2'), 'a racer who drops out is covered after the usual wait');
     race.close && race.close();
+    // FreeCell and Spider alone are waited for in the same way.
+    for (const id of ['freecell', 'spider']) {
+      const t = table(id, { options: { players: 1, daily: true } });
+      join(t, 'p1', 'Ann'); t.setConnected('p1', true); t.handle('p1', { type: 'start' });
+      assert.deepStrictEqual([t.seats.length, t.state.n, t.state.day], [1, 1, GAMES[id].today()], `a table of one for the Daily ${GAMES[id].name}`);
+      t.setConnected('p1', false);
+      await sleep(80);
+      assert(!t.isAway('p1') && t.state.boards[0].moves === 0 && !t.seats[0].helped, `${GAMES[id].name}: still theirs after a minute away, their cards untouched`);
+      t.close && t.close();
+    }
   }
-  console.log('room     ok  Solitaire for one: a lone player is waited for, and a game left for good is closed, never played out');
+  console.log('room     ok  Solitaire, FreeCell and Spider for one: a lone player is waited for, and a game left for good is closed, never played out');
 
   // ---------- the score sheet ----------
   // Games scored a hand at a time have each hand written down as it ends: a line for each hand, a

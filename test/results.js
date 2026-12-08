@@ -108,6 +108,16 @@ async function main() {
     assert.strictEqual(new Room({ gameId: 'solitaire', options: { players: 1 }, hosted: true }).seats.length, 2, 'a shared solitaire table is a race, so it has two seats at least');
     { const t = new Room({ gameId: 'hearts', hosted: true }); t.handle('p1', { type: 'join', name: 'Ann', key: 'k' }); t.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 1, draw: 3 } }); assert.deepStrictEqual([t.gameId, t.seats.length, t.options.draw], ['solitaire', 2, 3]); t.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 4 } }); assert.strictEqual(t.seats.length, 4); t.close(); }
     assert.strictEqual(new Room({ gameId: 'solitaire', options: { players: 1 } }).seats.length, 1, 'on your own device it is a game for one');
+    for (const [id, unit, all] of [['freecell', 'Cards', 52], ['spider', 'Suits', 8]]) {
+      s = playOut(id, {}, ['Solo']);
+      r = finalResult(id, s, [{ kind: 'human' }]);
+      assert(r.unit === unit && r.players.length === 1 && r.players[0].score >= 0 && r.players[0].score <= all, `${id}: what was got home, of ${all}`);
+      assert(r.players[0].won === (r.players[0].score === all) && (r.ms != null) === r.players[0].won, `${id}: and a time only when it came out`);
+      s = playOut(id, { players: 2 }, ['A', 'B']);
+      r = finalResult(id, s, seats.slice(0, 2));
+      assert(r.players.length === 2 && !r.low && r.players.every((p) => !p.won || p.score >= Math.max(...r.players.filter((q) => !q.won).map((q) => q.score), 0)), `a ${id} race: nobody beaten has more than a winner`);
+      assert.deepStrictEqual([new Room({ gameId: id, options: { players: 1 }, hosted: true }).seats.length, new Room({ gameId: id, options: { players: 1 } }).seats.length], [2, 1], `${id}: a shared table is a race; on your own device, a game for one`);
+    }
     {
       // A game for one, kept and carried on later in a new room on the same device.
       const play = (room, k) => { for (let i = 0; i < k && room.state.phase === 'play'; i++) room.handle('me', { type: 'game', action: room.game.bot(room.state, 0) }); };
@@ -467,6 +477,39 @@ async function main() {
     assert(got[6] && got[6].day === today && !got[6].daily, 'nor one played in the browser alone');
     r = deal(true); await play(r, solve, true);
     assert(got[7] && got[7].ms > 0 && !got[7].daily, 'nor one the computer helped with');
+
+    // FreeCell and Spider: boards of their own, and the same rules for which runs count. A FreeCell
+    // hint is the computer's help, so a deal got out with one stays off the board.
+    for (const [id, file, minMs, maxMs] of [['freecell', 'daily-freecell.jsonl', 20000, 60 * 60000], ['spider', 'daily-spider.jsonl', 30000, 2 * 60 * 60000]]) {
+      const G = GAMES[id], ways = [];
+      for (let go = 1; go <= 40 && !ways.length; go++) {
+        const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+        for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
+        if (x.boards[0].out === 'won') ways.push(moves);
+      }
+      assert(ways.length, `today's Daily ${G.name} did not come out`);
+      const at = got.length;
+      const table = (hosted) => { const t = new Room({ gameId: id, options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.setConnected('p1', true); t.handle('p1', { type: 'start' }); return t; };
+      const go = async (t, moves, hint) => {
+        for (let i = 0; i < moves.length; i++) {
+          if (i === 1) await sleep(5);
+          if (hint && i === 2) t.handle('p1', { type: 'game', action: { type: 'hint' } });
+          t.handle('p1', { type: 'game', action: moves[i] });
+        }
+      };
+      r = table(true); await go(r, ways[0]);
+      assert(got[at] && got[at].daily && got[at].game === id && got[at].day === today && got[at].ms >= 5 && got[at].players[0].won, `the Daily ${G.name} got out at a server table counts`);
+      r = table(false); await go(r, ways[0]);
+      assert(got[at + 1] && !got[at + 1].daily, 'not one played in the browser alone');
+      if (id === 'freecell') {
+        r = table(true); await go(r, ways[0], true);
+        assert(got[at + 2] && got[at + 2].players[0].won && !got[at + 2].daily, 'nor one got out with a hint');
+      }
+      const B = new Daily({ dir, file, minMs, maxMs });
+      assert.strictEqual(B.add(run('a', 'Ann', minMs - 1)), null, 'too fast to be a person\'s');
+      assert.deepStrictEqual(B.add(run('a', 'Ann', minMs)).rank, 1);
+      assert.deepStrictEqual(new Daily({ dir }).top(today, 50).top.map((e) => e.name), ['Bob', 'Annie'], 'a board of its own');
+    }
   }
   // A previous day's game can be played again, back to the first one: timed, and the day's own
   // cards, but not for that day's board. Never a day to come, nor one before the game began.

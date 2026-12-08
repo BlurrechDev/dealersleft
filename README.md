@@ -1,6 +1,6 @@
 # Dealer's Left
 
-Poker, Hearts, Bridge, Rummy, Rummy 500, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, Pyramid, TriPeaks and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Rummy 500, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, FreeCell, Spider, Pyramid, TriPeaks and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -51,7 +51,7 @@ an update does not end anyone's game: the pages reconnect by themselves.
 
 **Results.** The Results page lists finished games. Games at public tables with two or more
 people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` points) and shown to
-everyone; they survive restarts and updates. So do the boards of the Daily Scatter and the Daily Solitaire (`data/daily.jsonl`, `data/daily-solitaire.jsonl`). Every other game, against the computer or at a
+everyone; they survive restarts and updates. So do the boards of the Daily Scatter, the Daily Solitaire, the Daily FreeCell and the Daily Spider (`data/daily.jsonl`, `data/daily-solitaire.jsonl`, `data/daily-freecell.jsonl`, `data/daily-spider.jsonl`). Every other game, against the computer or at a
 private table, is kept only in the browser of each person who played.
 
 The page puts each day's games under a heading (Today, Yesterday, then the date), one card to a
@@ -75,7 +75,7 @@ names itself "Dealer's Left: Free Card Games Online, No Sign-Up", carries struct
 sets its own title ("Play Rummy Online, Free · Dealer's Left").
 
 **Each game's own page.** Every game has an address of its own: `/poker`, `/hearts`, `/bridge`,
-`/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/pyramid-solitaire`, `/tripeaks`, `/tripoley`, `/kalooki` and `/52-pickup`. The
+`/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/freecell`, `/spider-solitaire`, `/pyramid-solitaire`, `/tripeaks`, `/tripoley`, `/kalooki` and `/52-pickup`. The
 server sends the page itself there, with that game's title, description, canonical address and
 link-preview tags, and with the game written into the page where the app will go: its name and
 line from the game list, a sentence on what it is, how many can play, How to Play, a button to
@@ -1073,6 +1073,79 @@ helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
 - Not done: a game for one is not kept to resume (as Solitaire's is), and there is no win animation
   beyond the fanfare.
 
+### FreeCell
+
+All 52 cards dealt face up into eight columns, with four free cells and four foundations
+(`engine/freecell.js`). The suits are built up from the Ace on the foundations; on the columns,
+cards are built down in alternating colours. A free cell holds any one card, and any card or run
+fills an empty column. Cards never come back off the foundations. Played alone or as a race for
+two to four, with the same table as Solitaire: tapping and dragging, the race bars, the result
+and the flourish when it comes out.
+
+- **Deals by number.** Deals are Microsoft's, numbered 1 to 32,000, made by the same generator
+  (its random numbers, seed × 214013 + 2531011, drawn into a pack ordered Ace to King, clubs,
+  diamonds, hearts, spades), so deal 1 here is deal 1 in Windows. The FreeCell page has **Play a
+  Deal by Number**; a deal at random is one of the 32,000 except 11982, the one that cannot be
+  won. **Play Deal #N Again** replays a deal asked for by number. `test/sim.js` checks deals 1
+  and 617 card for card against the published layouts.
+- **Supermoves.** A run in order moves together when there is room for it to go a card at a time
+  through the free cells and empty columns: (free cells + 1), doubled for each empty column, not
+  counting an empty column it goes into.
+- **Moving.** A tap sends a card home if it can go, else to the one column that takes it (with
+  more than one, the places light up for a choice), else a single card to a free cell and a run
+  to an empty column.
+- **Free Cells** (a setting): four, three or two. The deal numbers are the same whatever is chosen.
+- **Safe Cards Go Home** (a setting): by themselves (the default, as in Windows FreeCell) or by
+  hand. A card goes by itself after a move when no card still out could need it: an Ace or a 2,
+  or a card whose two cards of the other colour a rank below are home. Undo takes them back with
+  the move.
+- **No More Moves** (a setting, on by default, always on for the Daily FreeCell): the positions
+  that can be reached a card at a time are looked through, up to a few thousand, for one where a
+  card goes home; only when there are none is the player told. `test/sim.js` checks every
+  position it calls stuck with a search of its own through the real rules.
+- **Hint** (playing alone): the computer works out a way through from where the player stands
+  and lights up its next move, or says it found none. A Daily FreeCell got out with a hint stays
+  off the board. **Finish** appears once every column is in order.
+- **The computer** solves a deal by a best-first search: safe cards home after every move, the
+  position that looks nearest to solved tried next (cards not home, cards lying on the next card
+  each suit needs, cards out of order, full free cells), tried again with different choices when
+  a search runs out. It gets about 99 deals in 100 out within its budget, in a fraction of a
+  second. Computer players in a race play the way it finds at a steady human pace.
+- **Daily FreeCell:** one deal a day, the same for everyone, from the FreeCell page, played alone
+  against the clock with four free cells: shuffled from the date and checked by the computer, so
+  it can always be won (it shows no deal number, which would give the layout away). Its board is
+  `data/daily-freecell.jsonl` (nothing under twenty seconds or over an hour), with previous days
+  as for the other daily games. The first was 8 December 2026.
+
+### Spider
+
+Two packs, 104 cards, in ten columns (`engine/spider.js`): six to each of the first four columns
+and five to the rest, only the last of each face up, and 50 left to deal. Cards are built down a
+rank at a time in any suit, but only a run of one suit moves together. A run of one suit from King
+down to Ace goes off the table by itself, and the card beneath is turned over; all eight off and
+the game is won. Any card or run fills an empty column. Alone or as a race for two to four.
+
+- **Dealing.** The stock deals a card face up onto every column, five times, but only while no
+  column is empty, as Microsoft's Spider plays it. With fewer cards left on the columns than
+  there are columns, it deals regardless (a game could otherwise never be finished).
+- **Suits** (a setting): One (eight runs of spades), Two (spades and hearts) or Four (the two
+  packs as they are).
+- **Scoring** (a setting for one player): Time, or Points as Windows Spider scores them: 500 to
+  start, a point off for every move and deal, 100 for each run off. Taking a move back does not
+  give its point back. Races and the Daily Spider are timed.
+- **No More Moves** (a setting, on by default, always on for the Daily Spider): said once the
+  stock is dealt and nothing on the columns would ever turn a card over or take a run off,
+  checked as FreeCell's is.
+- **The computer** looks through the positions the columns can reach, a thousand or so, and heads
+  for the best: runs off count most, then cards turned over, empty columns and cards in suit.
+  When nothing looks better it fills every empty column and deals. It gets about four one-suit
+  deals in five out, and few with two or four suits: it does not plan far enough ahead.
+- **Daily Spider:** one suit, one deal a day, the same for everyone, one the computer has got
+  out, so it can always be won. Its board is `data/daily-spider.jsonl` (nothing under thirty
+  seconds or over two hours). The first was 8 December 2026.
+
+Neither keeps a game for one to resume, as Solitaire does.
+
 ### 52 Pickup
 
 The joke game: the deck is thrown across the table and everyone grabs what they can. There are no
@@ -1105,7 +1178,7 @@ decides who got there first.
   (`/api/daily?day=2026-12-06`). A day's board therefore takes times for about two days, as the
   date passes round the world.
 - **Previous days:** under the day's board each daily game lists the days before today, back to
-  its first (the Scatter's was 5 December 2026, the Solitaire's 6 December: `since` in each
+  its first (the Scatter's was 5 December 2026, the Solitaire's 6 December, FreeCell's and Spider's 8 December: `since` in each
   engine), and any can be played again. It is that day's own cards, timed, and the best time on
   each day is kept on the device (shown in the list), but a day played again does not go on
   that day's board: the board is for those who played on the day. A day to come is never dealt.
@@ -1140,7 +1213,7 @@ js/ui.js        drawing the table
 js/patience.js  drawing Pyramid and TriPeaks, with js/ui.js's helpers
 js/app.js       game list, each game's page, rule options, lobby, connection
 engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki, contract and rummy500), gin, blackjack, solitaire,
-                patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
+                freecell, spider, patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)
 minify.js       takes comments and spare white space out of the scripts and styles as the server

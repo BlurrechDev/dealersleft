@@ -15,6 +15,8 @@ const rummy500 = require('../engine/rummy500.js');
 const gin = require('../engine/gin.js');
 const blackjack = require('../engine/blackjack.js');
 const solitaire = require('../engine/solitaire.js');
+const freecell = require('../engine/freecell.js');
+const spider = require('../engine/spider.js');
 const { Room } = require('../engine/room.js');
 
 const GAMES = Number(process.argv[2]) || 60;
@@ -5112,6 +5114,447 @@ function run(game, s, check) {
     console.log('daily    ok  pinned: known days still give the deal and the scatter they always did');
     console.log(`solitaire ok  daily deal: the same for everyone, new each day, always one that comes out (the computer needed ${days.map((d) => d.go).join(', ')} goes)`);
   }
+}
+
+// ---------- freecell ----------
+{
+  const F = freecell;
+  const cardsOf = (b) => [].concat(b.cells.filter(Boolean), ...F.SUITS.map((x) => b.found[x]), ...b.tab);
+  const whole = (s) => { for (const b of s.boards) { const all = cardsOf(b); assert.strictEqual(all.length, 52); assert.strictEqual(new Set(all).size, 52); } };
+  const shape = (b) => JSON.stringify([b.tab, b.cells, b.found]);
+
+  // Microsoft's deals, card for card, as Windows deals them and as they are published.
+  const rows = (n) => { const b = F.board(F.msDeck(n), 4), out = []; for (let r = 0; r < 7; r++) out.push(b.tab.map((c) => c[r]).filter(Boolean).join(' ')); return out; };
+  assert.deepStrictEqual(rows(1), ['JD 2D 9H JC 5D 7H 7C 5H', 'KD KC 9S 5S AD QC KH 3H', '2S KS 9D QD JS AS AH 3C', '4C 5C TS QH 4H AC 4D 7S', '3S TD 4S TH 8H 2C JH 7D', '6D 8S 8D QS 6C 3D 8C TC', '6S 9C 2H 6H']);
+  assert.deepStrictEqual(rows(617), ['7D AD 5C 3S 5S 8C 2D AH', 'TD 7S QD AC 6D 8H AS KH', 'TH QC 3H 9D 6S 8D 3D TC', 'KD 5H 9S 3C 8S 7H 4D JS', '4C QS 9C 9H 7C 6H 2C 2S', '4S TS 2H 5D JC 6C JH QH', 'JD KS KC 4H']);
+  for (const n of [1, 11982, 32000]) assert.deepStrictEqual(F.msDeck(n).slice().sort(), C.deck().sort(), 'every deal is the whole pack');
+  let s = F.create({ number: 617 }, ['Ann']), b = s.boards[0];
+  assert.deepStrictEqual([s.number, b.tab[0].slice(0, 2), b.cells, s.t0, F.view(s, 0).number], [617, ['7D', 'TD'], [null, null, null, null], null, 617], 'a deal asked for by its number; alone, the clock waits for the first move');
+  for (const bad of [0, 32001, 1.5, 'x', -3]) assert.strictEqual(F.normalise({ number: bad }).number, undefined, 'no such deal: ' + bad);
+  assert.strictEqual(F.normalise({ number: '11982' }).number, 11982);
+  for (let k = 0; k < 2000; k++) assert.notStrictEqual(F.create({}, ['A'], C.seeded(k)).number, F.UNSOLVABLE[0], 'a deal at random is one that can be won');
+  assert.deepStrictEqual([F.normalise({ cells: 2 }).cells, F.normalise({ cells: 5 }).cells, F.create({ cells: 3 }, ['A'], C.seeded(1)).boards[0].cells.length], [2, 4, 3]);
+  const daily = F.normalise({ daily: true, players: 3, cells: 2, auto: false, stuck: false, number: 5 });
+  assert.deepStrictEqual([daily.players, daily.cells, daily.auto, daily.stuck, daily.number], [1, 4, true, true, undefined], 'the day\'s deal is played alone, with four free cells');
+
+  // A position laid out by hand, for every player at the table (safe cards played by hand unless asked).
+  const lay = (opts, tab, extra) => {
+    const st = F.create(Object.assign({ auto: false }, opts), ['Ann', 'Bob', 'Cy', 'Di'], C.seeded(1));
+    for (const x of st.boards) {
+      x.tab = tab.map((c) => c.slice());
+      while (x.tab.length < 8) x.tab.push([]);
+      x.found = { S: [], H: [], D: [], C: [] };
+      Object.assign(x, JSON.parse(JSON.stringify(extra || {})));
+    }
+    return st;
+  };
+  const move = (st, from, to, count, seat) => F.act(st, seat || 0, { type: 'move', from, to, count: count || 1 });
+  // Building down in alternating colours; runs as far as the free cells and empty columns allow.
+  s = lay({ cells: 2 }, [['KC', 'QH', 'JC', 'TD', '9S'], ['KS'], ['QD'], ['2H'], ['6S', '3H'], ['4H'], ['5H'], ['9C']]); b = s.boards[0];
+  assert.throws(() => move(s, 't7', 't0'), /cannot go there/, 'black does not go on black');
+  assert.throws(() => move(s, 't6', 't1'), /cannot go there/, 'nor anything but the rank below');
+  assert.strictEqual(F.capacity(b, false), 3, '(free cells + 1), doubled for each empty column');
+  assert.throws(() => move(s, 't0', 't1', 4), /Not enough free cells/, 'four cards need more room than two free cells');
+  assert.throws(() => move(s, 't0', 't1', 5), /cannot go there/);
+  move(s, 't0', 't2', 3);
+  assert.deepStrictEqual([b.tab[0], b.tab[2]], [['KC', 'QH'], ['QD', 'JC', 'TD', '9S']]);
+  assert.throws(() => move(s, 't2', 't1', 3), /cannot go there/, 'a run moves only where its top card fits');
+  move(s, 't3', 'c0'); move(s, 'c0', 'c1');
+  assert.deepStrictEqual([b.cells, b.tab[3], F.capacity(b, false), F.capacity(b, true)], [[null, '2H'], [], 4, 2], 'an empty column doubles it, but not for cards going into it');
+  move(s, 't4', 'c0');
+  assert(!F.targets(b, 't5', 1).some((t) => t[0] === 'c'), 'a full free cell takes nothing');
+  assert.throws(() => move(s, 't2', 't3', 2), /Not enough free cells/, 'no free cell: one card at a time into an empty column');
+  move(s, 't2', 't3', 1);
+  assert.deepStrictEqual([F.targets(b, 'c1', 1), F.sendTo(b, 'c1', 1)], [[], []], 'a card with nowhere to go goes nowhere');
+  // The foundations: Ace up, one suit each; nothing comes back off.
+  s = lay({}, [['AS'], ['2S'], ['AH'], ['3H'], ['KD']]); b = s.boards[0];
+  assert.throws(() => move(s, 't1', 'f'), /cannot go there/, 'a foundation starts with its Ace');
+  move(s, 't0', 'f'); move(s, 't1', 'f'); move(s, 't2', 'f');
+  assert.throws(() => move(s, 't3', 'f'), /cannot go there/, 'and goes up one rank at a time');
+  assert.deepStrictEqual(F.view(s, 0).found.map((f) => [f.suit, f.n, f.top]), [['S', 2, '2S'], ['H', 1, 'AH'], ['D', 0, null], ['C', 0, null]]);
+  assert.throws(() => move(s, 'fS', 't4'), /No such pile/, 'cards never come back off the foundations');
+  // Where a tap sends a card: home, else the one column that takes it, else a free cell (a run: an empty column).
+  s = lay({}, [['8H'], ['9S'], ['9C'], ['KD', '7C'], ['AD'], ['QS', 'JH', 'TC'], ['5S'], ['6D']]); b = s.boards[0];
+  assert.deepStrictEqual([F.sendTo(b, 't4', 1), F.sendTo(b, 't3', 1), F.sendTo(b, 't0', 1).length, F.sendTo(b, 't6', 1)], [['f'], ['t0'], 6, ['t7']], 'home; the one column; a choice of two columns (with the cells lit too)');
+  move(s, 't4', 'f'); // t4 empty now
+  assert.deepStrictEqual([F.sendTo(b, 't5', 1), F.sendTo(b, 't5', 2)], [['c0'], ['t4']], 'a card with nowhere to build goes to a free cell, a run to the empty column');
+  // Safe cards go home by themselves where the table says so: an Ace, a 2, or a card whose two of the
+  // other colour a rank below are home. Taking the move back brings them all back.
+  s = lay({ auto: true }, [['5D', 'AS'], ['2S'], ['3H', 'AH'], ['2H'], ['AC'], ['2C'], ['AD', '9S'], ['2D', '3S']]); b = s.boards[0];
+  const before = shape(b);
+  move(s, 't6', 'c0');
+  assert.deepStrictEqual(F.SUITS.map((x) => b.found[x].length), [2, 3, 1, 2], 'the Aces and 2s, and the 3 of hearts (both black 2s home), but not the 3 of spades (only one red 2)');
+  assert.deepStrictEqual([b.tab[7], b.tab[0], b.tab[2], b.tab[6]], [['2D', '3S'], ['5D'], [], []]);
+  assert.strictEqual(b.moves, 1, 'what goes home by itself is not a move of the player\'s');
+  F.act(s, 0, { type: 'undo' });
+  assert.strictEqual(shape(b), before, 'taking the move back takes back what went home with it');
+  assert.throws(() => F.act(s, 0, { type: 'undo' }), /nothing to take back/);
+  s = lay({}, [['5D', 'AS'], ['2S']]); move(s, 't0', 'c0');
+  assert.deepStrictEqual(s.boards[0].found.S, [], 'by hand, nothing goes by itself');
+  // Every column in order: the rest plays itself out.
+  const down13 = (suit) => 'KQJT98765432A'.split('').map((r) => r + suit);
+  const solvable = [down13('S').slice(0, 12), down13('H'), down13('D'), down13('C')];
+  s = lay({}, solvable, { cells: ['AS', null, null, null] }); b = s.boards[0];
+  assert(F.canFinish(b) && F.view(s, 0).canFinish);
+  F.act(s, 0, { type: 'finish' });
+  assert.deepStrictEqual([s.phase, b.out, s.winners, F.homeCount(b), F.view(s, 0).won], ['gameOver', 'won', [0], 52, true]);
+  s = lay({}, [['2S', 'AS', '3S']]);
+  assert(!F.canFinish(s.boards[0]));
+  assert.throws(() => F.act(s, 0, { type: 'finish' }), /in the way/);
+
+  // Any run of moves can be taken back to the deal, safe cards gone home and all.
+  for (let k = 0; k < 20; k++) {
+    s = F.create({ auto: k % 2 === 0, cells: [4, 3, 2][k % 3] }, ['Ann'], C.seeded(300 + k)); b = s.boards[0];
+    const start = shape(b), rnd = C.seeded(k);
+    let made = 0;
+    for (let i = 0; i < 150 && s.phase === 'play'; i++) {
+      const options = [];
+      for (const from of b.tab.map((_, c) => 't' + c).concat(b.cells.map((_, c) => 'c' + c))) {
+        const col = /^t/.test(from) ? b.tab[Number(from[1])] : null;
+        for (let count = 1; count <= (col ? F.runLength(col) : 1); count++) for (const to of F.targets(b, from, count)) options.push({ type: 'move', from, to, count });
+      }
+      if (!options.length) break;
+      F.act(s, 0, options[Math.floor(rnd() * options.length)]); made++;
+      whole(s);
+    }
+    if (s.phase === 'play') {
+      for (let i = 0; i < made; i++) F.act(s, 0, { type: 'undo' });
+      assert.strictEqual(shape(b), start);
+    }
+  }
+
+  // No More Moves is said only when it is so. Checked here by a search of its own, through the
+  // real rules a card at a time, for any card that could still go home.
+  const anyHome = (b0) => {
+    b0.undo = [];
+    const seen = new Set([shape(b0)]), todo = [b0];
+    for (let n = 0; todo.length; n++) {
+      if (n > 40000) return null; // too many to look through
+      const x = todo.pop();
+      for (const from of x.tab.map((_, c) => 't' + c).concat(x.cells.map((_, c) => 'c' + c))) {
+        const t = F.targets(x, from, 1);
+        if (t.includes('f')) return true;
+        for (const to of t) {
+          const y = JSON.parse(JSON.stringify(x)), st = { opts: { auto: false, stuck: false }, boards: [y], phase: 'play', n: 1, names: ['A'], log: [], t0: 1 };
+          F.act(st, 0, { type: 'move', from, to, count: 1 });
+          const k = shape(y);
+          if (!seen.has(k)) { seen.add(k); todo.push(y); }
+        }
+      }
+    }
+    return false;
+  };
+  let said = 0, checked = 0;
+  for (let k = 0; k < 40 && said < 12; k++) {
+    s = F.create({ cells: 2 + (k % 2), auto: false }, ['Ann'], C.seeded(700 + k)); b = s.boards[0];
+    const rnd = C.seeded(k);
+    for (let i = 0; i < 300 && s.phase === 'play'; i++) {
+      if (F.view(s, 0).stuck) {
+        said++;
+        const way = anyHome(JSON.parse(JSON.stringify(b)));
+        assert.notStrictEqual(way, true, 'no more moves said, with a card that could still go home');
+        if (way === false) checked++;
+        break;
+      }
+      const options = [];
+      for (const from of b.tab.map((_, c) => 't' + c).concat(b.cells.map((_, c) => 'c' + c))) for (const to of F.targets(b, from, 1)) if (to !== 'f' || rnd() < 0.3) options.push({ type: 'move', from, to, count: 1 });
+      if (!options.length) break;
+      F.act(s, 0, options[Math.floor(rnd() * options.length)]);
+    }
+  }
+  assert(said > 0, 'no more moves is said sometimes');
+  s = lay({ stuck: false }, [['2S', 'KH'], ['2C', 'KD'], ['3S', 'QH'], ['3C', 'QD'], ['4S', 'JH'], ['4C', 'JD'], ['5S', '8H'], ['5C', '8D']], { cells: ['9S', '9H', '9D', '9C'] });
+  assert(F.stuck(s.boards[0]) && !F.view(s, 0).stuck, 'off when turned off');
+
+  // The computer: a way through for nearly every deal, played out by the rules.
+  for (const auto of [true, false]) {
+    s = F.create({ number: 1, auto }, ['Ann']);
+    const way = F.solve(s.boards[0], { auto, budget: 15000, tries: 3 });
+    assert(way && way.length, 'deal 1 has a way through');
+    for (const m of way) F.act(s, 0, m);
+    if (s.phase === 'play') F.act(s, 0, { type: 'finish' });
+    assert.strictEqual(s.boards[0].out, 'won', `the way through deal 1 gets every card home (safe cards ${auto ? 'by themselves' : 'by hand'})`);
+  }
+  // A hint is the next move of such a way, for one playing alone (even with an Ace as dealt still on show).
+  s = F.create({ number: 12136 }, ['Ann']); b = s.boards[0];
+  F.act(s, 0, { type: 'hint' });
+  assert(b.hint && !b.hint.none && F.canMove(b, b.hint.from, b.hint.to, b.hint.count) && b.hints === 1, 'a hint is a move that can be made');
+  move(s, b.hint.from, b.hint.to, b.hint.count);
+  assert.deepStrictEqual([b.hint, F.view(s, 0).hints], [null, 1], 'the hint goes once a move is made; the count stays');
+  s = F.create({ number: 11982 }, ['Ann']);
+  F.act(s, 0, { type: 'hint' });
+  assert.deepStrictEqual(s.boards[0].hint, { none: true }, 'deal 11982 has no way through');
+  assert.throws(() => F.act(F.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+
+  let fcWins = 0, fcGames = 0;
+  for (let k = 0; k < Math.max(20, GAMES / 2); k++) {
+    s = F.create({ auto: k % 4 !== 3, cells: k % 7 === 6 ? 3 : 4 }, ['Ann'], C.seeded(4000 + k));
+    run(F, s, whole);
+    assert.deepStrictEqual(s.winners, s.boards[0].out === 'won' ? [0] : []);
+    fcGames++; if (s.boards[0].out === 'won') fcWins++;
+  }
+  assert(fcWins >= fcGames * 0.85, `the computer gets nearly every deal out: ${fcWins} of ${fcGames}`);
+
+  // ----- a race: the same deal for everyone, each on a board of their own -----
+  assert.deepStrictEqual([F.seats({ players: 3 }), F.seats({ players: 9 }), F.seats({}), F.shared({ players: 1 }).players, F.shared({ daily: true, players: 1 }).players], [3, 4, 1, 2, 1]);
+  s = F.create({ players: 3 }, ['Ann', 'Bob', 'Cy'], C.seeded(11));
+  assert.strictEqual(new Set(s.boards.map(shape)).size, 1, 'everyone is dealt the same cards');
+  assert(s.t0 > 0 && s.boards[0].tab !== s.boards[1].tab, 'a race is timed from the deal, and each has their own cards');
+  let v = F.view(s, 1);
+  assert(!JSON.stringify(v.race).match(/[2-9TJQKA][SHDC]"/) && v.race.length === 3, 'everyone sees how far each player has got, and none of their cards');
+  assert.strictEqual(F.view(s, -1).tab, null, 'somebody watching sees no cards');
+  s = lay({ players: 3 }, solvable, { cells: ['AS', null, null, null] });
+  move(s, 'c0', 'f', 1, 1);
+  F.act(s, 2, { type: 'finish' });
+  assert.deepStrictEqual([s.phase, s.winners, s.boards.map((x) => x.out)], ['gameOver', [2], [null, null, 'won']], 'the first to get every card home wins');
+  const aces = [['AS'], ['AH'], ['2S'], ['KD', '9C']];
+  s = lay({ players: 3 }, aces);
+  move(s, 't0', 'f', 1, 0);
+  F.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, F.pending(s)], ['play', [0, 2]], 'one stopping leaves the others racing');
+  F.act(s, 2, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [0]], 'the last one going, already ahead, has won');
+  s = lay({ players: 2 }, aces);
+  move(s, 't0', 'f', 1, 0); move(s, 't0', 'f', 1, 1);
+  s.boards[0].homeAt = 5000; s.boards[1].homeAt = 3000;
+  F.act(s, 0, { type: 'giveUp' }); F.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual(s.winners, [1], 'level on cards home, whoever got there first');
+  s = lay({ players: 2 }, aces);
+  F.act(s, 0, { type: 'giveUp' }); F.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual([s.winners, s.log[s.log.length - 1]], [[], 'Nobody Got a Card Home']);
+  let fcRaces = 0, fcSolved = 0;
+  for (let k = 0; k < Math.max(8, GAMES / 6); k++) {
+    const n = 2 + (k % 3), rnd = C.seeded(900 + k);
+    s = F.create({ players: n }, names(n), C.seeded(8000 + k));
+    for (let i = 0; s.phase !== 'gameOver'; i++) {
+      assert(i < 20000, 'the race did not finish');
+      const p = F.pending(s), seat = p[Math.floor(rnd() * p.length)];
+      F.act(s, seat, F.bot(s, seat));
+    }
+    whole(s);
+    if (s.boards.some((x) => x.out === 'won')) fcSolved++;
+    fcRaces++;
+  }
+
+  // The daily deal: the same for everyone on the day, new each day, and one with a way through.
+  {
+    const lay1 = (x) => JSON.stringify(x.boards[0].tab);
+    const a = F.create({ daily: true, players: 3 }, ['A', 'B', 'C'], C.seeded(1)), c = F.create({ daily: true }, ['B'], C.seeded(2));
+    assert.deepStrictEqual([a.n, a.day, a.number, F.view(a, 0).number], [1, F.today(), null, null], 'played alone, and no deal number to give it away');
+    assert.strictEqual(lay1(a), lay1(c), 'two people are dealt the same cards');
+    const days = ['2026-12-08', '2026-12-09', '2027-01-01', '2028-02-29'];
+    const decks = days.map((d) => F.dailyDeck(d));
+    for (const deck of decks) {
+      assert.deepStrictEqual(deck.slice().sort(), C.deck().sort(), 'all 52 cards, once each');
+      assert(F.solve(F.board(deck, 4), { budget: 15000, tries: 3 }), 'with a way through');
+    }
+    assert.strictEqual(new Set(decks.map((d) => d.join(''))).size, days.length, 'a different deal each day');
+    // Pinned, as the Daily Solitaire is: a change that alters these gives people different cards on
+    // the same day and makes a past day's board a different game.
+    const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+    const deals = { '2026-12-08': '7295083f81d5da12', '2026-12-25': '4228bb9b90427b8c', '2027-06-15': 'b4171a795719020d', '2028-02-29': '3015ea8fb327a59e' };
+    for (const day of Object.keys(deals)) assert.strictEqual(mark(F.dailyDeck(day)), deals[day], `the Daily FreeCell for ${day} is no longer the deal it was`);
+  }
+  console.log('freecell ok  Microsoft\'s deals by number, alternating colours, supermoves as far as the free cells and empty columns allow, the foundations, safe cards home, taking moves back, finishing');
+  console.log(`freecell ok  no more moves: said ${said} times, never with a card that could still go home (${checked} searched to the end); off when turned off`);
+  console.log(`freecell ok  the computer's game: ${fcWins} of ${fcGames} solved; hints; ${fcRaces} races, ${fcSolved} solved; the daily deal, always with a way through, pinned`);
+}
+
+// ---------- spider ----------
+{
+  const S = spider;
+  const cardsOf = (b) => [].concat(b.stock, ...b.off.map((x) => 'A23456789TJQK'.split('').map((r) => r + x)), ...b.tab.map((c) => c.down.concat(c.up)));
+  const whole = (s) => { for (const b of s.boards) { const all = cardsOf(b).sort(); assert.deepStrictEqual(all, S.deck(s.opts.suits).sort()); } };
+  const shape = (b) => JSON.stringify([b.tab, b.stock, b.off]);
+
+  for (const [suits, each] of [[1, { S: 104 }], [2, { S: 52, H: 52 }], [4, { S: 26, H: 26, D: 26, C: 26 }]]) {
+    const d = S.deck(suits), count = {};
+    for (const c of d) count[c[1]] = (count[c[1]] || 0) + 1;
+    assert.deepStrictEqual([d.length, count, new Set(d).size], [104, each, 13 * suits], `two packs, ${suits} suit${suits > 1 ? 's' : ''}`);
+  }
+  let s = S.create({}, ['Ann'], C.seeded(3)), b = s.boards[0];
+  whole(s);
+  assert.deepStrictEqual([b.tab.map((c) => [c.down.length, c.up.length]), b.stock.length, s.opts.suits, s.t0], [[[5, 1], [5, 1], [5, 1], [5, 1], [4, 1], [4, 1], [4, 1], [4, 1], [4, 1], [4, 1]], 50, 1, null], 'six cards to each of the first four columns, five to the rest, the last face up; 50 to deal');
+  assert.deepStrictEqual(S.view(s, 0).tab.map((c) => c.down), [5, 5, 5, 5, 4, 4, 4, 4, 4, 4], 'face-down cards are only counted');
+  assert.deepStrictEqual([S.normalise({ suits: 3 }).suits, S.normalise({ daily: true, suits: 4 }).suits, S.normalise({ players: 2, scoring: 'points' }).scoring, S.normalise({ daily: true, scoring: 'points' }).scoring], [1, 1, 'time', 'time'], 'the daily deal is one suit; a race and the daily deal are against the clock');
+
+  const lay = (opts, tab, extra) => {
+    const st = S.create(opts || {}, ['Ann', 'Bob', 'Cy', 'Di'], C.seeded(1));
+    for (const x of st.boards) {
+      x.tab = tab.map(([down, up]) => ({ down: down.slice(), up: up.slice() }));
+      while (x.tab.length < 10) x.tab.push({ down: [], up: ['KC'] });
+      x.stock = []; x.off = [];
+      Object.assign(x, JSON.parse(JSON.stringify(extra || {})));
+    }
+    return st;
+  };
+  const move = (st, from, to, count, seat) => S.act(st, seat || 0, { type: 'move', from, to, count: count || 1 });
+  s = lay({ suits: 2 }, [[[], ['9H']], [[], ['8S']], [['5H'], ['7H', '6H']], [[], ['TS']], [[], []]]); b = s.boards[0];
+  move(s, 't1', 't0');
+  assert.deepStrictEqual(b.tab[0].up, ['9H', '8S'], 'a card goes on the rank above, in any suit');
+  move(s, 't2', 't0', 2);
+  assert.deepStrictEqual([b.tab[0].up, b.tab[2].up, b.tab[2].down], [['9H', '8S', '7H', '6H'], ['5H'], []], 'a run in one suit moves together; the card left on top is turned over');
+  assert.throws(() => move(s, 't0', 't3', 3), /run in one suit/, 'cards of two suits do not move together');
+  assert.throws(() => move(s, 't2', 't3'), /cannot go there/);
+  move(s, 't2', 't4');
+  assert.deepStrictEqual([b.tab[4].up, b.tab[2].up], [['5H'], []], 'any card fills an empty column');
+  assert.deepStrictEqual([S.sendTo(b, 't4', 1), S.sendTo(b, 't0', 2)], [['t0'], ['t1', 't2']], 'a tap: the same suit first, then any suit, then an empty column (two: a choice)');
+  // Dealing: a card onto every column, but not while one is empty.
+  s = lay({}, [[[], ['9S', '8S']], [[], []]], { stock: S.deck(1).slice(0, 20) }); b = s.boards[0];
+  assert(!S.canDeal(b) && !S.view(s, 0).canDeal);
+  assert.throws(() => S.act(s, 0, { type: 'deal' }), /Fill every empty column/);
+  move(s, 't0', 't1');
+  S.act(s, 0, { type: 'deal' });
+  assert.deepStrictEqual([b.stock.length, b.tab.map((c) => c.up.length)], [10, Array(10).fill(2)], 'a card onto every column, once the empty one is filled');
+  s = lay({}, [[[], ['9S']], [[], ['8S']], [[], []]].concat(Array(7).fill([[], []])), { stock: S.deck(1).slice(0, 10) });
+  assert(S.canDeal(s.boards[0]), 'with fewer cards on the columns than columns, it deals regardless');
+  // A run King to Ace in one suit goes off; the points, if kept.
+  const k2 = 'KQJT98765432'.split('').map((r) => r + 'S');
+  s = lay({ scoring: 'points' }, [[[], k2], [['4H'], ['AS']]]); b = s.boards[0];
+  const before = shape(b);
+  assert.deepStrictEqual(S.view(s, 0).score, { kind: 'points', total: 500 });
+  move(s, 't1', 't0');
+  assert.deepStrictEqual([b.off, b.tab[0].up, b.tab[1].up, b.tab[1].down, b.points, S.view(s, 0).home], [['S'], [], ['4H'], [], 599, 1], 'the run goes off and the card beneath is turned; a point off for the move, 100 for the run');
+  S.act(s, 0, { type: 'undo' });
+  assert.deepStrictEqual([shape(b), b.points], [before, 499], 'taken back, run and all; the move\'s point is not given back');
+  assert.strictEqual(S.view(S.create({}, ['A'], C.seeded(1)), 0).score, null, 'by time unless points are asked for');
+  // Eight runs off: won.
+  s = lay({}, [[[], k2], [[], ['AS']]], { off: ['S', 'S', 'S', 'S', 'S', 'S', 'S'] }); b = s.boards[0];
+  for (let c = 2; c < 10; c++) b.tab[c] = { down: [], up: [] };
+  move(s, 't1', 't0');
+  assert.deepStrictEqual([s.phase, b.out, s.winners, S.view(s, 0).won], ['gameOver', 'won', [0], true]);
+
+  // Any run of moves and deals can be taken back to the deal.
+  for (let k = 0; k < 16; k++) {
+    s = S.create({ suits: [1, 2, 4][k % 3] }, ['Ann'], C.seeded(200 + k)); b = s.boards[0];
+    const start = shape(b), rnd = C.seeded(k);
+    let made = 0;
+    for (let i = 0; i < 200 && s.phase === 'play'; i++) {
+      const options = S.canDeal(b) && rnd() < 0.1 ? [{ type: 'deal' }] : [];
+      for (let c = 0; c < 10; c++) for (let count = 1; count <= S.runLength(b.tab[c]); count++) for (const to of S.targets(b, 't' + c, count)) options.push({ type: 'move', from: 't' + c, to, count });
+      if (!options.length && S.canDeal(b)) options.push({ type: 'deal' });
+      if (!options.length) break;
+      S.act(s, 0, options[Math.floor(rnd() * options.length)]); made++;
+      whole(s);
+    }
+    if (s.phase === 'play') {
+      for (let i = 0; i < made; i++) S.act(s, 0, { type: 'undo' });
+      assert.strictEqual(shape(b), start);
+    }
+  }
+
+  // No More Moves: said only once the stock is dealt and nothing would ever turn a card or take a
+  // run off. Checked by a search of its own through the real rules.
+  const anyWay = (b0) => {
+    b0.undo = [];
+    const seen = new Set([shape(b0)]), todo = [b0];
+    for (let n = 0; todo.length; n++) {
+      if (n > 40000) return null;
+      const x = todo.pop();
+      for (let c = 0; c < 10; c++) for (let count = 1; count <= S.runLength(x.tab[c]); count++) for (const to of S.targets(x, 't' + c, count)) {
+        const y = JSON.parse(JSON.stringify(x)), st = { opts: { stuck: false, scoring: 'time' }, boards: [y], phase: 'play', n: 1, names: ['A'], log: [], t0: 1 };
+        S.act(st, 0, { type: 'move', from: 't' + c, to, count });
+        if (y.off.length > x.off.length || y.tab.some((col, i) => col.down.length < x.tab[i].down.length)) return true;
+        const k = shape(y);
+        if (!seen.has(k)) { seen.add(k); todo.push(y); }
+      }
+    }
+    return false;
+  };
+  let said = 0, checked = 0;
+  for (let k = 0; k < 40 && said < 10; k++) {
+    s = S.create({ suits: 4 }, ['Ann'], C.seeded(600 + k)); b = s.boards[0];
+    const rnd = C.seeded(k);
+    for (let i = 0; i < 400 && s.phase === 'play'; i++) {
+      if (S.view(s, 0).stuck) {
+        said++;
+        assert.strictEqual(b.stock.length, 0, 'never with cards still to deal');
+        const way = anyWay(JSON.parse(JSON.stringify(b)));
+        assert.notStrictEqual(way, true, 'no more moves said, with a card that could still be turned or a run taken off');
+        if (way === false) checked++;
+        break;
+      }
+      const options = [];
+      for (let c = 0; c < 10; c++) for (const to of S.targets(b, 't' + c, 1)) options.push({ type: 'move', from: 't' + c, to, count: 1 });
+      if (S.canDeal(b) && (rnd() < 0.15 || !options.length)) { S.act(s, 0, { type: 'deal' }); continue; }
+      if (!options.length) break;
+      S.act(s, 0, options[Math.floor(rnd() * options.length)]);
+    }
+  }
+  assert(said > 0, 'no more moves is said sometimes');
+
+  // The computer, one suit: most deals out, by the rules. Two suits: by the rules.
+  const tally = {};
+  for (const suits of [1, 2]) {
+    let wins = 0, off = 0;
+    const deals = suits === 1 ? Math.max(12, GAMES / 3) : 4;
+    for (let k = 0; k < deals; k++) {
+      s = S.create({ suits }, ['Ann'], C.seeded(6000 + k));
+      const chance = C.seeded(k); // its choices seeded too, so the tally is the same every run
+      for (let guard = 0; guard < 3000 && s.phase === 'play'; guard++) { S.act(s, 0, S.bot(s, 0, chance)); whole(s); }
+      assert.strictEqual(s.phase, 'gameOver');
+      assert.deepStrictEqual(s.winners, s.boards[0].out === 'won' ? [0] : []);
+      if (s.boards[0].out === 'won') wins++;
+      off += S.runsOff(s.boards[0]);
+    }
+    if (suits === 1) assert(wins >= deals * 0.5, `the computer gets most one-suit deals out: ${wins} of ${deals}`);
+    tally[suits] = `${wins} of ${deals} solved, ${(off / deals).toFixed(1)} suits off on average`;
+  }
+
+  // ----- a race -----
+  s = S.create({ players: 3, suits: 2 }, ['Ann', 'Bob', 'Cy'], C.seeded(12));
+  assert.strictEqual(new Set(s.boards.map(shape)).size, 1, 'everyone is dealt the same cards');
+  assert(s.t0 > 0 && s.boards[0].stock !== s.boards[1].stock);
+  S.act(s, 1, { type: 'deal' });
+  assert.deepStrictEqual(s.boards.map((x) => x.stock.length), [50, 40, 50], 'a deal touches only the dealer\'s cards');
+  assert(!JSON.stringify(S.view(s, 0).race).match(/[2-9TJQKA][SHDC]"/) && S.view(s, -1).tab === null, 'the others\' progress, and none of their cards');
+  s = lay({ players: 2 }, [[[], k2], [[], ['AS']]]);
+  move(s, 't1', 't0', 1, 1);
+  S.act(s, 0, { type: 'giveUp' });
+  assert.deepStrictEqual([s.phase, s.winners, s.log[s.log.length - 1]], ['gameOver', [1], 'Bob Won the Race With 1 of 8 Suits Off'], 'the last one going, already ahead, has won');
+  s = lay({ players: 2 }, [[[], k2], [[], ['AS']]]);
+  S.act(s, 0, { type: 'giveUp' }); S.act(s, 1, { type: 'giveUp' });
+  assert.deepStrictEqual([s.winners, s.log[s.log.length - 1]], [[], 'Nobody Got a Suit Off']);
+  let races = 0;
+  for (let k = 0; k < 4; k++) {
+    const n = 2 + (k % 2), rnd = C.seeded(950 + k);
+    s = S.create({ players: n, suits: 1 }, names(n), C.seeded(9000 + k));
+    for (let i = 0; s.phase !== 'gameOver'; i++) {
+      assert(i < 50000, 'the race did not finish');
+      const p = S.pending(s), seat = p[Math.floor(rnd() * p.length)];
+      S.act(s, seat, S.bot(s, seat));
+    }
+    whole(s);
+    races++;
+  }
+
+  // The daily deal: one suit, the same for everyone, new each day, and one the computer gets out.
+  {
+    const a = S.create({ daily: true, players: 2, suits: 4 }, ['A', 'B'], C.seeded(1)), c = S.create({ daily: true }, ['B'], C.seeded(2));
+    assert.deepStrictEqual([a.n, a.opts.suits, a.day], [1, 1, S.today()]);
+    assert.strictEqual(shape(a.boards[0]), shape(c.boards[0]), 'two people are dealt the same cards');
+    const days = ['2026-12-08', '2026-12-09', '2027-01-01'];
+    const goes = days.map((day) => {
+      const deck = S.dailyDeck(day);
+      assert.deepStrictEqual(deck.slice().sort(), S.deck(1).sort());
+      for (let go = 1; go <= 12; go++) {
+        const x = S.create({ daily: true, day }, ['A']);
+        x.boards[0] = S.board(deck);
+        const chance = C.seeded(go);
+        for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
+        if (x.boards[0].out === 'won') return go;
+      }
+      assert.fail(`the Daily Spider for ${day} did not come out`);
+    });
+    assert.strictEqual(new Set(days.map((d) => S.dailyDeck(d).join(''))).size, days.length, 'a different deal each day');
+    const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+    const deals = { '2026-12-08': 'ed38567a098ffa09', '2026-12-25': '948dd87c47640a30', '2027-06-15': 'd916af82e0218efe', '2028-02-29': '5842e8167a6b9dab' };
+    for (const day of Object.keys(deals)) assert.strictEqual(mark(S.dailyDeck(day)), deals[day], `the Daily Spider for ${day} is no longer the deal it was`);
+    console.log(`spider   ok  daily deal: one suit, the same for everyone, new each day, always one that comes out (the computer needed ${goes.join(', ')} goes), pinned`);
+  }
+  console.log('spider   ok  two packs in ten columns, building down in any suit, runs of one suit moving together, empty columns, dealing only with none empty, runs off, points, taking moves back');
+  console.log(`spider   ok  no more moves: said ${said} times, never with a way on (${checked} searched to the end), never with cards to deal`);
+  console.log(`spider   ok  the computer's game, one suit: ${tally[1]}; two suits: ${tally[2]}; ${races} races`);
 }
 
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.
