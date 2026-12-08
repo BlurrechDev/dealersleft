@@ -32,6 +32,8 @@ const VARIANT_CARDS = {
   'solitaire-race': ['KH', 'QS', 'JD', 'TC'],
   'daily-solitaire': ['KD', 'QC', 'JH', 'TS'],
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards
+  '5-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD'], // five hole cards
+  '6-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD', 'JD'], // six
   'short-deck-poker': ['AS', '6S'],
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
 };

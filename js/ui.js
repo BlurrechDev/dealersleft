@@ -1103,8 +1103,12 @@
 
   function pokerUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
-    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`, `Blinds ${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}`], prompt: '', controls: null, hand: null, panel: null };
+    // A bomb pot has no blinds, only everyone's ante; a game of buying back in has a length.
+    const stakes = g.bomb ? `Bomb Pot · Ante ${fmt(g.bomb)}` : `Blinds ${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}${g.bbAnte ? ' · Big Blind Ante ' + fmt(g.bbAnte) : ''}`;
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
     const res = g.result;
+    // Run twice, each player's hand on each board.
+    const made = (i) => (res.hands2 ? [h('div', { class: 'made' }, 'First: ' + res.hands[i]), h('div', { class: 'made' }, 'Second: ' + res.hands2[i])] : h('div', { class: 'made' }, res.hands[i]));
     const won = new Set();
     if (res) for (const p of res.pots) if (!p.returned) p.winners.forEach((i) => won.add(i));
 
@@ -1114,12 +1118,14 @@
       if (i === g.button && !p.out) badges.push({ t: 'Dealer', title: 'Dealer Button', cls: 'word' });
       if (i === g.sbSeat && g.phase === 'preflop') badges.push({ t: 'SB', title: 'Small Blind' });
       if (i === g.bbSeat && g.phase === 'preflop') badges.push({ t: 'BB', title: 'Big Blind' });
+      if (i === g.straddleSeat && g.phase === 'preflop') badges.push({ t: 'Str', title: 'Straddle' });
       let cards = null;
-      if (p.hole && i !== v.you) cards = h('div', { class: 'holes' }, p.hole.map((c) => cardEl(c, 'mini')));
-      else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: 'holes' }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
+      const holes = 'holes' + (p.cards > 4 ? ' many' : '');
+      if (p.hole && i !== v.you) cards = h('div', { class: holes }, p.hole.map((c) => cardEl(c, 'mini')));
+      else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: holes }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
       const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       out.plates[i] = {
-        sub, badges, extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cards, res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
+        sub, badges, extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cards, res && res.hands[i] && i !== v.you ? made(i) : null],
         cls: (g.turn === i ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
       };
     }
@@ -1130,9 +1136,16 @@
     const ph = g.opts && g.opts.guide === false ? { btn: null, modal: null } : pokerHands(T, (seated && told && (g.myHand || (res && res.hands[me]))) || null, g.opts && g.opts.deck === 'short');
     out.modal = ph.modal;
     out.ranks = ph.btn;
-    out.felt.push(h('div', { class: 'board' },
+    const twoMine = seated && told && g.board2 ? (g.myHand2 ? [g.myHand, g.myHand2] : res && res.hands2 && res.hands2[me] ? [res.hands[me], res.hands2[me]] : null) : null;
+    // Run twice, the second board goes under the first, its cards under the places they were dealt to
+    // (the cards dealt before both boards are shared, so the second row leaves them out).
+    const row = (cards, from, two) => h('div', { class: 'bcards' + (two ? ' two' : '') }, [0, 1, 2, 3, 4].map((i) => (i < from ? h('div', { class: 'card bcard bgap', 'aria-hidden': 'true' })
+      : cards[i] ? cardEl(cards[i], 'bcard' + (T.isNew('b' + cards[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))));
+    out.felt.push(h('div', { class: 'board' + (g.board2 ? ' two' : '') },
       h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
-      h('div', { class: 'bcards' }, [0, 1, 2, 3, 4].map((i) => (g.board[i] ? cardEl(g.board[i], 'bcard' + (T.isNew('b' + g.board[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))))));
+      row(g.board, 0), g.board2 ? row(g.board2, g.shared, true) : null,
+      // Your own hand on each board goes under them, where there is room for two (the line under the felt has none).
+      twoMine ? h('div', { class: 'bmine' }, h('div', null, 'You, First: ' + twoMine[0]), h('div', null, 'Second: ' + twoMine[1])) : null));
 
     const mine = seated ? g.players[me] : null;
     if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
@@ -1149,19 +1162,33 @@
           go: (x) => ctx.act({ type: 'raise', amount: x }), before: stay, steps: [1, 2, 5, 10, 25].map((x) => x * g.bb), pot: { to: g.currentBet, pot: L.pot, call: L.toCall } })
         : [h('div', { class: 'actions' }, stay)];
     } else if (res) {
-      const lines = res.pots.map((p) => {
+      const lines = res.hands2 ? null : res.pots.map((p) => {
         const who = p.winners.map(T.name).join(' and ');
         if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
         const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
         return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
       });
-      out.prompt = lines.join(' · ');
-      if (g.phase === 'gameOver') {
+      // Run twice there are two lines to every pot: what each player took from both boards together, in
+      // all (the hands on each board are named at the seats, and in the log line by line).
+      if (res.hands2) {
+        const took = Object.keys(res.took).map(Number).map((i) => `${T.name(i)} ${i === v.you ? 'Win' : 'Wins'} ${fmt(res.took[i])}`);
+        const back = res.pots.filter((p) => p.returned).map((p) => `${T.name(p.winners[0])} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`);
+        out.prompt = 'Run Twice: ' + took.concat(back).join(' · ');
+      } else out.prompt = lines.join(' · ');
+      if (g.phase === 'gameOver' && g.rebuys) {
+        // Buying back in: each player's chips, less the stakes they bought back in with.
+        const net = (i) => g.players[i].chips - g.rebuys[i] * g.opts.chips, tops = g.winners || [g.winner];
+        const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(net(i)) + (g.rebuys[i] ? ` (${g.rebuys[i]} Buy-Back${g.rebuys[i] > 1 ? 's' : ''})` : ''), win: tops.includes(i), n: net(i) })).sort((a, b) => b.n - a.n);
+        const most = tops.length > 1 ? `${tops.map(T.name).join(' and ')} Finish Level` : `${T.name(tops[0])} ${tops[0] === v.you ? 'Finish' : 'Finishes'} Furthest Ahead`;
+        out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, most), standings(T, rows));
+      } else if (g.phase === 'gameOver') {
         const rows = v.seats.map((s, i) => ({ label: T.name(i), value: fmt(g.players[i].chips), win: i === g.winner, n: g.players[i].chips })).sort((a, b) => b.n - a.n);
         out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, `${T.name(g.winner)} ${g.winner === v.you ? 'Have' : 'Has'} All the Chips`), standings(T, rows));
       }
       let tell = null;
-      if (g.phase === 'gameOver' && seated) {
+      if (g.phase === 'gameOver' && seated && g.rebuys) {
+        tell = (g.winners || [g.winner]).includes(me) ? `I finished furthest ahead at ${ctx.title(v)} against ${plural(n - 1, 'player')}.` : `${v.seats[g.winner].name} finished furthest ahead of me at ${ctx.title(v)}. Rematch?`;
+      } else if (g.phase === 'gameOver' && seated) {
         tell = g.winner === me ? `I took every chip at ${ctx.title(v)} against ${plural(n - 1, 'player')}.` : `${v.seats[g.winner].name} took every chip from me at ${ctx.title(v)}. Rematch?`;
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);
@@ -1172,7 +1199,7 @@
       out.prompt = ['You Are Out of Chips', out.prompt ? ' · ' : '', out.prompt];
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me]) : null];
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', twoMine ? null : g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me]) : null];
     return out;
   }
 

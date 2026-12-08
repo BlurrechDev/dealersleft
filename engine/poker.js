@@ -1,6 +1,8 @@
 // Community-card poker for 2–8 players, with side pots and a simple equity-driven bot.
-// Texas Hold'em, Limit Hold'em, Pot-Limit Omaha and Short-Deck are presets over independent options:
-// hole cards, whether exactly two must be used, the betting limit, the deck and antes.
+// Texas Hold'em, Limit Hold'em, Pot-Limit Omaha (with four, five or six hole cards) and Short-Deck are
+// presets over independent options: hole cards, whether exactly two must be used, the betting limit,
+// the deck and antes. House rules beside them: a straddle, bomb pots, running the board twice when
+// everyone is all-in, and buying back in. A game saved before any of these has none of them.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).poker = factory(root.CT.cards);
@@ -12,27 +14,39 @@
     holdem: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0 },
     limit: { hole: 2, exactlyTwo: false, limit: 'fixed', deck: 'full', ante: 0 },
     omaha: { hole: 4, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
+    omaha5: { hole: 5, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
+    omaha6: { hole: 6, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
     shortdeck: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'short', ante: 1 },
   };
   // guide: the poker hands, best to worst, a button on the table; tellHand: each player's own hand
   // named for them as it is made (and its cards marked). A table may turn either off.
-  const BASE = { style: 'holdem', chips: 1000, sb: 10, blindsUp: 0, guide: true, tellHand: true };
+  // straddle: 'utg', under the gun puts in two big blinds every hand (not heads-up). bomb: 10 or
+  // 'orbit', every tenth hand or once round the table, everyone antes two big blinds and the cards go
+  // straight to the flop. runout: 'twice', two boards once all the betting is done before the river.
+  // rebuy: 'buy', a player out of chips is staked again, and the game ends after `hands` hands.
+  const BASE = { style: 'holdem', chips: 1000, sb: 10, blindsUp: 0, guide: true, tellHand: true, straddle: 'off', bomb: 0, runout: 'once', rebuy: 'out', hands: 60 };
   const defaults = Object.assign({}, BASE, PRESETS.holdem);
   const RAISE_CAP = 4; // fixed-limit: a bet and three raises per round
 
   function normalise(opts) {
     opts = opts || {};
     const o = Object.assign({}, BASE, PRESETS[opts.style] || PRESETS.holdem, opts);
-    o.hole = Math.max(2, Math.min(5, Math.floor(o.hole) || 2));
+    o.hole = Math.max(2, Math.min(6, Math.floor(o.hole) || 2));
     o.exactlyTwo = !!o.exactlyTwo;
     if (!['no', 'pot', 'fixed'].includes(o.limit)) o.limit = 'no';
     o.deck = o.deck === 'short' ? 'short' : 'full';
-    o.ante = Math.max(0, Math.min(2, Number(o.ante) || 0)); // in small blinds
+    o.ante = o.ante === 'bb' ? 'bb' : Math.max(0, Math.min(2, Number(o.ante) || 0)); // in small blinds, or 'bb': the big blind antes for everyone
     o.chips = Math.max(100, Math.floor(o.chips) || 1000);
     o.sb = Math.max(1, Math.floor(o.sb) || 10);
     o.blindsUp = Math.max(0, Math.floor(o.blindsUp) || 0);
     o.guide = o.guide !== false; // (missing from a game saved before: on)
     o.tellHand = o.tellHand !== false;
+    // (each missing from a game saved before: the game as it always was)
+    o.straddle = o.straddle === 'utg' ? 'utg' : 'off';
+    o.bomb = o.bomb === 'orbit' ? 'orbit' : Number(o.bomb) === 10 ? 10 : 0;
+    o.runout = o.runout === 'twice' ? 'twice' : 'once';
+    o.rebuy = o.rebuy === 'buy' ? 'buy' : 'out';
+    o.hands = [30, 60, 100].includes(Number(o.hands)) ? Number(o.hands) : 60;
     return o;
   }
   // The deck has to cover everyone's hole cards plus the board and burns.
@@ -176,7 +190,7 @@
     const s = {
       game: 'poker', opts, short: opts.deck === 'short', names, n: names.length, rng, log: [],
       players: names.map(() => ({ chips: opts.chips, hole: [], folded: false, allIn: false, bet: 0, total: 0, out: false, acted: false, capped: false })),
-      button: Math.floor(rng() * names.length), handNo: 0,
+      button: Math.floor(rng() * names.length), handNo: 0, rebuys: names.map(() => 0),
       style: names.map(() => (rng() - 0.5) * 0.1), // each bot leans a little loose or tight
     };
     startHand(s);
@@ -187,25 +201,53 @@
     s.handNo++;
     const mult = s.opts.blindsUp ? Math.pow(2, Math.floor((s.handNo - 1) / s.opts.blindsUp)) : 1;
     s.sb = s.opts.sb * mult; s.bb = s.sb * 2;
+    // Buying back in: a player with no chips left is staked again, and it counts against them.
+    if (s.opts.rebuy === 'buy') {
+      if (!s.rebuys) s.rebuys = s.players.map(() => 0);
+      s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = s.opts.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
+    }
     for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; }
     const alive = (p) => !p.out;
     const count = s.players.filter(alive).length;
     s.button = nextSeat(s, s.button, alive);
     s.deck = C.shuffle(deckFor(s.opts), s.rng);
     s.board = []; s.result = null; s.auto = 0; s.winner = null;
+    s.board2 = null; s.shared = 0; s.straddleSeat = null; s.bbAnte = 0; s.bomb = 0;
     let seat = s.button;
     for (let i = 0; i < count * s.opts.hole; i++) { seat = nextSeat(s, seat, alive); s.players[seat].hole.push(s.deck.pop()); }
     for (const p of s.players) if (!p.out) p.hole.sort((a, b) => rv(b) - rv(a));
+    const dead = (p, a) => { a = Math.min(a, p.chips); p.chips -= a; p.total += a; if (!p.chips) p.allIn = true; return a; };
+    // A bomb pot: everyone antes two big blinds, there are no blinds, and the cards go straight to the flop.
+    if (s.opts.bomb) {
+      s.sinceBomb = (s.sinceBomb || 0) + 1;
+      if (s.sinceBomb >= (s.opts.bomb === 'orbit' ? count : s.opts.bomb)) {
+        s.sinceBomb = 0; s.bomb = 2 * s.bb; s.ante = 0; s.sbSeat = null; s.bbSeat = null;
+        for (const p of s.players) if (!p.out) dead(p, s.bomb);
+        s.currentBet = 0; s.minRaise = s.bb; s.phase = 'preflop'; s.raises = 0;
+        log(s, `Hand ${s.handNo}: A Bomb Pot, Everyone Antes ${s.bomb}, ${s.names[s.button]} Has the Button`);
+        s.turn = null; s.auto = 900;
+        return;
+      }
+    }
     // Antes are dead money: they go in the pot but do not count towards calling the blind.
-    s.ante = Math.round(s.opts.ante * s.sb);
-    if (s.ante) for (const p of s.players) if (!p.out) { const a = Math.min(s.ante, p.chips); p.chips -= a; p.total += a; if (!p.chips) p.allIn = true; }
+    s.ante = s.opts.ante === 'bb' ? 0 : Math.round(s.opts.ante * s.sb);
+    if (s.ante) for (const p of s.players) if (!p.out) dead(p, s.ante);
     // Heads-up, the button posts the small blind and acts first before the flop.
     s.sbSeat = count === 2 ? s.button : nextSeat(s, s.button, alive);
     s.bbSeat = nextSeat(s, s.sbSeat, alive);
     put(s, s.sbSeat, s.sb); put(s, s.bbSeat, s.bb);
+    // The big blind antes for everyone: one big blind more, dead, after the blind itself.
+    if (s.opts.ante === 'bb') s.bbAnte = dead(s.players[s.bbSeat], s.bb);
     s.currentBet = s.bb; s.minRaise = s.bb; s.phase = 'preflop'; s.raises = 1;
-    log(s, `Hand ${s.handNo}: Blinds ${s.sb}/${s.bb}${s.ante ? `, Ante ${s.ante}` : ''}, ${s.names[s.button]} Has the Button`);
-    s.turn = s.bbSeat;
+    // The straddle: under the gun puts in two big blinds (if that leaves them chips to play with), and
+    // acts last before the flop. Never heads-up, where there is nobody under the gun.
+    if (s.opts.straddle === 'utg' && count >= 3) {
+      const utg = nextSeat(s, s.bbSeat, alive);
+      if (s.players[utg].chips > 2 * s.bb) { put(s, utg, 2 * s.bb); s.straddleSeat = utg; s.currentBet = 2 * s.bb; s.minRaise = 2 * s.bb; s.raises = 2; }
+    }
+    const extra = (s.bbAnte ? `, Big Blind Ante ${s.bbAnte}` : '') + (s.straddleSeat != null ? `, ${s.names[s.straddleSeat]} Straddles ${2 * s.bb}` : '');
+    log(s, `Hand ${s.handNo}: Blinds ${s.sb}/${s.bb}${s.ante ? `, Ante ${s.ante}` : ''}${extra}, ${s.names[s.button]} Has the Button`);
+    s.turn = s.straddleSeat != null ? s.straddleSeat : s.bbSeat;
     moveOn(s);
   }
 
@@ -283,9 +325,23 @@
     if (s.phase === 'river') return finish(s, true);
     for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
     s.currentBet = 0; s.minRaise = s.bb; s.raises = 0;
-    s.deck.pop(); // burn
-    if (s.phase === 'preflop') { s.board.push(s.deck.pop(), s.deck.pop(), s.deck.pop()); s.phase = 'flop'; }
-    else { s.board.push(s.deck.pop()); s.phase = s.phase === 'flop' ? 'turn' : 'river'; }
+    // Run it twice: once nobody can bet any more before the river, the rest of the board is dealt
+    // twice, without burning (so that it always fits in the deck), and each pot is split between them.
+    const inHand = s.players.filter((p) => !p.out && !p.folded).length;
+    if (s.opts.runout === 'twice' && !s.board2 && inHand > 1 && s.players.filter(canAct).length <= 1 && s.deck.length >= 2 * (5 - s.board.length)) {
+      s.board2 = s.board.slice(); s.shared = s.board.length;
+      log(s, 'All-In: The Board Is Run Twice');
+    }
+    if (s.board2) {
+      const k = s.phase === 'preflop' ? 3 : 1;
+      for (let i = 0; i < k; i++) s.board.push(s.deck.pop());
+      for (let i = 0; i < k; i++) s.board2.push(s.deck.pop());
+      s.phase = s.phase === 'preflop' ? 'flop' : s.phase === 'flop' ? 'turn' : 'river';
+    } else {
+      s.deck.pop(); // burn
+      if (s.phase === 'preflop') { s.board.push(s.deck.pop(), s.deck.pop(), s.deck.pop()); s.phase = 'flop'; }
+      else { s.board.push(s.deck.pop()); s.phase = s.phase === 'flop' ? 'turn' : 'river'; }
+    }
     if (s.players.filter(canAct).length <= 1) { s.turn = null; s.auto = 1300; return; } // all-in: run the board out
     s.turn = nextSeat(s, s.button, canAct);
   }
@@ -318,35 +374,71 @@
     return pots.reduce((t, p, i) => t + (p.eligible.length === 1 && pots.length > 1 && i > 0 ? 0 : p.amount), 0);
   }
 
+  // What a player has come to: their chips, less what they were staked again when buying back in.
+  const score = (s, i) => s.players[i].chips - (s.rebuys ? s.rebuys[i] : 0) * s.opts.chips;
+  const BOARD_WORD = ['', ' on the First Board', ' on the Second Board'];
+
   function finish(s, showdown) {
     s.turn = null; s.auto = 0;
     const inHand = [];
     s.players.forEach((p, i) => { if (!p.out && !p.folded) inHand.push(i); });
     const result = { showdown, shown: showdown ? inHand : [], pots: [], hands: {} };
-    const score = {};
-    if (showdown) for (const i of inHand) { score[i] = best(s.opts, s.players[i].hole, s.board); result.hands[i] = describe(score[i], s.short); }
+    // Run twice: a score and a hand named for each player on each board.
+    const boards = showdown && s.board2 ? [s.board, s.board2] : [s.board];
+    const scores = boards.map(() => ({}));
+    if (boards.length > 1) { result.hands2 = {}; result.took = {}; } // took: what each won from both boards together
+    if (showdown) {
+      for (const i of inHand) {
+        boards.forEach((b, k) => { scores[k][i] = best(s.opts, s.players[i].hole, b); });
+        result.hands[i] = describe(scores[0][i], s.short);
+        if (result.hands2) result.hands2[i] = describe(scores[1][i], s.short);
+      }
+    }
+    // One pot (or half of one, run twice) to its best hands: odd chips go to the first winner
+    // clockwise from the button.
+    const award = (amount, eligible, sc, board) => {
+      let winners = eligible;
+      if (showdown && eligible.length > 1) {
+        const top = eligible.reduce((b, i) => (cmp(sc[i], sc[b]) > 0 ? i : b));
+        winners = eligible.filter((i) => cmp(sc[i], sc[top]) === 0);
+      }
+      const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
+      const share = Math.floor(amount / order.length);
+      let odd = amount - share * order.length;
+      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (board) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
+      result.pots.push(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false });
+      const who = winners.map((i) => s.names[i]).join(' and ');
+      const how = showdown && eligible.length > 1 ? ` With ${describe(sc[winners[0]], s.short)}` : '';
+      log(s, `${who} ${winners.length > 1 ? 'Split' : 'Wins'} ${amount}${BOARD_WORD[board || 0]}${how}`);
+    };
     const pots = sidePots(s);
     pots.forEach((pot, idx) => {
-      let winners = pot.eligible;
-      if (showdown && pot.eligible.length > 1) {
-        const best = pot.eligible.reduce((b, i) => (cmp(score[i], score[b]) > 0 ? i : b));
-        winners = pot.eligible.filter((i) => cmp(score[i], score[best]) === 0);
-      }
-      // Odd chips go to the first winner clockwise from the button.
-      const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
-      const share = Math.floor(pot.amount / order.length);
-      let odd = pot.amount - share * order.length;
-      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); odd--; }
-      const returned = pot.eligible.length === 1 && pots.length > 1 && idx > 0;
-      result.pots.push({ amount: pot.amount, winners, returned });
       // A bet nobody could match is not won: it goes back, and the table is told so.
-      if (returned) return log(s, `${s.names[winners[0]]} Gets ${pot.amount} Back: Nobody Could Match the Bet`);
-      const who = winners.map((i) => s.names[i]).join(' and ');
-      const how = showdown && pot.eligible.length > 1 ? ` With ${describe(score[winners[0]], s.short)}` : '';
-      log(s, `${who} ${winners.length > 1 ? 'Split' : 'Wins'} ${pot.amount}${how}`);
+      if (pot.eligible.length === 1 && pots.length > 1 && idx > 0) {
+        s.players[pot.eligible[0]].chips += pot.amount;
+        result.pots.push({ amount: pot.amount, winners: pot.eligible, returned: true });
+        return log(s, `${s.names[pot.eligible[0]]} Gets ${pot.amount} Back: Nobody Could Match the Bet`);
+      }
+      // Run twice, half of each pot goes with each board (the odd chip with the first).
+      if (boards.length > 1 && pot.eligible.length > 1) {
+        const half = Math.floor(pot.amount / 2);
+        award(pot.amount - half, pot.eligible, scores[0], 1);
+        award(half, pot.eligible, scores[1], 2);
+      } else award(pot.amount, pot.eligible, scores[0], 0);
     });
     s.result = result;
-    for (const p of s.players) { if (!p.out && p.chips === 0) p.out = true; p.bet = 0; }
+    const buying = s.opts.rebuy === 'buy';
+    for (const p of s.players) { if (!buying && !p.out && p.chips === 0) p.out = true; p.bet = 0; }
+    if (buying) {
+      // Buying back in, nobody goes out: the game runs to its length, and whoever has come furthest wins.
+      if (s.handNo >= s.opts.hands) {
+        const top = Math.max(...s.players.map((p, i) => score(s, i)));
+        s.winners = s.players.map((p, i) => i).filter((i) => score(s, i) === top);
+        s.phase = 'gameOver'; s.winner = s.winners[0];
+        log(s, `${s.winners.map((i) => s.names[i]).join(' and ')} ${s.winners.length > 1 ? 'Share' : 'Wins'} the Game`);
+      } else s.phase = 'handOver';
+      return;
+    }
     const left = s.players.filter((p) => !p.out);
     if (left.length === 1) {
       s.phase = 'gameOver'; s.winner = s.players.indexOf(left[0]);
@@ -365,6 +457,8 @@
     return {
       game: 'poker', opts: s.opts, phase: s.phase, handNo: s.handNo, board: s.board, pot: shownPot(s), ante: s.ante,
       button: s.button, sbSeat: s.sbSeat, bbSeat: s.bbSeat, sb: s.sb, bb: s.bb,
+      board2: s.board2 || null, shared: s.shared || 0, straddleSeat: s.straddleSeat != null ? s.straddleSeat : null, bbAnte: s.bbAnte || 0, bomb: s.bomb || 0,
+      rebuys: s.opts.rebuy === 'buy' && s.rebuys ? s.rebuys : null, hands: s.opts.rebuy === 'buy' ? s.opts.hands : null,
       turn: s.turn, currentBet: s.currentBet,
       players: s.players.map((p, i) => ({
         chips: p.chips, bet: p.bet, folded: p.folded, allIn: p.allIn, out: p.out, cards: p.hole.length,
@@ -372,7 +466,8 @@
       })),
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
       myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
-      result: s.result, winner: s.winner, log: s.log.slice(-40),
+      myHand2: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? describe(best(s.opts, me.hole, s.board2), s.short) : null,
+      result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
     };
   }
 
@@ -407,7 +502,8 @@
     const opps = s.players.filter((q, i) => i !== seat && !q.out && !q.folded).length;
     const pre = s.board.length === 0;
     const simOpps = pre ? Math.max(1, Math.round(opps / 2)) : opps; // most players fold before the flop
-    const eq = equity(s.opts, p.hole, s.board, simOpps, s.opts.exactlyTwo ? 60 : 150, rng) + s.style[seat];
+    // (six hole cards make fifteen pairs to try against each board: fewer deals are tried)
+    const eq = equity(s.opts, p.hole, s.board, simOpps, s.opts.exactlyTwo ? (p.hole.length > 5 ? 40 : 60) : 150, rng) + s.style[seat];
     const fair = 1 / (simOpps + 1);
     const decent = fair + (1 - fair) * 0.2, strong = fair + (1 - fair) * 0.42, monster = fair + (1 - fair) * 0.68;
     const r = rng();
@@ -428,7 +524,9 @@
     const odds = L.toCall / (L.pot + L.toCall);
     const big = L.toCall > L.pot * 0.6 || L.toCall > p.chips * 0.4;
     let margin = big ? 0.12 : 0.04;
-    if (pre && L.toCall <= s.bb) margin = -0.08; // cheap to see a flop
+    // Cheap to see a flop: no more than the blind, or the straddle where there is one. (In a bomb
+    // pot nobody bets before the flop, and the bot weighs its hand against everyone still in.)
+    if (pre && L.toCall <= (s.straddleSeat != null ? 2 * s.bb : s.bb)) margin = -0.08;
     if (L.canRaise && eq > monster && r < 0.7) return raise(0.8);
     if (L.canRaise && eq > strong && r < 0.3 && !big) return raise(0.6);
     if (eq - margin >= odds) return { type: 'call' };
@@ -464,6 +562,6 @@
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    evaluate, best, cmp, describe, sidePots, equity,
+    evaluate, best, cmp, describe, sidePots, equity, score,
   };
 });

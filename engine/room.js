@@ -140,7 +140,8 @@
 
   // What each game's final state says about how it ended. low: the lowest score wins.
   const FINAL = {
-    poker: (s) => ({ scores: s.players.map((p) => p.chips), winners: [s.winner], unit: 'Chips' }),
+    // Poker: the chips each player ended with (less any stakes bought back in with).
+    poker: (s) => ({ scores: s.players.map((p, i) => poker.score(s, i)), winners: s.winners || [s.winner], unit: 'Chips' }),
     hearts: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
     bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
