@@ -31,14 +31,16 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers. Built 7 December
       2026, tested, live by e95b957 (entry below).
 - [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
-- [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
+- [x] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
+      Built 8 December 2026, tested, not yet live (entry below).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
       tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
       7 December 2026, tested, live by e95b957 (entry below).
 - [ ] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board.
-- [ ] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away.
+- [x] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away. Built 8 December
+      2026, tested, not yet live (entry below).
 
 ### New Rules
 
@@ -419,6 +421,19 @@ The rest, by game:
       eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
+- [x] **Omaha Hi-Lo, Pineapple and Crazy Pineapple, 8 December 2026** (tested, not yet live). Three
+      Poker rule sets and two settings behind them, neither on in any rule set from before, so a
+      game saved before plays exactly as it did (`test/sim.js`). Pot: Split High and Low, Eight or
+      Better (half to the best hand, half to the best low of five different ranks eight or under,
+      Aces low, straights and flushes no bar; no low, the high hand takes it all; ties quarter it;
+      the odd chip to the high half; side pots and both boards run twice split alike). Throw One
+      Card Away: Before Any Betting (Pineapple, as Pagat and Wikipedia time it), Before the Flop
+      (after the first betting, as some home games play it), Before the Turn (Crazy Pineapple),
+      everyone at once. The computer weighs its share of a split pot and throws away the card it
+      needs least. Pages at `/omaha-hi-lo`, `/pineapple-poker` and `/crazy-pineapple` with
+      link-preview pictures. For the owner to look at: Omaha Hi-Lo pot-limit rather than the card
+      rooms' fixed-limit; Pineapple's throw before the first betting rather than after it; all-in
+      players still choosing a card to throw.
 - [x] **House rules for Tripoley, Solitaire and Bridge, 7 December 2026** (asked for by the
       owner; tested, live by e95b957). Tripoley: At the End (Layout Shared Out, or Played for With a
       Last Poker Hand: five cards each from a fresh deck, the hands shown under the result);

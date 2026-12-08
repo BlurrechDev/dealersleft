@@ -15,11 +15,15 @@
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
   const SCHEMA = {
     poker: [
-      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['custom', 'Custom']] },
+      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['omahahilo', 'Omaha Hi-Lo'], ['pineapple', 'Pineapple'], ['crazypineapple', 'Crazy Pineapple'], ['custom', 'Custom']] },
       { key: 'hole', label: 'Hole Cards', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']] },
+      { key: 'discard', label: 'Throw One Card Away', choices: [['none', 'No'], ['deal', 'Before Any Betting'], ['preflop', 'Before the Flop'], ['flop', 'Before the Turn']], pairs: true, when: (o) => o.hole >= 3,
+        hint: 'Each player still in throws away one of their hole cards, unseen, all at once. Before any betting is Pineapple. Before the flop comes after the first round of betting, as some tables play Pineapple. Before the turn comes after the betting on the flop: Crazy Pineapple.' },
       { key: 'exactlyTwo', label: 'Cards Used From Hand', choices: [[false, 'Any'], [true, 'Exactly Two']] },
       { key: 'limit', label: 'Betting', choices: [['no', 'No-Limit'], ['pot', 'Pot-Limit'], ['fixed', 'Fixed-Limit']] },
       { key: 'deck', label: 'Deck', choices: [['full', '52 Cards'], ['short', '36 Cards, Six and Up']] },
+      { key: 'split', label: 'Pot', choices: [['hi', 'Best Hand Takes It'], ['hilo', 'Split High and Low, Eight or Better']], when: (o) => o.deck !== 'short',
+        hint: 'Split: half of each pot to the best hand and half to the lowest, five different ranks no higher than an 8, Aces low; straights and flushes do not spoil a low. With no such low, the best hand takes it all.' },
       { key: 'ante', label: 'Ante', choices: [[0, 'None'], [1, 'Half a Big Blind'], [2, 'One Big Blind'], ['bb', 'Big Blind Antes for Everyone']], pairs: true,
         hint: 'Antes go in the pot before the cards are dealt and do not count towards a call. Big blind antes for everyone: the player in the big blind puts in one big blind more, for the whole table.' },
       { key: 'straddle', label: 'Straddle', choices: [['off', 'Off'], ['utg', 'Under the Gun, Every Hand']],

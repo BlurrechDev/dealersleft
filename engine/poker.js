@@ -3,6 +3,8 @@
 // presets over independent options: hole cards, whether exactly two must be used, the betting limit,
 // the deck and antes. House rules beside them: a straddle, bomb pots, running the board twice when
 // everyone is all-in, and buying back in. A game saved before any of these has none of them.
+// Omaha Hi-Lo splits each pot between the best hand and the best low (eight or better); Pineapple and
+// Crazy Pineapple deal three hole cards and have everyone throw one away (split, discard).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).poker = factory(root.CT.cards);
@@ -10,14 +12,25 @@
   'use strict';
   const { rv } = C;
   const STREETS = ['preflop', 'flop', 'turn', 'river'];
+  // (split and discard came later: every rule set before them has 'hi' and 'none', the game as it was.)
   const PRESETS = {
-    holdem: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0 },
-    limit: { hole: 2, exactlyTwo: false, limit: 'fixed', deck: 'full', ante: 0 },
-    omaha: { hole: 4, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
-    omaha5: { hole: 5, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
-    omaha6: { hole: 6, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0 },
-    shortdeck: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'short', ante: 1 },
+    holdem: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0, split: 'hi', discard: 'none' },
+    limit: { hole: 2, exactlyTwo: false, limit: 'fixed', deck: 'full', ante: 0, split: 'hi', discard: 'none' },
+    omaha: { hole: 4, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0, split: 'hi', discard: 'none' },
+    omaha5: { hole: 5, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0, split: 'hi', discard: 'none' },
+    omaha6: { hole: 6, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0, split: 'hi', discard: 'none' },
+    shortdeck: { hole: 2, exactlyTwo: false, limit: 'no', deck: 'short', ante: 1, split: 'hi', discard: 'none' },
+    omahahilo: { hole: 4, exactlyTwo: true, limit: 'pot', deck: 'full', ante: 0, split: 'hilo', discard: 'none' },
+    pineapple: { hole: 3, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0, split: 'hi', discard: 'deal' },
+    crazypineapple: { hole: 3, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0, split: 'hi', discard: 'flop' },
   };
+  // split: 'hilo', each pot halved between the best hand and the best low of five different ranks,
+  // eight or lower (aces low; straights and flushes do not spoil a low); with no such low the best hand
+  // takes it all. Not with the short deck, which has no low. discard: each player still in throws away
+  // one hole card, 'deal' before the first betting (Pineapple, as Pagat and Wikipedia have it),
+  // 'preflop' after it, before the flop (a way some tables play it), or 'flop' after the betting on
+  // the flop, before the turn (Crazy Pineapple). Only with three hole cards or more.
+  const DISCARDS = ['deal', 'preflop', 'flop'];
   // guide: the poker hands, best to worst, a button on the table; tellHand: each player's own hand
   // named for them as it is made (and its cards marked). A table may turn either off.
   // straddle: 'utg', under the gun puts in two big blinds every hand (not heads-up). bomb: 10 or
@@ -47,6 +60,8 @@
     o.runout = o.runout === 'twice' ? 'twice' : 'once';
     o.rebuy = o.rebuy === 'buy' ? 'buy' : 'out';
     o.hands = [30, 60, 100].includes(Number(o.hands)) ? Number(o.hands) : 60;
+    o.split = o.split === 'hilo' && o.deck === 'full' ? 'hilo' : 'hi';
+    o.discard = DISCARDS.includes(o.discard) && o.hole >= 3 ? o.discard : 'none';
     return o;
   }
   // The deck has to cover everyone's hole cards plus the board and burns.
@@ -162,6 +177,31 @@
     return top;
   }
 
+  // The best low for a player, eight or better: five different ranks, none above an eight, the ace
+  // the lowest card. Returned highest card first, [8, 6, 4, 3, 1]; the lower one wins (cmpLow), and
+  // null when there is none. Omaha-style, exactly two from the hand and three from the board: for
+  // each two low ranks of one's own, the three lowest other ranks on the board make the best low.
+  const lowRank = (c) => (rv(c) === 14 ? 1 : rv(c));
+  const lowRanks = (cards) => [...new Set(cards.map(lowRank).filter((r) => r <= 8))].sort((a, b) => a - b);
+  function lowOf(o, hole, board) {
+    if (!o.exactlyTwo || board.length < 3) { const r = lowRanks(hole.concat(board)); return r.length >= 5 ? r.slice(0, 5).reverse() : null; }
+    const bl = lowRanks(board), hl = lowRanks(hole);
+    if (bl.length < 3) return null;
+    let top = null;
+    for (let i = 0; i < hl.length; i++) {
+      for (let j = i + 1; j < hl.length; j++) {
+        const rest = bl.filter((r) => r !== hl[i] && r !== hl[j]);
+        if (rest.length < 3) continue;
+        const l = [hl[i], hl[j], rest[0], rest[1], rest[2]].sort((a, b) => b - a);
+        if (!top || cmp(top, l) > 0) top = l;
+      }
+    }
+    return top;
+  }
+  const cmpLow = (a, b) => cmp(b, a); // above 0: a is the better (lower) low
+  const describeLow = (l) => l.map((r) => (r === 1 ? 'A' : String(r))).join('-') + ' Low';
+  const lowText = (o, hole, board) => { const l = lowOf(o, hole, board); return l ? describeLow(l) : null; };
+
   // ---------- table state ----------
 
   const canAct = (p) => !p.out && !p.folded && !p.allIn;
@@ -207,13 +247,13 @@
       if (!s.rebuys) s.rebuys = s.players.map(() => 0);
       s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = s.opts.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
     }
-    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; }
+    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; p.toss = false; }
     const alive = (p) => !p.out;
     const count = s.players.filter(alive).length;
     s.button = nextSeat(s, s.button, alive);
     s.deck = C.shuffle(deckFor(s.opts), s.rng);
     s.board = []; s.result = null; s.auto = 0; s.winner = null;
-    s.board2 = null; s.shared = 0; s.straddleSeat = null; s.bbAnte = 0; s.bomb = 0;
+    s.board2 = null; s.shared = 0; s.straddleSeat = null; s.bbAnte = 0; s.bomb = 0; s.discarded = false;
     let seat = s.button;
     for (let i = 0; i < count * s.opts.hole; i++) { seat = nextSeat(s, seat, alive); s.players[seat].hole.push(s.deck.pop()); }
     for (const p of s.players) if (!p.out) p.hole.sort((a, b) => rv(b) - rv(a));
@@ -227,6 +267,7 @@
         s.currentBet = 0; s.minRaise = s.bb; s.phase = 'preflop'; s.raises = 0;
         log(s, `Hand ${s.handNo}: A Bomb Pot, Everyone Antes ${s.bomb}, ${s.names[s.button]} Has the Button`);
         s.turn = null; s.auto = 900;
+        if (s.opts.discard === 'deal') startDiscard(s, 'deal');
         return;
       }
     }
@@ -249,9 +290,31 @@
     }
     const extra = (s.bbAnte ? `, Big Blind Ante ${s.bbAnte}` : '') + (s.straddleSeat != null ? `, ${s.names[s.straddleSeat]} Straddles ${2 * s.bb}` : '');
     log(s, `Hand ${s.handNo}: Blinds ${s.sb}/${s.bb}${s.ante ? `, Ante ${s.ante}` : ''}${extra}, ${s.names[s.button]} Has the Button`);
+    if (s.opts.discard === 'deal') return startDiscard(s, 'deal'); // Pineapple: a card thrown away before any betting
+    firstToAct(s);
+  }
+  function firstToAct(s) {
     s.turn = s.straddleSeat != null ? s.straddleSeat : s.bbSeat;
     moveOn(s);
   }
+
+  // Throwing away a hole card (Pineapple): everyone still in chooses one at once, unseen. `from` is
+  // the street it comes after ('deal': straight after the deal, before any betting), where the hand
+  // goes on from once all have chosen.
+  function startDiscard(s, from) {
+    s.discardFrom = from; s.phase = 'discard'; s.turn = null; s.auto = 0;
+    for (const p of s.players) p.toss = !p.out && !p.folded && p.hole.length > 1;
+  }
+  function endDiscard(s) {
+    s.discarded = true;
+    log(s, 'Everyone Has Thrown Away a Card');
+    const from = s.discardFrom;
+    s.phase = from === 'deal' ? 'preflop' : from;
+    if (from === 'deal' && !s.bomb) return firstToAct(s);
+    s.turn = null; s.auto = 700; // on to the next street
+  }
+  // Is a discard due once the betting on this street is over?
+  const discardDue = (s) => !s.discarded && DISCARDS.includes(s.opts.discard) && s.opts.discard === s.phase;
 
   // After an action (or the blinds): find who acts next, or close the betting round.
   function moveOn(s) {
@@ -288,6 +351,14 @@
   }
 
   function act(s, seat, a) {
+    if (s.phase === 'discard') {
+      const p = s.players[seat];
+      if (!p || !p.toss) throw new Error('You have already thrown away a card');
+      if (!a || a.type !== 'discard' || !p.hole.includes(a.card)) throw new Error('Choose one of your cards to throw away');
+      p.hole.splice(p.hole.indexOf(a.card), 1); p.toss = false;
+      if (!s.players.some((q) => q.toss)) endDiscard(s);
+      return;
+    }
     if (s.turn !== seat || !STREETS.includes(s.phase)) throw new Error('It is not your turn');
     const p = s.players[seat], name = s.names[seat];
     const toCall = Math.max(0, s.currentBet - p.bet);
@@ -325,6 +396,8 @@
   // Timed step between betting rounds: deal the next street, or go to showdown.
   function advance(s) {
     s.auto = 0;
+    if (s.phase === 'discard') return; // (waiting on the players)
+    if (discardDue(s)) return startDiscard(s, s.phase);
     if (s.phase === 'river') return finish(s, true);
     for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
     s.currentBet = 0; s.minRaise = s.bb; s.raises = 0;
@@ -391,30 +464,50 @@
     // Run twice: a score and a hand named for each player on each board.
     const boards = showdown && s.board2 ? [s.board, s.board2] : [s.board];
     const scores = boards.map(() => ({}));
+    // Hi-Lo: each player's low on each board (null for none), named in result.lows (and lows2).
+    const hilo = s.opts.split === 'hilo', lows = boards.map(() => ({}));
     if (boards.length > 1) { result.hands2 = {}; result.took = {}; } // took: what each won from both boards together
+    if (showdown && hilo) { result.lows = {}; if (boards.length > 1) result.lows2 = {}; }
     if (showdown) {
       for (const i of inHand) {
-        boards.forEach((b, k) => { scores[k][i] = best(s.opts, s.players[i].hole, b); });
+        boards.forEach((b, k) => { scores[k][i] = best(s.opts, s.players[i].hole, b); if (hilo) lows[k][i] = lowOf(s.opts, s.players[i].hole, b); });
         result.hands[i] = describe(scores[0][i], s.short);
         if (result.hands2) result.hands2[i] = describe(scores[1][i], s.short);
+        if (hilo) result.lows[i] = lows[0][i] ? describeLow(lows[0][i]) : null;
+        if (result.lows2) result.lows2[i] = lows[1][i] ? describeLow(lows[1][i]) : null;
       }
     }
-    // One pot (or half of one, run twice) to its best hands: odd chips go to the first winner
-    // clockwise from the button.
-    const award = (amount, eligible, sc, board) => {
+    // Chips to the winners of a pot or part of one: odd chips go to the first winner clockwise from
+    // the button. `extra` marks a Hi-Lo share (half: 'high' or 'low', scoop, noLow).
+    const pay = (amount, winners, board, how, extra, verb) => {
+      const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
+      const share = Math.floor(amount / order.length);
+      let odd = amount - share * order.length;
+      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (board) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
+      result.pots.push(Object.assign(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false }, extra));
+      const who = winners.map((i) => s.names[i]).join(' and ');
+      log(s, `${who} ${verb || (winners.length > 1 ? 'Split' : 'Wins')} ${amount}${BOARD_WORD[board || 0]}${how}`);
+    };
+    // One pot (or half of one, run twice) to its best hands. Hi-Lo, half to the best high hand and half
+    // to the best low (the odd chip to the high half), each half shared by any who tie for it, so a
+    // pot can be quartered; with no low, the high hand takes it all, and one player best both ways scoops.
+    const award = (amount, eligible, k, board) => {
+      const sc = scores[k];
       let winners = eligible;
       if (showdown && eligible.length > 1) {
         const top = eligible.reduce((b, i) => (cmp(sc[i], sc[b]) > 0 ? i : b));
         winners = eligible.filter((i) => cmp(sc[i], sc[top]) === 0);
       }
-      const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
-      const share = Math.floor(amount / order.length);
-      let odd = amount - share * order.length;
-      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (board) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
-      result.pots.push(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false });
-      const who = winners.map((i) => s.names[i]).join(' and ');
       const how = showdown && eligible.length > 1 ? ` With ${describe(sc[winners[0]], s.short)}` : '';
-      log(s, `${who} ${winners.length > 1 ? 'Split' : 'Wins'} ${amount}${BOARD_WORD[board || 0]}${how}`);
+      if (!hilo || !showdown || eligible.length < 2) return pay(amount, winners, board, how);
+      const lw = lows[k], lowers = eligible.filter((i) => lw[i]);
+      if (!lowers.length) return pay(amount, winners, board, how + ': No Low Hand', { noLow: true });
+      const lo = lowers.reduce((b, i) => (cmpLow(lw[i], lw[b]) > 0 ? i : b));
+      const lowWinners = lowers.filter((i) => cmp(lw[i], lw[lo]) === 0), lowName = describeLow(lw[lo]);
+      if (lowWinners.join() === winners.join()) return pay(amount, winners, board, `${how} and ${lowName}`, { scoop: true }, winners.length > 1 ? 'Split' : 'Scoops');
+      const half = Math.floor(amount / 2);
+      pay(amount - half, winners, board, how, { half: 'high' });
+      pay(half, lowWinners, board, ` With ${lowName}`, { half: 'low' });
     };
     const pots = sidePots(s);
     pots.forEach((pot, idx) => {
@@ -427,9 +520,9 @@
       // Run twice, half of each pot goes with each board (the odd chip with the first).
       if (boards.length > 1 && pot.eligible.length > 1) {
         const half = Math.floor(pot.amount / 2);
-        award(pot.amount - half, pot.eligible, scores[0], 1);
-        award(half, pot.eligible, scores[1], 2);
-      } else award(pot.amount, pot.eligible, scores[0], 0);
+        award(pot.amount - half, pot.eligible, 0, 1);
+        award(half, pot.eligible, 1, 2);
+      } else award(pot.amount, pot.eligible, 0, 0);
     });
     s.result = result;
     const buying = s.opts.rebuy === 'buy';
@@ -454,7 +547,10 @@
   }
 
   function next(s) { if (s.phase === 'handOver') startHand(s); }
-  function pending(s) { return s.turn != null && STREETS.includes(s.phase) ? [s.turn] : []; }
+  function pending(s) {
+    if (s.phase === 'discard') return s.players.map((p, i) => (p.toss ? i : -1)).filter((i) => i >= 0);
+    return s.turn != null && STREETS.includes(s.phase) ? [s.turn] : [];
+  }
 
   function view(s, seat) {
     const shown = s.result ? s.result.shown : [];
@@ -465,22 +561,27 @@
       board2: s.board2 || null, shared: s.shared || 0, straddleSeat: s.straddleSeat != null ? s.straddleSeat : null, bbAnte: s.bbAnte || 0, bomb: s.bomb || 0,
       rebuys: s.opts.rebuy === 'buy' && s.rebuys ? s.rebuys : null, hands: s.opts.rebuy === 'buy' ? s.opts.hands : null,
       turn: s.turn, currentBet: s.currentBet,
-      players: s.players.map((p, i) => ({
+      players: s.players.map((p, i) => Object.assign({
         chips: p.chips, bet: p.bet, folded: p.folded, allIn: p.allIn, out: p.out, cards: p.hole.length,
         hole: i === seat || shown.includes(i) ? p.hole : null,
-      })),
+      }, p.toss ? { toss: true } : null)), // (toss: still to choose a card to throw away)
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
       myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
       myHand2: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? describe(best(s.opts, me.hole, s.board2), s.short) : null,
+      // Hi-Lo: the low you hold, if any, on each board.
+      myLow: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? lowText(s.opts, me.hole, s.board) : null,
+      myLow2: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? lowText(s.opts, me.hole, s.board2) : null,
       result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
     };
   }
 
   // ---------- bot ----------
 
-  // Monte Carlo chance of winning against `opps` random hands.
-  function equity(o, hole, board, opps, iters, rng) {
-    const known = new Set(hole.concat(board));
+  // Monte Carlo chance of winning against `opps` random hands (`dead`: cards out of play that only
+  // this player knows of, as one thrown away). Hi-Lo, the share of the pot expected: half for the
+  // best high hand and half for the best low, or all of it to the high hand when nobody has a low.
+  function equity(o, hole, board, opps, iters, rng, dead) {
+    const known = new Set(hole.concat(board, dead || []));
     const rest = deckFor(o).filter((c) => !known.has(c));
     const nh = hole.length, toCome = 5 - board.length, need = toCome + opps * nh;
     let win = 0;
@@ -491,6 +592,7 @@
       }
       const b = board.concat(rest.slice(0, toCome));
       const mine = best(o, hole, b);
+      if (o.split === 'hilo') { win += hiLoShare(o, hole, b, mine, rest, toCome, nh, opps); continue; }
       let beaten = false, ties = 0;
       for (let i = 0, k = toCome; i < opps; i++, k += nh) {
         const c = cmp(best(o, rest.slice(k, k + nh), b), mine);
@@ -501,8 +603,43 @@
     }
     return win / iters;
   }
+  function hiLoShare(o, hole, b, mine, rest, from, nh, opps) {
+    const myLow = lowOf(o, hole, b);
+    let hiBeaten = false, hiTies = 0, loBeaten = false, loTies = 0, anyLow = !!myLow;
+    for (let i = 0, k = from; i < opps; i++, k += nh) {
+      const theirs = rest.slice(k, k + nh), c = cmp(best(o, theirs, b), mine);
+      if (c > 0) hiBeaten = true; else if (c === 0) hiTies++;
+      if (loBeaten || (anyLow && !myLow)) continue;
+      const l = lowOf(o, theirs, b);
+      if (!l) continue;
+      anyLow = true;
+      if (myLow) { const d = cmpLow(l, myLow); if (d > 0) loBeaten = true; else if (d === 0) loTies++; }
+    }
+    const hi = hiBeaten ? 0 : 1 / (hiTies + 1);
+    if (!anyLow) return hi;
+    return hi / 2 + (myLow && !loBeaten ? 0.5 / (loTies + 1) : 0);
+  }
+
+  // The card to throw away (Pineapple): whichever leaves the hand most likely to win, each choice
+  // tried against the same random deals so that the luck of the draw does not decide between them.
+  function tossFor(s, seat) {
+    const p = s.players[seat], o = s.opts;
+    const opps = Math.max(1, s.players.filter((q, i) => i !== seat && !q.out && !q.folded).length);
+    const simOpps = s.board.length ? opps : Math.max(1, Math.round(opps / 2));
+    const seed = Math.floor(s.rng() * 4294967296), iters = o.exactlyTwo ? 40 : 150;
+    const boards = s.board2 ? [s.board, s.board2] : [s.board];
+    let top = p.hole[p.hole.length - 1], most = -1;
+    for (const c of p.hole) {
+      const kept = p.hole.filter((x) => x !== c);
+      let eq = 0;
+      boards.forEach((b, k) => { eq += equity(o, kept, b, simOpps, iters, C.seeded(seed), [c].concat(boards[1 - k] || [])); });
+      if (eq > most) { most = eq; top = c; }
+    }
+    return top;
+  }
 
   function bot(s, seat) {
+    if (s.phase === 'discard') return { type: 'discard', card: tossFor(s, seat) };
     const p = s.players[seat], L = limits(s, seat), rng = s.rng;
     const opps = s.players.filter((q, i) => i !== seat && !q.out && !q.folded).length;
     const pre = s.board.length === 0;
@@ -540,6 +677,7 @@
 
   // The move made for a player whose time has run out: never puts their chips in.
   function idleMove(s, seat) {
+    if (s.phase === 'discard') return bot(s, seat); // a card has to go: the computer's choice
     const L = view(s, seat).actions;
     return L && L.canCheck ? { type: 'check' } : { type: 'fold' };
   }
@@ -547,6 +685,7 @@
   // A move in a few words, for telling a returning player what was played in their name.
   function say(s, seat, a) {
     const p = s.players[seat], toCall = Math.max(0, s.currentBet - p.bet);
+    if (a.type === 'discard') return `Threw Away the ${C.label(a.card)}`;
     if (a.type === 'fold') return 'Folded';
     if (a.type === 'check' || (a.type === 'call' && !toCall)) return 'Checked';
     if (a.type === 'call') return toCall >= p.chips ? `Called ${p.chips}, All-In` : `Called ${toCall}`;
@@ -558,6 +697,7 @@
   // Decisions that get a longer turn clock: a bet to call of half the pot or more (and at least
   // four big blinds), or one that takes 40% or more of the player's chips.
   function slow(s, seat) {
+    if (s.phase === 'discard') return false;
     const p = s.players[seat], L = limits(s, seat);
     if (!L.toCall) return false;
     const before = L.pot - L.toCall; // roughly the pot the bet was made into
@@ -567,6 +707,6 @@
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    evaluate, best, cmp, describe, sidePots, equity, score,
+    evaluate, best, cmp, describe, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };
 });

@@ -54,6 +54,12 @@ async function main() {
     assert.strictEqual(r.players.filter((p) => p.won).length, 1);
     assert.strictEqual(r.players.find((p) => p.won).score, 3000, 'the winner holds every chip');
     assert.strictEqual(r.unit, 'Chips');
+    // Omaha Hi-Lo and Pineapple are recorded by their rule set, with every chip at the end.
+    for (const style of ['omahahilo', 'pineapple', 'crazypineapple']) {
+      s = playOut('poker', { style, chips: 400, sb: 10 }, ['Ann', 'Bob', 'Cy']);
+      r = finalResult('poker', s, seats);
+      assert.deepStrictEqual([r.style, r.players.find((p) => p.won).score], [style, 1200], style + ': its rule set, and the winner holds every chip');
+    }
 
     s = playOut('bridge', { deals: 2 }, ['N', 'E', 'S', 'W']);
     r = finalResult('bridge', s, seats);

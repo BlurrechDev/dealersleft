@@ -1147,8 +1147,9 @@
     const stakes = g.bomb ? `Bomb Pot · Ante ${fmt(g.bomb)}` : `Blinds ${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}${g.bbAnte ? ' · Big Blind Ante ' + fmt(g.bbAnte) : ''}`;
     const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
     const res = g.result;
-    // Run twice, each player's hand on each board.
-    const made = (i) => (res.hands2 ? [h('div', { class: 'made' }, 'First: ' + res.hands[i]), h('div', { class: 'made' }, 'Second: ' + res.hands2[i])] : h('div', { class: 'made' }, res.hands[i]));
+    // Run twice, each player's hand on each board; Hi-Lo, their low under it where they have one.
+    const made = (i) => (res.hands2 ? [['First: ', res.hands[i], res.lows && res.lows[i]], ['Second: ', res.hands2[i], res.lows2 && res.lows2[i]]] : [['', res.hands[i], res.lows && res.lows[i]]])
+      .flatMap(([at, hi, lo]) => [h('div', { class: 'made' }, at + hi), lo ? h('div', { class: 'made' }, at + lo) : null]);
     const won = new Set();
     if (res) for (const p of res.pots) if (!p.returned) p.winners.forEach((i) => won.add(i));
 
@@ -1156,9 +1157,11 @@
       const p = g.players[i];
       const badges = [];
       if (i === g.button && !p.out) badges.push({ t: 'Dealer', title: 'Dealer Button', cls: 'word' });
-      if (i === g.sbSeat && g.phase === 'preflop') badges.push({ t: 'SB', title: 'Small Blind' });
-      if (i === g.bbSeat && g.phase === 'preflop') badges.push({ t: 'BB', title: 'Big Blind' });
-      if (i === g.straddleSeat && g.phase === 'preflop') badges.push({ t: 'Str', title: 'Straddle' });
+      // (Throwing a card away before the flop is still before the flop.)
+      const pre = g.phase === 'preflop' || (g.phase === 'discard' && !g.board.length);
+      if (i === g.sbSeat && pre) badges.push({ t: 'SB', title: 'Small Blind' });
+      if (i === g.bbSeat && pre) badges.push({ t: 'BB', title: 'Big Blind' });
+      if (i === g.straddleSeat && pre) badges.push({ t: 'Str', title: 'Straddle' });
       let cards = null;
       const holes = 'holes' + (p.cards > 4 ? ' many' : '');
       if (p.hole && i !== v.you) cards = h('div', { class: holes }, p.hole.map((c) => cardEl(c, 'mini')));
@@ -1166,7 +1169,7 @@
       const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       out.plates[i] = {
         sub, badges, extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cards, res && res.hands[i] && i !== v.you ? made(i) : null],
-        cls: (g.turn === i ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
+        cls: (g.turn === i || p.toss ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
       };
     }
 
@@ -1176,7 +1179,7 @@
     const ph = g.opts && g.opts.guide === false ? { btn: null, modal: null } : pokerHands(T, (seated && told && (g.myHand || (res && res.hands[me]))) || null, g.opts && g.opts.deck === 'short');
     out.modal = ph.modal;
     out.ranks = ph.btn;
-    const twoMine = seated && told && g.board2 ? (g.myHand2 ? [g.myHand, g.myHand2] : res && res.hands2 && res.hands2[me] ? [res.hands[me], res.hands2[me]] : null) : null;
+    const twoMine = seated && told && g.board2 ? (g.myHand2 ? [g.myHand, g.myHand2, g.myLow, g.myLow2] : res && res.hands2 && res.hands2[me] ? [res.hands[me], res.hands2[me], res.lows && res.lows[me], res.lows2 && res.lows2[me]] : null) : null;
     // Run twice, the second board goes under the first, its cards under the places they were dealt to
     // (the cards dealt before both boards are shared, so the second row leaves them out).
     const row = (cards, from, two) => h('div', { class: 'bcards' + (two ? ' two' : '') }, [0, 1, 2, 3, 4].map((i) => (i < from ? h('div', { class: 'card bcard bgap', 'aria-hidden': 'true' })
@@ -1185,14 +1188,23 @@
       h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
       row(g.board, 0), g.board2 ? row(g.board2, g.shared, true) : null,
       // Your own hand on each board goes under them, where there is room for two (the line under the felt has none).
-      twoMine ? h('div', { class: 'bmine' }, h('div', null, 'You, First: ' + twoMine[0]), h('div', null, 'Second: ' + twoMine[1])) : null));
+      twoMine ? h('div', { class: 'bmine' }, h('div', null, 'You, First: ' + twoMine[0] + (twoMine[2] ? ', ' + twoMine[2] : '')), h('div', null, 'Second: ' + twoMine[1] + (twoMine[3] ? ', ' + twoMine[3] : ''))) : null));
 
     const mine = seated ? g.players[me] : null;
     if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
     if (mine && mine.hole) out.hand.classList.toggle('faded', mine.folded);
 
     const L = g.actions;
-    if (L) {
+    if (g.phase === 'discard') {
+      // Pineapple: everyone throws a card away at once. Tap one to lift it, then the button throws it.
+      if (mine && g.players[me].toss) {
+        if (!mine.hole.includes(ui.toss)) ui.toss = null;
+        out.prompt = 'Throw Away One of Your Cards';
+        out.hand = handEl(mine.hole, { order: 'SHCD', selected: ui.toss ? [ui.toss] : [], onTap: (c) => { ui.toss = ui.toss === c ? null : c; ctx.rerender(); } });
+        out.controls = [h('div', { class: 'actions' }, button(ui.toss ? ['Throw Away the ', cardText(ui.toss)] : 'Tap a Card to Throw Away',
+          () => { const c = ui.toss; ui.toss = null; ctx.act({ type: 'discard', card: c }); }, 'primary', !ui.toss))];
+      } else out.prompt = mine && !mine.folded && !mine.out ? 'Waiting for the Others to Throw Away a Card' : 'Players Are Throwing Away a Card';
+    } else if (L) {
       const raiseLabel = (amt) => (amt >= L.maxTo && L.maxTo === mine.bet + mine.chips ? `All-In ${fmt(amt)}` : `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
       const stay = [L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
         L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' }))];
@@ -1205,7 +1217,10 @@
       const lines = res.hands2 ? null : res.pots.map((p) => {
         const who = p.winners.map(T.name).join(' and ');
         if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
-        const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
+        // Hi-Lo: the low half named by its low, a scoop by both hands, and a pot nobody had a low for says so.
+        const w = p.winners[0], lo = res.lows && res.lows[w];
+        const hand = !res.showdown || !res.hands[w] ? '' : p.half === 'low' ? ` With ${lo}` : p.scoop ? ` With ${res.hands[w]} and ${lo}` : ` With ${res.hands[w]}${p.noLow ? ', No Low' : ''}`;
+        if (p.scoop && p.winners.length === 1) return `${who} ${w === v.you ? 'Scoop' : 'Scoops'} ${fmt(p.amount)}${hand}`;
         return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
       });
       // Run twice there are two lines to every pot: what each player took from both boards together, in
@@ -1239,7 +1254,7 @@
       out.prompt = ['You Are Out of Chips', out.prompt ? ' · ' : '', out.prompt];
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', twoMine ? null : g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me]) : null];
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', twoMine ? null : g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand + (g.myLow ? ' · ' + g.myLow : '')) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me] + (res.lows && res.lows[me] ? ' · ' + res.lows[me] : '')) : null];
     return out;
   }
 

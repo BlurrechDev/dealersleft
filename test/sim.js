@@ -1987,7 +1987,8 @@ function run(game, s, check) {
   }
   const d = poker.normalise({});
   assert.deepStrictEqual([d.straddle, d.bomb, d.runout, d.rebuy, d.ante], ['off', 0, 'once', 'out', 0], 'poker: none of the house rules unless chosen');
-  assert.deepStrictEqual(poker.PRESETS.holdem, { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0 }, 'the presets as they were');
+  // (split and discard came later, at what every rule set before them did.)
+  assert.deepStrictEqual(poker.PRESETS.holdem, { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0, split: 'hi', discard: 'none' }, 'the presets as they were');
 
   // 5-Card and 6-Card Omaha: pot-limit, exactly two of your own; six hole cards seat seven at most.
   const o5 = poker.normalise({ style: 'omaha5' }), o6 = poker.normalise({ style: 'omaha6' });
@@ -2161,6 +2162,201 @@ function run(game, s, check) {
     assert.strictEqual(poker.score(old, 0), old.players[0].chips, 'a game saved before: its chips');
   }
   console.log(`poker    ok  house rules: games saved before play as they did; 5- and 6-Card Omaha, straddle, bomb pots, big blind ante, run it twice (${twice} boards, side pots across both), buy back in (${rebought} buy-backs), ${games} games`);
+}
+
+// Omaha Hi-Lo, Pineapple and Crazy Pineapple (8 December 2026): the pot split high and low, eight or
+// better, and a hole card thrown away before any betting, before the flop or before the turn.
+{
+  const hl = poker.normalise({ style: 'omahahilo' });
+  assert.deepStrictEqual([hl.hole, hl.exactlyTwo, hl.limit, hl.split, hl.discard], [4, true, 'pot', 'hilo', 'none'], 'Omaha Hi-Lo: four cards, exactly two, pot-limit');
+  const pine = poker.normalise({ style: 'pineapple' }), crazy = poker.normalise({ style: 'crazypineapple' });
+  assert.deepStrictEqual([pine.hole, pine.exactlyTwo, pine.limit, pine.discard, crazy.hole, crazy.discard], [3, false, 'no', 'deal', 3, 'flop']);
+  // A game saved before (no split, no discard) and the rules that cannot have them: the game as it was.
+  const old = poker.normalise({ style: 'custom', hole: 4 });
+  assert.deepStrictEqual([old.split, old.discard], ['hi', 'none'], 'a game saved before splits nothing and throws nothing away');
+  assert.deepStrictEqual([poker.normalise({ hole: 2, discard: 'deal' }).discard, poker.normalise({ deck: 'short', split: 'hilo' }).split, poker.normalise({ discard: 'later' , hole: 3 }).discard], ['none', 'hi', 'none'], 'no throwing away from two cards, no low in the short deck');
+
+  // The low: five different ranks, eight or lower, aces low; straights and flushes do not spoil it.
+  const low = (o, hole, board) => { const l = poker.lowOf(o, hole, board); return l ? poker.describeLow(l) : null; };
+  assert.strictEqual(low(hl, ['AS', '3D', 'KH', 'KD'], ['4C', '6H', '8D', '2C', 'QS']), '6-4-3-2-A Low', 'the three lowest other ranks on the board with two of your own');
+  assert.strictEqual(low(hl, ['AS', '2D', 'KH', 'KD'], ['3C', '5H', '8D', 'JC', 'QS']), '8-5-3-2-A Low');
+  assert.strictEqual(low(hl, ['AS', 'AD', 'KH', 'KD'], ['3C', '5H', '8D', '2C', 'QS']), null, 'two low cards of one rank are no low');
+  assert.strictEqual(low(hl, ['AS', '2D', '3H', '4D'], ['5C', '5H', 'KD', 'KC', '9S']), null, 'the board needs three different low ranks');
+  assert.strictEqual(low(hl, ['AS', '2D', '3H', '4D'], ['5C', '6H', '7D', 'KC', '9S']), '7-6-5-2-A Low', 'exactly two of your own, even with four low ones, and all three of the board');
+  assert.strictEqual(low(hl, ['2H', '3H', 'KD', 'QC'], ['AH', '4H', '5H', '9S', 'TD']), '5-4-3-2-A Low', 'a wheel that is also a straight flush is still the best low');
+  assert.strictEqual(poker.describe(poker.best(hl, ['2H', '3H', 'KD', 'QC'], ['AH', '4H', '5H', '9S', 'TD'])), 'Straight Flush, Five High', '...and the high hand too');
+  assert.strictEqual(low(hl, ['9S', 'TD', 'KH', 'KD'], ['AC', '2H', '3D', '4C', '5S']), null, 'no low without two low cards of your own');
+  const any = poker.normalise({ split: 'hilo' });
+  assert.strictEqual(low(any, ['AS', '7D'], ['2C', '3H', '8D', '6C', 'KS']), '7-6-3-2-A Low', "Hold'em Hi-Lo: any five of the seven");
+  assert(poker.cmpLow([7, 5, 4, 2, 1], [7, 6, 3, 2, 1]) > 0 && poker.cmpLow([8, 4, 3, 2, 1], [7, 6, 5, 4, 3]) < 0, 'lows compared from the top card down');
+
+  // Showdowns, set by hand: everyone checks to the end on a board and with cards of our choosing.
+  const showdown = (n, holes, board, stacks, o) => {
+    const s = poker.create(Object.assign({ style: 'omahahilo', chips: 1000, sb: 5 }, o), names(n), C.seeded(2));
+    if (stacks) { stacks.forEach((c, i) => { s.players[i].chips = c; }); s.phase = 'handOver'; poker.next(s); }
+    holes.forEach((h, i) => { s.players[i].hole = h.slice(); });
+    s.deck = [board[4], 'XX', board[3], 'XX', board[2], board[1], board[0], 'XX']; // dealt from the end, a burn before each street
+    for (let k = 0; k < 200 && s.phase !== 'handOver' && s.phase !== 'gameOver'; k++) {
+      if (s.auto) poker.advance(s);
+      else { const L = poker.view(s, s.turn).actions; poker.act(s, s.turn, stacks && L.canRaise ? { type: 'raise', amount: L.maxTo } : { type: 'call' }); }
+    }
+    assert.deepStrictEqual(s.board, board, 'the board as set');
+    return s;
+  };
+  const total = (s) => s.players.reduce((t, p) => t + p.chips, 0);
+  // High to one, low to another: half each.
+  {
+    const s = showdown(2, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C']], ['KH', '3C', '7D', '8S', 'TD']);
+    assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.winners, p.half]), [[10, [0], 'high'], [10, [1], 'low']], 'half to the high hand, half to the low');
+    assert.deepStrictEqual([s.result.hands[0], s.result.lows[1], s.result.lows[0]], ['Three Kings', '8-7-3-2-A Low', null]);
+    assert(s.log.includes(`${s.names[0]} Wins 10 With Three Kings`) && s.log.includes(`${s.names[1]} Wins 10 With 8-7-3-2-A Low`));
+  }
+  // No low on the board: the high hand takes it all.
+  {
+    const s = showdown(2, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C']], ['KH', '3C', 'JD', 'QS', 'TD']);
+    assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.winners, !!p.noLow]), [[20, [0], true]], 'no low: the high hand scoops');
+    assert(s.log.some((l) => /Wins 20 With .*: No Low Hand$/.test(l)));
+  }
+  // One player best both ways scoops; a tie for low quarters the pot; the odd chip goes high.
+  {
+    const s = showdown(2, [['AS', '2S', 'KS', '9D'], ['KD', 'QH', 'JC', 'TC']], ['3S', '4S', '8S', 'KH', 'QD']);
+    assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.winners, !!p.scoop]), [[20, [0], true]], 'the nut flush and the low: a scoop');
+    assert(s.log.includes(`${s.names[0]} Scoops 20 With Flush, Ace High and 8-4-3-2-A Low`));
+    const q = showdown(3, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C'], ['AH', '2C', 'TH', 'TS']], ['KH', '3C', '7D', '8S', 'JD']);
+    assert.deepStrictEqual(q.result.pots.map((p) => [p.amount, p.winners, p.half]), [[15, [0], 'high'], [15, [1, 2], 'low']], 'two equal lows share the low half');
+    assert.strictEqual(total(q), 3000);
+    const lows = [1, 2].map((i) => q.players[i].chips - (1000 - q.players[i].total)).sort();
+    assert.deepStrictEqual([lows[0] + lows[1], Math.abs(lows[0] - lows[1]) <= 1], [15, true], 'a quarter each, the odd chip to one of them');
+    // With antes of 5 the pot is 45: 23 to the high half, 22 to the low, 11 to each low.
+    const odd = showdown(3, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C'], ['AH', '2C', 'TH', 'TS']], ['KH', '3C', '7D', '8S', 'JD'], null, { ante: 1 });
+    assert.deepStrictEqual(odd.result.pots.map((p) => [p.amount, p.winners, p.half]), [[23, [0], 'high'], [22, [1, 2], 'low']], 'the odd chip goes to the high half');
+    assert.strictEqual(total(odd), 3000);
+  }
+  // Side pots are each split high and low: three stacks all-in.
+  {
+    const s = showdown(3, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C'], ['AH', '3D', 'QS', 'QC']], ['KH', '4C', '7D', '8S', 'JD'], [300, 600, 1000]);
+    const pots = poker.sidePots(s);
+    assert(s.result.pots.length >= 3, 'a main pot and a side pot, each in halves');
+    assert.strictEqual(total(s), 1900);
+    // The main pot (all three): high to seat 0, low to seat 1 (8-7-4-2-A beats 8-7-4-3-A).
+    assert.deepStrictEqual(s.result.pots.slice(0, 2).map((p) => [p.amount, p.winners, p.half]), [[450, [0], 'high'], [450, [1], 'low']], 'the main pot split high and low');
+    assert.deepStrictEqual(s.result.pots.slice(2, 4).map((p) => [p.amount, p.winners, p.half]), [[300, [2], 'high'], [300, [1], 'low']], 'the side pot split high and low between the two in it');
+    assert(pots.length >= 2);
+  }
+  // Run twice in Hi-Lo: each board's half split high and low again; not a chip lost.
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = poker.create({ style: 'omahahilo', runout: 'twice', chips: 1000, sb: 5 }, names(3), C.seeded(seed));
+    [200, 600, 1000].forEach((c, i) => { s.players[i].chips = c; });
+    s.phase = 'handOver'; poker.next(s);
+    while (s.turn != null) { const L = poker.view(s, s.turn).actions; poker.act(s, s.turn, L.canRaise ? { type: 'raise', amount: L.maxTo } : { type: 'call' }); }
+    while (s.auto) poker.advance(s);
+    assert.strictEqual(total(s), 1800, 'run twice in Hi-Lo: every chip accounted for');
+    if (s.result.lows2) assert(Object.keys(s.result.lows2).length === 3);
+  }
+  // What the table is shown: your own low as it is made.
+  {
+    const s = poker.create({ style: 'omahahilo' }, names(2), C.seeded(3));
+    s.players[0].hole = ['AS', '2D', 'KH', 'KD']; s.board = ['3C', '5H', '8D'];
+    assert.strictEqual(poker.view(s, 0).myLow, '8-5-3-2-A Low');
+    assert.strictEqual(poker.view(poker.create({}, names(2), C.seeded(3)), 0).myLow, null, 'none without Hi-Lo');
+  }
+  // The computer values a low: A-2-3-K is worth more split, K-Q-J-T less.
+  {
+    const hiO = poker.normalise({ style: 'omaha' });
+    const e = (o, h) => poker.equity(o, h, [], 1, 1500, C.seeded(1));
+    assert(e(hl, ['AS', '2D', '3H', 'KC']) > e(hiO, ['AS', '2D', '3H', 'KC']) + 0.05, 'an ace-two is worth more at Hi-Lo');
+    assert(e(hl, ['KS', 'QD', 'JH', 'TC']) < e(hiO, ['KS', 'QD', 'JH', 'TC']) - 0.03, 'and four high cards less');
+  }
+
+  // Pineapple: the cards are dealt, the blinds go in, and everyone throws one away before any betting.
+  {
+    const s = poker.create({ style: 'pineapple', sb: 10 }, names(4), C.seeded(11));
+    assert.strictEqual(s.phase, 'discard');
+    assert.deepStrictEqual(poker.pending(s), [0, 1, 2, 3], 'everyone at once');
+    assert(s.players.every((p) => p.hole.length === 3) && s.currentBet === 20 && s.turn == null, 'three cards each, the blinds in, nobody to bet yet');
+    const v = poker.view(s, 1);
+    assert(v.players[1].toss && v.players[0].hole === null && v.actions === null, 'each sees only their own cards, and has a card to throw');
+    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[0].hole[0] }), /Choose one of your cards/);
+    assert.throws(() => poker.act(s, 1, { type: 'call' }), /Choose one of your cards/);
+    const gone = s.players[1].hole[2];
+    poker.act(s, 1, { type: 'discard', card: gone });
+    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[1].hole[0] }), /already thrown/);
+    assert.deepStrictEqual([s.players[1].hole.length, s.players[1].hole.includes(gone), poker.pending(s)], [2, false, [0, 2, 3]]);
+    for (const i of [0, 2, 3]) poker.act(s, i, poker.bot(s, i));
+    assert.strictEqual(s.phase, 'preflop');
+    assert.strictEqual(s.turn, (s.bbSeat + 1) % 4, 'then the betting, from under the gun');
+    assert(s.log.includes('Everyone Has Thrown Away a Card'));
+    assert.strictEqual(poker.say(s, 0, { type: 'discard', card: 'TH' }), 'Threw Away the 10♥');
+  }
+  // Before the flop (after the first betting), and Crazy Pineapple's after the betting on the flop.
+  for (const [discard, at] of [['preflop', 0], ['flop', 3]]) {
+    const s = poker.create({ style: 'pineapple', discard }, names(3), C.seeded(12));
+    assert.strictEqual(s.phase, 'preflop');
+    let tossed = false;
+    for (let k = 0; k < 100 && s.phase !== 'handOver'; k++) {
+      if (s.phase === 'discard') {
+        assert.strictEqual(s.board.length, at, `thrown away with ${at} cards on the board (${discard})`);
+        assert(s.players.every((p) => p.bet === s.currentBet), 'once the betting is done');
+        for (const i of poker.pending(s)) poker.act(s, i, poker.bot(s, i));
+        tossed = true;
+        assert.strictEqual(s.board.length, at, 'and the next cards only after');
+      } else if (s.auto) poker.advance(s);
+      else poker.act(s, s.turn, { type: 'call' });
+    }
+    assert(tossed && s.result.showdown && s.players.every((p) => p.hole.length === 2), 'two cards each at the showdown');
+  }
+  assert.strictEqual(poker.create({ style: 'crazypineapple' }, names(3), C.seeded(1)).opts.discard, 'flop');
+  // A quiet player's card is thrown for them (never a fold); a bomb pot throws before the flop too.
+  {
+    const s = poker.create({ style: 'pineapple' }, names(2), C.seeded(13));
+    const m = poker.idleMove(s, 0);
+    assert(m.type === 'discard' && s.players[0].hole.includes(m.card));
+    assert.strictEqual(poker.slow(s, 0), false);
+    const b = poker.create({ style: 'pineapple', bomb: 'orbit' }, names(2), C.seeded(13));
+    for (let k = 0; k < 6; k++) { while (b.phase !== 'handOver') { if (b.auto) poker.advance(b); else if (b.phase === 'discard') { assert.strictEqual(b.board.length, 0); for (const i of poker.pending(b)) poker.act(b, i, poker.bot(b, i)); } else poker.act(b, b.turn, { type: 'call' }); } poker.next(b); }
+  }
+  // The computer throws away the card that fits least.
+  {
+    const s = poker.create({ style: 'pineapple' }, names(4), C.seeded(3));
+    s.players[0].hole = ['AS', 'AH', '7C'];
+    assert.strictEqual(poker.bot(s, 0).card, '7C', 'keeps the aces');
+    s.players[0].hole = ['KS', 'QS', '2D'];
+    assert.strictEqual(poker.bot(s, 0).card, '2D');
+  }
+  // A game saved before the throw existed (no discard, no split in its rules; no `discarded`) plays
+  // exactly as one with them at their defaults.
+  {
+    const play = (strip) => {
+      const s = poker.create({ chips: 500, sb: 25 }, names(4), C.seeded(77));
+      if (strip) { delete s.opts.split; delete s.opts.discard; delete s.discarded; }
+      for (let g = 0; s.phase !== 'gameOver' && g < 100000; g++) {
+        if (s.auto) poker.advance(s); else if (s.phase === 'handOver') { poker.next(s); if (strip) delete s.discarded; } else { const p = poker.pending(s)[0]; poker.act(s, p, poker.bot(s, p)); }
+      }
+      return s.log;
+    };
+    assert.deepStrictEqual(play(true), play(false), 'a game saved before plays as it did');
+  }
+  // Whole games: chips always add up, and every card is thrown away by the turn.
+  let hands = 0, halves = 0, scoops = 0, noLows = 0;
+  const NEW = [{ style: 'omahahilo' }, { style: 'pineapple' }, { style: 'crazypineapple' }, { style: 'pineapple', discard: 'preflop', runout: 'twice' },
+    { style: 'omahahilo', runout: 'twice', bomb: 'orbit' }, { style: 'crazypineapple', split: 'hilo', limit: 'fixed' }, { style: 'omaha5', discard: 'flop', split: 'hilo' }];
+  for (let g = 0; g < NEW.length * 2; g++) {
+    const rules = NEW[g % NEW.length], n = Math.min(poker.seats(rules), 2 + (g % 6));
+    const s = poker.create(Object.assign({ chips: 600, sb: 10, blindsUp: 6 }, rules), names(n), C.seeded(900 + g));
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 100000, 'the game finishes');
+      if (s.auto) poker.advance(s);
+      else if (s.phase === 'handOver') {
+        hands++; for (const p of s.result.pots) { if (p.half === 'low') halves++; if (p.scoop) scoops++; if (p.noLow) noLows++; }
+        poker.next(s);
+      } else { const pend = poker.pending(s); assert(pend.length, 'somebody to move'); poker.act(s, pend[0], poker.bot(s, pend[0])); }
+      const sum = total(s) + (s.result ? 0 : s.players.reduce((t, p) => t + p.total, 0) + (s.bbAnte || 0));
+      assert.strictEqual(sum, n * 600, `chips add up (${JSON.stringify(rules)})`);
+      if (s.opts.discard !== 'none' && (s.phase === 'turn' || s.phase === 'river')) assert(s.players.every((p) => p.out || p.folded || p.hole.length === s.opts.hole - 1), 'everyone has thrown a card away by the turn');
+    }
+  }
+  assert(halves > 10 && scoops > 3 && noLows > 3, `Hi-Lo came up (${halves} low halves, ${scoops} scoops, ${noLows} pots with no low)`);
+  console.log(`poker    ok  Omaha Hi-Lo (lows, halves, quarters, the odd chip, side pots, scoops), Pineapple and Crazy Pineapple (the throw at each time), ${hands} hands`);
 }
 
 // ---------- shed ----------
