@@ -3110,7 +3110,7 @@ function run(game, s, check) {
     const s = setup(K, { players: 2 }, [['QH', 'KH', '2C', '3C', '4C', '9S'], ['2H', '3H', '8D']], '4S', ['2D', '6H', '5C']);
     K.act(s, 0, K.idleMove(s, 0));
     K.act(s, 0, { type: 'meld', cards: ['2C', '3C', '4C', '5C'] }); // a first meld that falls short
-    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo' });
+    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo', idle: true });
     K.act(s, 0, K.idleMove(s, 0));
     assert.deepStrictEqual(K.idleMove(s, 0), { type: 'discard', card: 'QH' });
     K.act(s, 0, K.idleMove(s, 0));
@@ -3313,7 +3313,7 @@ function run(game, s, check) {
     K.act(s, 0, { type: 'draw', from: 'stock' });
     s.hands[0] = ['5C']; // as if the rest had been laid off
     assert.throws(() => K.act(s, 0, { type: 'discard', card: '5C' }), /did not call/, 'barred from going out');
-    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo' });
+    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo', idle: true });
     s.hands[0] = ['5C', 'QC'];
     assert.strictEqual(K.bot(s, 0).type, 'discard');
     K.act(s, 0, { type: 'discard', card: 'QC', call: true });

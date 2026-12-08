@@ -401,7 +401,7 @@ a.tip { color: var(--gold); font-weight: 600; }
   background: var(--ink); color: #0b2a20; font-size: 10px; font-weight: 800;
 }
 .badge.gold { background: var(--gold); }
-.badge.word { padding: 0 8px; font-size: 10.5px; letter-spacing: .03em; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); transform: translateY(-6px); }
+.badge.word { white-space: nowrap; padding: 0 8px; font-size: 10.5px; letter-spacing: .03em; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); transform: translateY(-6px); }
 .meplate .badge.word { transform: none; }
 .badge.word.gold { background: var(--gold); }
 /* Hearts, where penalty cards taken are shown: small face-up cards beside each player */

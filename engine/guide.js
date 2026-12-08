@@ -16,9 +16,9 @@
       id: 'poker', path: 'poker', name: 'Poker', players: [2, 8],
       title: "Play Texas Hold'em Poker Online, Free",
       settings: "Texas Hold'em, Limit Hold'em, Pot-Limit Omaha with four, five or six hole cards, Short-Deck, Omaha Hi-Lo, Pineapple or Crazy Pineapple, or a mix of your own: two to six hole cards, a card thrown away before any betting, before the flop or before the turn, the pot split high and low (eight or better), no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double. Or poker without a shared board: Five-Card Draw, Seven-Card Stud or Razz, with the stakes, and for Draw the betting, blinds or antes and the cards that may be drawn.",
-      blurb: "Hold'em, Omaha and Short-Deck",
+      blurb: "Hold'em, Omaha, Stud, Draw and More",
       cards: ['AS', 'KS'],
-      about: "Play Texas Hold'em, Limit Hold'em, Pot-Limit Omaha or Short-Deck poker free in your browser, against the computer or at a table with friends. No sign-up.",
+      about: "Play Texas Hold'em, Omaha, Omaha Hi-Lo, Seven-Card Stud, Five-Card Draw or Razz poker free in your browser, against the computer or with friends. No sign-up.",
       how: [
         'Everyone is dealt cards of their own, face down, and five shared cards come face up in the middle: three at once (the flop), then one (the turn), then one more (the river). Your hand is the best five cards you can make from your own and the shared ones.',
         'There is a round of betting before the flop and after each of the shared cards. On your turn you can fold, check when nobody has bet, call to match the bet, or raise. The two players to the dealer’s left put in the small and big blinds before the cards are dealt, so there is always something to play for.',
