@@ -1078,3 +1078,12 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 - Solitaire: No More Moves looks further in Kings Only too (cards brought down from the foundations, columns emptied for a waiting King); about 1 notice in 25 had come on a deal that could still be played. The look-ahead treats columns as interchangeable and never moves a whole bare column to an empty one, so it finishes in a few milliseconds and no longer gives up (and misses a stuck game) at its limit.
 - Resume: giving up a fresh, untouched deal no longer deletes the game kept on the device.
 - Text: who declares in Bridge, the Chicago passed-out deal, Minibridge's tie order, Spider's dealing with fewer than ten cards out, Pyramid's passes chosen by a player alone too, and the patience pages no longer speak of a host for settings a player alone chooses.
+- [x] Blackjack: a shoe that runs dry mid-hand is the discards shuffled, leaving out the cards on
+      the table (one deck and five players dealt a card already showing in about 12 of 8,000 hands).
+      Basic strategy: 11 against an Ace hit with 4+ decks where the dealer stands on soft 17; the
+      no-double-after-split pair changes; with the dealer hitting soft 17, soft 19 v 6 and soft 18 v
+      2 doubled and 15 and 17 v Ace surrendered. Free Bet: a dealer's 22 is logged and shown as a
+      push, the Game Over line names Free Bet Blackjack, and its drawer has its own How to Play
+      (from Blackjack's guide entry; no page of its own). "an Eight-Card 21". Hints: surrender with
+      no hole card comes before the dealer's second card; Your 21 Always Wins except against a
+      dealer blackjack; no even money where a 21 always wins; Pontoon's page says to choose 1 deck.

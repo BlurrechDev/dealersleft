@@ -948,7 +948,9 @@ each; one card each but another Ace may be split again; or played as normal hand
 as any two or only the same rank, a five-card charlie (five cards without going over win at once
 unless the dealer has blackjack, at evens or 2 to 1), Surrender (half the bet back on the first two
 cards: Late, once the dealer has looked for blackjack, or Early, a step before the dealer looks, when
-an Ace or a ten shows), insurance, the hole card (or both the dealer's cards face down), ties with
+an Ace or a ten shows; at a table with no hole card Late plays as Early, the surrender coming before
+the dealer's second card, so a dealer blackjack made with it does not take a surrendered hand),
+insurance, the hole card (or both the dealer's cards face down), ties with
 the dealer (the bet returned or lost), standing on any total or only on 15 or more, free bets, and
 a side bet.
 
@@ -1007,6 +1009,16 @@ for the super bonus. Over long runs of flat bets (16 million hands each) it gets
 first bets with the dealer hitting a soft 17 and 99.6% standing (house edges the Wizard gives as
 0.76% and 0.40% with the super bonus). It never insures and never makes a side bet. A game
 saved before the rule sets existed has none of the new settings and plays on exactly as before.
+
+Changed on 8 December 2026 (tested, not yet live): a shoe that runs out in the middle of a hand is
+made again from the discards, leaving out every card on the table (a one-deck table could deal a
+card that was already showing). The computer's basic strategy follows the standard charts' changes
+for the rules: with no doubling after a split it splits 2s and 3s only against a 4 to 7, 6s against a
+3 to 6 and never 4s; where the dealer hits a soft 17 it doubles a soft 19 against a 6 and a soft 18
+against a 2, and surrenders 15 and 17 against an Ace; 11 against an Ace is hit with four decks or
+more and the dealer standing on soft 17, doubled otherwise. At a Free Bet table a dealer's 22 is
+told as a push ("The Dealer Made 22: Every Hand Still In Pushes", and 22: Push on the felt), not a
+bust, and the drawer tells Free Bet Blackjack's own rules.
 
 ### Solitaire
 

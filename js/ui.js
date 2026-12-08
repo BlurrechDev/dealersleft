@@ -2488,7 +2488,8 @@
       h('div', { class: 'bjname' }, who),
       h('div', { class: 'bjcards' + (d.cards.length > 3 ? ' many' : '') }, d.cards.length ? d.cards.map((c, i) => cardEl(c, T.isNew(`bjd${g.deal}.${i}.${c || 'x'}`) ? 'enter' : ''))
         : [h('div', { class: 'card slot' }), h('div', { class: 'card slot' })]),
-      h('div', { class: 'bjsays' }, d.cards.length && !d.hidden ? h('span', { class: 'bjt' + (d.total > 21 ? ' bad' : '') }, d.total > 21 ? 'Bust' : d.natural ? (P ? 'Pontoon' : 'Blackjack') : (d.soft && d.total < 21 ? 'Soft ' : '') + d.total) : null),
+      // (Free Bet: the dealer's 22 is not a bust but a push for every hand still in.)
+      h('div', { class: 'bjsays' }, d.cards.length && !d.hidden ? h('span', { class: 'bjt' + (d.total > 21 && !(g.opts.free && d.total === 22) ? ' bad' : '') }, g.opts.free && d.total === 22 ? '22: Push' : d.total > 21 ? 'Bust' : d.natural ? (P ? 'Pontoon' : 'Blackjack') : (d.soft && d.total < 21 ? 'Soft ' : '') + d.total) : null),
       h('div', { class: 'bjrule' }, bjRules(g.opts))));
 
     // The player's own hand, or each of them after a split.
@@ -2564,7 +2565,7 @@
         const line = n === 1 ? (g.net[0] >= 0 ? `${T.name(0)} Finished ${fmt(g.net[0])} Ahead` : `${T.name(0)} Finished ${fmt(-g.net[0])} Behind`)
           : `${g.winners.map(T.name).join(' and ')} Finished Furthest Ahead`;
         out.panel = h('div', { class: 'panel' }, h('h2', null, 'Game Over'), h('p', null, line), n > 1 ? standings(T, rows, 'Chips') : null);
-        if (seated && mine > 0) tell = `I finished ${fmt(mine)} chips ahead of the ${P ? 'banker at Pontoon' : g.opts.style === 'spanish' ? 'dealer at Spanish 21' : 'dealer at Blackjack'}, over ${g.hands} hands.`;
+        if (seated && mine > 0) tell = `I finished ${fmt(mine)} chips ahead of the ${P ? 'banker at Pontoon' : g.opts.style === 'spanish' ? 'dealer at Spanish 21' : g.opts.style === 'freebet' ? 'dealer at Free Bet Blackjack' : 'dealer at Blackjack'}, over ${g.hands} hands.`;
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);
     }

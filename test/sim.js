@@ -4283,6 +4283,34 @@ function run(game, s, check) {
   assert.strictEqual(B.advise(['8S', '8D'], 'AH', all, true), 'hit', 'nor a split against an Ace');
   assert.strictEqual(B.advise(['AS', 'AD'], 'TH', all, true), 'split', 'except Aces against a ten');
   assert.strictEqual(B.advise(['8S', '8D'], '9H', all, true), 'split');
+  // The charts' changes for the rules (8 December 2026): 11 against an Ace hits from four decks up where the dealer stands on soft 17.
+  const chart = (cards, up, o, can) => B.advise(cards, up, Object.assign({}, all, { surrender: true }, can), false, B.normalise(o));
+  assert.deepStrictEqual([chart(['5S', '6D'], 'AH', {}), chart(['5S', '6D'], 'AH', { soft17: 'hit' }), chart(['5S', '6D'], 'AH', { decks: 2 }), chart(['5S', '6D'], 'AH', { decks: 1 })],
+    ['hit', 'double', 'double', 'double'], '11 against an Ace: hit with 4+ decks, S17; double H17 or with one or two decks');
+  assert.strictEqual(B.advise(['5S', '6D'], 'AH', noSplit), 'hit', 'a bare call takes the default table: six decks, S17');
+  assert.deepStrictEqual([chart(['2S', '2D'], '3H', { das: false }), chart(['2S', '2D'], '4H', { das: false }), chart(['3S', '3D'], '2H', { das: false }), chart(['2S', '2D'], '3H', {})],
+    ['hit', 'split', 'hit', 'split'], 'no doubling after a split: 2s and 3s not split against a 2 or 3');
+  assert.deepStrictEqual([chart(['4S', '4D'], '5H', { das: false }), chart(['4S', '4D'], '5H', {}), chart(['6S', '6D'], '2H', { das: false }), chart(['6S', '6D'], '3H', { das: false }), chart(['6S', '6D'], '2H', {})],
+    ['hit', 'split', 'hit', 'split', 'split'], '4s never, 6s not against a 2');
+  assert.deepStrictEqual([chart(['AS', '8D'], '6H', { soft17: 'hit' }, { split: false }), chart(['AS', '8D'], '6H', {}, { split: false }), chart(['AS', '7D'], '2H', { soft17: 'hit' }, { split: false }), chart(['AS', '7D'], '2H', {}, { split: false })],
+    ['double', 'stand', 'double', 'stand'], 'H17: double soft 19 against a 6 and soft 18 against a 2');
+  assert.deepStrictEqual([chart(['TS', '5D'], 'AH', { soft17: 'hit' }), chart(['TS', '5D'], 'AH', {}), chart(['TS', '7D'], 'AH', { soft17: 'hit' }), chart(['TS', '7D'], 'AH', {}), chart(['TS', '7D'], 'AH', { soft17: 'hit' }, { surrender: false })],
+    ['surrender', 'hit', 'surrender', 'stand', 'stand'], 'H17: surrender 15 and 17 against an Ace, where surrender is allowed');
+
+  // A shoe that runs dry in the middle of a hand is the discards shuffled: no card on the table comes round again.
+  s = hand({ decks: 1 }, 100, '2S', '3H', '4D', '5C');
+  s.shoe = [];
+  B.act(s, 0, { type: 'hit' });
+  assert.strictEqual(s.shoe.length, 52 - 5, 'the new shoe is the deck without the cards on the table');
+  assert(!s.shoe.some((c) => ['2S', '3H', '4D', '5C'].includes(c)) && !['2S', '3H', '4D', '5C'].includes(s.table[0][0].cards[2]), 'none of them dealt again');
+  for (let g = 0; g < 40; g++) {
+    Math.random = C.seeded(g + 7);
+    s = B.create({ decks: 1, players: 5, hands: 40 }, names(5), C.seeded(g + 1));
+    run(B, s, (st) => { if (st.phase === 'handOver' || st.phase === 'gameOver') { const seen = st.table.flat().flatMap((x) => x.cards).concat(st.dealer.cards); assert.strictEqual(new Set(seen).size, seen.length, `one deck, five players: no card twice on the table: ${seen}`); } });
+  }
+  // Free Bet: a dealer's 22 is told as a push, not a bust.
+  s = finish(go(hand({ style: 'freebet' }, 100, 'TS', '6H', '8D', 'TC', '6C'), 'stand'));
+  assert.deepStrictEqual([s.log.includes('The Dealer Made 22: Every Hand Still In Pushes'), s.log.some((x) => /Bust on 22/.test(x)), s.table[0][0].result], [true, false, 'push'], 'a dealer\'s 22 at Free Bet');
 
   // Rules saved before there were rule sets, or a game saved part-way with none of the new options:
   // everything plays as it did. The same seeded games, once with today's defaults and once with the
@@ -4546,6 +4574,9 @@ function run(game, s, check) {
   go(s, 'hit', 'hit', 'hit');
   assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['push', 1000], 'a five-card 21 against the dealer’s 21 pushes');
   assert(s.log.includes('Ann Has a Five-Card 21, Paying 3 to 2 if It Wins'), 'and was not said to be paid');
+  s = hand({ bonuses: true }, 100, '2S', '9H', '2D', '7C', '2C', '3S', '3D', '3C', 'AS', '5S');
+  for (let k = 0; k < 6; k++) B.act(s, 0, { type: 'hit' });
+  assert(s.log.includes('Ann Has an Eight-Card 21, Paying 3 to 1 if It Wins'), 'an Eight-Card 21');
   // With a Five-Card Charlie at evens, a five-card 21 is paid the bonus, the more of the two.
   s = hand({ style: 'custom', bonuses: true, charlie: true }, 100, '2S', '9H', '3D', '7C', '4H', '5C', '7D', 'KS');
   go(s, 'hit', 'hit', 'hit');

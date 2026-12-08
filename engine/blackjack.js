@@ -92,13 +92,16 @@
   // A Spanish deck is a deck without its four 10s: 48 cards, the picture cards kept.
   const spanish = (s) => s.opts.deck === 'spanish';
   const deckSize = (s) => (spanish(s) ? 48 : 52);
-  function fillShoe(s) {
+  // out: cards on the table, left out of the new shoe (a shoe that runs dry mid-hand is the discards shuffled).
+  function fillShoe(s, out) {
     s.shoe = [];
     for (let d = 0; d < s.opts.decks; d++) s.shoe.push(...(spanish(s) ? C.deck().filter((c) => c[0] !== 'T') : C.deck()));
+    for (const c of out || []) { const i = s.shoe.indexOf(c); if (i >= 0) s.shoe.splice(i, 1); }
     C.shuffle(s.shoe, s.rng);
     s.shuffled = true;
   }
-  const draw = (s) => { if (!s.shoe.length) fillShoe(s); return s.shoe.pop(); };
+  const onTable = (s) => s.table.flat().flatMap((h) => h.cards).concat(s.dealer.cards);
+  const draw = (s) => { if (!s.shoe.length) fillShoe(s, onTable(s)); return s.shoe.pop(); };
 
   function create(opts, names, rng) {
     opts = normalise(opts);
@@ -259,7 +262,9 @@
     if (dealerDraws(s)) {
       s.dealer.cards.push(draw(s));
       const t = total(s.dealer.cards);
-      if (t.total > 21) s.log.push(`The ${who} Went Bust on ${t.total}`);
+      // (Free Bet: a 22 is no bust; every hand still in pushes.)
+      if (s.opts.free && t.total === 22) s.log.push(`The ${who} Made 22: Every Hand Still In Pushes`);
+      else if (t.total > 21) s.log.push(`The ${who} Went Bust on ${t.total}`);
       s.auto = STEP;
       return;
     }
@@ -560,7 +565,7 @@
     }
     if (hand.charlie) s.log.push(`${name} Has ${charlieWord(s)}${which}`);
     // (Paid at once only where a player's 21 always wins; otherwise the dealer may still tie it.)
-    else if (hand.bonus) s.log.push(`${name} Has a ${hand.bonus}${which}, ${won21(s, hand) ? 'Paid' : 'Paying'} ${bonusOf(hand).odds}${won21(s, hand) ? '' : ' if It Wins'}`);
+    else if (hand.bonus) s.log.push(`${name} Has ${/^(8|11|18|Eight|Eleven|Eighteen)\b/.test(hand.bonus) ? 'an' : 'a'} ${hand.bonus}${which}, ${won21(s, hand) ? 'Paid' : 'Paying'} ${bonusOf(hand).odds}${won21(s, hand) ? '' : ' if It Wins'}`);
     if (hand.done) nextTurn(s);
   }
 
@@ -581,14 +586,18 @@
     // Four cards towards a five-card charlie: a card that cannot bust is free, and the bonus is worth a risk.
     if (o.charlie && cards.length === 4 && (hard <= 11 || (!t.soft && hard <= (o.charlie !== '2:1' ? 14 : up == null ? 17 : 16)))) move = 'hit';
     else if (o.deck === 'spanish' && up != null) move = spanishMove(cards, up, can, o, split);
-    else move = up == null ? blind(cards, can, o) : basic(cards, up, can, noHole);
+    else move = up == null ? blind(cards, can, o) : basic(cards, up, can, noHole, o);
     // Some tables only let a hand stand on 15 or more.
     if (move === 'stand' && can.stand === false) move = 'hit';
     return move;
   }
 
-  function basic(cards, up, can, noHole) {
+  // The standard charts (the Wizard of Odds), with the rules that change them: no doubling after a
+  // split, a dealer who hits soft 17, and (for 11 against an Ace) the number of decks.
+  function basic(cards, up, can, noHole, o) {
+    o = o || {};
     const t = total(cards), d = points(up), two = cards.length === 2;
+    const h17 = o.soft17 === 'hit', das = o.das !== false, few = (o.decks || 6) <= 2;
     // With no hole card a dealer blackjack would take a double or a split as well: hold back against a ten or an Ace.
     if (noHole && d >= 10) can = Object.assign({}, can, { double: false, buy: 0, split: can.split && cards[0][0] === 'A' && d === 10 });
     // Where cards are bought rather than doubled (Pontoon), buy where a double would be made: the hand plays on after.
@@ -596,15 +605,18 @@
     if (can.split) {
       const p = points(cards[0]);
       if (cards[0][0] === 'A' || p === 8) return 'split';
-      if ((p === 2 || p === 3 || p === 7) && d <= 7) return 'split';
-      if (p === 6 && d <= 6) return 'split';
+      // (Without doubling after a split, low pairs are split less: 2s and 3s not against a 2 or 3, 4s never, 6s not against a 2.)
+      if ((p === 2 || p === 3) && d <= 7 && (das || d >= 4)) return 'split';
+      if (p === 7 && d <= 7) return 'split';
+      if (p === 6 && d <= 6 && (das || d >= 3)) return 'split';
       if (p === 9 && d !== 7 && d <= 9) return 'split';
-      if (p === 4 && (d === 5 || d === 6)) return 'split';
+      if (p === 4 && das && (d === 5 || d === 6)) return 'split';
     }
-    if (can.surrender && !t.soft && ((t.total === 16 && d >= 9) || (t.total === 15 && d === 10))) return 'surrender';
+    if (can.surrender && !t.soft && ((t.total === 16 && d >= 9) || (t.total === 15 && (d === 10 || (h17 && d === 11))) || (t.total === 17 && h17 && d === 11))) return 'surrender';
     if (t.soft && two) {
-      if (t.total >= 19) return 'stand';
-      if (t.total === 18) return d >= 3 && d <= 6 ? dbl('stand') : d <= 8 ? 'stand' : 'hit';
+      if (t.total >= 20) return 'stand';
+      if (t.total === 19) return h17 && d === 6 ? dbl('stand') : 'stand';
+      if (t.total === 18) return d >= (h17 ? 2 : 3) && d <= 6 ? dbl('stand') : d <= 8 ? 'stand' : 'hit';
       if (t.total === 17) return d >= 3 && d <= 6 ? dbl('hit') : 'hit';
       if (t.total >= 15) return d >= 4 && d <= 6 ? dbl('hit') : 'hit';
       return d === 5 || d === 6 ? dbl('hit') : 'hit';
@@ -613,7 +625,8 @@
     if (t.total >= 17) return 'stand';
     if (t.total >= 13) return d <= 6 ? 'stand' : 'hit';
     if (t.total === 12) return d >= 4 && d <= 6 ? 'stand' : 'hit';
-    if (t.total === 11) return dbl('hit');
+    // 11 against an Ace: hit from four decks up where the dealer stands on soft 17, double otherwise.
+    if (t.total === 11) return d === 11 && !h17 && !few ? 'hit' : dbl('hit');
     if (t.total === 10) return d <= 9 ? dbl('hit') : 'hit';
     if (t.total === 9) return d >= 3 && d <= 6 ? dbl('hit') : 'hit';
     return 'hit';
