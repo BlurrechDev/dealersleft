@@ -1129,8 +1129,9 @@ helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
   taken for a script), its own best times on the device and its own previous days. The deals are
   pinned in `test/patience.js`.
 - **Results**: the cards cleared (of 28), with the time for a game cleared.
-- Not done: a game for one is not kept to resume (as Solitaire's is), and there is no win animation
-  beyond the fanfare.
+- A game for one is kept on the device as it is played (`ct.pyramid.save`, `ct.tripeaks.save`) and
+  offered back as **Resume Your Game**, as Solitaire's is (not a daily deal, which is the server's).
+- Not done: there is no win animation beyond the fanfare.
 
 ### FreeCell
 
@@ -1203,7 +1204,8 @@ the game is won. Any card or run fills an empty column. Alone or as a race for t
   out, so it can always be won. Its board is `data/daily-spider.jsonl` (nothing under thirty
   seconds or over two hours). The first was 8 December 2026.
 
-Neither keeps a game for one to resume, as Solitaire does.
+A game for one of either is kept on the device as it is played (`ct.freecell.save`, `ct.spider.save`)
+and offered back as **Resume Your Game**, as Solitaire's is; a daily deal is not, being the server's.
 
 ### 52 Pickup
 

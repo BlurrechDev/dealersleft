@@ -486,7 +486,8 @@ The rest, by game:
       page of games for one. Checked in a browser at 375 by 812 and 1280 by 800, alone, racing two
       computer players and on the day's deal. For the owner to look at: clearing the pyramid wins
       with cards left in the stock; TriPeaks' ten across are about 35 pixels wide on a phone. Left
-      out: dragging cards, keeping a game for one to resume, a win animation beyond the fanfare.
+      out: dragging cards and a win animation beyond the fanfare. (A game for one is kept to resume,
+      as Solitaire's is, since the review.)
 - [x] **Rummy 500, 8 December 2026** (from the plans; tested, not yet live). A new game for two to
       eight on Rummy's engine, as Pagat's 500 Rum page gives it: thirteen cards each for two, seven for
       more; one deck to four players, two for five or more. The whole discard pile is spread, oldest
@@ -522,8 +523,9 @@ The rest, by game:
       with a hint stays off the board. Pages `/freecell` and `/spider-solitaire` with How to Play,
       tips, questions, structured data and pictures, on the card-games-for-one page (and a
       FreeCell race on the one for two). Checked in a browser at 375 and 1280 wide. Left out:
-      keeping a game for one to resume (Solitaire does), daily pages of their own like
+      daily pages of their own like
       `/daily-solitaire`, and a Spider computer that plays two or four suits well (it gets few out).
+      A game for one is kept to resume, as Solitaire's is, since the review.
 - [x] **Five-Card Draw, Seven-Card Stud and Razz, 8 December 2026** (from the plans; tested, not
       yet live). Poker without a shared board, as three more Rules on Poker's tile: the room's
       Poker engine is now `engine/stud.js`'s table, which plays these and hands every other game

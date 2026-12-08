@@ -574,24 +574,33 @@
     render();
   }
 
-  // A game of Solitaire for one is kept on this device as it is played, so that it can be left and
-  // picked up again. The time away is not counted: what is kept is how long it has been played.
-  const SAVE = 'solitaire.save';
-  function savedGame() {
-    const x = store.get(SAVE, null), st = x && x.v === 1 && x.state;
-    if (!st || st.game !== 'solitaire' || st.phase !== 'play' || !Array.isArray(st.boards) || st.boards.length !== 1) return null;
+  // A patience game for one (Solitaire, FreeCell, Spider, Pyramid, TriPeaks) is kept on this device
+  // as it is played, one of each, so that it can be left and picked up again. The time away is not
+  // counted: what is kept is how long it has been played. A daily deal is the server's, not kept here.
+  const saveKey = (id) => id + '.save';
+  function savedGame(id) {
+    const E = GAMES[id], x = alonePatience(id) ? store.get(saveKey(id), null) : null, st = x && x.v === 1 && x.state;
+    if (!st || st.game !== id || st.phase !== 'play' || !Array.isArray(st.boards) || st.boards.length !== 1) return null;
     try {
-      const v = GAMES.solitaire.view(st, 0);
-      if (v.out || !GAMES.solitaire.pending(st).length) return null;
-      return { options: x.options || {}, state: st, elapsed: Math.max(0, Number(x.elapsed) || 0), at: Number(x.at) || 0, home: v.home, moves: v.moves, draw: v.draw };
+      const v = E.view(st, 0);
+      if (v.out || !E.pending(st).length) return null;
+      return { gameId: id, options: x.options || {}, state: st, elapsed: Math.max(0, Number(x.elapsed) || 0), at: Number(x.at) || 0, view: v };
     } catch (e) { return null; } // not a game this version can read
   }
   function keepGame(room) {
-    const s = room.state;
-    if (room.gameId !== 'solitaire' || !s || s.n !== 1) return;
-    if (s.phase !== 'play') return store.del(SAVE);
+    const s = room.state, key = saveKey(room.gameId);
+    if (!alonePatience(room.gameId) || !s || s.n !== 1 || (s.opts && s.opts.daily)) return;
+    if (s.phase !== 'play') return store.del(key);
     if (!s.boards[0].moves) return; // a fresh deal is nothing to keep, and must not replace a game that is
-    store.set(SAVE, { v: 1, at: Date.now(), options: room.options, elapsed: s.t0 ? Date.now() - s.t0 : 0, state: s });
+    store.set(key, { v: 1, at: Date.now(), options: room.options, elapsed: s.t0 ? Date.now() - s.t0 : 0, state: s });
+  }
+  // What a kept game is, in a line: how far it has got, and the way it is played.
+  function savedText(sv) {
+    const v = sv.view, id = sv.gameId;
+    const far = id === 'spider' ? `${v.home} of 8 Suits Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`;
+    const way = id === 'solitaire' ? (v.draw === 3 ? 'Draw Three' : 'Draw One') : id === 'freecell' && v.number ? `Deal #${v.number}`
+      : id === 'spider' ? ({ 1: 'One Suit', 2: 'Two Suits', 4: 'Four Suits' })[v.suits] || null : null;
+    return [far, `${v.moves} ${v.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, way, sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ');
   }
 
   function localConn(gameId, options) {
@@ -929,9 +938,8 @@
   const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
 
   function resumeGame() {
-    const saved = savedGame();
+    const saved = savedGame(app.gameId);
     if (!saved) return render();
-    app.gameId = 'solitaire';
     return startLocal(saved.options, saved);
   }
 
@@ -944,7 +952,7 @@
         for (let i = 0; i < bots; i++) await app.conn.send({ type: 'addBot' });
       }
       await app.conn.send({ type: 'start' });
-      if (saved && !app.conn.resume(saved)) { store.del(SAVE); toast('That Game Could Not Be Opened: Here Is a New Deal'); }
+      if (saved && !app.conn.resume(saved)) { store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: Here Is a New Deal'); }
     } catch (e) { fail(e); leave(); }
   }
 
@@ -1004,8 +1012,8 @@
   function confirmLeave() {
     const g = app.view && app.view.game;
     if (!g || g.phase === 'gameOver') return leave();
-    // Solitaire for one is kept as it is played: nothing is lost by leaving, so nothing is asked.
-    if (app.conn.local && g.game === 'solitaire' && g.n === 1) { if (g.moves) toast('Your Game Is Saved'); return leave(); }
+    // A patience game for one is kept as it is played: nothing is lost by leaving, so nothing is asked.
+    if (app.conn.local && alonePatience(g.game) && g.n === 1 && !(g.opts && g.opts.daily)) { if (g.moves) toast('Your Game Is Saved'); return leave(); }
     app.ui.leaving = true; render();
   }
 
@@ -1247,7 +1255,7 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId), way = pathWay(game.id), shown = way || game;
     // Opened from disk there are no tables to join, so go straight to setting up a game.
     if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
-    const kept = resumeSheet(); // a game of Solitaire left unfinished on this device
+    const kept = resumeSheet(); // a patience game for one left unfinished on this device
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
@@ -1334,11 +1342,11 @@
     return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function resumeSheet() {
-    const sv = app.gameId === 'solitaire' ? savedGame() : null;
+    const sv = savedGame(app.gameId);
     if (!sv) return null;
     return h('div', { class: 'sheet' },
       h('h2', null, 'Your Game in Progress'),
-      h('p', { class: 'hint lead' }, [`${sv.home} of 52 Cards Home`, `${sv.moves} ${sv.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, sv.draw === 3 ? 'Draw Three' : 'Draw One', sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ')),
+      h('p', { class: 'hint lead' }, savedText(sv)),
       h('div', { class: 'cta' }, button('Resume Your Game', resumeGame, 'primary big')),
       h('p', { class: 'hint' }, 'Kept on this device only. A new game for one player takes its place once you make a move in it.'));
   }
