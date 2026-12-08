@@ -120,6 +120,8 @@
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], hint: 'The computer takes any seat nobody fills.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
+      { key: 'rebuy', label: 'Running Out of Chips', choices: [['out', 'Out of the Game'], ['buy', 'Buy Back In']],
+        hint: 'Nobody goes below nought: a player short of the ante, a bet or the cards left pays what they have, and a player with no chips sits out the poker. Out of the game: a player with no chips left at the end of a deal is dealt no more, and the game ends once only one player has chips. Buy back in: a player with no chips is given the starting chips again at the next deal, and whoever is furthest ahead of all the chips they were given wins.' },
       { key: 'layout', label: 'Layout', choices: [['tripoley', 'Tripoley'], ['rummoli', 'Rummoli']],
         hint: 'Tripoley: the A♥, K♥, Q♥, J♥ and 10♥ each have a stake, the K♥ and Q♥ together another. Rummoli, the Canadian board: the 10♠, J♦, Q♣, K♥ and A♠, and the A♦ and K♦ together, with the Rummoli pot in the middle. Both have a sequence stake, the Kitty and the Pot.' },
       { key: 'run', label: 'Sequence Stake', choices: [[8, '8, 9 and 10'], [7, '7, 8 and 9'], [6, '6, 7 and 8']],
@@ -137,20 +139,20 @@
       { key: 'cornerBet', label: 'Corner Bets', choices: [['any', 'Any Amount'], ['one', 'One Chip']], when: (o) => o.corners === true,
         hint: 'Any amount: each player puts as many chips as they like, up to all they have, on their corner. One chip: one each.' },
       { key: 'hearts', label: 'Hearts Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']], when: (o) => o.layout !== 'rummoli',
-        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the K♥ and Q♥ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
+        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the K♥ and Q♥ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid to whoever holds the cards as soon as the dealer has kept or swapped, or, if the others bid for the spare hand, once the bidding is over.' },
       // (Rummoli's board pays other cards than hearts.)
       { key: 'hearts', label: 'Card Stakes', choices: [['rummy', 'Paid When Played in the Rummy'], ['held', 'Paid to Whoever Holds Them']], when: (o) => o.layout === 'rummoli',
-        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the A♦ and K♦ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid as soon as the dealer has kept or swapped, to whoever holds the cards.' },
+        hint: 'Played in the rummy: a paying card’s stake goes to whoever plays it in the rummy, the A♦ and K♦ stake to whoever plays both, and the sequence stake to whoever plays all three of one suit. A paying card left in a hand or in the spare hand wins nothing, and its stake stays for a later deal. Held: the stakes are paid to whoever holds the cards as soon as the dealer has kept or swapped, or, if the others bid for the spare hand, once the bidding is over.' },
       { key: 'play', label: 'Rummy Play', choices: [['manual', 'Play Each Card Yourself'], ['auto', 'Automatic']],
         hint: 'Yourself: when the next card in the sequence is yours, or it is your lead, you play it, within ten seconds, with any cards that follow on from it. Too slow and you miss your chance: the card stays in your hand and the run stops there, as if the card were in the spare hand, or your lead passes to the left. Automatic: the cards in sequence play themselves, and only a lead with a choice waits for you.' },
       { key: 'lead', label: 'Rummy Leads', choices: [['lowest', 'Your Lowest Card of the Suit'], ['any', 'Any Card']],
         hint: 'Starting a suit in the rummy. Lowest: the lowest card you hold in it, as the game is usually played. Any: any card of it, so you can hold low cards back; the cards below the one led wait until that suit is started again lower down.' },
-      { key: 'newSuit', label: 'Rummy Next Suit', choices: [['any', 'Any Suit'], ['other', 'A Different Suit']],
-        hint: 'After a run stops, whoever played last starts the next. Any suit: whichever they like, the one just played included. A different suit: any suit but the one just played, as the game is often played.' },
+      { key: 'newSuit', label: 'Rummy Next Suit', choices: [['any', 'Any Suit'], ['other', 'A Different Suit'], ['colour', 'The Other Colour']],
+        hint: 'After a run stops, whoever played last starts the next. Any suit: whichever they like, the one just played included. A different suit: any suit but the one just played, as the game is often played. The other colour: a suit of the other colour, a heart or diamond after a black suit, a spade or club after a red one, as Rummoli is played. A player with no suit they may start passes the lead to the left.' },
       { key: 'order', label: 'Rummy Order', choices: [['open', 'Anyone Can Jump In'], ['turns', 'In Turn']], when: (o) => o.play !== 'auto',
         hint: 'Anyone can jump in: the table only says which card comes next, not who holds it, and whoever holds it has ten seconds to play it. A card in the spare hand is asked for the same way and simply times out, so nobody learns where it was. In turn: the table waits on that player by name. Either way, whoever leads is named.' },
       { key: 'end', label: 'At the End', choices: [['share', 'Layout Shared Out'], ['poker', 'Played for With a Last Poker Hand']],
-        hint: 'What happens to the chips still on the layout after the last deal. Shared out: everyone gets an equal share. A last poker hand: everyone is dealt five cards from a fresh deck, face up with no betting, and the best hand takes it all.' },
+        hint: 'What happens to the chips still on the layout after the last deal. Shared out: everyone still in the game gets an equal share. A last poker hand: everyone still in is dealt five cards from a fresh deck, face up with no betting, and the best hand takes it all, or tied hands share it.' },
       { key: 'guide', label: 'Poker Hands Guide', choices: [[true, 'Shown'], [false, 'Hidden']],
         hint: 'Shown: a button in the top bar (a fan of cards, a question mark on the front one) lists the poker hands, best to worst, with an example of each. Hidden: players go by what they know.' },
       { key: 'tellHand', label: 'Your Own Hand', choices: [[true, 'Named for You'], [false, 'Not Named']],
@@ -252,7 +254,7 @@
     pickup: [
       { key: 'scoring', label: 'Scoring', choices: [['one', '1 Point a Card'], ['rank', 'Card Value: Ace 1 up to King 13']] },
       { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], hint: 'With 1 player it is you against the clock. Otherwise the computer takes any seat nobody fills.' },
-      { key: 'rounds', label: 'Length', choices: [[1, '1 Throw'], [3, '3 Throws'], [5, '5 Throws']] },
+      { key: 'rounds', label: 'Length', choices: [[1, '1 Throw'], [3, '3 Throws'], [5, '5 Throws']], when: (o) => o.players > 1 }, // (alone, one throw against the clock)
       { key: 'pace', label: 'Computer Players', choices: [['slow', 'Sleepy'], ['normal', 'Lively'], ['fast', 'Frantic']], when: (o) => o.players > 1 },
       { key: 'mystery', label: 'Mystery Cards', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.players > 1,
         hint: 'On: ten cards land face down. Most are worth extra, a few cost you points, and nobody knows which until they are picked up.' },
@@ -415,7 +417,8 @@
     // A pattern only five can play becomes Left, Right, Across, Hold for fewer (CT.hearts.fitPass).
     const fit = (o) => { if (gameId === 'hearts') o.passMode = CT.hearts.fitPass(o.players, o.passMode); return o; };
     // Tripoley's layout brings its own sequence stake (Rummoli boards have the 7, 8 and 9), which can be changed after.
-    if (gameId === 'tripoley' && key === 'layout') next.run = value === 'rummoli' ? 7 : 8;
+    // And Rummoli's next suit: one of the other colour from the suit just played.
+    if (gameId === 'tripoley' && key === 'layout') { next.run = value === 'rummoli' ? 7 : 8; next.newSuit = value === 'rummoli' ? 'colour' : 'any'; }
     // Buying cards leaves no double to rescue: the hidden rescue setting is turned off, so the rules can match a preset.
     if (gameId === 'blackjack' && key === 'double' && value === 'buy') next.rescue = false;
     if (!presets) return next;

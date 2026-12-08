@@ -33,6 +33,8 @@
     o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
     o.flutter = o.flutter === true && o.players === 1; // each suit in order, Ace to King (alone only)
     if (o.flutter) { o.mystery = false; o.scoring = 'one'; o.rounds = 1; }
+    // Alone, or the day's scatter, it is one throw against the clock: its time is the result.
+    if (o.players === 1 || o.daily) o.rounds = 1;
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's scatter, played again: it stays off that day's board
     return o;
@@ -149,6 +151,7 @@
 
   function finish(s) {
     s.ms = Date.now() - s.t0;
+    s.allMs = (s.allMs || 0) + s.ms; // every throw's time together, for a game of more than one
     s.round.forEach((p, i) => { s.scores[i] += p; });
     const best = Math.max(...s.round);
     const top = s.names.filter((_, i) => s.round[i] === best);
@@ -206,7 +209,7 @@
       hand: mine.map((c) => c.card), bonus,
       grabs: s.grabs, left: s.left, total: s.total == null ? total(s.opts) : s.total,
       counts: s.counts, round: s.round, scores: s.scores,
-      thrower: s.thrower, ms: s.ms, winners: s.winners, log: s.log,
+      thrower: s.thrower, ms: s.ms, allMs: s.allMs != null ? s.allMs : s.ms, winners: s.winners, log: s.log,
     };
   }
 

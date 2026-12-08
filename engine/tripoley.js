@@ -40,13 +40,20 @@
 // or the 6, 7 and 8. At the end (a setting): whatever is left on the layout after the last deal is
 // shared out, or played for with one last poker hand, five cards each from a fresh deck (lastHand).
 // The spare hand may also be left alone: nobody swaps (a setting).
+// Running out of chips (a setting, as in Poker): nobody ever goes below nought. A player short of
+// the ante, the cards left in the rummy or a call pays what they have; every bet is capped at what
+// the shortest stack still in can match; a player with no chips makes no corner bet and sits out the
+// poker. Out of the game (the default, and how a game saved before 8 Dec 2026 plays on): a player
+// left with no chips at the end of a deal is dealt no more, and the game ends early once only one
+// player has chips. Buy back in: a player with no chips at the start of a deal is given the starting
+// chips again, and whoever has come furthest, less what they were given, wins.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'), require('./poker.js'));
   else (root.CT = root.CT || {}).tripoley = factory(root.CT.cards, root.CT.poker);
 })(typeof self !== 'undefined' ? self : this, function (C, poker) {
   'use strict';
 
-  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any', guide: true, tellHand: true, layout: 'tripoley', run: 8, end: 'share' };
+  const defaults = { players: 4, deals: 8, chips: 200, bet: 2, corners: false, cornerBet: 'any', spare: 'swap', betting: 'nolimit', limit: 10, hearts: 'rummy', play: 'manual', order: 'open', lead: 'lowest', newSuit: 'any', guide: true, tellHand: true, layout: 'tripoley', run: 8, end: 'share', rebuy: 'out' };
   const RAISE_CAP = 3;
   const PLAY_MS = 10000; // how long a player has to play their card in the rummy, played by hand
   const BID_MS = 15000; // how long the open bidding for the spare hand waits for a higher bid
@@ -98,7 +105,9 @@
     o.corners = o.corners === true;
     o.cornerBet = o.cornerBet === 'one' ? 'one' : 'any';
     o.lead = o.lead === 'any' ? 'any' : 'lowest';
-    o.newSuit = o.newSuit === 'other' ? 'other' : 'any';
+    // Rummy Next Suit: any suit, a different suit, or a suit of the other colour. Rummoli's board has the other colour unless set.
+    const ns = opts && opts.newSuit;
+    o.newSuit = ['any', 'other', 'colour'].includes(ns) ? ns : opts && opts.layout === 'rummoli' ? 'colour' : 'any';
     o.spare = ['bid', 'auction', 'none'].includes(o.spare) ? o.spare : 'swap';
     o.betting = ['nolimit', 'fixed', 'limit'].includes(o.betting) ? o.betting : defaults.betting;
     o.limit = [5, 10, 20].includes(o.limit) ? o.limit : defaults.limit;
@@ -108,6 +117,7 @@
     const run = Number(opts && opts.run);
     o.run = [6, 7, 8].includes(run) ? run : o.layout === 'rummoli' ? 7 : 8;
     o.end = o.end === 'poker' ? 'poker' : 'share';
+    o.rebuy = o.rebuy === 'buy' ? 'buy' : 'out';
     o.play = o.play === 'auto' ? 'auto' : 'manual';
     o.order = o.order === 'turns' ? 'turns' : 'open';
     // The poker hands, best to worst, as a button on the table; and each player's own poker hand
@@ -134,6 +144,21 @@
     return out;
   }
 
+  // Running out of chips: who is out of the game (Out of the Game), and how many times each has
+  // been given the starting chips again (Buy Back In). (Missing from a game saved before 8 Dec 2026:
+  // nobody is out yet, and the game plays Out of the Game.)
+  const buying = (s) => s.opts.rebuy === 'buy';
+  const outs = (s) => s.out || (s.out = s.names.map(() => false));
+  const inGame = (s) => s.names.map((_, i) => i).filter((i) => !outs(s)[i]);
+  // A player pays what they are asked, or what they have if that is less: never below nought.
+  function take(s, seat, want) {
+    const k = Math.max(0, Math.min(want, s.chips[seat]));
+    s.chips[seat] -= k;
+    return k;
+  }
+  // What a player has come to: their chips, less the starting chips they were given again.
+  const score = (s, i) => s.chips[i] - (s.rebuys ? s.rebuys[i] : 0) * s.opts.chips;
+
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
   const chipsText = (x) => `${x} Chip${x === 1 ? '' : 's'}`;
   const list = (names) => (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]);
@@ -146,6 +171,7 @@
       game: 'tripoley', opts, names: names.slice(), n, rng,
       dealNo: 0, dealer: Math.floor(rng() * n), chips: names.map(() => opts.chips),
       layout: {}, corners: { S: 0, H: 0, D: 0, C: 0 }, log: [], winners: null,
+      out: names.map(() => false), rebuys: names.map(() => 0),
     };
     for (const st of stakesOf(s)) s.layout[st.id] = 0;
     startDeal(s);
@@ -154,12 +180,20 @@
 
   function startDeal(s) {
     s.dealNo++;
-    s.dealer = (s.dealer + 1) % s.n;
+    // Buying back in: a player with no chips is given the starting chips again, counted against them.
+    if (buying(s)) {
+      if (!s.rebuys) s.rebuys = s.names.map(() => 0);
+      for (const i of inGame(s)) if (s.chips[i] <= 0) { s.chips[i] = s.opts.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); }
+    }
+    // The deal goes round those still in the game.
+    do { s.dealer = (s.dealer + 1) % s.n; } while (outs(s)[s.dealer]);
     s.dealFrom = s.chips.slice(); // what each player had before the deal, to show what it won or lost them
-    // Everyone dresses the layout: one chip on each stake.
-    const stakes = stakesOf(s);
-    for (let i = 0; i < s.n; i++) s.chips[i] -= stakes.length;
-    for (const st of stakes) s.layout[st.id] += s.n;
+    // Everyone dresses the layout: one chip on each stake, or a player short as many as they have.
+    const stakes = stakesOf(s), short = [];
+    for (const i of inGame(s)) {
+      if (s.chips[i] < stakes.length) short.push(i);
+      for (const st of stakes) if (s.chips[i] > 0) { s.chips[i]--; s.layout[st.id]++; }
+    }
     s.hands = s.names.map(() => []); s.spare = [];
     s.swapped = null; s.sale = null;
     s.claims = [];
@@ -167,6 +201,7 @@
     s.pile = []; s.played = []; s.by = {}; s.missed = null; s.lastSuit = null; s.leader = null; s.next = null; s.stopped = false;
     s.result = null; s.corner = null;
     log(s, `Deal ${s.dealNo}: ${s.names[s.dealer]} Deals, Everyone Puts ${chipsText(stakes.length)} on the Layout`);
+    for (const i of short) log(s, `${s.names[i]} Is Short: Puts ${chipsText(s.dealFrom[i])} on the Layout`);
     if (s.opts.corners) {
       // The corners are bet on blind, so no card is dealt until everyone has answered. Everyone
       // answers at once, each on their own turn clock.
@@ -174,23 +209,24 @@
       // bets: the corner each player chose this deal (null: none); answered: who has said so far.
       // won: for each corner bet on this deal, who took it (null: nobody who bet holds the Ace).
       // amounts: the chips each put on their corner (one each, unless the table bets any amount).
-      s.corner = { bets: s.names.map(() => null), amounts: s.names.map(() => 0), answered: s.names.map(() => false), won: {} };
+      // (A player out of the game, or with no chips, has nothing to bet with: answered already.)
+      s.corner = { bets: s.names.map(() => null), amounts: s.names.map(() => 0), answered: s.names.map((_, i) => outs(s)[i] || s.chips[i] <= 0), won: {} };
       s.phase = 'corner'; s.turn = null; s.auto = 0;
-      return;
+      if (!s.corner.answered.every(Boolean)) return;
     }
     dealCards(s);
   }
 
   // The whole deck goes round, one card at a time, to every player and to one spare hand.
   function dealCards(s) {
+    // (Only to those still in the game: a player out of it is dealt nothing.)
     const deck = C.shuffle(C.deck(), s.rng);
-    const hands = Array.from({ length: s.n + 1 }, () => []);
-    deck.forEach((card, k) => {
-      const slot = k % (s.n + 1);
-      hands[slot === s.n ? s.n : (s.dealer + 1 + slot) % s.n].push(card);
+    const seats = inGame(s), k = seats.length, from = seats.indexOf(s.dealer);
+    s.hands = s.names.map(() => []); s.spare = [];
+    deck.forEach((card, j) => {
+      const slot = j % (k + 1);
+      (slot === k ? s.spare : s.hands[seats[(from + 1 + slot) % k]]).push(card);
     });
-    s.hands = hands.slice(0, s.n);
-    s.spare = hands[s.n];
     s.phase = 'swap'; s.turn = s.dealer; s.auto = 0;
     // Nobody swaps: the spare hand stays face down and the deal goes straight on.
     if (s.opts.spare === 'none') toHearts(s);
@@ -223,6 +259,7 @@
     const c = s.corner, name = s.names[seat], answered = cornerAnswered(s);
     if (answered[seat]) throw new Error('You have answered already');
     if (a.suit != null && !C.SUITS.includes(a.suit)) throw new Error('Choose one of the four corners');
+    if (a.suit != null && s.chips[seat] < 1) throw new Error('You have no chips to bet');
     const amount = a.amount == null ? 1 : Number(a.amount);
     if (a.suit != null && (!Number.isInteger(amount) || amount < 1 || amount > cornerMax(s, seat))) {
       throw new Error(cornerAny(s) ? `Bet 1 to ${cornerMax(s, seat)} Chips on a Corner` : 'A corner takes one chip');
@@ -275,7 +312,7 @@
   // The dealer has kept, swapped or sold: the corners are paid, and the hearts stakes, unless they
   // wait for the rummy.
   function toHearts(s) {
-    if (cornersBet(s.corner).length) log(s, 'The Corners Wait for the Rummy: a Bettor Who Plays Their Ace Takes Its Corner');
+    if (cornersBet(s.corner).length) log(s, 'The Corners Wait for the Rummy: A Bettor Who Plays Their Ace Takes Its Corner');
     if (inRummy(s)) log(s, `The ${rummoli(s) ? 'Card' : 'Hearts'} Stakes Wait for the Rummy: Whoever Plays a Paying Card Takes Its Stake`);
     else payStakes(s);
     s.phase = 'hearts'; s.turn = null;
@@ -286,7 +323,7 @@
   // Selling the spare: from the dealer's left, each player in turn bids more than the last bid or
   // passes, and a pass is final. When everyone else has passed the highest bidder pays the dealer
   // and swaps for the spare, unseen. If nobody bids, the dealer keeps or swaps after all.
-  const bidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && !s.sale.out.includes(i));
+  const bidders = (s) => inGame(s).filter((i) => i !== s.dealer && !s.sale.out.includes(i));
   function saleMove(s, seat, a) {
     const sale = s.sale, name = s.names[seat];
     if (s.turn !== seat) throw new Error('It is not your turn to bid');
@@ -331,7 +368,7 @@
   // who folded, with chips enough. (folded is missing from a game saved before folding: nobody
   // has folded.)
   const folded = (s) => s.sale.folded || [];
-  const openBidders = (s) => s.names.map((_, i) => i).filter((i) => i !== s.dealer && i !== s.sale.bidder && !folded(s).includes(i) && s.chips[i] > s.sale.high);
+  const openBidders = (s) => inGame(s).filter((i) => i !== s.dealer && i !== s.sale.bidder && !folded(s).includes(i) && s.chips[i] > s.sale.high);
   function openBidding(s) {
     s.sale = { open: true, high: 0, bidder: null, buyer: null, price: 0, unsold: false, folded: [] };
     if (!openBidders(s).length) return toHearts(s); // nobody else has a chip to bid with
@@ -362,7 +399,7 @@
   function bidsClosed(s) {
     if (s.sale.bidder != null) return sold(s);
     s.sale.unsold = true;
-    log(s, folded(s).length && !openBidders(s).length ? 'Everyone Folded: the Spare Hand Stays Face Down' : 'Nobody Bid for the Spare Hand: It Stays Face Down');
+    log(s, folded(s).length && !openBidders(s).length ? 'Everyone Folded: The Spare Hand Stays Face Down' : 'Nobody Bid for the Spare Hand: It Stays Face Down');
     toHearts(s);
   }
 
@@ -436,22 +473,35 @@
     return s.best[seat];
   }
 
+  // Those dealt in with chips bet; a player with none sits out the poker (sitOut). With fewer than
+  // two able to bet there is no betting: everyone dealt in shows their hand and the best takes the Pot.
   function startBetting(s) {
-    s.bet = { current: 0, paid: s.names.map(() => 0), live: s.names.map(() => true), acted: s.names.map(() => false), raises: 0, total: 0 };
+    const dealt = inGame(s), can = dealt.filter((i) => s.chips[i] > 0), betting = can.length >= 2;
+    s.bet = { current: 0, paid: s.names.map(() => 0), live: s.names.map((_, i) => (betting ? can : dealt).includes(i)), acted: s.names.map(() => false), raises: 0, total: 0,
+      sitOut: s.names.map((_, i) => betting && dealt.includes(i) && !can.includes(i)) };
     s.phase = 'bet'; s.auto = 0;
-    s.turn = (s.dealer + 1) % s.n;
     log(s, `Poker: ${chipsText(s.layout.pot)} in the Pot`);
+    if (!betting) {
+      log(s, 'Too Few Players Have Chips to Bet: The Best Hand Takes the Pot');
+      return showdown(s, dealt);
+    }
+    for (const i of dealt) if (s.bet.sitOut[i]) log(s, `${s.names[i]} Has No Chips: Sits Out the Poker`);
+    let i = s.dealer;
+    do { i = (i + 1) % s.n; } while (!s.bet.live[i]);
+    s.turn = i;
   }
 
   // Fixed bets: every bet or raise is the table's bet size. To a limit: any amount from 1 up to the
   // limit. No limit: any amount up to the shortest stack still in. pot: what the Pot holds now.
+  // Fixed or to a limit, a bet is never more than the shortest stack still in can match either (a
+  // fixed bet that would be is made smaller), so nobody is asked for chips they do not have.
   function betLimits(s, seat) {
     const b = s.bet, toCall = b.current - b.paid[seat], open = s.opts.betting === 'nolimit', fixed = s.opts.betting === 'fixed';
-    const cap = open ? Math.min(...b.live.map((x, i) => (x ? b.paid[i] + s.chips[i] : Infinity))) - b.current : 0;
-    const max = open ? Math.max(0, cap) : fixed ? s.opts.bet : s.opts.limit;
+    const room = Math.max(0, Math.min(...b.live.map((x, i) => (x ? b.paid[i] + s.chips[i] : Infinity))) - b.current);
+    const max = open ? room : Math.min(room, fixed ? s.opts.bet : s.opts.limit);
     return {
-      toCall, canCheck: toCall === 0, canRaise: open ? max >= 1 : b.raises < RAISE_CAP, isBet: b.current === 0, fixed,
-      unit: fixed ? s.opts.bet : null, raiseTo: b.current + (fixed ? s.opts.bet : 1), min: 1, max, current: b.current, pot: s.layout.pot + b.total,
+      toCall, canCheck: toCall === 0, canRaise: max >= 1 && (open || b.raises < RAISE_CAP), isBet: b.current === 0, fixed,
+      unit: fixed ? s.opts.bet : null, raiseTo: b.current + (fixed ? max || s.opts.bet : 1), min: 1, max, current: b.current, pot: s.layout.pot + b.total,
     };
   }
 
@@ -501,12 +551,16 @@
   // or, where the table allows it, any card of those suits. Next Suit: Any Suit (the default for a
   // new game) lets any suit start the next sequence, the one just played included; Another Suit keeps
   // to the old rule, any suit but the one just played. (A game saved before 7 Dec 2026, with no such
-  // setting, plays Another Suit.)
-  const otherSuit = (s) => s.opts.newSuit !== 'any';
+  // setting, plays Another Suit.) The Other Colour, Rummoli's way (Wikipedia): a suit of the other
+  // colour from the one just played, so after spades or clubs a heart or a diamond.
+  const otherColour = (s) => s.opts.newSuit === 'colour';
+  const otherSuit = (s) => s.opts.newSuit !== 'any' && !otherColour(s);
+  const red = (suit) => suit === 'H' || suit === 'D';
   function leadsFor(s, seat) {
     const out = [];
     for (const suit of C.SUITS) {
       if (otherSuit(s) && s.lastSuit && suit === s.lastSuit) continue;
+      if (otherColour(s) && s.lastSuit && red(suit) === red(s.lastSuit)) continue;
       if (s.opts.lead === 'any') out.push(...s.hands[seat].filter((c) => c[1] === suit));
       else { const c = lowest(s.hands[seat], suit); if (c) out.push(c); }
     }
@@ -523,7 +577,7 @@
       if (leadsFor(s, i).length) seat = i;
     }
     if (seat == null) return blocked(s);
-    if (seat !== from) log(s, `${s.names[from]} Has No Other Suit to Lead: ${s.names[seat]} Leads`);
+    if (seat !== from && !outs(s)[from]) log(s, `${s.names[from]} Has No ${otherColour(s) && s.lastSuit ? 'Card of the Other Colour' : 'Other Suit'} to Lead: ${s.names[seat]} Leads`);
     const leads = leadsFor(s, seat);
     s.pile = [];
     if (byHand(s)) return askToPlay(s, seat, leads.length === 1 ? { seat, card: leads[0], lead: true } : null);
@@ -538,6 +592,8 @@
   function askToPlay(s, seat, next) {
     s.turn = seat; s.next = next; s.auto = 0;
     s.passes = next && !next.lead && jumpIn(s) && s.leader != null && s.leader !== seat ? [s.leader] : [];
+    // (Nor on a player out of the game, who holds no cards.)
+    if (next && !next.lead && jumpIn(s)) for (let i = 0; i < s.n; i++) if (outs(s)[i] && !s.passes.includes(i)) s.passes.push(i);
     s.playNo = (s.playNo || 0) + 1;
   }
 
@@ -563,7 +619,7 @@
     s.stopped = true; s.auto = 1000;
     s.stopWhy = !up ? 'ace' : s.played.includes(up) ? 'played' : 'spare';
     s.stopCard = up || null;
-    if (s.stopWhy === 'played') { log(s, `The ${C.label(up)} Has Already Been Played: the Run Stops`); s.auto = 1800; } // (time to read why)
+    if (s.stopWhy === 'played') { log(s, `The ${C.label(up)} Has Already Been Played: The Run Stops`); s.auto = 1800; } // (time to read why)
   }
 
   function endRummy(s, winner) {
@@ -572,7 +628,7 @@
     s.chips[winner] += kitty;
     const left = s.hands.map((h) => h.length);
     let paid = 0;
-    left.forEach((k, i) => { if (i !== winner) { s.chips[i] -= k; paid += k; } });
+    left.forEach((k, i) => { if (i !== winner) paid += take(s, i, k); }); // (a player short pays what they have)
     s.chips[winner] += paid;
     s.result = { winner, kitty, left, paid, shared: null, blocked: false };
     log(s, `${s.names[winner]} Is Out of Cards: Takes the ${kittyName(s)} (${chipsText(kitty)}) and ${chipsText(paid)} for the Cards Left`);
@@ -583,8 +639,8 @@
   // player puts a chip in the Kitty for every card they still hold, for a later deal to win.
   function blocked(s) {
     const left = s.hands.map((h) => h.length);
-    const paid = left.reduce((a, k) => a + k, 0);
-    left.forEach((k, i) => { s.chips[i] -= k; });
+    let paid = 0;
+    left.forEach((k, i) => { paid += take(s, i, k); });
     s.layout.kitty += paid;
     s.result = { winner: null, kitty: 0, left, paid, shared: null, blocked: true };
     log(s, `Nobody Can Start Another Suit: ${chipsText(paid)} Go Into the ${kittyName(s)}, a Chip for Each Card Left`);
@@ -594,22 +650,33 @@
   function endDeal(s, winner) {
     if (s.corner && s.corner.won) cornersLeft(s);
     s.auto = 0; s.turn = null; s.next = null; s.stopped = false;
-    if (s.dealNo >= s.opts.deals) {
-      // The last deal: whatever is still on the layout is shared out, any odd chips to the last
-      // winner; or, where the table says, played for with a last poker hand.
+    // Out of the game: a player left with no chips is dealt no more, and once only one has chips the game is over.
+    const dealt = inGame(s);
+    if (!buying(s)) {
+      for (const i of dealt) if (s.chips[i] <= 0) { s.out[i] = true; log(s, `${s.names[i]} Has No Chips Left: Out of the Game`); }
+    }
+    let still = inGame(s);
+    if (!still.length) { still = dealt; for (const i of dealt) s.out[i] = false; } // (nobody has a chip left: those dealt in share the layout)
+    const early = !buying(s) && still.length <= 1 && s.dealNo < s.opts.deals;
+    if (s.dealNo >= s.opts.deals || early) {
+      // The last deal: whatever is still on the layout is shared out among those still in the game,
+      // any odd chips to the last winner; or, where the table says, played for with a last poker hand.
+      if (early) log(s, `${s.names[still[0]]} Is the Only Player With Chips Left`);
       const rest = stakesOf(s).reduce((t, st) => t + s.layout[st.id], 0) + cornerTotal(s);
-      if (s.opts.end === 'poker' && rest) lastHand(s, rest);
+      if (s.opts.end === 'poker' && rest && still.length > 1) lastHand(s, rest, still);
       else {
-        const share = Math.floor(rest / s.n);
-        for (let i = 0; i < s.n; i++) s.chips[i] += share;
-        s.chips[winner] += rest - share * s.n;
+        const share = Math.floor(rest / still.length);
+        for (const i of still) s.chips[i] += share;
+        s.chips[still.includes(winner) ? winner : still[0]] += rest - share * still.length;
         s.result.shared = rest ? share : null;
-        if (rest) log(s, `The Layout Is Shared Out: ${chipsText(share)} Each`);
+        if (rest && still.length < s.n) s.result.sharedTo = still; // (only among those still in the game)
+        if (rest) log(s, still.length > 1 ? `The Layout Is Shared Out: ${chipsText(share)} Each` : `${s.names[still[0]]} Takes the ${chipsText(rest)} Left on the Layout`);
       }
       for (const st of stakesOf(s)) s.layout[st.id] = 0;
       if (s.corners) for (const su of C.SUITS) s.corners[su] = 0;
-      const high = Math.max(...s.chips);
-      s.winners = s.chips.map((c, i) => (c === high ? i : -1)).filter((i) => i >= 0);
+      // (Buying back in: whoever has come furthest, less the chips they were given again.)
+      const high = Math.max(...s.chips.map((_, i) => score(s, i)));
+      s.winners = s.chips.map((_, i) => (score(s, i) === high ? i : -1)).filter((i) => i >= 0);
       log(s, `${list(s.winners.map((i) => s.names[i]))} Won the Game`);
       s.phase = 'gameOver';
     } else s.phase = 'handOver';
@@ -618,20 +685,22 @@
   // At the End: Played for With a Last Poker Hand. Five cards each from a fresh deck, face up, with
   // no betting: the best hand takes everything left on the layout (the corners too), tied hands
   // share it, any odd chips to the first of them from the dealer's left.
-  function lastHand(s, rest) {
+  // (Only those still in the game are dealt one: hands has null for a player out of it.)
+  function lastHand(s, rest, still) {
     const deck = C.shuffle(C.deck(), s.rng);
     const hands = s.names.map((_, i) => {
+      if (!still.includes(i)) return null;
       const cards = deck.slice(i * 5, i * 5 + 5).sort((a, b) => C.rv(b) - C.rv(a));
       const sc = poker.evaluate(cards);
       return { cards, sc, text: poker.describe(sc) };
     });
-    const top = hands.reduce((a, x) => (poker.cmp(x.sc, a.sc) > 0 ? x : a), hands[0]);
-    const winners = s.names.map((_, i) => i).filter((i) => poker.cmp(hands[i].sc, top.sc) === 0)
+    const top = still.map((i) => hands[i]).reduce((a, x) => (poker.cmp(x.sc, a.sc) > 0 ? x : a));
+    const winners = still.filter((i) => poker.cmp(hands[i].sc, top.sc) === 0)
       .sort((a, b) => ((a - s.dealer - 1 + s.n) % s.n) - ((b - s.dealer - 1 + s.n) % s.n));
     const share = Math.floor(rest / winners.length);
     for (const i of winners) s.chips[i] += share;
     s.chips[winners[0]] += rest - share * winners.length;
-    s.result.last = { hands: hands.map((x) => ({ cards: x.cards, text: x.text })), winners, amount: share, rest };
+    s.result.last = { hands: hands.map((x) => (x ? { cards: x.cards, text: x.text } : null)), winners, amount: share, rest };
     log(s, `A Last Poker Hand for the ${chipsText(rest)} Left on the Layout: ${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? `Share It (${chipsText(share)} Each)` : 'Takes It'} With ${top.text}`);
   }
 
@@ -675,7 +744,7 @@
         pay(s, seat, L.toCall); log(s, `${name} Calls ${L.toCall}`);
       } else if (a.type === 'raise') {
         if (!L.canRaise) throw new Error('The betting is capped');
-        const by = L.fixed ? L.unit : Number(a.amount);
+        const by = L.fixed ? L.max : Number(a.amount);
         if (!Number.isInteger(by) || by < 1 || by > L.max) throw new Error(`Bet or raise by 1 to ${L.max}`);
         b.current += by; b.raises++;
         pay(s, seat, b.current - b.paid[seat]);
@@ -688,6 +757,8 @@
     }
     if (a.type === 'pass' && s.phase === 'rummy') {
       if (!jumping(s)) throw new Error('There is no card to pass on');
+      // Playing the next card is compulsory: its holder cannot pass on it.
+      if (seat === s.turn) throw new Error(`You hold the ${C.label(s.next.card)}: play it`);
       if (!s.passes) s.passes = [];
       if (s.passes.includes(seat)) throw new Error('You have passed already');
       s.passes.push(seat);
@@ -747,8 +818,8 @@
   function missCard(s, passed) {
     const seat = s.turn, card = s.next.card;
     s.missed = passed ? { seat, card, lead: false, passed: true } : { seat, card, lead: false };
-    log(s, passed ? `Everyone Passed on the ${C.label(card)}: the Run Stops`
-      : jumpIn(s) ? `Nobody Played the ${C.label(card)} in Time: the Run Stops` : `${s.names[seat]} Missed the ${C.label(card)}: the Run Stops`);
+    log(s, passed ? `Everyone Passed on the ${C.label(card)}: The Run Stops`
+      : jumpIn(s) ? `Nobody Played the ${C.label(card)} in Time: The Run Stops` : `${s.names[seat]} Missed the ${C.label(card)}: The Run Stops`);
     s.turn = null; s.next = null; s.stopped = true; s.auto = 1600;
   }
   function pending(s) {
@@ -897,12 +968,16 @@
       maySell: mine && s.phase === 'swap' && s.turn === seat && s.opts.spare === 'auction' && !s.sale,
       claims: s.claims,
       corners: s.opts.corners ? s.corners : null, corner: s.corner || null,
-      mayCorner: mine && s.phase === 'corner' && !cornerAnswered(s)[seat] ? { min: 1, max: cornerMax(s, seat) } : null,
-      bet: s.bet ? { current: s.bet.current, paid: s.bet.paid, live: s.bet.live, total: s.bet.total } : null,
+      mayCorner: mine && s.phase === 'corner' && !cornerAnswered(s)[seat] && s.chips[seat] >= 1 ? { min: 1, max: cornerMax(s, seat) } : null,
+      bet: s.bet ? { current: s.bet.current, paid: s.bet.paid, live: s.bet.live, total: s.bet.total, sitOut: s.bet.sitOut || null } : null,
       actions: mine && betting && s.turn === seat ? betLimits(s, seat) : null,
       myBest: best && s.opts.tellHand !== false ? { cards: best.cards, text: best.text } : null,
       poker: s.poker,
-      pile: s.pile, lastSuit: s.lastSuit, notSuit: otherSuit(s) ? s.lastSuit : null, stopped: s.stopped, stopWhy: s.stopped ? s.stopWhy || null : null,
+      pile: s.pile, lastSuit: s.lastSuit, notSuit: otherSuit(s) ? s.lastSuit : null,
+      // The Other Colour: the colour the next lead must be ('red' or 'black'), once a suit has been played.
+      leadColour: otherColour(s) && s.lastSuit ? (red(s.lastSuit) ? 'black' : 'red') : null,
+      // Running out of chips: who is out of the game, and (buying back in) how often each has bought back in.
+      out: s.out || null, rebuys: buying(s) && s.rebuys ? s.rebuys : null, stopped: s.stopped, stopWhy: s.stopped ? s.stopWhy || null : null,
       // A player's turn in the rummy: the cards they may lead, or the one card they must play next.
       leads: mine && s.phase === 'rummy' && s.turn === seat ? (s.next ? [s.next.card] : leadsFor(s, seat)) : null,
       // A chance missed in the rummy, played by hand, until the next card is played. Jumping in, only
@@ -924,6 +999,6 @@
     id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES, LAYOUTS,
 
     seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, botWait, PLAY_MS, BID_MS,
-    bestFive, leadsFor,
+    bestFive, leadsFor, score,
   };
 });

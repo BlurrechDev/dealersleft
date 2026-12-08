@@ -516,7 +516,8 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   card's stake goes to whoever plays that card in the rummy: the K♥ with Q♥ stake to whoever plays
   both, the 8-9-10 stake to whoever plays all three of one suit. A paying card left in a hand or in
   the spare hand wins nothing. Set to Paid to Whoever Holds Them, the stakes are paid as soon as
-  the dealer has kept, swapped or sold, to whoever holds the cards. Either way a stake nobody wins
+  the dealer has kept, swapped or sold (where the others bid for the spare, once the bidding is
+  over), to whoever holds the cards. Either way a stake nobody wins
   stays on the layout and grows.
 - **Poker.** One round of betting on the best five cards in each hand; the best hand still in
   takes the Pot and the bets. With **Poker Betting** set to No-Limit (the default), a bet or raise
@@ -537,20 +538,23 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   passes to the left. A paying heart missed wins nothing. A player holding cards that follow on
   from the one wanted may play them all at once: a click or tap on the highest plays it and those below
   it at once, with nothing to confirm. **Rummy Order** decides who is
-  told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: the 7♥,
+  told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: The 7♥,
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
   a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
   it was there. Anyone who does not hold the card may say so with **Pass** (whoever played the card before it,
   not holding the next, is passed for at once: they know they cannot play it); once every player has
   passed (the computer players pass at once when they cannot play it), the run stops without
-  waiting for the clock, as a miss. A run that reaches a card already played stops there, and the
-  table says so ("Stopped: the 9♣ Has Already Been Played");
+  waiting for the clock, as a miss. Whoever holds the card wanted cannot pass on it (8 December
+  2026: playing it is compulsory, as Pagat gives the game); they play it or let its time run out. A run that reaches a card already played stops there, and the
+  table says so ("Stopped: The 9♣ Has Already Been Played");
   In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only
   a lead with a choice waits. The last to play starts again (its lowest
   card, unless any card may lead) in any suit: with **Rummy Next Suit** at Any Suit, the default for
   a new game, the one just played included; at A Different Suit, any but that one, and with none the
-  lead passes to the left. A game saved before the setting keeps to a different suit. First out takes the Kitty, and a chip from each
-  player for every card they still hold. If nobody can start another suit (only at A Different Suit), nobody goes out: each
+  lead passes to the left; at The Other Colour (8 December 2026, Rummoli's way as Wikipedia gives
+  it, and what choosing Rummoli under Layout sets), a suit of the other colour from the one just
+  played, red after black and black after red, and with none the lead passes to the left. A game saved before the setting keeps to a different suit. First out takes the Kitty, and a chip from each
+  player for every card they still hold. If nobody can start another suit (only at A Different Suit or The Other Colour), nobody goes out: each
   player puts a chip in the Kitty for every card they hold, for a later deal to win. Tied poker
   winners: the one nearest the dealer's left starts.
 - **The end.** **At the End** decides what happens to whatever is left on the layout (and the
@@ -558,6 +562,19 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   setting does) shares it out evenly; Played for With a Last Poker Hand deals five cards each from a
   fresh deck, and the best hand takes it all (tied, it is split, an odd chip to the winner nearest
   the dealer's left). The hands, the winner and the amount are shown under the deal's result.
+- **Running out of chips** (8 December 2026). Nobody goes below nought: a player short of the
+  ante puts what they have on the stakes in order, one short of the cards left in the rummy (or
+  the Kitty when nobody goes out) pays what they have, a fixed bet or a bet to a limit is capped,
+  as No-Limit always was, at what the shortest stack still in can match (a fixed bet made smaller),
+  a player with no chips makes no corner bet, and one with no chips when the poker starts sits it
+  out ("Sits Out" on their seat); with fewer than two able to bet there is no betting and the best
+  hand dealt takes the Pot. **Running Out of Chips**, as in Poker: Out of the Game (the default,
+  and what a game saved before the setting plays) deals no more to a player left with no chips at
+  the end of a deal, and once only one player has chips the game is over, whatever the length, and
+  that player takes what is left on the layout; what is left after the last deal is shared out (or
+  played for) among those still in. Buy Back In gives a player with no chips the starting chips
+  again at the next deal; the game runs its length and is won on chips less what was given again,
+  shown at the end ("Less Buy-Backs") and recorded as Net Chips, as Poker's are.
   Most chips wins.
 - **Corner Aces** (a setting, off unless the table turns it on). Four corners, one for each Ace.
   Before the cards are dealt everyone at once, each on the table's usual turn clock, may put chips on
@@ -1216,7 +1233,9 @@ decides who got there first.
 - **Scoring:** one point a card, or each card's value (ace 1 up to king 13).
 - **Players:** one to six. With one it is you against the clock, and your best time is kept on the
   device. Otherwise the computer takes any seat nobody fills, at a pace of Sleepy, Lively or Frantic.
-- **Length:** one, three or five throws, points added up.
+- **Length:** one, three or five throws, points added up, the game won in all the throws' times
+  together. Alone it is one throw (8 December 2026: Length is not offered, and a game alone or a
+  day's scatter asked for more is one throw, so the time kept is the whole game's).
 - **Mystery Cards** (two or more players): ten cards land face down and score a hidden amount in
   place of their own, shown to everyone as they are picked up. Most are worth extra (up to +5), two
   are worth nothing and two cost points (−2, −3); seven times those when cards score their value.
