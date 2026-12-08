@@ -141,7 +141,8 @@
   // What each game's final state says about how it ended. low: the lowest score wins.
   const FINAL = {
     // Poker: the chips each player ended with (less any stakes bought back in with).
-    poker: (s) => ({ scores: s.players.map((p, i) => poker.score(s, i)), winners: s.winners || [s.winner], unit: 'Chips' }),
+    // Buying back in, a player can end below where they started: scored then as chips ahead or behind (Net Chips), like Blackjack.
+    poker: (s) => { const net = s.opts.rebuy === 'buy'; return { scores: s.players.map((p, i) => poker.score(s, i) - (net ? s.opts.chips : 0)), winners: s.winners || [s.winner], unit: net ? 'Net Chips' : 'Chips' }; },
     hearts: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
     bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
@@ -158,7 +159,11 @@
     // Blackjack is scored by how far ahead of their stake each player finished (behind is below nought).
     blackjack: (s) => ({ scores: s.names.map((_, i) => blackjack.net(s, i)), winners: s.winners, unit: 'Chips' }),
     // Solitaire: the cards each player brought home, all 52 for one who got out; the time only for a game that came out.
-    solitaire: (s) => { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; },
+    // Played for points or Vegas dollars (one player only), the score as well: a running total is kept on the device, not here.
+    solitaire: (s) => {
+      const done = s.boards.find((b) => b.out === 'won'), sc = s.boards.length === 1 ? solitaire.score(s, s.boards[0], s.boards[0].ms != null ? s.boards[0].ms : s.ms) : null;
+      return { scores: s.boards.map(solitaire.homeCount), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day, points: sc ? sc.total : null };
+    },
   };
 
   // The score sheet. Games scored a hand (a deal, a throw) at a time have what each player scored
@@ -171,7 +176,8 @@
   // (Contract Rummy counts its deals by contract: a void deal is dealt again as the same row.)
   const roundOf = (s) => (s.stage != null ? s.stage + 1 : s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
   // The way of playing a result or an open table is listed under: Contract Rummy's contracts, the Rummoli board.
-  const styleOf = (gameId, o) => (!o ? null : gameId === 'contract' ? o.contracts || null : gameId === 'tripoley' && o.layout === 'rummoli' ? 'rummoli' : o.style || null);
+  const styleOf = (gameId, o) => (!o ? null : gameId === 'contract' ? o.contracts || null : gameId === 'tripoley' && o.layout === 'rummoli' ? 'rummoli'
+    : gameId === 'solitaire' && o.scoring && o.scoring !== 'time' ? o.scoring : o.style || null);
 
   // Decks, where a game offers a choice of one or two (Shed, Rummy), as the rules for a new table
   // are set. `opts` has the change just made (`key`) in it already. Enough players to need two
@@ -202,6 +208,7 @@
       v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
       game: gameId, style: styleOf(gameId, s.opts), at: Date.now(),
       unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms, day: f.day || null,
+      ...(f.points != null ? { points: f.points } : null), // Solitaire's points or Vegas dollars
       players: s.names.map((name, i) => ({ name, score: Number(f.scores[i]) || 0, won: won.includes(i), bot: !seats[i] || seats[i].kind !== 'human' })),
     };
   }

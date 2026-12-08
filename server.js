@@ -825,7 +825,10 @@ function resultWords(r) {
   const name = NAMES[r.game] || r.game, won = r.players.filter((p) => p.won).map((p) => p.name);
   const who = won.length ? `${won.length > 1 ? won.slice(0, -1).join(', ') + ' and ' : ''}${won[won.length - 1]} Won` : 'A Finished Game';
   const order = r.players.slice().sort((a, b) => (b.won - a.won) || (r.low || r.unit === 'Place' ? a.score - b.score : b.score - a.score));
-  const score = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : ordinal(p.score) + ' Out') : `${p.score.toLocaleString('en-GB')} ${r.unit || 'Pts'}`);
+  // (Blackjack, and Poker bought back into, are scored by how far ahead or behind the stake each player ended.)
+  const score = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : ordinal(p.score) + ' Out')
+    : r.game === 'blackjack' || r.unit === 'Net Chips' ? (p.score > 0 ? `${p.score.toLocaleString('en-GB')} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString('en-GB')} Behind` : 'Level')
+    : `${p.score.toLocaleString('en-GB')} ${r.unit || 'Pts'}`);
   return { title: `${who} at ${name}`, text: order.map((p) => `${p.name}: ${score(p)}`).join(' · ') };
 }
 const NAMES = Object.fromEntries(GUIDE.GAMES.map((g) => [g.id, g.name]));

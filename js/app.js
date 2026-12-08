@@ -438,6 +438,7 @@
       id: r.id, game: r.game, style: r.style || null, at: r.at, secs: r.secs == null ? null : r.secs, ms: r.ms == null ? null : r.ms,
       day: typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
       unit: r.unit || 'Pts', low: !!r.low, players: r.players.map((p) => ({ name: p.name, score: p.score, won: !!p.won, bot: !!p.bot })),
+      points: typeof r.points === 'number' && isFinite(r.points) ? r.points : null,
       you: view.you, where: view.hosted ? (view.public ? 'public' : 'private') : 'solo',
       rounds: sheetOf(r),
     });
@@ -1300,7 +1301,7 @@
     const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
       : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
-      : r.game === 'blackjack' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
+      : r.game === 'blackjack' || r.unit === 'Net Chips' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
         : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
     const rounds = alone ? null : sheetOf(r), open = !!R.open[r.id];
     // A public game has a page of its own to link to; one played here or at a private table goes as words and the game's link.
@@ -1311,7 +1312,8 @@
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
         h('small', null, whenText(r.at))),
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
-      r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
+      r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
+        + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
@@ -1392,7 +1394,7 @@
     if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
     if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
     const names = won.map((p) => p.name).join(' and ');
-    const score = r.unit === 'Place' ? '' : r.game === 'blackjack' ? '' : ` with ${first.score.toLocaleString()} ${(r.unit || 'Pts').toLowerCase().replace('pts', 'points')}`;
+    const score = r.unit === 'Place' || r.game === 'blackjack' ? '' : r.unit === 'Net Chips' ? ` ${first.score.toLocaleString()} chips ahead` : ` with ${first.score.toLocaleString()} ${(r.unit || 'Pts').toLowerCase().replace('pts', 'points')}`;
     return won.length ? `${names} won a game of ${name}${won.length === 1 ? score : ''} at Dealer's Left.` : `A game of ${name} at Dealer's Left.`;
   }
   const resultLink = (r, linked) => (!location.protocol.startsWith('http') || onLan() ? '' : linked ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(r.game, location.origin + homePath().replace(/[^/]*$/, '')));

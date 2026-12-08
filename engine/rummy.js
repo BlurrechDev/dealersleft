@@ -106,6 +106,7 @@
   };
   const rulesOf = (o) => (o && CONTRACTS[o.contracts]) || null;
   const BUYS = 3; // Contract Rummy: discards a player may buy in one deal
+  const BUY_MS = 10000; // how long each player offered a discard has to buy it
   const packsFor = (players) => (players <= 4 ? 2 : players <= 6 ? 3 : 4); // and the packs, with two Jokers each
   // A meld as Contract Rummy's rules allow it: runs of four or more, and the Joker rules of the game.
   function allowed(m, cr) {
@@ -517,8 +518,8 @@
           log(s, `${name} Buys the ${label(card)}, With a Penalty Card From the Stock`);
           return resumeDraw(s);
         }
-        log(s, `${name} Lets the ${label(b.card)} Go`);
-        if (b.queue.length) { s.turn = b.queue.shift(); return; }
+        // (Letting it go is not told: who was offered it would say whose hand it suits.)
+        if (b.queue.length) { s.turn = b.queue.shift(); s.buyNo = (s.buyNo || 0) + 1; return; }
         return resumeDraw(s);
       }
       if (s.phase !== 'draw' && s.phase !== 'play') throw new Error('The hand is over');
@@ -534,7 +535,7 @@
           s.bought = true;
           if (queue.length) {
             s.buy = { card: s.discard[s.discard.length - 1], drawer: seat, queue: queue.slice(1) };
-            s.phase = 'buy'; s.turn = queue[0];
+            s.phase = 'buy'; s.turn = queue[0]; s.buyNo = (s.buyNo || 0) + 1;
             return;
           }
         }
@@ -741,7 +742,8 @@
     function view(s, seat) {
       const mine = seat >= 0 && seat < s.n, myTurn = mine && s.turn === seat, playing = s.phase === 'play';
       return {
-        game: id, phase: s.phase, opts: s.opts, n: s.n, handNo: s.handNo, dealer: s.dealer, turn: s.turn,
+        // (While a discard is offered for buying, only the player asked knows it is them.)
+        game: id, phase: s.phase, opts: s.opts, n: s.n, handNo: s.handNo, dealer: s.dealer, turn: s.phase === 'buy' && s.turn !== seat ? null : s.turn,
         hand: mine ? s.hands[seat] : [], counts: s.hands.map((h) => h.length),
         scores: s.scores, gone: s.gone, opened: s.opened,
         stock: s.stock.length, top: s.discard.length ? s.discard[s.discard.length - 1] : null, pile: s.discard.length, reused: s.reused,
@@ -1117,6 +1119,12 @@
       return { type: 'discard', card: pool.reduce((a, b) => (worth(b, o) > worth(a, o) ? b : a)) };
     }
 
+    // A discard offered for buying is a window of its own: no turn clock (on a plate it would say who
+    // was asked), and a player who lets the time run out lets the card go.
+    const timed = (s) => (s.phase === 'buy' && s.buy ? { id: 'buy' + (s.buyNo || 0), ms: BUY_MS } : null);
+    const timeUp = (s) => { if (s.phase === 'buy' && s.turn != null) act(s, s.turn, { type: 'buy', take: false }); };
+    const open = (s) => s.phase === 'buy';
+
     function say(s, seat, a) {
       if (a.type === 'buy') return a.take ? 'Bought the Discard' : 'Let the Discard Go';
       if (a.type === 'draw') return a.from === 'discard' ? 'Took the Top Discard' : 'Drew a Card';
@@ -1128,7 +1136,7 @@
 
     return {
       id, name: V.name, minPlayers: V.min, maxPlayers: V.max, defaults, normalise, seats, decksFor,
-      create, act, advance, next, pending, view, bot, idleMove, say, handName,
+      create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, BUY_MS,
       JOKER, isJoker, label, shapes, place, meldPts, worth, bestMelds, blocked, isOpen,
       contractText, shortBy, planFor, CONTRACTS: con ? CONTRACTS : undefined,
     };

@@ -9,6 +9,13 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
+### Built and Live (8 December 2026, in e95b957)
+
+- [x] **Every New Rules item** below: Hearts, Shed, Poker, Blackjack, Solitaire, Rummy and Kalooki,
+      Tripoley and Bridge, each reviewed and its findings fixed (entries below).
+- [x] **Contract Rummy** (Liverpool, Shanghai, Jamaican Kalooki) and **Pontoon**, with their pages.
+- [x] `npm test` runs the engine and table tests once, against the minified engines players get.
+
 ### Built and Live (7 December 2026, in 34c7b6f)
 
 - [x] **Gin Rummy**, with Oklahoma Gin, Big Gin and the undercut bonus as settings (entry below).
@@ -22,14 +29,14 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
 - [x] **Contract Rummy** (L): one game that gives Liverpool (7 deals), Shanghai (10 deals) and
       Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers. Built 7 December
-      2026, tested, not yet live (entry below).
+      2026, tested, live by e95b957 (entry below).
 - [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
 - [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
       tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
-      7 December 2026, tested, not yet live (entry below).
+      7 December 2026, tested, live by e95b957 (entry below).
 - [ ] **Five-Card Draw, Seven-Card Stud, Razz** (L): poker without a shared board.
 - [ ] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away.
 
@@ -74,7 +81,7 @@ The rest, by game:
 - [x] **Rummy and Kalooki:** runs round the corner, Q K A 2 (S to M); laying off only once you have
   melded (S); the discards reshuffled every time (S); Kalooki's buying back in once, two cards at
   most on one end of a run, calling at three cards (S to M each). Built 7 December 2026, tested,
-  not yet live (entry below).
+  live by e95b957 (entry below).
 - [x] **Tripoley:** the sequence stake 7-8-9 or 6-7-8 (S); Nobody Swaps (S); the Rummoli layout
   (M, and a `/rummoli` page). Built, 7 December 2026.
 - [x] **Bridge:** Singapore, calling your own card to play alone (S); trumps led at any time (S);
@@ -367,8 +374,7 @@ The rest, by game:
       second and third deals make the dealer's side vulnerable (Pagat gives the other side as the
       modern way), and a rubber always plays to its end, so the unfinished-rubber bonuses never
       come up.
-- [x] **Two decks for Shed and Rummy, 7 December 2026** (asked for by the owner; tested, not yet
-      live). A Decks setting, One or Two. Shed now takes two to eight players (six or more need two
+- [x] **Two decks for Shed and Rummy, 7 December 2026** (asked for by the owner; tested, live by 34c7b6f). A Decks setting, One or Two. Shed now takes two to eight players (six or more need two
       decks) and Rummy two to eight (seven or eight need two). Choosing that many players turns
       Decks to Two by itself and fewer turn it back to One, unless the player set Decks themselves;
       either game may choose Two at any count. The same card twice is handled throughout: played
@@ -380,7 +386,7 @@ The rest, by game:
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
 - [x] **Shed house rules: see-through 8s, lower than 7, 9s, tens, Jokers, four each and jumping in,
-      7 December 2026** (from the house-rules review; tested, not yet live). Sevens: Next Player
+      7 December 2026** (from the house-rules review; tested, live by e95b957). Sevens: Next Player
       Goes Lower Than 7 as a third choice. Eights: See-Through, Play on the Card Beneath (an 8 goes
       on anything and is looked through, a 7 beneath it still counting; the challenge is only for
       8s that skip). Change Direction: On Jacks, On Nines or Off, replacing Jacks. Tens: Burn, Not
@@ -396,7 +402,7 @@ The rest, by game:
       it did (`test/sim.js`). Power words under the cards follow the rules (See-Through, Give the
       Pile, Reverse under a 9). Checked in a browser at 375 and 1280 wide with two and eight
       players, four each.
-- [x] **Poker house rules, 7 December 2026** (from the house-rules review; tested, not yet live).
+- [x] **Poker house rules, 7 December 2026** (from the house-rules review; tested, live by e95b957).
       Two rule sets, 5-Card Omaha and 6-Card Omaha (pot-limit, exactly two of your own), Hole
       Cards up to 6 (six seat seven at most), and pages at `/5-card-omaha` and `/6-card-omaha`
       with link-preview pictures. Five settings, none of them on unless chosen, and a game saved
@@ -414,7 +420,7 @@ The rest, by game:
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
 - [x] **House rules for Tripoley, Solitaire and Bridge, 7 December 2026** (asked for by the
-      owner; tested, not yet live). Tripoley: At the End (Layout Shared Out, or Played for With a
+      owner; tested, live by e95b957). Tripoley: At the End (Layout Shared Out, or Played for With a
       Last Poker Hand: five cards each from a fresh deck, the hands shown under the result);
       Sequence Stake (8, 9 and 10; 7, 8 and 9; 6, 7 and 8); The Spare Hand gains Nobody Swaps;
       Layout, Tripoley or Rummoli, the stakes now data, Rummoli's cards as Wikipedia's Rummoli
@@ -429,8 +435,8 @@ The rest, by game:
       scored as duplicate with nobody vulnerable, 20 each dealt again. Every default is as it was,
       and a game saved before plays on as before. Checked in a browser at phone width and on a
       desktop (Tripoley also in a short laptop window).
-- [x] **Rummy and Kalooki house rules, 7 December 2026** (from the house-rules review; tested, not
-      yet live). Rummy: Aces, Round the Corner (Q K A 2, K A 2 3; thirteen cards at most); Laying
+- [x] **Rummy and Kalooki house rules, 7 December 2026** (from the house-rules review; tested, live by
+      e95b957). Rummy: Aces, Round the Corner (Q K A 2, K A 2 3; thirteen cards at most); Laying
       Off, Only Once You Have Melded (a meld of your own down, earlier or the same turn). Rummy and
       Kalooki: When the Stock Runs Out, Reshuffled Every Time (ten times at most in one hand, so a
       hand always ends; then as the second time with Reshuffled Once). Kalooki, from Pagat's
@@ -440,7 +446,7 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
-- [x] **Contract Rummy, 7 December 2026** (from the plans; tested, not yet live). A new game for
+- [x] **Contract Rummy, 7 December 2026** (from the plans; tested, live by e95b957). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven
       deals, Pagat), Shanghai (ten, the commonest list, with Pagat's scores where they differ: Joker
@@ -463,7 +469,7 @@ The rest, by game:
       and one for Oklahoma Gin at `/oklahoma-gin`, with How to Play, tips, questions, structured
       data and link-preview pictures, both in the sitemap. Not yet seen on a real phone.
 - [x] **Hearts house rules and five players, 7 December 2026** (from the house-rules review;
-      tested, not yet live). Every Hearts rule in the review, each a setting that starts as the game
+      tested, live by e95b957). Every Hearts rule in the review, each a setting that starts as the game
       always played, in both presets: Moon Scoring gains Whichever Is Better for the Shooter (the
       others take the points unless that makes one of them the winner, alone or sharing, then the
       shooter takes them off; chosen for them); Leading Hearts gains Once a Heart or the Q♠ Has Been
@@ -484,7 +490,7 @@ The rest, by game:
       hand to its end in the browser, and the end-of-hand lines for the sun, a tie and the target
       exactly, which were only checked through the engine.
 - [x] **Blackjack's house rules, Free Bet Blackjack and Pontoon, 7 December 2026** (from the
-      house-rules review; tested, not yet live). Blackjack now has Rules: Casino Blackjack (the game
+      house-rules review; tested, live by e95b957). Blackjack now has Rules: Casino Blackjack (the game
       exactly as it was, and what every game and every set of rules saved before plays), Pontoon,
       Free Bet Blackjack or Custom, and new settings: Doubling After a Split; Splitting Once or Up
       to Four Hands; Split Aces One Card Each, One Card Each and May Split Again, or Played as Normal
@@ -598,8 +604,7 @@ The rest, by game:
         links (other ways of playing, other games), and the game list links every way of playing;
         `/daily-solitaire` carries the day's date and fastest times. Solitaire's Turning One is now
         Draw One (and Draw Three), the words people search for.
-      - [x] Fourth SEO pass (7 December 2026, tested in `test/server.js` and in a browser, not yet
-        live): pages for card games by number of players (`/card-games-for-one`, `-two`,
+      - [x] Fourth SEO pass (7 December 2026, tested in `test/server.js` and in a browser, live by 34c7b6f): pages for card games by number of players (`/card-games-for-one`, `-two`,
         `-three`, `-four`, `-groups`), each saying how every game that suits that number plays
         with it, sent without the app and linked from the game list and from each game's page;
         a page for a page not found (status 404, `noindex`, links to every game) where there was

@@ -2939,13 +2939,13 @@
       else if (g.phase === 'buy' && g.buy) {
         // Kalooki buying: the discard passed over is offered round the table before the draw.
         if (g.mayBuy) {
-          out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), ': Buy It?'];
+          out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), ': Buy It? ', v.windowIn != null ? clockEl(v.at + v.windowIn, 'mine') : null];
           out.controls = [button(['Buy the ', ct(g.buy.card)], () => send({ type: 'buy', take: true })),
             button('Let It Go', () => send({ type: 'buy', take: false }), 'primary')];
           const left = con ? g.buysMax - g.buys[me] : 0;
           out.hand = out.hand ? h('div', null, h('div', { class: 'handnote' }, 'Buying it out of turn costs a penalty card: the top of the stock comes with it.'
             + (con ? ` After this you may buy ${['no more', 'once more', 'twice more'][Math.min(2, left - 1)]} this deal.` : '')), out.hand) : out.hand;
-        } else out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), `: ${v.seats[g.turn].name} May Buy It`];
+        } else out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), ': It May Be Bought']; // (not by whom: that would say whose hand it suits)
       } else if (!myTurn) out.prompt = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : '';
       else if (g.phase === 'draw') {
         out.prompt = 'Your Turn: Draw a Card';

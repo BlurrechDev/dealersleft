@@ -34,6 +34,7 @@ function clean(r, games) {
   return {
     id, game, style: text(r.style, 20), at, secs: num(r.secs), ms: num(r.ms), day: /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
     unit: text(r.unit, 12) || 'Pts', low: r.low === true, players, rounds: sheet ? r.rounds.map((line) => line.slice()) : null,
+    ...(num(r.points) != null ? { points: num(r.points) } : null),
   };
 }
 
