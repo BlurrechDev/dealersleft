@@ -179,7 +179,8 @@
       s.bringSeat = s.turn = P.nextSeat(s, all, canAct);
       log(s, `${s.names[all]} Is All-In From the Ante: ${s.names[s.bringSeat]} Brings It In`);
     }
-    if (canAct(s.players[s.bringSeat])) s.bringing = true;
+    // (Nor is the only player who can still bet made to bring it in against nobody.)
+    if (canAct(s.players[s.bringSeat]) && s.players.filter(canAct).length >= 2) s.bringing = true;
     else moveOn(s);
   }
 
@@ -212,7 +213,7 @@
       L.minTo = L.maxTo = Math.min(stack, s.small); L.complete = true;
     } else if (s.openPair && s.phase === 'fourth' && s.betUnit !== s.big) {
       // The open pair: until somebody bets or raises by the big bet, each bet or raise may be small or big.
-      L.minTo = Math.min(stack, base + s.small); L.maxTo = Math.min(stack, base + s.big);
+      L.minTo = Math.min(stack, base + s.small); L.maxTo = Math.min(stack, base + s.big); L.complete = false;
       L.sizes = L.minTo === L.maxTo ? [L.minTo] : [L.minTo, L.maxTo];
     }
     return L;
@@ -231,7 +232,7 @@
       if (a.type === 'bring' || a.type === 'call') {
         const paid = P.put(s, seat, s.bringIn);
         // (Short of the bring-in and all-in, the others still come in for the whole bring-in.)
-        s.currentBet = Math.max(p.bet, s.bringIn); s.bringing = false; p.acted = true;
+        s.currentBet = Math.max(p.bet, s.bringIn); s.bringing = false; p.acted = true; p.faced = s.currentBet;
         log(s, `${name} Brings It In for ${paid}${p.allIn ? ' and Is All-In' : ''}`);
         return moveOn(s);
       }
@@ -262,19 +263,21 @@
       P.put(s, seat, to - p.bet);
       for (const q of s.players) {
         if (q === p || !canAct(q)) continue;
-        if (full) { q.acted = false; q.capped = false; } else if (q.acted) { q.acted = false; q.capped = true; }
+        // (A short all-in reopens it for a player who has acted only once the bets since they acted
+        // add up to a full raise: a whole bet in fixed-limit.)
+        if (full) { q.acted = false; q.capped = false; } else if (q.acted || q.capped) { q.acted = false; q.capped = to - (q.faced != null ? q.faced : q.bet) < (fixed ? unit : s.minRaise); }
       }
       if (full && !fixed) s.minRaise = size;
       s.currentBet = to;
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       P.counted(s, to, base, full, unit);
       if (s.opener == null) s.opener = seat;
-      log(s, `${name} ${L.complete ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      log(s, `${name} ${L.complete && to === L.minTo ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       s.bringing = false;
     } else {
       throw new Error('Unknown action');
     }
-    p.acted = true;
+    p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);
   }
 
@@ -318,7 +321,7 @@
 
   // A betting round after the first: bets back to nothing, and who starts it.
   function startRound(s, phase) {
-    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
+    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
     s.phase = phase; s.currentBet = 0; s.raises = 0; s.minRaise = s.bb; s.fullTo = null; s.noCap = false;
     s.betUnit = ['fifth', 'sixth', 'seventh', 'after'].includes(phase) ? s.big : s.small;
     s.openPair = false;
@@ -343,7 +346,7 @@
     s.auto = 0;
     if (s.phase === 'seventh' || s.phase === 'after') return finish(s, true);
     if (s.phase === 'before') {
-      for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
+      for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
       s.currentBet = 0;
       s.phase = 'draw';
       s.turn = fromLeft(s, inHand(s))[0];

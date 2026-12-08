@@ -1807,6 +1807,8 @@
     const size = L ? L.size : W ? W.size : usual;
     // At the start of each deal every player antes a chip on each stake: shown on the board until the cards are played.
     const anteing = g.phase === 'corner' || g.phase === 'swap' || g.phase === 'auction' || g.phase === 'bidding';
+    // (A player short of the ante dresses the stakes in order as far as their chips go.)
+    const anteOn = (k) => g.chips.filter((_, i) => !(g.out && g.out[i]) && (!g.dealFrom || g.dealFrom[i] > k)).length;
     const board = h('div', { class: 'tboard', 'data-wide': wide, style: Object.assign({ width: size + 'px', height: size + 'px', fontSize: Math.max(10.5, size / 20).toFixed(1) + 'px' }, L || W ? { top: (L || W).top + 'px', transform: 'translateX(-50%)' } : null) });
     // A stake won this deal says who took it until the next deal, so its 0 reads as won, not as never
     // dressed: gold as it is won (the hearts stakes as the cards are shown, the Pot at the showdown,
@@ -1831,7 +1833,7 @@
         style: k < 0 ? null : { left: (50 + 34.5 * Math.cos(a)).toFixed(2) + '%', top: (50 + 34.5 * Math.sin(a)).toFixed(2) + '%' },
       }, h('span', { class: 'tl' }, label()), h('b', null, fmt(amount)),
       took ? h('small', { class: claim ? null : 'took', title: 'Won This Deal' }, `${names(took.seats)} +${fmt(took.amount)}`)
-        : anteing ? h('small', { class: 'ante', title: 'The Ante: A Chip From Each Player' }, `+${g.out ? g.out.filter((x) => !x).length : n}`) : null));
+        : anteing ? h('small', { class: 'ante', title: 'The Ante: A Chip From Each Player' }, `+${anteOn(stakesUI.findIndex((x) => x[0] === id))}`) : null));
     }
     if (g.corners) {
       // One corner for each Ace, at the corners of the board. On a narrow screen without the phone
@@ -2233,7 +2235,7 @@
     // Which card does what: from the game (a game saved before it said has the usual cards).
     const fx = g.fx || { reset: '2', burn: 'T', copy: g.opts.three !== 'none' ? '3' : null, lower: g.opts.seven ? '7' : null, skip: g.opts.eight === true ? '8' : null, see: g.opts.eight === 'see' ? '8' : null,
       reverse: g.opts.jack === '9' ? '9' : g.opts.jack ? 'J' : null, copyAll: g.opts.three === 'power', under: g.opts.seven === 'under' };
-    const need = !top || top.rank === fx.reset ? 'Anything Goes' : g.lower ? (fx.under ? `Lower Than ${rankName(fx.lower)}` : `${rankName(fx.lower)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
+    const need = !top || (top.rank === fx.reset && !top.copied) ? 'Anything Goes' : g.lower ? (fx.under ? `Lower Than ${rankName(fx.lower)}` : `${rankName(fx.lower)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     // A pick-up: the cards tried (or the one that could not be beaten) are held up in the middle
     // for a moment, then go to that player with the pile.
@@ -2454,7 +2456,7 @@
   function bjTag(hand) {
     if (!hand.result) return hand.surrendered ? h('span', { class: 'bjres bad' }, 'Surrendered') : hand.rescued ? h('span', { class: 'bjres bad' }, 'Rescued') : hand.doubled ? h('span', { class: 'bjres' }, 'Doubled') : hand.bought ? h('span', { class: 'bjres' }, 'Bought') : null;
     if (hand.result === 'even') return h('span', { class: 'bjres good' }, `Even Money: Won ${fmt(hand.won)}`);
-    return h('span', { class: 'bjres ' + (hand.won > 0 ? 'good' : hand.won < 0 ? 'bad' : '') }, hand.won > 0 ? `Won ${fmt(hand.won)}` : hand.won < 0 ? `Lost ${fmt(-hand.won)}` : 'Push');
+    return h('span', { class: 'bjres ' + (hand.won > 0 || hand.result === 'push' ? (hand.won > 0 ? 'good' : '') : 'bad') }, hand.won > 0 ? `Won ${fmt(hand.won)}` : hand.won < 0 ? `Lost ${fmt(-hand.won)}` : hand.result === 'push' ? 'Push' : 'Free Bet Lost');
   }
   // A hand's bet, with any free bet the house put up beside it (Free Bet Blackjack).
   const bjBet = (hand) => h('span', { class: 'pill', title: 'Bet' }, !hand.free ? fmt(hand.bet) : hand.bet ? `${fmt(hand.bet)} + ${fmt(hand.free)} Free` : `${fmt(hand.free)} Free`);
@@ -3392,7 +3394,9 @@
           onclick: () => { ui.rpick = pick === k ? null : k; ctx.rerender(); },
         }, chipEl(c, T.isNew('rp' + g.handNo + ':' + k + c) && k === top ? 'enter' : ''))) : h('span', { class: 'rnone' }, 'No Discards')),
         !pile.length ? null : h('div', { class: 'rpilekey' }, !canDraw ? `Discards, Oldest First: ${plural(pile.length, 'Card')}`
-          : mayAt.some(Boolean) ? 'Tap a lit discard to take it and every card above it' : 'No discard would go into a meld for you now'),
+          : mayAt.some(Boolean) ? 'Tap a lit discard to take it and every card above it'
+            // (Only on a Discard: a card that would meld, but leave no card to throw, is refused for that.)
+            : o.lastDiscard && pile.some((_, k) => E.canTake(g.hand, pile, k, g.melds, Object.assign({}, o, { lastDiscard: false }))) ? 'A discard here would leave you no card to throw' : 'No discard would go into a meld for you now'),
         g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
         g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) =>
           h('button', { type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''), disabled: !targets.includes(i),

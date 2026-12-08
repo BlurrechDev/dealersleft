@@ -189,7 +189,11 @@ Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
   Rules** (or American Rules, and so on), which puts every rule back as that set has it and keeps
   the players and decks. A game without rule sets says under its settings how many differ from its
   usual rules, with **Back to the Usual Rules**. The players and the decks are not counted as
-  changes (`changesFrom`, `resetRules`).
+  changes (except Blackjack's decks, a rule of its shoe), nor is help at the table (Penalty Cards
+  Taken, Hands Guide, Your Own Hand), which changes no rule, nor which game it is where a setting
+  says so (Singapore Bridge, Shanghai Rummy, Rummoli), which Back to keeps (`changesFrom`,
+  `resetRules`). A setting hidden by another (Hearts' moon rules with the moon off) never stops
+  the rules matching their set. Draw, Stud and Razz are measured against their own usual rules.
 - **Headings.** The longer lists (Poker, Hearts, Shed, Blackjack, Tripoley) are under headings:
   Shed's The Cards, What the Cards Do and Play, for instance (`GROUPS`).
 - **Shorter hints.** A hint of more than a couple of lines shows its first sentence and a **More**
@@ -226,7 +230,11 @@ before them has none, and plays card for card as it did (`test/sim.js`).
   a bonus, as the J♦ is. All the Hearts sets them One Each, at Face Value or to Nothing at once. At
   least one card must cost points, and the penalties must outweigh the bonuses, or scores would
   never reach the target. A Moon Is Worth Every Penalty Point (taking every card worth more than
-  nothing), or A Set Amount from 1 to 500 (`moonPts`). Play To can be any score from 10 to 1,000 on
+  nothing), or A Set Amount from 1 to 500 (`moonPts`). There is no moon with fewer than two cards
+  that cost points (taking the one would be a moon every hand). With points of the table's own a
+  moon always goes to everyone else, as bonus cards can leave a hand worth little; a set moon is
+  worth at least enough to outweigh the bonus cards, and where the shooter may take it off their
+  own score (the everyday points), no more than the hand's penalties. Play To can be any score from 10 to 1,000 on
   a slider (the Play To setting then shows it lit after its usual choices). Heart Values, Spade
   Penalties and Jack of Diamonds give way while points are set. The computer passes the costliest
   cards, keeps bonus cards, leads and throws by what each card is worth, keeps high cards over a big
@@ -297,7 +305,7 @@ House rules, none of them on unless chosen (a game saved before them plays as it
   pays the blind first).
 - **Straddle**: Off, or **Under the Gun, Every Hand**: the player after the big blind puts in two
   big blinds before the cards are seen; the next player acts first, a raise goes to four big
-  blinds at least, and the straddler acts last before the flop. Never heads-up (with three, the
+  blinds at least (three, a whole bet more, in fixed-limit), and the straddler acts last before the flop. Never heads-up (with three, the
   button straddles), and not by a player with two big blinds or less, who would be all-in.
 - **Bomb Pots**: Never, **Every 10 Hands**, or **Once Round the Table** (every time the deal has
   gone round everyone still in: every fourth hand at four players). Everyone antes two big blinds,
@@ -388,8 +396,8 @@ Two to eight players; of Poker's other settings they keep the starting chips, ru
   each, fixed-limit only: small bets on third and fourth street, big bets from fifth, and on fourth
   street anyone showing a pair lets a player bet the big bet (as Robert's Rules and PokerStars
   have it). From fourth street the best hand showing bets first; a tie goes to the player nearest
-  the dealer's left, and the deal moves round each hand. No cards are burnt, so eight players
-  still in on seventh street find four cards left: then one card is dealt face up in the middle
+  the dealer's left, and the deal moves round each hand. No cards are burnt, so when eight start
+  and fewer cards are left than players still in on seventh street (four left for eight), one card is dealt face up in the middle
   for everyone to use (Wikipedia, "Seven-card stud").
 - **Razz**: Seven-Card Stud for the lowest hand: aces low, straights and flushes ignored,
   5-4-3-2-A the best, hands compared from the highest card down, any hand without a pair above any
@@ -424,8 +432,8 @@ the half-bet rule, and no raise cap once only two can act, as in Poker above. A 
 chip goes, in Stud, to the player with the highest card by suit, in Razz the lowest (in Draw still
 to the first winner left of the dealer). Stakes Double with Buy Back In stops once the small bet is
 a quarter of the starting chips. The computer now bets its starting hand by its worth on third
-street and before the draw: three of a kind (or two pair, in Draw) always raised or completed while
-no more than one bet is in, a big pair most of the time, and neither folded to a single bet. Draw's
+street and before the draw: three of a kind always raised or completed while
+no more than one raise has been made, two pair and a big pair most of the time, and neither folded to a single bet. Draw's
 top bar shows the bets beside the blinds.
 
 ### Hearts
@@ -475,7 +483,8 @@ Tie for Lowest** can be Play Another Hand instead of a Shared Win: hands go on u
 lowest alone. Each of these rules is off in both presets, and a game saved before they existed
 (its options without them) plays exactly as it did.
 **Penalty Cards Taken** can be set to Cards Shown, and then the hearts
-and other penalty cards each player has taken in the hand lie face up beside them. When hearts are broken everyone at the table hears it (a glass-breaking
+and other penalty cards each player has taken in the hand lie face up beside them. It is help
+at the table, not a rule: it leaves American or British as it is (since 8 December 2026). When hearts are broken everyone at the table hears it (a glass-breaking
 sound made in the page; Sound can be turned off in the table's menu).
 
 The computer players know about the moon. Dealt a hand strong enough (the top hearts and plenty
@@ -640,9 +649,10 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
   a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
   it was there. Anyone who does not hold the card may say so with **Pass** (whoever played the card before it,
-  not holding the next, is passed for at once: they know they cannot play it); once every player has
-  passed (the computer players pass at once when they cannot play it), the run stops without
-  waiting for the clock, as a miss. Whoever holds the card wanted cannot pass on it (8 December
+  not holding the next, is passed for at once: they know they cannot play it; the computer players
+  pass at once when they cannot play it). Passing tells nobody else anything, and the run waits for
+  the clock even once everyone has passed (8 December 2026: stopping early would have shown the
+  card was in the spare hand). Whoever holds the card wanted cannot pass on it (8 December
   2026: playing it is compulsory, as Pagat gives the game); they play it or let its time run out. A run that reaches a card already played stops there, and the
   table says so ("Stopped: The 9♣ Has Already Been Played");
   In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only
@@ -859,9 +869,10 @@ off are asked). Whoever buys it takes the top card of the stock with it as a pen
 drawer then draws as they meant to.
 
 A turn that runs out of time (8 December 2026, here, in Rummy and in Contract Rummy): any cards
-put down that cannot stay (a first meld short of the 40, part of a contract, a loose Joker) and
-any discard taken for them go back, and the turn is played out from the stock with the dearest
-card thrown (a Joker only if nothing else can go), all in one move, so it costs one strike. A
+put down that cannot stay (a first meld short of the opening count, part of a contract, a loose
+Joker) go back. In Kalooki the discard taken for them goes back too and the turn is played out
+from the stock; in Rummy and Contract Rummy the discard taken stays as the turn's draw. Then the
+dearest card is thrown (a Joker only if nothing else can go), all in one move, so it costs one strike. A
 card put back is not offered for buying.
 
 House rules added on 7 December 2026 (tested, live by e95b957), each off by default, from Pagat's

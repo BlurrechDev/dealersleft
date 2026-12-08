@@ -263,7 +263,7 @@
       if (!s.rebuys) s.rebuys = s.players.map(() => 0);
       s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = s.opts.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
     }
-    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; p.toss = false; }
+    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; p.faced = null; p.toss = false; }
     const alive = (p) => !p.out;
     const count = s.players.filter(alive).length;
     s.button = nextSeat(s, s.button, alive);
@@ -418,17 +418,19 @@
       // A full raise reopens the betting; a short all-in only asks the others to call.
       for (const q of s.players) {
         if (q === p || !canAct(q)) continue;
-        if (full) { q.acted = false; q.capped = false; } else if (q.acted) { q.acted = false; q.capped = true; }
+        // (A short all-in reopens it for a player who has acted only once the bets since they acted
+        // add up to a full raise: a whole bet in fixed-limit.)
+        if (full) { q.acted = false; q.capped = false; } else if (q.acted || q.capped) { q.acted = false; q.capped = to - (q.faced != null ? q.faced : q.bet) < (fixed ? betSize(s) : s.minRaise); }
       }
       if (full && !fixed) s.minRaise = size;
       s.currentBet = to;
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       counted(s, to, base, full, betSize(s));
-      log(s, `${name} ${L.complete ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      log(s, `${name} ${L.complete && to === L.minTo ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
     } else {
       throw new Error('Unknown action');
     }
-    p.acted = true;
+    p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);
   }
 
@@ -438,7 +440,7 @@
     if (s.phase === 'discard') return; // (waiting on the players)
     if (discardDue(s)) return startDiscard(s, s.phase);
     if (s.phase === 'river') return finish(s, true);
-    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
+    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
     s.currentBet = 0; s.minRaise = s.bb; s.raises = 0; s.fullTo = null; s.noCap = false;
     // Run it twice: once nobody can bet any more before the river, the rest of the board is dealt
     // twice, without burning (so that it always fits in the deck), and each pot is split between them.

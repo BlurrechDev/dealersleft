@@ -89,7 +89,7 @@
       { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']] },
       { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon,
         hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. It is played on while the tricks left could still change the score: while the sun counts and that player has taken every trick so far, or while a card that changes the score (the J♦ that takes 10 off, the 10♣ that doubles) is still in someone\u2019s hand.' },
-      { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon,
+      { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon && o.points === undefined, // with points of the table's own, always everyone else
         hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, 129 at face value, or 146 at face value with the spade penalties), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
       { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon,
         hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
@@ -125,7 +125,7 @@
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals']] },
       { key: 'chips', label: 'Starting Chips', choices: [[100, '100'], [200, '200'], [500, '500']] },
       { key: 'rebuy', label: 'Running Out of Chips', choices: [['out', 'Out of the Game'], ['buy', 'Buy Back In']],
-        hint: 'Nobody goes below nought: a player short of the ante, a bet or the cards left pays what they have, and a player with no chips sits out the poker. Out of the game: a player with no chips left at the end of a deal is dealt no more, and the game ends once only one player has chips. Buy back in: a player with no chips is given the starting chips again at the next deal, and whoever is furthest ahead of all the chips they were given wins.' },
+        hint: 'Nobody goes below nought: a player short of the ante or the cards left pays what they have, every bet is capped at what the shortest stack still in can match, and a player with no chips sits out the poker. Out of the game: a player with no chips left at the end of a deal is dealt no more, and the game ends once only one player has chips. Buy back in: a player with no chips is given the starting chips again at the next deal, and whoever is furthest ahead of all the chips they were given wins.' },
       { key: 'layout', label: 'Layout', choices: [['tripoley', 'Tripoley'], ['rummoli', 'Rummoli']],
         hint: 'Tripoley: the A♥, K♥, Q♥, J♥ and 10♥ each have a stake, the K♥ and Q♥ together another. Rummoli, the Canadian board: the 10♠, J♦, Q♣, K♥ and A♠, and the A♦ and K♦ together, with the Rummoli pot in the middle. Both have a sequence stake, the Kitty and the Pot.' },
       { key: 'run', label: 'Sequence Stake', choices: [[8, '8, 9 and 10'], [7, '7, 8 and 9'], [6, '6, 7 and 8']],
@@ -227,6 +227,7 @@
     ],
     shed: [
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard'], ['custom', 'Custom']],
+        relabel: ['ranks', null, { hint: 'Four of a kind always burns the pile. What the other cards do is set under Advanced Rules: Card Effects.' }],
         hint: 'Always: a 2 goes on anything and anything follows it, a 10 burns the pile, and four of a kind burns the pile. Standard is the game as most often written up online.' },
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']], hint: 'The computer takes any seat nobody fills.' },
       { key: 'decks', label: 'Decks', choices: [[1, 'One'], [2, 'Two']],
@@ -237,20 +238,23 @@
       { key: 'eight', label: 'Eights', bespoke: 'ranks', choices: [[true, 'Next Player Misses a Go'], ['see', 'See-Through: Play on the Card Beneath'], [false, 'Ordinary']],
         hint: 'See-through: an 8 goes on anything, and the next player plays as if it were not there, on the card beneath it.' },
       { key: 'challenge', label: 'Challenging a Missed Go', choices: [[true, 'Ten Seconds to Answer With an 8'], [false, 'No Challenge']],
+        relabel: ['ranks', null, { choices: [[true, 'Ten Seconds to Answer in Kind'], [false, 'No Challenge']],
+          hint: 'A player made to miss a go has ten seconds to play a card of their own that makes the next player miss a go, or a card copying what one does. The miss then passes on to the next player, who may challenge it in turn.' }],
         // (With effects on other cards, `ranks`: whenever a card makes the next player miss a go.)
         when: (o) => (typeof o.ranks === 'string' ? o.ranks[4] !== '-' : o.eight === true),
         hint: 'A player made to miss a go has ten seconds to play an 8 of their own, or a 3 where 3s copy what a card does. The miss then passes on to the next player, who may challenge it in turn.' },
       { key: 'jack', label: 'Change Direction', bespoke: 'ranks', choices: [[true, 'On Jacks'], ['9', 'On Nines'], [false, 'Off']] },
       { key: 'stack', label: 'Several Played Together', choices: [[true, 'Each One Counts'], [false, 'Count Once']], when: (o) => (typeof o.ranks === 'string' ? o.ranks[4] !== '-' || o.ranks[6] !== '-' : o.eight === true || !!o.jack) || o.jokers === 'reverse',
+        relabel: ['ranks', null, { hint: 'Each one counts: two cards that make a player miss a go, played together, make two players miss it, and two cards that change direction change it back.' }],
         hint: 'Each one counts: two 8s played together make two players miss a go, and two cards that change direction change it back.' },
-      { key: 'ten', label: 'Tens', relabel: ['ranks', 'The Burning Card'], choices: [['any', 'Burn, on Anything'], ['notFace', 'Burn, Not on a Picture Card']],
+      { key: 'ten', label: 'Tens', relabel: ['ranks', 'The Burning Card', { hint: 'Not on a picture card: the burning card cannot go on a Jack, Queen or King, or on a card that copies one, unless that card goes on anything. It still goes on an Ace.' }], choices: [['any', 'Burn, on Anything'], ['notFace', 'Burn, Not on a Picture Card']],
         hint: 'Not on a picture card: a 10 cannot go on a Jack, Queen or King, or on a card that copies one. It still goes on an Ace.' },
       { key: 'jokers', label: 'Jokers', choices: [['none', 'None'], ['reverse', 'Two, Change Direction'], ['take', 'Two, Next Player Takes the Pile']],
         hint: 'A Joker goes on anything. Change direction: the next player plays on the card beneath it. Takes the pile: the Joker is out of the game, and the next player picks up the whole pile beneath it and misses their go. With two decks there are four Jokers, two from each.' },
       { key: 'jump', label: 'Jumping In', choices: [[false, 'Off'], ['same', 'With the Same Card']],
         hint: 'With the same card: when a card is played, anyone holding another of the same rank (a 6 on a 6) has four seconds to play it out of turn. Play carries on from them, and the players in between miss their go.' },
       { key: 'burnAgain', label: 'After a Burn', choices: [[true, 'Same Player Goes Again'], [false, 'Next Player']] },
-      { key: 'threeBurn', label: 'Threes in Four of a Kind', relabel: ['ranks', 'Copying Cards in Four of a Kind'], choices: [[false, 'Break It Up'], [true, 'Count as the Card Copied']], when: (o) => (typeof o.ranks === 'string' ? o.ranks[2] !== '-' : o.three !== 'none'),
+      { key: 'threeBurn', label: 'Threes in Four of a Kind', relabel: ['ranks', 'Copying Cards in Four of a Kind', { hint: 'Break It Up: the pile only burns for four of the same card played one straight after another, with no copying card before, after or between them counting.' }], choices: [[false, 'Break It Up'], [true, 'Count as the Card Copied']], when: (o) => (typeof o.ranks === 'string' ? o.ranks[2] !== '-' : o.three !== 'none'),
         hint: 'Break It Up: the pile only burns for four of the same card played one straight after another, with no 3 before, after or between them counting.' },
       { key: 'swap', label: 'Swapping Before Play', choices: [[true, 'On'], [false, 'Off']] },
       { key: 'first', label: 'First to Play', choices: [['left', "Dealer's Left"], ['lowest', 'Lowest Card']] },
@@ -293,7 +297,7 @@
         hint: 'On, as in Spanish 21: a 21 of five cards pays 3 to 2, six cards 2 to 1, seven or more 3 to 1; a 6-7-8 or 7-7-7 pays 3 to 2, 2 to 1 in one suit, 3 to 1 in spades. Not on a doubled or split hand.' },
       { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'Late'], ['early', 'Early']],
         hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack. Where the dealer’s second card is dealt after everyone plays, surrender comes before that card, so a dealer blackjack made with it does not take a surrendered hand.' },
-      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead, except where a 21 always wins: a blackjack is then paid 3 to 2 whatever the dealer has.' },
+      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead, except where a 21 always wins: a blackjack is then paid in full whatever the dealer has.' },
       { key: 'holeCard', label: "Dealer's Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays'], ['both', 'Both Cards Face Down, Checked']],
         hint: 'Checked: the dealer looks under a 10 or an Ace and a blackjack ends the hand at once. Dealt after, as in Europe: a dealer blackjack also takes any doubled or split bets. Both face down, as in Pontoon: neither card is seen until everyone has played.' },
       { key: 'ties', label: 'Ties With the Dealer', choices: [['push', 'Bet Returned'], ['dealer', 'Dealer Wins']], hint: 'Dealer wins: the same total loses, a blackjack against a dealer blackjack included.' },
@@ -395,6 +399,13 @@
       if (id === 'tripoley' && mine.spare === 'auction') mine.spare = 'bid'; // the sale is no longer offered: the open bidding is
       // Blackjack rules saved before it had rule sets: the set they match, or Custom.
       if (id === 'blackjack' && saved[id] && !mine.style) { const all = Object.assign({}, GAMES[id].defaults, mine), P = GAMES[id].PRESETS; mine.style = Object.keys(P).find((k) => Object.keys(P[k]).every((x) => all[x] === P[k][x])) || 'custom'; }
+      // Rules saved as Custom only for help at the table (Penalty Cards Taken, before it stopped
+      // counting as a rule): the rule set they match.
+      if (mine.style === 'custom' && GAMES[id].PRESETS && GAMES[id].normalise && !(GAMES[id].bespoke && GAMES[id].bespoke(mine))) {
+        const n = GAMES[id].normalise(Object.assign({}, mine)), P = GAMES[id].PRESETS;
+        const match = Object.keys(P).find((k) => Object.keys(P[k]).every((x) => n[x] === P[k][x]));
+        if (match) mine.style = match;
+      }
       // Decks as the player count needs them (rules saved before Decks was a setting have none).
       return [id, CT.room.deckChoice(id, Object.assign({}, GAMES[id].defaults, mine, preset || null), 'players')];
     })),
@@ -431,6 +442,7 @@
     if (gameId === 'tripoley' && key === 'layout') { next.run = value === 'rummoli' ? 7 : 8; next.newSuit = value === 'rummoli' ? 'colour' : 'any'; }
     // Buying cards leaves no double to rescue: the hidden rescue setting is turned off, so the rules can match a preset.
     if (gameId === 'blackjack' && key === 'double' && value === 'buy') next.rescue = false;
+    if (gameId === 'blackjack' && key === 'holeCard' && value === 'both') next.insurance = false;
     if (!presets) return next;
     // (A preset may change what the decks need, as Shed's cards dealt: they are judged again after it.)
     // A rule set is a whole set of rules: choosing one takes away anything set in Advanced Rules.
@@ -443,7 +455,10 @@
       // (Matched on the rules as played, where a game tidies them: a setting hidden by another, such as
       // Pineapple's throw with two hole cards, does not stop a match.)
       const E = GAMES[gameId], norm = E && E.normalise ? E.normalise(Object.assign({}, next)) : next;
-      const match = Object.keys(presets).find((name) => keys.every((k) => presets[name][k] === norm[k]));
+      // (Nor does one hidden by another setting: Hearts' moon rules with the moon off.)
+      const shown = new Set(fieldsFor(gameId, norm).map((f) => f.key)), hidden = (k) => !shown.has(k) && SCHEMA[gameId].some((f) => f.key === k);
+      const match = Object.keys(presets).find((name) => keys.every((k) => hidden(k) || presets[name][k] === norm[k]));
+      if (match && !(G.bespoke && G.bespoke(next))) for (const k of keys) if (hidden(k)) next[k] = presets[match][k];
       // (Rules with anything set in Advanced Rules are no rule set's, whatever else they match.)
       next.style = (G.bespoke && G.bespoke(next)) || !match ? 'custom' : match;
     }
@@ -459,7 +474,7 @@
     && !(f.bespoke && opts[f.bespoke] !== undefined)
     && !(gameId === 'poker' && GAMES.poker.boardless(opts) && !f.stud && !POKER_SHARED.includes(f.key)))
     // (and one named for its usual card is named for what it does: Shed's Tens, with the burn on Aces)
-    .map((f) => (f.relabel && opts[f.relabel[0]] !== undefined ? Object.assign({}, f, { label: f.relabel[1] }) : f));
+    .map((f) => (f.relabel && opts[f.relabel[0]] !== undefined ? Object.assign({}, f, { label: f.relabel[1] || f.label }, f.relabel[2] || {}) : f));
   const choiceText = (field, value) => { const c = field.choices.find((x) => x[0] === value); return c ? c[1] : field.old && field.old[value] ? field.old[value] : field.odd ? field.odd(value) : String(value); };
 
   const placeText = (k) => k + (['th', 'st', 'nd', 'rd'][k % 100 > 10 && k % 100 < 14 ? 0 : k % 10] || 'th');
@@ -498,7 +513,6 @@
     if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts || opts.style] || 'Contract Rummy';
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
     if (gameId === 'blackjack') return ['pontoon', 'freebet', 'spanish'].includes(opts.style) ? choiceText(f, opts.style) : 'Blackjack';
-    if (opts.style === 'custom' && !f.preset) return `${GAMES[gameId].name} (Custom Rules)`; // (set in Advanced Rules)
     return GAMES[gameId].name;
   }
 
@@ -528,13 +542,13 @@
     poker: [['The Cards', ['hole', 'discard', 'exactlyTwo', 'deck', 'split', 'drawMax']], ['Betting', ['bet', 'limit', 'forced', 'ante', 'straddle', 'sb', 'blindsUp', 'bomb', 'runout']],
       ['Chips', ['chips', 'rebuy', 'hands']], ['Help at the Table', ['guide', 'tellHand']]],
     hearts: [['Play', ['firstLead', 'heartsLead', 'safeFirstTrick']], ['Passing', ['passMode', 'passCount']], ['Points', ['spot', 'spades', 'jack', 'ten']],
-      ['The Moon', ['moon', 'moonEnds', 'moonScore', 'sun']], ['The Game', ['target', 'exact', 'tie', 'showTaken']]],
+      ['The Moon', ['moon', 'moonEnds', 'moonScore', 'sun']], ['The Game', ['target', 'exact', 'tie']], ['Help at the Table', ['showTaken']]],
     shed: [['The Cards', ['decks', 'dealt', 'jokers']], ['What the Cards Do', ['three', 'seven', 'eight', 'challenge', 'jack', 'stack', 'ten', 'threeBurn']],
       ['Play', ['first', 'swap', 'mustPlay', 'takeUp', 'burnAgain', 'jump']]],
     blackjack: [['The Table', ['hands', 'chips', 'decks', 'deck']], ['The Dealer', ['soft17', 'holeCard', 'ties', 'insurance']],
       ['Doubling and Splitting', ['double', 'rescue', 'das', 'splitTo', 'splitAces', 'splitTens', 'free']], ['Your Hand', ['surrender', 'standMin', 'always21']],
       ['Payouts', ['pays', 'charlie', 'bonuses', 'side']]],
-    tripoley: [['The Game', ['deals', 'chips', 'end']], ['The Layout', ['layout', 'run', 'hearts', 'corners', 'cornerBet']], ['Poker', ['betting', 'bet', 'limit', 'spare']],
+    tripoley: [['The Game', ['deals', 'chips', 'rebuy', 'end']], ['The Layout', ['layout', 'run', 'hearts', 'corners', 'cornerBet']], ['Poker', ['betting', 'bet', 'limit', 'spare']],
       ['The Rummy', ['play', 'lead', 'newSuit', 'order']], ['Help at the Table', ['guide', 'tellHand']]],
   };
   function grouped(gameId, fields, one) {
@@ -550,21 +564,30 @@
   // What makes these rules differ from a rule set: the one chosen, or for Custom rules the one they
   // are nearest, or for a game without rule sets its usual rules. The settings that are not rules
   // (the players, the decks, which game this is) are left out. { name, base, rows: [[label, value]] }.
-  const NOT_RULES = ['players', 'decks', 'decksChosen'];
+  const NOT_RULES = ['players', 'decks', 'decksChosen', 'showTaken', 'guide', 'tellHand']; // and help at the table, which changes no rule
+  // Which game this is, where a setting says it (Singapore Bridge, Shanghai Rummy, Rummoli): never a change, kept by Back to.
+  const VARIANT = { bridge: 'style', contract: 'contracts', tripoley: 'layout' };
+  // (Decks follow the players only where a game has a choice of them; Blackjack's shoe is a rule like any other.)
+  const notRules = (gameId) => NOT_RULES.filter((k) => (k !== 'decks' && k !== 'decksChosen') || GAMES[gameId].decksFor).concat(VARIANT[gameId] || []);
+  const kept = (gameId, opts) => Object.fromEntries(notRules(gameId).filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
+  // The usual rules for this game: its defaults, as the variant chosen has them.
+  const usual = (gameId, keep) => { const v = VARIANT[gameId], o = Object.assign({}, GAMES[gameId].defaults, keep); return v && keep[v] !== undefined ? applyOption(gameId, o, v, keep[v]) : o; };
   function changesFrom(gameId, opts) {
     const G = GAMES[gameId], first = SCHEMA[gameId][0], P = first.preset ? G.PRESETS : null;
     const norm = (o) => (G.normalise ? G.normalise(Object.assign({}, o)) : Object.assign({}, G.defaults, o));
-    const now = norm(opts), keep = Object.fromEntries(NOT_RULES.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
-    const baseFor = (name) => (name ? applyOption(gameId, Object.assign({}, G.defaults, keep), 'style', name) : Object.assign({}, G.defaults, keep));
+    const now = norm(opts), keep = kept(gameId, opts), skip = notRules(gameId);
+    const baseFor = (name) => (name ? applyOption(gameId, Object.assign({}, G.defaults, keep), 'style', name) : usual(gameId, keep));
     const diff = (base) => {
       const was = norm(base), rows = [];
       for (const f of fieldsFor(gameId, opts)) {
-        if (f.preset || NOT_RULES.includes(f.key) || rows.some((r) => r.key === f.key)) continue;
+        if (f.preset || skip.includes(f.key) || rows.some((r) => r.key === f.key)) continue;
         if (JSON.stringify(now[f.key]) !== JSON.stringify(was[f.key])) rows.push({ key: f.key, row: [f.label, choiceText(f, opts[f.key])] });
       }
       return rows.map((r) => r.row).concat(advancedSummary(gameId, opts));
     };
-    const names = P ? (P[opts.style] ? [opts.style] : Object.keys(P)) : [null];
+    // (A style of its own with no preset, as Five-Card Draw, is measured against its own usual rules.)
+    const own = opts.style !== 'custom' && first.preset && first.choices.some((c) => c[0] === opts.style);
+    const names = P ? (P[opts.style] || own ? [opts.style] : Object.keys(P)) : [null];
     let best = null;
     for (const name of names) { const rows = diff(baseFor(name)); if (!best || rows.length < best.rows.length) best = { base: name, rows }; }
     best.name = best.base ? `${choiceText(first, best.base)}${/rules$/i.test(choiceText(first, best.base)) ? '' : ' Rules'}` : 'the Usual Rules';
@@ -572,9 +595,8 @@
   }
   // The rules put back as their rule set (or the usual rules) has them, players and decks kept.
   function resetRules(gameId, opts, base) {
-    const G = GAMES[gameId], keep = Object.fromEntries(NOT_RULES.filter((k) => opts[k] !== undefined).map((k) => [k, opts[k]]));
-    const plain = Object.assign({}, G.defaults, keep, base ? { style: base } : null);
-    return base ? applyOption(gameId, plain, 'style', base) : plain;
+    const G = GAMES[gameId], keep = kept(gameId, opts);
+    return base ? applyOption(gameId, Object.assign({}, G.defaults, keep, { style: base }), 'style', base) : usual(gameId, keep);
   }
   const changeCount = (n) => `${n} Change${n === 1 ? '' : 's'}`;
   function changesBox(gameId, opts, onChange, disabled, d) {
@@ -694,7 +716,9 @@
     const G = GAMES[gameId];
     if (gameId === 'shed' && opts.ranks !== undefined && G.normalise(opts).ranks !== undefined) {
       const f = G.effects(G.normalise(opts));
-      return [['Card Effects', G.EFFECTS.filter((k) => f[k]).map((k) => `${rankText(f[k])} ${EFFECT_TEXT[k][1]}`).join(', ')]];
+      const one = (k) => (k === 'lower' ? `${rankText(f.lower)} Sends ${f.under ? 'Lower Than ' + rankText(f.lower) : `to ${rankText(f.lower)} or Lower`}`
+        : `${rankText(f[k])} ${EFFECT_TEXT[k][1]}${k === 'copy' && !f.copyAll ? ' the Card Only' : ''}`);
+      return [['Card Effects', G.EFFECTS.filter((k) => f[k]).map(one).join(', ')]];
     }
     if (gameId === 'hearts') {
       const o = G.normalise(opts), rows = [];

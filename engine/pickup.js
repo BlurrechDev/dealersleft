@@ -28,7 +28,7 @@
     o.scoring = o.scoring === 'rank' ? 'rank' : 'one';
     o.players = Math.max(1, Math.min(6, Math.round(Number(o.players)) || defaults.players));
     o.rounds = [1, 3, 5].includes(o.rounds) ? o.rounds : 1;
-    if (!PACE[o.pace]) o.pace = 'normal';
+    if (!Object.prototype.hasOwnProperty.call(PACE, o.pace)) o.pace = 'normal';
     o.mystery = o.mystery === true && o.players > 1; // alone it is a race against the clock, not for points
     o.daily = o.daily === true; // the day's fixed scatter: the same cards in the same places for everyone
     o.flutter = o.flutter === true && o.players === 1; // each suit in order, Ace to King (alone only)

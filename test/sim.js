@@ -1282,9 +1282,11 @@ function run(game, s, check) {
         for (const i of others) { assert(T.view(s, i).mayPass && !T.view(s, i).passed); assert.deepStrictEqual(T.bot(s, i), { type: 'pass' }, 'the computer passes on a card it lacks'); }
         if (s.turn != null) assert(!T.view(s, s.turn).mayPass, 'its holder plays it');
         if (s.turn == null && (spareWaits + passedOut) % 2) {
-          // A card in the spare hand: everyone passes, and it is missed without waiting.
+          // A card in the spare hand: everyone passes, and it still runs its time, so nobody learns where it was.
           for (const i of others) T.act(s, i, { type: 'pass' });
-          assert(s.stopped && s.log[s.log.length - 1].startsWith('Everyone Passed on the ') && s.missed.passed);
+          assert(!s.stopped && T.timed(s) && !T.pending(s).length, 'everyone passed, the clock still runs');
+          T.timeUp(s);
+          assert(s.stopped && s.log[s.log.length - 1].startsWith('Nobody Played the ') && !s.missed.passed);
           passedOut++;
           continue;
         }
@@ -2247,6 +2249,20 @@ function run(game, s, check) {
   const g = poker.create({ chips: 1000, sb: 10, blindsUp: 1, rebuy: 'buy' }, names(2), C.seeded(1));
   g.handNo = 20; g.phase = 'handOver'; g.players.forEach((p) => { p.chips = 1000; }); poker.next(g);
   assert.strictEqual(g.bb, 320);
+  // Two short all-ins in a row: the bettor, who faced only their own bet, may raise once the two add up to a
+  // full raise; a player who called the first faces only the second, short, and may not.
+  {
+    const s = poker.create({ style: 'holdem', chips: 1000, sb: 10 }, names(5), C.seeded(3));
+    while (s.phase === 'preflop' && s.turn != null) poker.act(s, s.turn, { type: 'call' });
+    poker.advance(s);
+    const a = s.turn, b = poker.nextSeat(s, a, poker.canAct), c = poker.nextSeat(s, b, poker.canAct), d = poker.nextSeat(s, c, poker.canAct);
+    s.players[b].chips = 150; s.players[d].chips = 210;
+    poker.act(s, a, { type: 'raise', amount: 100 }); poker.act(s, b, { type: 'raise', amount: 150 });
+    poker.act(s, c, { type: 'call' }); poker.act(s, d, { type: 'raise', amount: 210 }); poker.act(s, s.turn, { type: 'call' });
+    assert(s.turn === a && poker.limits(s, a).canRaise, 'two short all-ins adding up to a full raise reopen it for the bettor');
+    poker.act(s, a, { type: 'call' });
+    assert(s.turn === c && !poker.limits(s, c).canRaise, 'but not for a player who called the first');
+  }
   console.log('poker    ok  fixed-limit short all-ins (completed, half a bet), no cap heads-up, Short-Deck flush over full house, two flushes, dead money in an unmatched bet, blinds with buy-back');
 }
 
@@ -6201,7 +6217,8 @@ function run(game, s, check) {
     american: [{ style: 'american' }, 4, '25e94b46f4042518 2744879b4c6a9f6b'],
     british: [{ style: 'british' }, 4, '4a2e160a42b13d19 fffb5f96f32f9adf'],
     spot: [{ style: 'custom', spot: true, spades: true, target: 500 }, 4, 'dfff74526f9297d3 44c31140038d8d39'],
-    extras: [{ style: 'custom', jack: true, ten: true, sun: true, moonScore: 'best', exact: 'half', tie: 'play' }, 4, '1f5696acd9fc649c 3d12ae5af9288705'],
+    // (8 December 2026: the computer no longer throws the J♦ under a winning card, so this game plays differently.)
+    extras: [{ style: 'custom', jack: true, ten: true, sun: true, moonScore: 'best', exact: 'half', tie: 'play' }, 4, '2b62be0117de3a6b d94d906e5357ad17'],
     three: [{ style: 'american', players: 3, passCount: 2 }, 3, '942b6afa40a03eea db62581083382aff'],
     five: [{ style: 'american', players: 5, moonEnds: false, moonScore: 'self' }, 5, '1452f13c4a803942 59dda32d19308db0'],
     queen: [{ style: 'custom', heartsLead: 'queen', spades: true, target: 50 }, 4, '17e8b2deb3b035b1 98054b9c824b6e55'],
@@ -6216,7 +6233,7 @@ function run(game, s, check) {
   }
   assert.strictEqual(hearts.normalise({ style: 'american' }).points, undefined, 'hearts: no points of its own unless set');
   assert.deepStrictEqual(shed.PRESETS.house, { three: 'power', seven: true, eight: true, challenge: true, jack: true, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'left', takeUp: true, mustPlay: true, ten: 'any', jokers: 'none', dealt: 3, jump: false }, 'shed: the presets as they were');
-  assert.deepStrictEqual(hearts.PRESETS.american, { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', showTaken: false, spot: false, sun: false, ten: false, tie: 'share', exact: 'none' }, 'hearts: the presets as they were');
+  assert.deepStrictEqual(hearts.PRESETS.american, { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', spot: false, sun: false, ten: false, tie: 'share', exact: 'none' }, 'hearts: the presets as they were');
 
   // ---- Shed: checking a set of ranks ----
   const S = shed;
@@ -6277,6 +6294,13 @@ function run(game, s, check) {
   s = table({ ranks: '2T---3-', style: 'custom', challenge: true }, ['3S', 'KD'], ['4C'], 4); play(s, '3S');
   assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'with nothing changing direction, a see-through card changes nothing');
   assert.strictEqual(S.normalise({ ranks: '2T---3-', challenge: true }).challenge, false, 'no challenge without a card that skips');
+  { // A King that goes on anything, with 3s copying the card only: a 3 on it is a King, and the burning card follows it even where it never goes on a picture card
+    const kings = { ranks: 'KT378-J', style: 'custom', three: 'value' };
+    s = table(kings, ['3S', 'QD'], ['KC'], 3); play(s, '3S');
+    assert.deepStrictEqual([S.canPlay(s, '4D'), S.canPlay(s, 'KD'), S.view(s, 1).top.copied], [false, true, true], 'a 3 copying the card only: as a King, not as one that goes on anything');
+    assert(S.canPlay(table({ ranks: 'KT378-J', style: 'custom', ten: 'notFace' }, ['TS'], ['KC']), 'TS'), 'the burning card goes on the King that goes on anything');
+    assert(!S.canPlay(table({ ranks: 'KT378-J', style: 'custom', ten: 'notFace' }, ['TS'], ['QC']), 'TS'), 'though not on a Queen');
+  }
   // Challenging a missed go with the card that skips, wherever it is.
   s = table({ ranks: '2T--6--', style: 'custom', challenge: true }, ['6S', 'KD'], ['4C'], 3);
   s.hands[1] = ['6D', '7D', '8D'];

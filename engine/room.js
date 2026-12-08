@@ -273,9 +273,14 @@
     get game() { return GAMES[this.gameId]; }
     // A game can ask for different rules at a table shared with other people (Solitaire is then a race).
     // And rules set in Advanced Rules are no rule set's, whatever they say: they are Custom.
+    // And a table that names a rule set plays it: rules that differ from it, or a name that is no
+    // rule set's, are Custom too, whatever the room is sent.
     fit(options) {
-      const g = this.game, o = this.hosted && g.shared ? g.shared(options) : options;
-      return g.bespoke && g.bespoke(o) && o.style !== 'custom' ? Object.assign({}, o, { style: 'custom' }) : o;
+      const g = this.game, o = this.hosted && g.shared ? g.shared(options) : options, P = g.PRESETS;
+      if (!P || o.style === 'custom') return o;
+      const n = g.normalise ? g.normalise(Object.assign({}, o)) : o, set = Object.prototype.hasOwnProperty.call(P, n.style) ? P[n.style] : null;
+      const fits = (g.boardless && g.boardless(n)) || (set && Object.keys(set).every((k) => JSON.stringify(n[k]) === JSON.stringify(set[k])));
+      return !fits || (g.bespoke && g.bespoke(o)) ? Object.assign({}, o, { style: 'custom' }) : o;
     }
     wait(ms) { return ms * this.scale; }
     seatOf(pid) { return this.seats.findIndex((s) => s.kind === 'human' && s.pid === pid); }

@@ -51,6 +51,7 @@
     o.surrender = o.surrender === 'early' ? 'early' : o.surrender === true;
     o.insurance = o.insurance === true;
     o.holeCard = ['none', 'both'].includes(o.holeCard) ? o.holeCard : 'peek';
+    if (o.holeCard === 'both') o.insurance = false; // (no card shows, so no insurance)
     o.ties = o.ties === 'dealer' ? 'dealer' : 'push';
     o.standMin = o.standMin === 15 ? 15 : 0;
     o.free = o.free === true;
@@ -543,13 +544,13 @@
       }
       case 'split': {
         if (!can.split) throw new Error('You cannot split this hand');
-        const more = stakeOf(hand), aces = hand.cards[0][0] === 'A';
+        const more = stakeOf(hand), aces = hand.cards[0][0] === 'A', like = hand.cards[0][0] === hand.cards[1][0];
         const second = { cards: [hand.cards.pop()], bet: can.freeSplit ? 0 : more, stake: more, done: false, split: true, aces };
         if (can.freeSplit) second.free = more;
         else s.chips[seat] -= more;
         hand.split = true; hand.aces = aces;
         s.table[seat].splice(s.hi + 1, 0, second); // the new hand is played straight after this one
-        const word = C.RANK_WORD[C.rv(hand.cards[0])];
+        const word = like ? C.RANK_WORD[C.rv(hand.cards[0])] : 'Ten'; // (two unlike tens, J and K say, are a pair of tens)
         s.log.push(`${name} Split a Pair of ${word === 'Six' ? 'Sixes' : word + 's'}${can.freeSplit ? ' for Free' : ''}`);
         // The first hand gets its second card now; the other waits its turn.
         hand.cards.push(draw(s));

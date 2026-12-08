@@ -222,9 +222,9 @@
   function canPlay(s, card) {
     const t = topOf(s), f = fx(s);
     // Tens restricted: a 10 burns, but not on a Jack, Queen or King.
-    if (card[0] === f.burn && s.opts.ten === 'notFace' && t && PICTURES.includes(t.rank)) return false;
+    if (card[0] === f.burn && s.opts.ten === 'notFace' && t && t.rank !== f.reset && PICTURES.includes(t.rank)) return false;
     if (isWild(s, card)) return true;
-    if (!t || t.rank === f.reset) return true;
+    if (!t || (t.rank === f.reset && !t.copied)) return true; // a card copied for its value only is just that value
     return goLower(s) ? val(card[0]) <= lowest(s) : val(card[0]) >= val(t.rank);
   }
 
@@ -661,7 +661,7 @@
       upAt: s.up.map((u, i) => (s.laid && s.phase !== 'swap' ? slotsOf(u, s.laid[i]) : u.map((c, k) => k))),
       downAt: s.down.map((d, i) => (s.under ? slotsOf(d, s.under[i]) : d.map((c, k) => k))),
       stock: s.stock.length, pile: s.pile.slice(-8), pileCount: s.pile.length, burnt: s.burnt,
-      top: t ? { rank: t.rank, direct: t.direct } : null, lower: goLower(s),
+      top: t ? { rank: t.rank, direct: t.direct, copied: t.copied } : null, lower: goLower(s),
       ready: s.ready, out: s.out, shed: s.shed, last: s.last, picked: s.picked || null,
       // A missed go that may still be challenged: who made it, who misses, and who has yet to answer.
       grace: s.grace ? { id: s.grace.id, by: s.grace.by, missed: s.grace.missed, waiting: waiting(s) } : null,

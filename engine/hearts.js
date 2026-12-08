@@ -9,8 +9,8 @@
   const { rv } = C;
 
   const PRESETS = {
-    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', showTaken: false, spot: false, sun: false, ten: false, tie: 'share', exact: 'none' },
-    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, jack: false, moon: false, moonEnds: true, moonScore: 'others', showTaken: false, spot: false, sun: false, ten: false, tie: 'share', exact: 'none' },
+    american: { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', spot: false, sun: false, ten: false, tie: 'share', exact: 'none' },
+    british: { firstLead: 'dealerLeft', heartsLead: 'anytime', safeFirstTrick: false, passMode: 'right', passCount: 3, spades: false, jack: false, moon: false, moonEnds: true, moonScore: 'others', spot: false, sun: false, ten: false, tie: 'share', exact: 'none' },
   };
   const PASS_MODES = {
     rotate4: ['left', 'right', 'across', 'hold'],
@@ -35,7 +35,7 @@
   // How many seats to the left each pass goes.
   const PASS_OFF = { left: 1, across: 2, left2: 2, right2: -2, right: -1 };
   const passOff = (dir, n) => (PASS_OFF[dir] + n) % n;
-  const defaults = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS.american);
+  const defaults = Object.assign({ style: 'american', players: 4, target: 100, showTaken: false }, PRESETS.american);
   const TARGET = [10, 1000]; // the lowest and highest score a game may be played to
 
   // ---------- what each card is worth (Advanced Rules) ----------
@@ -93,7 +93,7 @@
     const o = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS[opts.style] || PRESETS.american, opts);
     o.players = o.players === 3 || o.players === 5 ? o.players : 4;
     o.passCount = Math.max(1, Math.min(4, Math.floor(o.passCount) || 3));
-    if (!PASS_MODES[o.passMode]) o.passMode = 'rotate4';
+    if (!Object.prototype.hasOwnProperty.call(PASS_MODES, o.passMode)) o.passMode = 'rotate4';
     o.passMode = fitPass(o.players, o.passMode);
     o.target = Math.max(TARGET[0], Math.min(TARGET[1], Math.floor(o.target) || 100));
     o.showTaken = o.showTaken === true;
@@ -111,6 +111,22 @@
     if (o.moonPts !== undefined) {
       const m = Math.round(Number(o.moonPts));
       if (o.moon && m >= MOON_PTS[0]) o.moonPts = Math.min(MOON_PTS[1], m); else delete o.moonPts;
+    }
+    // A moon needs two cards or more that cost points (with one, taking it would be a moon every
+    // hand), and a moon the shooter may take off is worth no more than a hand's penalties, or the
+    // scores could go down for ever and never reach the target.
+    // With points of the table's own a moon always goes to everyone else (bonus cards can leave a
+    // hand worth little, and a shooter taking off more than that would pull the scores down), and a
+    // set moon is worth at least enough to outweigh the bonus cards.
+    if (o.moon && (o.points !== undefined || o.moonPts !== undefined)) {
+      const v = PTS_CARDS.map((c) => points({ opts: o }, c)), costs = v.filter((x) => x > 0), off = v.filter((x) => x < 0).reduce((a, b) => a + b, 0);
+      if (costs.length < 2) { o.moon = false; delete o.moonPts; } else {
+        if (o.points !== undefined) o.moonScore = 'others';
+        if (o.moonPts !== undefined) {
+          if (o.moonScore !== 'others') o.moonPts = Math.min(o.moonPts, costs.reduce((a, b) => a + b, 0));
+          o.moonPts = Math.min(MOON_PTS[1], Math.max(o.moonPts, Math.ceil((1 - off) / (o.players - 1))));
+        }
+      }
     }
     if (o.points !== undefined || o.moonPts !== undefined) o.style = 'custom';
     return o;
@@ -546,7 +562,7 @@
           if (!over.length || s.trick.some((t) => t.seat === threat) === false) return cards.slice().sort(byRank)[0];
         } else if (top.seat === threat || !s.trick.some((t) => t.seat === threat)) {
           // They are winning this trick, or have still to play and may take it: give them nothing.
-          const safe = cards.filter((c) => !penalty(s, c));
+          const safe = cards.filter((c) => !penalty(s, c) && points(s, c) >= 0); // and never a card worth points off
           if (safe.length) return safe.sort((a, b) => rv(b) - rv(a))[0];
         } else {
           // Somebody else is winning it and they have played: a penalty card on the winner stops the moon.
@@ -589,8 +605,9 @@
       }
       const under = cards.filter((c) => rv(c) < top).sort(byRank);
       if (under.length) {
-        const worst = under.filter(pen).sort((a, b) => pen(b) - pen(a))[0];
-        return worst && pen(worst) > 1 ? worst : under[under.length - 1];
+        const keep = under.filter((c) => pen(c) >= 0), pool = keep.length ? keep : under; // a card worth points off is kept
+        const worst = pool.filter((c) => pen(c) > 0).sort((a, b) => pen(b) - pen(a))[0];
+        return worst && pen(worst) > 1 ? worst : pool[pool.length - 1];
       }
       const trickPts = s.trick.reduce((t, x) => t + pen(x.card), 0);
       const last = s.trick.length === s.n - 1;

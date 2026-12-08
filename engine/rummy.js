@@ -327,7 +327,7 @@
       o.reshuffle = o.reshuffle === 'always' ? 'always' : 'once';
       if (con) {
         // The way of playing sets everything else; these are kept in the rules for the shared code.
-        if (!CONTRACTS[o.contracts]) o.contracts = V.base.contracts;
+        if (!Object.prototype.hasOwnProperty.call(CONTRACTS, o.contracts)) o.contracts = V.base.contracts;
         const cr = CONTRACTS[o.contracts];
         o.ace = cr.ace; o.double = cr.double; o.reshuffle = cr.reshuffle;
         o.lastDiscard = false; o.scoring = 'penalty'; o.buying = true; o.open = 0;
@@ -1332,6 +1332,8 @@
       if (a.type === 'meld') return 'Melded ' + labels(a.cards || []);
       if (a.type === 'layoff') return 'Laid Off the ' + label((a.cards || [a.card])[0]);
       if (a.type === 'discard') return 'Discarded the ' + label(a.card);
+      // (A turn that ran out of time with cards down that could not stay: taken back and played out.)
+      if (a.type === 'undo' && a.idle) return 'Took Their Cards Back and Played the Turn Out';
       return null;
     }
 
