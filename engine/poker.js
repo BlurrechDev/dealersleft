@@ -165,7 +165,8 @@
   // ---------- table state ----------
 
   const canAct = (p) => !p.out && !p.folded && !p.allIn;
-  const potTotal = (s) => s.players.reduce((t, p) => t + p.total, 0);
+  // (The big blind ante is dead money in the pot, no one player's stake: see sidePots.)
+  const potTotal = (s) => s.players.reduce((t, p) => t + p.total, 0) + (s.bbAnte || 0);
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
 
   function nextSeat(s, from, pred) {
@@ -237,7 +238,8 @@
     s.bbSeat = nextSeat(s, s.sbSeat, alive);
     put(s, s.sbSeat, s.sb); put(s, s.bbSeat, s.bb);
     // The big blind antes for everyone: one big blind more, dead, after the blind itself.
-    if (s.opts.ante === 'bb') s.bbAnte = dead(s.players[s.bbSeat], s.bb);
+    // Kept apart from what they staked, or it would be a bet nobody matched and come back to them.
+    if (s.opts.ante === 'bb') { const p = s.players[s.bbSeat]; s.bbAnte = Math.min(s.bb, p.chips); p.chips -= s.bbAnte; if (!p.chips) p.allIn = true; }
     s.currentBet = s.bb; s.minRaise = s.bb; s.phase = 'preflop'; s.raises = 1;
     // The straddle: under the gun puts in two big blinds (if that leaves them chips to play with), and
     // acts last before the flop. Never heads-up, where there is nobody under the gun.
@@ -302,7 +304,8 @@
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You cannot raise here');
       if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`Raise must be between ${L.minTo} and ${L.maxTo}`);
-      const size = to - s.currentBet, full = size >= s.minRaise, opening = s.currentBet === 0;
+      // (A fixed-limit raise is always a full one, the straddle's two big blinds before the flop included.)
+      const size = to - s.currentBet, full = s.opts.limit === 'fixed' ? !p.allIn || size >= betSize(s) : size >= s.minRaise, opening = s.currentBet === 0;
       put(s, seat, to - p.bet);
       // A full raise reopens the betting; a short all-in only asks the others to call.
       for (const q of s.players) {
@@ -363,6 +366,8 @@
     }
     const rest = contrib.reduce((a, b) => a + b, 0);
     if (rest && pots.length) pots[pots.length - 1].amount += rest;
+    // The big blind ante is dead money in the main pot, which even the shortest stack can win.
+    if (s.bbAnte && pots.length) pots[0].amount += s.bbAnte;
     return pots;
   }
 

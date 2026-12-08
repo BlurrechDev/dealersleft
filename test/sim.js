@@ -88,7 +88,7 @@ function run(game, s, check) {
     if (n > poker.seats(opts)) continue;
     const s = poker.create(opts, names(n), C.seeded(1000 + g));
     steps += run(poker, s, (st) => {
-      const total = st.players.reduce((t, p) => t + p.chips, 0) + (st.result ? 0 : st.players.reduce((t, p) => t + p.total, 0));
+      const total = st.players.reduce((t, p) => t + p.chips, 0) + (st.result ? 0 : st.players.reduce((t, p) => t + p.total, 0) + (st.bbAnte || 0));
       assert.strictEqual(total, n * 1000, 'chips are conserved');
       for (const p of st.players) assert(p.chips >= 0, 'no negative stacks');
       if (st.turn != null) assert(!st.players[st.turn].folded && !st.players[st.turn].allIn, 'turn is on a live player');
@@ -1843,7 +1843,7 @@ function run(game, s, check) {
         poker.act(s, seat, L && L.canRaise && ++k % 9 === 0 ? { type: 'raise', amount: L.maxTo } : poker.bot(s, seat));
       }
       const staked = (n + s.rebuys.reduce((a, b) => a + b, 0)) * 1000;
-      const total = s.players.reduce((t, p) => t + p.chips, 0) + (s.result ? 0 : s.players.reduce((t, p) => t + p.total, 0));
+      const total = s.players.reduce((t, p) => t + p.chips, 0) + (s.result ? 0 : s.players.reduce((t, p) => t + p.total, 0) + (s.bbAnte || 0));
       assert.strictEqual(total, staked, `poker: chips add up (${JSON.stringify(rules)})`);
       if (s.turn != null) assert(!s.players[s.turn].folded && !s.players[s.turn].allIn && !s.players[s.turn].out, 'poker: the turn is on a live player');
       if (s.board2) assert.deepStrictEqual(s.board2.slice(0, s.shared), s.board.slice(0, s.shared), 'poker: the two boards share what was dealt before the all-in');
@@ -1905,9 +1905,21 @@ function run(game, s, check) {
   // The big blind antes for everyone: one big blind more from the big blind, dead.
   {
     const s = poker.create({ ante: 'bb', sb: 10 }, names(4), C.seeded(4));
-    assert.deepStrictEqual([s.players[s.bbSeat].bet, s.players[s.bbSeat].total, s.bbAnte, s.currentBet, s.ante], [20, 40, 20, 20, 0]);
-    assert.strictEqual(s.players.reduce((t, p) => t + p.total, 0), 50, 'the blinds and one ante');
+    assert.deepStrictEqual([s.players[s.bbSeat].bet, s.players[s.bbSeat].total, s.players[s.bbSeat].chips, s.bbAnte, s.currentBet, s.ante], [20, 20, 960, 20, 20, 0]);
+    assert.strictEqual(s.players.reduce((t, p) => t + p.total, 0) + s.bbAnte, 50, 'the blinds and one ante');
     assert(s.log[s.log.length - 1].includes('Blinds 10/20, Big Blind Ante 20'));
+    // Everyone calls and checks to the end: the ante is won with the pot, not handed back as a bet nobody matched.
+    for (let k = 0; k < 80 && !s.result; k++) if (s.turn != null) poker.act(s, s.turn, { type: 'call' }); else poker.advance(s);
+    assert(s.result && !s.log.some((l) => /Nobody Could Match/.test(l)), 'the ante goes with the pot');
+    assert.strictEqual(s.result.pots.reduce((t, p) => t + p.amount, 0), 100);
+  }
+  // Fixed limit with a straddle: a raise before the flop is one big blind, and it reopens the betting.
+  {
+    const s = poker.create({ limit: 'fixed', straddle: 'utg', sb: 10 }, names(5), C.seeded(5));
+    const first = s.turn; poker.act(s, first, { type: 'call' });
+    const raiser = s.turn; poker.act(s, raiser, { type: 'raise', amount: 60 });
+    while (s.turn !== first) poker.act(s, s.turn, { type: 'call' });
+    assert.strictEqual(poker.view(s, first).actions.canRaise, true, 'the caller may raise again');
   }
 
   // Run it twice: two players all-in before the flop, the first board to one and the second to the
