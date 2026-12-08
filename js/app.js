@@ -133,6 +133,12 @@
       { key: 'reshuffle', label: 'When the Stock Runs Out', choices: [['once', 'Reshuffled Once'], ['always', 'Reshuffled Every Time']],
         hint: 'The discard pile, all but its top card, is shuffled to make a new stock. Once: if that runs out too, the hand is void and dealt again. Every time: it is remade as often as it runs out, up to ten times in a hand.' },
     ],
+    contract: [
+      { key: 'contracts', label: 'Contracts', choices: [['liverpool', 'Liverpool (7 Deals)'], ['shanghai', 'Shanghai (10 Deals)'], ['jamaica', 'Jamaican Kalooki (9 Deals)']],
+        hint: 'Liverpool: two sets, then a set and a run, and so on to three runs in the seventh deal, which must take every card at once. Shanghai: eleven cards every deal, and the last three deals ask for a run of ten, then runs of five. Jamaican Kalooki: three sets in the first deal up to four runs in the ninth, nine cards rising to sixteen, and Jokers count 50.' },
+      { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']],
+        hint: 'The computer takes any seat nobody fills. Up to four play with two packs and four Jokers, five or six with three packs and six Jokers, seven or eight with four packs and eight.' },
+    ],
     gin: [
       { key: 'target', label: 'Play To', choices: [[100, '100'], [150, '150'], [250, '250']],
         hint: 'Always two players. The winner adds 100 for the game, and each player 25 for every hand they won; a winner whose opponent scored nothing has their total doubled.' },
@@ -292,6 +298,7 @@
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : 'Contract Bridge';
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
+    if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts] || 'Contract Rummy';
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
     return GAMES[gameId].name;
   }

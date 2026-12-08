@@ -154,6 +154,16 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .gamecard.g-gin .l4 { left: 30px; top: 30px; }
 .gamecard.g-gin .l5 { left: 44px; top: 30px; }
 .gamecard.g-gin .l6 { left: 58px; top: 30px; }
+/* Contract Rummy: a run of four with a Joker in it, and a set below, as Rummy's tile lays them. */
+.gamecard.g-contract .logo { width: 98px; }
+.gamecard.g-contract .logo .card { --w: 28px; transform: none; }
+.gamecard.g-contract .l1 { left: 0; top: 0; }
+.gamecard.g-contract .l2 { left: 14px; top: 0; }
+.gamecard.g-contract .l3 { left: 28px; top: 0; }
+.gamecard.g-contract .l4 { left: 42px; top: 0; }
+.gamecard.g-contract .l5 { left: 42px; top: 30px; }
+.gamecard.g-contract .l6 { left: 56px; top: 30px; }
+.gamecard.g-contract .l7 { left: 70px; top: 30px; }
 /* 52 Pickup: the deck thrown across the floor */
 .gamecard.g-pickup .logo { width: 96px; }
 .gamecard.g-pickup .logo .card { --w: 30px; }

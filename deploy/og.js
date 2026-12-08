@@ -33,6 +33,8 @@ const VARIANT_CARDS = {
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards
   'short-deck-poker': ['AS', '6S'],
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
+  'liverpool-rummy': ['9H', '9S', '9D', '5C', '6C', '7C', '8C'], // the second deal's contract: a set and a run
+  'shanghai-rummy': ['XX', 'QS', 'KS', 'AS'], // the ace high only, and one Joker to a meld (here for the Jack)
 };
 // The pages whose cards are thrown about rather than fanned.
 const SCATTER = new Set(['52-pickup']);

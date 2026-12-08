@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 19, 'the style sheet, seventeen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 20, 'the style sheet, eighteen scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -318,6 +318,13 @@ async function main() {
     assert.deepStrictEqual([ginGame.name, ginGame.alternateName, ginGame.numberOfPlayers.minValue, ginGame.numberOfPlayers.maxValue, ginGame.image],
       ['Gin Rummy', ['Gin'], 2, 2, 'https://cards.example/og/gin-rummy.png'], 'gin rummy\'s structured data');
     assert(mapText.includes('<loc>https://cards.example/gin-rummy</loc>') && ginText.includes('<a href="oklahoma-gin">Oklahoma Gin</a>'), 'gin rummy in the sitemap, with Oklahoma Gin linked');
+    // Contract Rummy, for three to eight, with its other names, its picture, and its two ways of playing.
+    const conText = await fetch(B + '/contract-rummy').then((r) => r.text());
+    const conGame = lds(conText)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    assert.deepStrictEqual([conGame.name, conGame.alternateName, conGame.numberOfPlayers.minValue, conGame.numberOfPlayers.maxValue, conGame.image],
+      ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
+    assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
+    assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

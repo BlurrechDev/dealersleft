@@ -20,8 +20,9 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
 ### New Games
 
-- [ ] **Contract Rummy** (L): one game that gives Liverpool (7 deals), Shanghai (10 deals) and
-      Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers.
+- [x] **Contract Rummy** (L): one game that gives Liverpool (7 deals), Shanghai (10 deals) and
+      Jamaican Kalooki (9 deals), built on Kalooki's buying, two packs and Jokers. Built 7 December
+      2026, tested, not yet live (entry below).
 - [ ] **Rummy 500** (M): melds score for you; any card may be taken from deep in the discard pile.
 - [ ] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
@@ -82,7 +83,8 @@ The rest, by game:
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
 - [ ] Pages for new rule sets as they are built: `/pontoon`, `/spot-hearts`, `/omaha-hi-lo`,
-      `/rummoli`, Contract Rummy's names.
+      `/rummoli`. (Contract Rummy's names are done: `/contract-rummy`, `/liverpool-rummy` and
+      `/shanghai-rummy`, 7 December 2026, not yet live.)
 
 ## Before launch
 
@@ -378,6 +380,21 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
+- [x] **Contract Rummy, 7 December 2026** (from the plans; tested, not yet live). A new game for
+      three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
+      40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven
+      deals, Pagat), Shanghai (ten, the commonest list, with Pagat's scores where they differ: Joker
+      50, ace 15, one Joker a meld, ace high only) or Jamaican Kalooki (nine, ASAJ 2025: nine cards
+      rising to sixteen, runs of one contract in different suits, Jokers never discarded, the
+      stock only once down, more melds after the contract). The contract is laid in one turn,
+      exactly as asked, the sets of different ranks; Liverpool's last deal goes out all at once with
+      no discard; three buys a deal with a penalty card, none once down; two packs up to four
+      players, three to six, four to eight. The computer plans its contract by an exact search,
+      buys and takes only what brings it nearer, and lays off once down. Pages `/contract-rummy`,
+      `/liverpool-rummy` and `/shanghai-rummy` with How to Play, tips, questions, structured data,
+      pictures and sitemap entries, and on the pages for three, four and groups. Checked in a
+      browser at 375 and 1280 wide with three and eight players. Left out: Jamaica's moving a Joker
+      to the end of a run, and a `/jamaican-kalooki` page.
 - [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock

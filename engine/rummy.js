@@ -13,7 +13,12 @@
 // table may choose two. Two of the same card are the same string, as they always were in Kalooki,
 // so a hand is handled as a list that may hold a card twice (see `without`).
 //
-// Both games are one engine. `make('rummy')` and `make('kalooki')` give the two.
+// Contract Rummy is the third game here (`make('contract')`): Liverpool, Shanghai or Jamaican
+// Kalooki, played over a fixed number of deals, each with a contract (two sets, a set and a run,
+// and so on) that a player's first melds must be. Kalooki's first meld of 40 and the contract are
+// the same gate (`firstDone`): until it is passed a player may not lay off. Buying is Kalooki's.
+//
+// The games are one engine. `make('rummy')`, `make('kalooki')` and `make('contract')` give them.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).rummy = factory(root.CT.cards);
@@ -64,10 +69,66 @@
     return m.cards.reduce((t, _, i) => t + placePts(m.lo + i), 0);
   }
 
+  // ---------- Contract Rummy's three ways of playing ----------
+  // deals: each deal's contract, the melds a player's first lay-down must be (a set is three or more
+  // of a rank; a run is `min` or more in order in one suit); cards: how many each is dealt, deal by
+  // deal. Liverpool is Pagat's Contract Rummy; Shanghai is the ten-deal game as Pagat (Deb Kolsov's
+  // list) and most American write-ups give it, eleven cards a deal; Jamaican Kalooki is the ASAJ's
+  // tournament rules of 2025, with Pagat's Caribbean Kalooki. The rest of each:
+  //   allLast: the last deal's contract takes every card at once, with no discard (Liverpool).
+  //   oneJoker: a meld holds one Joker at most (Shanghai). twoReal: a set has two real cards or more,
+  //   and apart: no two Jokers side by side in a run (Jamaica). swap: a Joker in a run may be taken
+  //   by a player who is down and holds its card, and must go straight back into a meld.
+  //   more: once the contract is down, more melds may be laid as well as cards laid off (Jamaica).
+  //   suitsApart: the runs of one contract are in different suits (Jamaica; the sets of one contract
+  //   are always of different ranks). keepJokers: a Joker may not be discarded. downDraws: once down,
+  //   a player draws only from the stock (both Jamaica). reshuffle and double as Kalooki's settings.
+  const SET = { kind: 'set', min: 3 }, RUN = { kind: 'run', min: 4 }, runOf = (min) => ({ kind: 'run', min });
+  const SEVEN = [[SET, SET], [SET, RUN], [RUN, RUN], [SET, SET, SET], [SET, SET, RUN], [SET, RUN, RUN], [RUN, RUN, RUN]];
+  const CONTRACTS = {
+    liverpool: {
+      name: 'Liverpool', deals: SEVEN, cards: [10, 10, 10, 12, 12, 12, 12], ace: 'both',
+      allLast: true, swap: true, reshuffle: 'always', double: false,
+      worth: (c) => (isJoker(c) || c[0] === 'A' ? 15 : Math.min(10, C.rv(c))),
+    },
+    shanghai: {
+      name: 'Shanghai', deals: SEVEN.concat([[SET, runOf(10)], [SET, SET, SET, runOf(5)], [runOf(5), runOf(5), runOf(5)]]),
+      cards: new Array(10).fill(11), ace: 'high', oneJoker: true, swap: true, reshuffle: 'always', double: false,
+      worth: (c) => (isJoker(c) ? 50 : c[0] === 'A' ? 15 : C.rv(c) >= 10 ? 10 : 5),
+    },
+    jamaica: {
+      name: 'Jamaican Kalooki',
+      deals: [[SET, SET, SET], [SET, SET, RUN], [SET, RUN, RUN], [RUN, RUN, RUN], [SET, SET, SET, SET], [SET, SET, SET, RUN], [SET, SET, RUN, RUN], [SET, RUN, RUN, RUN], [RUN, RUN, RUN, RUN]],
+      cards: [9, 10, 11, 12, 12, 13, 14, 15, 16], ace: 'both',
+      twoReal: true, apart: true, more: true, suitsApart: true, keepJokers: true, downDraws: true, reshuffle: 'once', double: true,
+      worth: (c) => (isJoker(c) ? 50 : c[0] === 'A' ? ('SC'.includes(c[1]) ? 15 : 1) : Math.min(10, C.rv(c))),
+    },
+  };
+  const rulesOf = (o) => (o && CONTRACTS[o.contracts]) || null;
+  const BUYS = 3; // Contract Rummy: discards a player may buy in one deal
+  const packsFor = (players) => (players <= 4 ? 2 : players <= 6 ? 3 : 4); // and the packs, with two Jokers each
+  // A meld as Contract Rummy's rules allow it: runs of four or more, and the Joker rules of the game.
+  function allowed(m, cr) {
+    const j = m.cards.filter(isJoker).length;
+    if (cr.oneJoker && j > 1) return false;
+    if (m.kind === 'set') return !cr.twoReal || m.cards.length - j >= 2;
+    return m.cards.length >= 4 && !(cr.apart && m.cards.some((c, i) => i && isJoker(c) && isJoker(m.cards[i - 1])));
+  }
+  // A contract in words: "Two Sets and a Run", "A Set and a Run of Ten" (runs are of four unless said).
+  const NUM = ['', 'One', 'Two', 'Three', 'Four'], LEN = { 5: 'Five', 10: 'Ten' };
+  function contractText(reqs) {
+    const parts = [], sets = reqs.filter((r) => r.kind === 'set').length, runs = {};
+    if (sets) parts.push(sets === 1 ? 'a Set' : NUM[sets] + ' Sets');
+    reqs.filter((r) => r.kind === 'run').forEach((r) => { runs[r.min] = (runs[r.min] || 0) + 1; });
+    for (const min of Object.keys(runs)) parts.push((runs[min] === 1 ? 'a Run' : NUM[runs[min]] + ' Runs') + (LEN[min] ? ' of ' + LEN[min] : ''));
+    const t = parts.join(' and ');
+    return t[0].toUpperCase() + t.slice(1);
+  }
+
   // Every way the given cards make one meld. More than one only when a Joker could go at either
   // end of a run, or three cards with two Jokers could be a set or a run. The highest comes first.
   function shapes(cards, o) {
-    const out = [], nat = cards.filter((c) => !isJoker(c)), jok = cards.length - nat.length;
+    const out = [], nat = cards.filter((c) => !isJoker(c)), jok = cards.length - nat.length, cr = rulesOf(o);
     if (cards.length < 3 || !nat.length) return out;
     const suit = nat[0][1];
     if (round(o) && nat.every((c) => c[1] === suit) && cards.length <= 13) {
@@ -99,11 +160,13 @@
       }
       out.sort((a, b) => b.lo - a.lo);
     }
-    // A set is three or four of one rank, each of a different suit.
-    if (cards.length <= 4 && nat.every((c) => c[0] === nat[0][0]) && new Set(nat.map((c) => c[1])).size === nat.length) {
+    // A set is three or four of one rank, each of a different suit (in Contract Rummy, three or more of
+    // a rank, any suits).
+    if (cr ? nat.every((c) => c[0] === nat[0][0])
+      : cards.length <= 4 && nat.every((c) => c[0] === nat[0][0]) && new Set(nat.map((c) => c[1])).size === nat.length) {
       out.push({ kind: 'set', rank: nat[0][0], cards: nat.concat(new Array(jok).fill(JOKER)) });
     }
-    return out;
+    return cr ? out.filter((m) => allowed(m, cr)) : out;
   }
 
   // Putting cards from the hand onto a meld that is already down. One card is laid off (on the end
@@ -111,6 +174,8 @@
   // back to the hand. Two cards onto a three-card set that has a Joker complete it and free the Joker.
   // Returns { how: 'layoff' | 'swap', meld } with the meld as it would then be, or null.
   function place(m, cards, o) {
+    const cr = rulesOf(o);
+    if (cr) return placeContract(m, cards, o, cr);
     const jokersIn = m.cards.filter(isJoker).length;
     if (m.kind === 'set') {
       const suits = m.cards.filter((c) => !isJoker(c)).map((c) => c[1]);
@@ -152,6 +217,27 @@
     return null;
   }
 
+  // Contract Rummy: one card at a time, on the end of a run or onto a set of its rank (any suit, any
+  // number); a Joker taken from a run only where the game allows, never from a set.
+  function placeContract(m, cards, o, cr) {
+    if (cards.length !== 1) return null;
+    const c = cards[0], ways = [];
+    if (m.kind === 'set') {
+      if (isJoker(c) || c[0] === m.rank) ways.push({ how: 'layoff', meld: Object.assign({}, m, { cards: m.cards.concat(c) }) });
+    } else if (isJoker(c) || c[1] === m.suit) {
+      const top = m.lo + m.cards.length - 1;
+      for (const p of isJoker(c) ? [top + 1, m.lo - 1] : spots(c, o)) {
+        if (p === top + 1 && inRange(m.lo, p, o)) ways.push({ how: 'layoff', end: 'hi', meld: Object.assign({}, m, { cards: m.cards.concat(c) }) });
+        else if (p === m.lo - 1 && inRange(p, top, o)) ways.push({ how: 'layoff', end: 'lo', meld: Object.assign({}, m, { lo: p, cards: [c].concat(m.cards) }) });
+        else if (cr.swap && !isJoker(c) && p >= m.lo && p <= top && isJoker(m.cards[p - m.lo])) {
+          const list = m.cards.slice(); list[p - m.lo] = c;
+          ways.push({ how: 'swap', meld: Object.assign({}, m, { cards: list }) });
+        }
+      }
+    }
+    return ways.find((r) => allowed(r.meld, cr)) || null;
+  }
+
   // Take the given cards out of a list (which may hold two of the same card). Returns the rest,
   // or null if they are not all there.
   function without(list, cards) {
@@ -164,7 +250,7 @@
     return rest;
   }
 
-  // ---------- the two games ----------
+  // ---------- the three games ----------
 
   const VARIANTS = {
     rummy: {
@@ -177,10 +263,16 @@
       base: { players: 4, limit: 150, open: 40, ace: 'high', double: true, ending: 'first', buying: false, reshuffle: 'once', buyBack: false, twoEnds: false, call: false },
       aces: ['high', 'both'], limits: [100, 150, 300],
     },
+    contract: {
+      name: 'Contract Rummy', min: 3, max: 8,
+      base: { players: 4, contracts: 'liverpool' },
+      aces: ['both', 'high'],
+    },
   };
 
   function make(id) {
-    const V = VARIANTS[id], kal = id === 'kalooki';
+    const V = VARIANTS[id], kal = id === 'kalooki', con = id === 'contract';
+    const gated = kal || con; // a first meld to make before laying off: 40 points, or the deal's contract
     const defaults = Object.assign({}, V.base);
     // The decks a table of this many needs (Rummy only: Kalooki always has two).
     const decksFor = V.oneDeck ? (players) => (players > V.oneDeck ? 2 : 1) : null;
@@ -193,7 +285,13 @@
       // Settings added later (7 December 2026). A game saved before them has none in its rules, and
       // the rules below test for the new choice itself, so a missing one plays as it always did.
       o.reshuffle = o.reshuffle === 'always' ? 'always' : 'once';
-      if (kal) {
+      if (con) {
+        // The way of playing sets everything else; these are kept in the rules for the shared code.
+        if (!CONTRACTS[o.contracts]) o.contracts = V.base.contracts;
+        const cr = CONTRACTS[o.contracts];
+        o.ace = cr.ace; o.double = cr.double; o.reshuffle = cr.reshuffle;
+        o.lastDiscard = false; o.scoring = 'penalty'; o.buying = true; o.open = 0;
+      } else if (kal) {
         o.limit = V.limits.includes(Number(o.limit)) ? Number(o.limit) : V.base.limit;
         o.open = Number(o.open) === 51 ? 51 : 40;
         if (!['first', 'last'].includes(o.ending)) o.ending = 'first';
@@ -218,6 +316,7 @@
 
     // What a card left in the hand costs.
     function worth(c, o) {
+      if (con) return rulesOf(o).worth(c);
       if (isJoker(c)) return 15;
       const r = C.rv(c);
       if (r === 14) return kal ? 11 : o.ace === 'both' || o.ace === 'round' ? 15 : 1;
@@ -225,7 +324,10 @@
     }
     const handWorth = (hand, o) => hand.reduce((t, c) => t + worth(c, o), 0);
     const handSize = (n) => (kal ? 13 : n === 2 ? 10 : n <= 4 ? 7 : 6);
-    const handName = (s) => 'Hand ' + s.handNo;
+    const handName = (s) => (con ? 'Deal ' + (s.stage + 1) : 'Hand ' + s.handNo);
+    // Contract Rummy: this deal's contract, and whether it is the last deal.
+    const contractOf = (s) => rulesOf(s.opts).deals[s.stage];
+    const lastDeal = (s) => s.stage === rulesOf(s.opts).deals.length - 1;
     const inPlay = (s) => s.names.map((_, i) => i).filter((i) => !s.gone[i]);
     function after(s, seat) {
       for (let k = 1; k <= s.n; k++) { const i = (seat + k) % s.n; if (!s.gone[i]) return i; }
@@ -241,20 +343,25 @@
         scores: new Array(n).fill(0), gone: new Array(n).fill(false),
         dealer: Math.floor(rng() * n), handNo: 0, winners: null,
       };
+      if (con) s.stage = 0; // the deal being played, from 0: its contract and how many cards are dealt
       deal(s);
       return s;
     }
 
     function deal(s) {
       s.handNo++;
-      const deck = kal ? C.deck(2).concat([JOKER, JOKER]) : C.deck(s.opts.decks).concat(s.opts.jokers ? [JOKER, JOKER] : []);
+      // (Contract Rummy: two packs and four Jokers for up to four players, three packs and six Jokers
+      // for five or six, four and eight for seven or eight, so that the stock lasts.)
+      const packs = con ? packsFor(s.n) : 1;
+      const deck = con ? C.deck(packs).concat(new Array(packs * 2).fill(JOKER))
+        : kal ? C.deck(2).concat([JOKER, JOKER]) : C.deck(s.opts.decks).concat(s.opts.jokers ? [JOKER, JOKER] : []);
       C.shuffle(deck, s.rng);
-      const size = handSize(inPlay(s).length);
+      const size = con ? rulesOf(s.opts).cards[s.stage] : handSize(inPlay(s).length);
       s.hands = s.names.map((_, i) => (s.gone[i] ? [] : deck.splice(0, size)));
       s.discard = [deck.pop()];
       s.stock = deck;
       s.melds = [];
-      s.opened = s.names.map(() => !kal); // Kalooki: has made a first meld of 40 or more
+      s.opened = s.names.map(() => !gated); // Kalooki: has made a first meld of 40 or more; Contract Rummy: has laid the contract
       s.down = s.names.map(() => false);  // has put cards on the table in an earlier turn of this hand
       s.reused = 0; s.handResult = null; s.auto = 0;
       s.discarder = null; s.buys = s.names.map(() => 0);
@@ -275,17 +382,51 @@
       s.bought = false; // Kalooki: the discard passed over at the start of this turn has been offered for buying
       s.buy = null;     // Kalooki: the offer in progress, { card, drawer, queue }
       s.ends = {};      // Kalooki, two cards an end: cards laid off this turn on each end of each run ('3hi')
+      s.met = false;    // Contract Rummy: the contract has been laid this turn
     }
     const snapshot = (s, seat) => { s.snap = clone({ hand: s.hands[seat], melds: s.melds, opened: s.opened[seat] }); s.dirty = false; };
+
+    // The first meld, made this turn: Kalooki's melds worth 40 (or 51) between them, or the deal's
+    // whole contract in Contract Rummy. (Rummy has none: its `open` is nought.)
+    const firstDone = (s) => (con ? !!s.met : s.turnPts >= s.opts.open);
+    // The melds laid this turn: those put down since the draw.
+    const turnMelds = (s) => (s.snap ? s.melds.slice(s.snap.melds.length) : []);
 
     // Has this player made their first meld, counting what they have put down this turn?
     function isOpen(s, seat) {
       // Rummy: open from the start, unless laying off waits for a meld of the player's own.
-      if (!kal) return s.opts.layoff !== 'melded' || s.melds.some((m) => m.by === seat);
+      if (!gated) return s.opts.layoff !== 'melded' || s.melds.some((m) => m.by === seat);
       if (s.opened[seat]) return true;
-      if (s.turn !== seat || s.phase !== 'play' || s.turnPts < s.opts.open) return false;
-      // A card taken from the discard pile before a first meld has to be part of that meld.
-      return !s.took || s.melds.slice(s.snap.melds.length).some((m) => m.cards.includes(s.took));
+      if (s.turn !== seat || s.phase !== 'play' || !firstDone(s)) return false;
+      // Kalooki: a card taken from the discard pile before a first meld has to be part of that meld.
+      return con || !s.took || turnMelds(s).some((m) => m.cards.includes(s.took));
+    }
+
+    // Contract Rummy: why these melds, laid this turn, cannot all be part of the deal's contract, or
+    // null if they can. Each run goes against the shortest runs the contract asks for that it is long
+    // enough for, so that one long run never takes the place a short one could have filled.
+    function misfit(laid, reqs, cr) {
+      const sets = laid.filter((m) => m.kind === 'set'), runs = laid.filter((m) => m.kind === 'run');
+      const wantSets = reqs.filter((r) => r.kind === 'set').length;
+      const wantRuns = reqs.filter((r) => r.kind === 'run').map((r) => r.min).sort((a, b) => a - b);
+      const text = contractText(reqs).toLowerCase();
+      if (sets.length > wantSets) return wantSets ? `This deal’s contract is ${text}: there is no room in it for another set` : `This deal’s contract is ${text}, with no set in it`;
+      if (runs.length > wantRuns.length) return wantRuns.length ? `This deal’s contract is ${text}: there is no room in it for another run` : `This deal’s contract is ${text}, with no run in it`;
+      if (new Set(sets.map((m) => m.rank)).size < sets.length) return 'The sets of one contract must be of different ranks';
+      if (cr.suitsApart && new Set(runs.map((m) => m.suit)).size < runs.length) return 'The runs of one contract must be in different suits';
+      const lens = runs.map((m) => m.cards.length).sort((a, b) => a - b), short = lens.findIndex((n, i) => n < wantRuns[i]);
+      if (short >= 0) return `A run in this deal’s contract must be ${wantRuns[short]} cards or more`;
+      return null;
+    }
+    // What is left of the contract to lay, once these melds are down (they fit it: see misfit).
+    function leftOf(reqs, laid) {
+      const left = reqs.slice();
+      for (const m of laid.slice().sort((a, b) => b.cards.length - a.cards.length)) {
+        let at = -1;
+        left.forEach((r, i) => { if (r.kind === m.kind && r.min <= m.cards.length && (at < 0 || r.min > left[at].min)) at = i; });
+        if (at >= 0) left.splice(at, 1);
+      }
+      return left;
     }
 
     // Kalooki, calling: a player who ended their last turn on three cards or fewer without saying so
@@ -302,6 +443,12 @@
       if (kal && !s.opened[seat]) {
         if (s.turnPts > 0 && s.turnPts < o.open) return `Your first melds must come to ${o.open} or more: these come to ${s.turnPts}`;
         if (s.took && !isOpen(s, seat)) return 'Before your first meld, the top discard can only be taken to meld it at once';
+      }
+      if (con) {
+        const cr = rulesOf(o);
+        if (!s.opened[seat] && !s.met && turnMelds(s).length) return `This deal’s contract is ${contractText(contractOf(s)).toLowerCase()}: lay all of it, or take your cards back`;
+        if (cr.allLast && lastDeal(s) && s.dirty) return 'In the last deal you go out all at once, with no discard: lay down every card, or take your cards back';
+        if (cr.keepJokers && isJoker(card) && hand.some((c) => !isJoker(c))) return 'A Joker cannot be discarded';
       }
       // (With two decks, a player holding the card twice may discard the one they already had.)
       if (!kal && s.took === card) return 'You cannot discard the card you have just taken'; // (nor its twin from a second deck: that would be a turn where nothing changed)
@@ -334,12 +481,16 @@
       for (let k = 1; k < s.n; k++) {
         const i = (drawer + k) % s.n;
         if (s.gone[i] || i === thrower || i === drawer) continue;
+        // Contract Rummy: three buys a deal at most, and none once your contract is down.
+        if (con && (s.opened[i] || s.buys[i] >= BUYS)) continue;
         if (helps(s, i, top)) out.push(i);
       }
       return out;
     }
     function helps(s, seat, card) {
       const hand = s.hands[seat], o = s.opts;
+      // Contract Rummy: a card that brings the player nearer their contract.
+      if (con) return shortBy(hand.concat(card), contractOf(s), o) < shortBy(hand, contractOf(s), o);
       for (let a = 0; a < hand.length; a++) for (let b = a + 1; b < hand.length; b++) {
         if (shapes([hand[a], hand[b], card], o).length) return true;
       }
@@ -375,7 +526,7 @@
       if (type === 'draw') {
         if (s.phase !== 'draw') throw new Error('You have already drawn');
         let card;
-        if (a.from !== 'discard' && kal && o.buying && !s.bought) {
+        if (a.from !== 'discard' && gated && o.buying && !s.bought) {
           // The discard is passed over: it is offered to whoever could use it, before the draw.
           const queue = buyers(s, seat);
           s.bought = true;
@@ -387,6 +538,7 @@
         }
         if (a.from === 'discard') {
           if (!s.discard.length) throw new Error('There is no card to take');
+          if (con && s.opened[seat] && rulesOf(o).downDraws) throw new Error('Once your contract is down you draw from the stock');
           card = s.discard.pop(); s.took = card;
           log(s, `${name} Takes the ${label(card)}`);
         } else {
@@ -409,8 +561,23 @@
         if (!m) throw new Error('Those cards do not make that meld');
         if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
+        let meets = false;
+        if (con) {
+          // The first melds of a deal are its contract, all laid in one turn; after that, laying off only
+          // (Jamaican Kalooki: more melds too).
+          const cr = rulesOf(o);
+          if (s.opened[seat] || s.met) {
+            if (!cr.more) throw new Error('Your contract is down: now you may only lay off');
+          } else {
+            const laid = turnMelds(s).concat(m), why = misfit(laid, contractOf(s), cr);
+            if (why) throw new Error(why);
+            meets = laid.length === contractOf(s).length;
+            if (!rest.length && !meets) throw new Error('Lay the rest of your contract first');
+          }
+        }
         s.hands[seat] = rest;
         m.by = seat; s.melds.push(m); s.dirty = true;
+        if (meets) s.met = true;
         s.loose = Math.max(0, s.loose - cards.filter(isJoker).length);
         if (!s.opened[seat]) s.turnPts += meldPts(m);
         log(s, `${name} Melds ${labels(m.cards)}`);
@@ -421,7 +588,10 @@
         const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
         if (!rest || !cards.length) throw new Error('You do not hold those cards');
         if (!m) throw new Error('There is no such meld');
-        if (!isOpen(s, seat)) throw new Error(kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
+        if (!isOpen(s, seat)) {
+          throw new Error(con ? `Lay down your contract first: ${contractText(contractOf(s)).toLowerCase()}`
+            : kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
+        }
         const r = place(m, cards, o);
         if (!r) throw new Error(cards.length > 1 ? 'Those cards do not go there' : 'That card does not go there');
         const end = r.end && o.twoEnds === true ? a.meld + r.end : null;
@@ -448,7 +618,7 @@
           s.hands[seat] = s.snap.hand.slice();
           s.melds = clone(s.snap.melds);
           s.opened[seat] = s.snap.opened;
-          s.turnPts = 0; s.loose = 0; s.dirty = false; s.ends = {};
+          s.turnPts = 0; s.loose = 0; s.dirty = false; s.ends = {}; s.met = false;
           log(s, `${name} Takes Their Cards Back`);
         } else if (kal && s.took && !s.opened[seat]) {
           // A discard taken for a first meld that did not come off goes back where it was.
@@ -477,7 +647,7 @@
             else { s.uncalled[seat] = true; log(s, `${name} Did Not Call, and Cannot Go Out Next Turn`); }
           }
         }
-        if (s.turnPts >= o.open) s.opened[seat] = true;
+        if (firstDone(s)) s.opened[seat] = true;
         if (s.dirty) s.down[seat] = true;
         s.turn = after(s, seat); s.phase = 'draw';
         clearTurn(s);
@@ -499,10 +669,15 @@
         const f = double ? 2 : 1;
         if (penalty) live.forEach((i) => { if (i !== winner) gained[i] = left[i] * f; });
         else gained[winner] = live.reduce((t, i) => t + left[i], 0) * f;
-        log(s, clean ? `${s.names[winner]} Goes Out in One Go: ${kal ? 'A Kalooki' : 'Rummy'}${double ? ', and the Hand Counts Double' : ''}` : `${s.names[winner]} Goes Out`);
-      } else if (kal) {
+        const name = con ? '' : kal ? ': A Kalooki' : ': Rummy';
+        log(s, clean ? `${s.names[winner]} Goes Out in One Go${name}${double ? ', and the Hand Counts Double' : ''}` : `${s.names[winner]} Goes Out`);
+      } else if (kal || (con && o.reshuffle === 'once')) {
         voided = true;
-        log(s, 'The Stock Has Run Out Again: The Hand Is Void and Is Dealt Again');
+        log(s, `The Stock Has Run Out Again: The ${con ? 'Deal' : 'Hand'} Is Void and Is Dealt Again`);
+      } else if (con) {
+        // Liverpool and Shanghai: the stock gone for good and nobody out, everyone counts what they hold.
+        live.forEach((i) => { gained[i] = left[i]; });
+        log(s, 'The Stock Has Run Out for Good: Everyone Counts What They Hold');
       } else {
         // Nobody went out. The lowest hand wins, and scores how far the others are above it.
         const low = Math.min(...live.map((i) => left[i]));
@@ -518,7 +693,10 @@
       const out = [], back = [];
       let over = false;
       const best = (pick) => { const v = pick(...live.map((i) => s.scores[i])); return live.filter((i) => s.scores[i] === v); };
-      if (kal) {
+      if (con) {
+        // Contract Rummy ends with its last deal, and the lowest total wins.
+        if (!voided && lastDeal(s)) { over = true; s.winners = best(Math.min); }
+      } else if (kal) {
         const past = live.filter((i) => s.scores[i] > o.limit);
         if (past.length && o.ending === 'first') { over = true; s.winners = best(Math.min); }
         else if (past.length) {
@@ -552,6 +730,7 @@
     function next(s) {
       if (s.phase !== 'handOver') return;
       if (!s.handResult.void || s.gone[s.dealer]) s.dealer = after(s, s.dealer); // a void hand is dealt again by the same dealer
+      if (con && !s.handResult.void) s.stage++; // (and in Contract Rummy, for the same contract)
       deal(s);
     }
 
@@ -574,6 +753,10 @@
         buys: s.buys || null,
         ends: playing && myTurn && s.ends ? s.ends : null,
         barred: mine ? barred(s, seat) : false,
+        // Contract Rummy: the deal, its contract, and the melds laid this turn so far (the last `fresh`).
+        stage: con ? s.stage : null, deals: con ? rulesOf(s.opts).deals.length : null,
+        contract: con ? contractOf(s) : null, last: con && lastDeal(s) && !!rulesOf(s.opts).allLast,
+        fresh: playing ? turnMelds(s).length : 0, met: playing && !!s.met, buysMax: con ? BUYS : null,
         log: s.log.slice(-40),
       };
     }
@@ -693,8 +876,198 @@
       return plan.melds.some((m) => m.cards.includes(card)) && plan.pts - bestMelds(hand, o, 0).pts >= 20;
     }
 
+    // ---------- the computer at Contract Rummy ----------
+    // It weighs a hand by how many cards it is short of the deal's contract (`shortBy`), and melds
+    // the contract as soon as it can find it in the hand (`planFor`).
+
+    const ALL_RANKS = C.RANKS.split('');
+    // Where a run of `len` cards may start, as the table plays aces.
+    function starts(len, o) {
+      const out = [];
+      for (let lo = 1; lo + len - 1 <= 14; lo++) if (inRange(lo, lo + len - 1, o)) out.push(lo);
+      return out;
+    }
+    // The ways of meeting one requirement of a contract from the cards still free (`have`, a count
+    // of each card): a run of its least length at each place it could start, a set of each rank (with
+    // every free card of that rank). `short`: how many cards it lacks, `hard` of them only real cards
+    // can fill (the game's Joker rules), and the Jokers it would take if it were laid now.
+    function ways(r, have, o, cr, used) {
+      const out = [];
+      if (r.kind === 'run') {
+        for (const suit of C.SUITS) {
+          if (cr.suitsApart && used.suits.includes(suit)) continue;
+          for (const lo of starts(r.min, o)) {
+            const cards = [];
+            let real = 0;
+            for (let p = lo; p < lo + r.min; p++) { const c = cardAt(p, suit); if (have[c] > 0) { cards.push(c); real++; } else cards.push(JOKER); }
+            if (!real) continue;
+            const short = r.min - real, hard = cr.oneJoker ? Math.max(0, short - 1) : 0;
+            out.push({ m: { kind: 'run', suit, lo, cards }, short, hard, key: C.SUITS.indexOf(suit) * 20 + lo });
+          }
+        }
+      } else {
+        ALL_RANKS.forEach((rank, k) => {
+          if (used.ranks.includes(rank)) return;
+          const real = [];
+          for (const suit of C.SUITS) for (let n = have[rank + suit] || 0; n > 0; n--) real.push(rank + suit);
+          if (!real.length) return;
+          const short = Math.max(0, 3 - real.length);
+          const hard = Math.max(cr.twoReal ? Math.max(0, 2 - real.length) : 0, cr.oneJoker ? Math.max(0, short - 1) : 0);
+          out.push({ m: { kind: 'set', rank, cards: real.concat(new Array(short).fill(JOKER)) }, short, hard, key: k });
+        });
+      }
+      return out.sort((a, b) => a.short - b.short || a.key - b.key);
+    }
+    const tally = (hand) => { const have = {}; let jokers = 0; for (const c of hand) { if (isJoker(c)) jokers++; else have[c] = (have[c] || 0) + 1; } return { have, jokers }; };
+    const take = (have, cards, d) => cards.forEach((c) => { if (!isJoker(c)) have[c] -= d; });
+    // Runs first (the longest first), then sets: runs are the harder to find.
+    const inOrder = (reqs) => reqs.slice().sort((a, b) => (a.kind === 'run' ? 0 : 1) - (b.kind === 'run' ? 0 : 1) || b.min - a.min);
+    const sameReq = (a, b) => !!a && a.kind === b.kind && a.min === b.min;
+
+    // How many cards this hand is short of the contract, at best (Jokers counted as any card they
+    // may stand for). Only the few most promising ways of each requirement are tried. Remembered,
+    // as the same hands are weighed again and again.
+    const shortMemo = new Map();
+    function shortBy(hand, reqs, o) {
+      const cr = rulesOf(o), key = o.contracts + JSON.stringify(reqs) + hand.slice().sort().join('');
+      if (shortMemo.has(key)) return shortMemo.get(key);
+      const { have, jokers } = tally(hand), order = inOrder(reqs), used = { ranks: [], suits: [] };
+      let best = Infinity;
+      const go = (k, hard, soft, prevKey) => {
+        const now = hard + Math.max(0, soft - jokers);
+        if (now >= best) return;
+        if (k === order.length) { best = now; return; }
+        const r = order[k], same = sameReq(order[k - 1], r);
+        const list = ways(r, have, o, cr, used).filter((w) => !same || w.key >= prevKey).slice(0, 4);
+        for (const w of list) {
+          take(have, w.m.cards, 1);
+          if (w.m.kind === 'set') used.ranks.push(w.m.rank); else used.suits.push(w.m.suit);
+          go(k + 1, hard + w.hard, soft + w.short - w.hard, w.key);
+          if (w.m.kind === 'set') used.ranks.pop(); else used.suits.pop();
+          take(have, w.m.cards, -1);
+        }
+        // Nothing towards this requirement yet: all of it to find (a real card at least).
+        const none = r.kind === 'set' && cr.twoReal ? 2 : 1;
+        go(k + 1, hard + none, soft + r.min - none, same ? prevKey : -1);
+      };
+      go(0, 0, 0, -1);
+      if (shortMemo.size > 20000) shortMemo.clear();
+      shortMemo.set(key, best);
+      return best;
+    }
+
+    // The melds that make this contract from the hand, as they would be laid, or null. `opt.all`:
+    // every card must go down this turn (Liverpool's last deal), the cards left over laid off on these
+    // melds or on `opt.onto` (the melds already laid this turn); `opt.ranks` and `opt.suits`: those
+    // already used by the melds of this contract laid so far.
+    function planFor(hand, reqs, o, opt) {
+      const cr = rulesOf(o), { have, jokers } = tally(hand), order = inOrder(reqs);
+      const used = { ranks: (opt.ranks || []).slice(), suits: (opt.suits || []).slice() }, chosen = [];
+      let found = null, nodes = 0;
+      const go = (k, left, prevKey) => {
+        if (found || ++nodes > 4000) return;
+        if (k === order.length) {
+          if (!opt.all || fitsAll(without(hand, [].concat(...chosen.map((m) => m.cards))), chosen.concat(opt.onto || []), o)) found = chosen.slice();
+          return;
+        }
+        const r = order[k], same = sameReq(order[k - 1], r);
+        for (const w of ways(r, have, o, cr, used)) {
+          if (w.short > left || w.hard || (same && w.key < prevKey) || !allowed(w.m, cr)) continue;
+          take(have, w.m.cards, 1); chosen.push(w.m);
+          if (w.m.kind === 'set') used.ranks.push(w.m.rank); else used.suits.push(w.m.suit);
+          go(k + 1, left - w.short, w.key);
+          if (w.m.kind === 'set') used.ranks.pop(); else used.suits.pop();
+          take(have, w.m.cards, -1); chosen.pop();
+          if (found) return;
+        }
+      };
+      go(0, jokers, -1);
+      return found;
+    }
+    // Can every one of these cards be laid off on these melds, one after another?
+    function fitsAll(cards, melds, o) {
+      let rest = cards.slice().sort((a, b) => isJoker(a) - isJoker(b));
+      const table = melds.map((m) => Object.assign({}, m));
+      for (let moved = true; rest.length && moved;) {
+        moved = false;
+        for (const c of rest) {
+          const i = table.findIndex((m) => { const r = place(m, [c], o); return r && r.how === 'layoff'; });
+          if (i < 0) continue;
+          table[i] = place(table[i], [c], o).meld; rest = without(rest, [c]); moved = true;
+          break;
+        }
+      }
+      return !rest.length;
+    }
+
+    // The top discard is worth taking if it brings the contract nearer; once down, if it lays off.
+    function conWantsTop(s, seat) {
+      const o = s.opts, top = s.discard[s.discard.length - 1], hand = s.hands[seat], cr = rulesOf(o);
+      if (!top || s.pass) return false;
+      if (s.opened[seat]) return !cr.downDraws && s.melds.some((m) => { const r = place(m, [top], o); return r && r.how === 'layoff'; });
+      return isJoker(top) || shortBy(hand.concat(top), contractOf(s), o) < shortBy(hand, contractOf(s), o);
+    }
+    // Buying, at a penalty card: for a card that brings the contract near, or one the contract
+    // needs more cards than the hand holds for (Shanghai's run of ten), three times a deal at most.
+    function conWantsBuy(s, seat) {
+      const o = s.opts, card = s.buy.card, hand = s.hands[seat], reqs = contractOf(s);
+      if (s.opened[seat] || s.buys[seat] >= BUYS) return false;
+      const was = shortBy(hand, reqs, o), now = shortBy(hand.concat(card), reqs, o);
+      return now < was && (now <= 2 || isJoker(card) || hand.length <= reqs.reduce((t, r) => t + r.min, 0));
+    }
+    // The card to throw: before the contract, the one whose loss leaves the hand least short of it,
+    // and of those the one that goes with fewest others and costs most to be caught with; once down,
+    // the dearest card that cannot be laid off.
+    function conDiscard(s, seat) {
+      const o = s.opts, hand = s.hands[seat], free = [...new Set(hand)].filter((c) => !blocked(s, seat, c));
+      const pool = free.some((c) => !isJoker(c)) ? free.filter((c) => !isJoker(c)) : free;
+      if (!pool.length) return null;
+      if (s.opened[seat] || s.met) return pool.reduce((a, b) => (worth(b, o) > worth(a, o) ? b : a));
+      const friends = (c) => hand.filter((x) => x !== c && !isJoker(x) && (x[0] === c[0] || (x[1] === c[1] && Math.abs(C.rv(x) - C.rv(c)) <= 2))).length;
+      const cost = (c) => shortBy(without(hand, [c]), contractOf(s), o) * 1000 + friends(c) * 20 - worth(c, o);
+      return pool.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    }
+    function conPlay(s, seat) {
+      const o = s.opts, hand = s.hands[seat], cr = rulesOf(o), reqs = contractOf(s);
+      const all = !!cr.allLast && lastDeal(s);
+      if (!s.opened[seat] && !s.met) {
+        if (!s.pass) {
+          const laid = turnMelds(s);
+          const plan = planFor(hand, leftOf(reqs, laid), o, {
+            all, onto: laid, ranks: laid.filter((m) => m.kind === 'set').map((m) => m.rank),
+            suits: cr.suitsApart ? laid.filter((m) => m.kind === 'run').map((m) => m.suit) : [],
+          });
+          if (plan) return { type: 'meld', cards: plan[0].cards, kind: plan[0].kind, lo: plan[0].lo };
+          if (laid.length) return { type: 'undo', pass: true };
+        }
+      } else if (!s.pass) {
+        // Down: more melds where the game allows them (Jamaican Kalooki), then lay off what will go,
+        // real cards before Jokers, the dearest first.
+        if (cr.more) {
+          for (const r of [SET, RUN]) { const plan = planFor(hand, [r], o, {}); if (plan) return { type: 'meld', cards: plan[0].cards, kind: plan[0].kind, lo: plan[0].lo }; }
+        }
+        const order = [...new Set(hand)].sort((a, b) => isJoker(a) - isJoker(b) || worth(b, o) - worth(a, o));
+        for (const c of order) {
+          for (let i = 0; i < s.melds.length; i++) {
+            const r = place(s.melds[i], [c], o);
+            // (A Joker won from a run only if it can go straight back down.)
+            if (r && (r.how === 'layoff' || s.melds.some((m, j) => place(j === i ? r.meld : m, [JOKER], o)))) return { type: 'layoff', cards: [c], meld: i };
+          }
+        }
+      }
+      if (all && s.dirty) return { type: 'undo', pass: true }; // cards left over in the last deal: it did not come off
+      const card = conDiscard(s, seat);
+      if (card == null || blocked(s, seat, card)) return { type: 'undo', pass: true };
+      return { type: 'discard', card };
+    }
+
     function bot(s, seat) {
       const o = s.opts, hand = s.hands[seat];
+      if (con) {
+        if (s.phase === 'buy') return { type: 'buy', take: conWantsBuy(s, seat) };
+        if (s.phase === 'draw') return { type: 'draw', from: conWantsTop(s, seat) ? 'discard' : 'stock' };
+        return conPlay(s, seat);
+      }
       if (s.phase === 'buy') return { type: 'buy', take: wantsBuy(s, seat) };
       if (s.phase === 'draw') return { type: 'draw', from: wantsTop(s, seat) ? 'discard' : 'stock' };
       // Cards that must stay in the hand for the discard (two, when it may not go out this turn).
@@ -754,6 +1127,7 @@
       id, name: V.name, minPlayers: V.min, maxPlayers: V.max, defaults, normalise, seats, decksFor,
       create, act, advance, next, pending, view, bot, idleMove, say, handName,
       JOKER, isJoker, label, shapes, place, meldPts, worth, bestMelds, blocked, isOpen,
+      contractText, shortBy, planFor, CONTRACTS: con ? CONTRACTS : undefined,
     };
   }
 

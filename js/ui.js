@@ -486,7 +486,7 @@
   // table when a hand or the game ends, in the drawer while the game goes on, and with a result
   // on the Results page. The table keeps it (Room.tally), a line for each hand and a number for
   // each seat.
-  const ROUND_WORD = { hearts: 'Hand', rummy: 'Hand', kalooki: 'Hand', gin: 'Hand', blackjack: 'Hand', bridge: 'Deal', tripoley: 'Deal', pickup: 'Throw' };
+  const ROUND_WORD = { hearts: 'Hand', rummy: 'Hand', kalooki: 'Hand', contract: 'Deal', gin: 'Hand', blackjack: 'Hand', bridge: 'Deal', tripoley: 'Deal', pickup: 'Throw' };
   const roundWord = (game) => ROUND_WORD[game] || 'Round';
   // cols: the players in the order to show them, [{ i (their seat), name, win }].
   function sheetEl(game, rounds, cols) {
@@ -2648,11 +2648,11 @@
     return out;
   }
 
-  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, gin: ginUI, blackjack: blackjackUI, solitaire: solitaireUI };
+  const GAME_UI = { poker: pokerUI, hearts: heartsUI, bridge: bridgeUI, pickup: pickupUI, tripoley: tripoleyUI, shed: shedUI, rummy: rummyUI, kalooki: rummyUI, contract: rummyUI, gin: ginUI, blackjack: blackjackUI, solitaire: solitaireUI };
 
   // ---------- the table screen ----------
 
-  // ---------- Rummy and Kalooki ----------
+  // ---------- Rummy, Kalooki and Contract Rummy ----------
 
   // A card as a small chip, rank over suit: melds on the table, and the hands shown when one ends.
   function chipEl(c, cls) {
@@ -2662,9 +2662,12 @@
 
   function rummyUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui, E = window.CT[g.game], o = g.opts, kal = g.game === 'kalooki';
+    // Contract Rummy: each deal's contract is the first meld, and the game's own rules (cr) say the rest.
+    const con = g.game === 'contract', cr = con ? E.CONTRACTS[o.contracts] : null, deal = con ? `Deal ${g.stage + 1}` : `Hand ${g.handNo}`;
+    const job = con ? E.contractText(g.contract) : '';
     const over = g.phase === 'handOver' || g.phase === 'gameOver';
-    const low = kal || o.scoring === 'penalty'; // the fewest points wins
-    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`, kal ? `Limit ${o.limit}` : low ? `Ends at ${o.target}` : `First to ${o.target}`], prompt: '', controls: null, hand: null, panel: null };
+    const low = kal || con || o.scoring === 'penalty'; // the fewest points wins
+    const out = { felt: [], plates: {}, info: con ? [`${deal} of ${g.deals}`, job] : [deal, kal ? `Limit ${o.limit}` : low ? `Ends at ${o.target}` : `First to ${o.target}`], prompt: '', controls: null, hand: null, panel: null };
     const myTurn = seated && !over && g.turn === me;
     const ct = (c) => (c === JOKER ? 'Joker' : cardText(c));
     // Cards are chosen by where they sit in the hand, since Kalooki has two of every card.
@@ -2677,7 +2680,7 @@
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
         // In Kalooki a player who has made their first meld is "down", and may add to any meld.
-        sub: g.gone[i] ? 'Out' : `${g.scores[i]} Pts` + (kal && !over && g.opened[i] ? ' \u00b7 Down' : ''),
+        sub: g.gone[i] ? 'Out' : `${g.scores[i]} Pts` + ((kal || con) && !over && g.opened[i] ? ' \u00b7 Down' : ''),
         cls: (g.turn === i ? 'turn ' : '') + (g.gone[i] ? 'folded' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: over || g.gone[i] ? null : [backsEl(g.counts[i])],
@@ -2691,18 +2694,19 @@
     const targets = places.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
     const put = (i) => send({ type: 'layoff', cards: picked, meld: i });
     const take = () => send({ type: 'draw', from: 'discard' });
+    const mayTake = !!g.top && !(con && cr.downDraws && seated && g.opened[me]); // (Jamaican Kalooki: once down, the stock only)
     if (!over) {
       out.felt.push(h('div', { class: 'rmid' + (n >= 7 ? ' crowd' : '') },
         h('div', { class: 'rrow' },
           h('button', { type: 'button', class: 'rstock' + (canDraw ? ' ok' : ''), disabled: !canDraw, 'aria-label': 'Draw From the Stock', onclick: () => send({ type: 'draw', from: 'stock' }) },
             g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused && o.reshuffle !== 'always' ? 'Stock Gone' : 'To Be Shuffled')),
-          h('button', { type: 'button', class: 'rtop' + (canDraw && g.top ? ' ok' : ''), disabled: !(canDraw && g.top), 'aria-label': 'Take the Top Discard', onclick: take },
+          h('button', { type: 'button', class: 'rtop' + (canDraw && mayTake ? ' ok' : ''), disabled: !(canDraw && mayTake), 'aria-label': 'Take the Top Discard', onclick: take },
             g.top ? cardEl(g.top, T.isNew('rtop' + g.handNo + ':' + g.pile + g.top) ? 'enter' : '') : h('div', { class: 'card slot' }), h('span', null, 'Discards'))),
         g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
         g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) =>
           h('button', { type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''), disabled: !targets.includes(i),
             title: `Laid by ${v.seats[m.by].name}`, onclick: () => put(i) }, m.cards.map((c) => chipEl(c)))))
-          : h('div', { class: 'rnone' }, kal ? `No Melds Yet: A First Meld Must Come to ${o.open}` : 'No Melds Yet')));
+          : h('div', { class: 'rnone' }, kal ? `No Melds Yet: A First Meld Must Come to ${o.open}` : con ? `No Melds Yet: The Contract Is ${job}` : 'No Melds Yet')));
     }
 
     if (seated && !over && g.hand.length) {
@@ -2727,6 +2731,8 @@
       out.hand = h('div', { class: 'handwrap' },
         h('div', { class: 'handkey' },
           kal && !g.opened[me] ? h('span', null, g.turnPts ? `First Melds: ${g.turnPts} of ${o.open}` : `Not Down Yet: First Melds Must Come to ${o.open}`) : null,
+          // (The contract itself is in the top bar and the prompt; a phone has room here for one note and the draw.)
+          con && !g.opened[me] ? h('span', null, g.met ? 'Contract Laid' : g.fresh ? `Contract: ${g.fresh} of ${g.contract.length} Laid` : `Buys Left: ${g.buysMax - g.buys[me]}`) : null,
           fresh >= 0 ? h('span', null, g.took ? 'You Took the ' : 'You Drew the ', ct(g.drew)) : null,
           h('button', { type: 'button', class: 'rsort', onclick: () => { ui.rsort = byRank ? 'suit' : 'rank'; ui.rsel = []; ctx.rerender(); } }, byRank ? 'Group by Suit' : 'Group by Rank')),
         hand);
@@ -2740,16 +2746,23 @@
           out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), ': Buy It?'];
           out.controls = [button(['Buy the ', ct(g.buy.card)], () => send({ type: 'buy', take: true })),
             button('Let It Go', () => send({ type: 'buy', take: false }), 'primary')];
-          out.hand = out.hand ? h('div', null, h('div', { class: 'handnote' }, 'Buying it out of turn costs a penalty card: the top of the stock comes with it.'), out.hand) : out.hand;
+          const left = con ? g.buysMax - g.buys[me] : 0;
+          out.hand = out.hand ? h('div', null, h('div', { class: 'handnote' }, 'Buying it out of turn costs a penalty card: the top of the stock comes with it.'
+            + (con ? ` After this you may buy ${left > 1 ? 'once more' : 'no more'} this deal.` : '')), out.hand) : out.hand;
         } else out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), `: ${v.seats[g.turn].name} May Buy It`];
       } else if (!myTurn) out.prompt = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : '';
       else if (g.phase === 'draw') {
         out.prompt = 'Your Turn: Draw a Card';
         out.controls = [button('Draw From the Stock', () => send({ type: 'draw', from: 'stock' }), 'primary'),
-          g.top ? button(['Take the ', ct(g.top)], take) : null];
+          mayTake ? button(['Take the ', ct(g.top)], take) : null];
       } else {
-        const ways = picked.length >= 3 ? E.shapes(picked, o) : [];
+        // (Contract Rummy: once the contract is down, only laying off, unless the game allows more melds.)
+        const noMore = con && (g.opened[me] || g.met) && !cr.more;
+        const ways = picked.length >= 3 && !noMore ? E.shapes(picked, o) : [];
         const first = kal && !g.opened[me];
+        const partial = con && !g.opened[me] && !g.met && g.fresh > 0; // part of the contract laid
+        const allOut = con && g.last && g.dirty;                      // the last deal: every card or nothing
+        const joker = con && cr.keepJokers && picked[0] === JOKER && g.hand.some((c) => c !== JOKER);
         const short = first && g.turnPts > 0 && g.turnPts < o.open; // a first meld that has not reached its points
         const owes = first && !!g.took && !g.open;                  // the discard taken has not been melded yet
         const place = (p, suit) => ct((p === 1 || p === 14 ? 'A' : C.RANKS[(p > 14 ? p - 13 : p) - 2]) + suit); // (past 14: round the corner)
@@ -2761,7 +2774,7 @@
         }
         // Kalooki, calling: down to three cards or fewer, the discard says so for the player.
         const calls = o.call === true && g.hand.length >= 2 && g.hand.length <= 4;
-        if (picked.length === 1) ctl.push(button(['Discard the ', ct(picked[0]), calls ? ' and Call' : ''], () => send({ type: 'discard', card: picked[0], call: calls }), targets.length ? '' : 'primary', short || owes || g.loose > 0 || (g.barred && g.hand.length === 1)));
+        if (picked.length === 1) ctl.push(button(['Discard the ', ct(picked[0]), calls ? ' and Call' : ''], () => send({ type: 'discard', card: picked[0], call: calls }), targets.length ? '' : 'primary', short || owes || g.loose > 0 || (g.barred && g.hand.length === 1) || partial || allOut || joker));
         if (!picked.length) ctl.push(button('Tap Cards to Choose Them', null, 'primary', true));
         else if (!ctl.length) ctl.push(button(picked.length === 2 ? 'Two Cards Are Not a Meld' : 'Not a Set or a Run', null, '', true));
         if (g.canUndo) ctl.push(button(g.dirty ? 'Take Cards Back' : ['Put the ', ct(g.took), ' Back'], () => send({ type: 'undo' })));
@@ -2769,6 +2782,11 @@
         out.prompt = targets.length > 1 ? 'Tap a Meld on the Table to Add to It'
           : g.loose ? 'The Joker Must Go Into a Meld This Turn'
             : g.barred ? 'You Did Not Call Your Last Cards: You Cannot Go Out This Turn'
+            : partial ? 'Lay the Rest of Your Contract, or Take Your Cards Back'
+            : allOut ? 'Lay Down Every Card, or Take Your Cards Back'
+            : joker ? 'A Joker Cannot Be Discarded'
+            : con && !g.open ? (g.last ? `Last Deal: Go Down With Every Card at Once, ${job}, or Discard` : `Lay Down ${job}, or Discard`)
+            : noMore ? 'Lay Off, or Discard'
             : short ? `Your First Melds Come to ${g.turnPts}: You Need ${o.open}`
               : owes ? ['Meld the ', ct(g.took), ` in a First Meld of ${o.open}, or Put It Back`]
                 : first && !g.open ? `Meld ${o.open} Points or More, or Discard` : 'Meld, Lay Off, or Discard';
@@ -2780,9 +2798,10 @@
       if (done) rows.sort((a, b) => (low ? g.scores[a] - g.scores[b] : g.scores[b] - g.scores[a]));
       const won = done ? g.winners : [];
       out.panel = h('div', { class: 'panel' },
-        h('h2', null, done ? 'Game Over' : `Hand ${g.handNo}`),
+        h('h2', null, done ? 'Game Over' : deal),
         r.void ? h('p', null, o.reshuffle === 'always' ? 'The Stock Ran Out Too Often: The Hand Is Void and Will Be Dealt Again' : 'The Stock Ran Out Twice: The Hand Is Void and Will Be Dealt Again') : null,
-        r.winner != null ? h('p', { class: r.clean ? 'gold' : '' }, `${T.name(r.winner)} Went Out${r.clean ? (kal ? ' in One Go: A Kalooki' : ' in One Go: Rummy') : ''}${r.double ? ', So the Hand Counts Double' : ''}`) : null,
+        r.winner != null ? h('p', { class: r.clean ? 'gold' : '' }, `${T.name(r.winner)} Went Out${r.clean ? (con ? ' in One Go' : kal ? ' in One Go: A Kalooki' : ' in One Go: Rummy') : ''}${r.double ? ', So the Hand Counts Double' : ''}`) : null,
+        con && r.winner == null && !r.void ? h('p', null, 'The Stock Ran Out for Good: Everyone Counts What They Hold') : null,
         r.lowest ? h('p', null, `The Stock Ran Out ${o.reshuffle === 'always' ? 'Too Often' : 'Twice'}: ${names(r.lowest)} Held the Least`) : null,
         r.back && r.back.length ? h('p', null, `${names(r.back)} Went Past ${o.limit} and ${r.back.length > 1 || r.back[0] === v.you ? 'Buy' : 'Buys'} Back In`) : null,
         r.out.length ? h('p', null, `${names(r.out)} Went Past ${o.limit} and ${r.out.length > 1 || r.out[0] === v.you ? 'Are' : 'Is'} Out`) : null,
@@ -2793,12 +2812,12 @@
           h('td', { class: 'num' }, g.scores[i], ' Pts')))));
       out.prompt = done ? 'Game Over' : r.void ? 'Hand Void' : 'Hand Finished';
       let tell = null;
-      const game = kal ? 'Kalooki' : 'Rummy';
+      const game = con ? 'Contract Rummy' : kal ? 'Kalooki' : 'Rummy';
       if (done && seated) {
         const place = 1 + g.scores.filter((x) => (low ? x < g.scores[me] : x > g.scores[me])).length;
         tell = won.includes(me) ? `I won at ${game} with ${g.scores[me]} points${low ? ', the fewest at the table' : ''}.` : `I came ${ordinal(place)} of ${n} at ${game}.`;
-      } else if (r.clean && r.winner === v.you) tell = kal ? 'I went out in one go at Kalooki.' : 'I went rummy: out in one go.';
-      out.controls = endControls(T, r.void ? 'Deal Again' : 'Deal Next Hand', tell);
+      } else if (r.clean && r.winner === v.you) tell = con ? 'I went out in one go at Contract Rummy.' : kal ? 'I went out in one go at Kalooki.' : 'I went rummy: out in one go.';
+      out.controls = endControls(T, r.void ? 'Deal Again' : con ? 'Next Deal' : 'Deal Next Hand', tell);
     }
     return out;
   }
@@ -3007,7 +3026,7 @@
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
       pos: (seat) => {
         const r = (seat - me + n) % n;
-        const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'gin', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
+        const p = seatPos(r, n, ['poker', 'tripoley', 'rummy', 'kalooki', 'contract', 'gin', 'blackjack'].includes(g.game)); // these keep the middle clear on a phone
         if (g.game === 'blackjack' && r) return bjSeat(p);
         return g.game === 'shed' && r ? shedSeats(n)[r] : p;
       },
