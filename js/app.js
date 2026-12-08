@@ -375,11 +375,11 @@
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
     if (gameId === 'bridge') return opts.style === 'singapore' ? 'Singapore Bridge' : opts.style === 'mini' ? 'Minibridge' : 'Contract Bridge';
-    if (gameId === 'tripoley' && opts.layout === 'rummoli') return 'Rummoli';
+    if (gameId === 'tripoley' && (opts.layout === 'rummoli' || opts.style === 'rummoli')) return 'Rummoli';
 
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
-    if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts] || 'Contract Rummy';
+    if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts || opts.style] || 'Contract Rummy';
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
     if (gameId === 'blackjack') return opts.style === 'pontoon' || opts.style === 'freebet' ? choiceText(f, opts.style) : 'Blackjack';
     return GAMES[gameId].name;

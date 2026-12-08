@@ -168,7 +168,10 @@
   // one round.
   const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, contract: 0, gin: 0, pickup: 0, blackjack: 0, tripoley: (s) => s.opts.chips };
   const SHEET_MAX = 40; // a game of more hands than this is recorded without its sheet
-  const roundOf = (s) => (s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
+  // (Contract Rummy counts its deals by contract: a void deal is dealt again as the same row.)
+  const roundOf = (s) => (s.stage != null ? s.stage + 1 : s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
+  // The way of playing a result or an open table is listed under: Contract Rummy's contracts, the Rummoli board.
+  const styleOf = (gameId, o) => (!o ? null : gameId === 'contract' ? o.contracts || null : gameId === 'tripoley' && o.layout === 'rummoli' ? 'rummoli' : o.style || null);
 
   // Decks, where a game offers a choice of one or two (Shed, Rummy), as the rules for a new table
   // are set. `opts` has the change just made (`key`) in it already. Enough players to need two
@@ -197,7 +200,7 @@
     const f = FINAL[gameId](s), won = f.winners || [];
     return {
       v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
-      game: gameId, style: (s.opts && s.opts.style) || null, at: Date.now(),
+      game: gameId, style: styleOf(gameId, s.opts), at: Date.now(),
       unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms, day: f.day || null,
       players: s.names.map((name, i) => ({ name, score: Number(f.scores[i]) || 0, won: won.includes(i), bot: !seats[i] || seats[i].kind !== 'human' })),
     };
@@ -865,7 +868,7 @@
       let here = 0;
       for (const m of this.members.values()) if (m.connected && !m.gone) here++;
       return {
-        code: this.code, gameId: this.gameId, style: this.options.style || null,
+        code: this.code, gameId: this.gameId, style: styleOf(this.gameId, this.options),
         host: host ? host.name : null, here, idle: this.hostIdle,
         players: this.seats.filter((s) => s.kind === 'human').length,
         seats: this.seats.length, started: !!this.state,

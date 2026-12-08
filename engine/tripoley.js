@@ -715,7 +715,7 @@
     if (s.phase === 'hearts') return startBetting(s);
     if (s.phase === 'showdown') {
       s.phase = 'rummy';
-      log(s, `Michigan Rummy: ${chipsText(s.layout.kitty)} in the Kitty, ${s.names[s.poker.winners[0]]} Starts`);
+      log(s, `${rummoli(s) ? 'Rummoli' : 'Michigan Rummy'}: ${chipsText(s.layout.kitty)} in the ${kittyName(s)}, ${s.names[s.poker.winners[0]]} Starts`);
       return setLeader(s, s.poker.winners[0]);
     }
     if (s.phase === 'rummy') {

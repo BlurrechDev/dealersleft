@@ -451,7 +451,9 @@
         if (cr.keepJokers && isJoker(card) && hand.some((c) => !isJoker(c))) return 'A Joker cannot be discarded';
       }
       // (With two decks, a player holding the card twice may discard the one they already had.)
-      if (!kal && s.took === card) return 'You cannot discard the card you have just taken'; // (nor its twin from a second deck: that would be a turn where nothing changed)
+      // (Nor its twin from a second deck: that would be a turn where nothing changed. Unless the hand
+      // is nothing but that card, its twins with it: then there is no other way out of the turn.)
+      if (!kal && s.took === card && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
       return null;
     }
 

@@ -3482,6 +3482,9 @@ function run(game, s, check) {
   assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/, 'not even holding another');
   t = turn(['2C', 'KD', '4S'], '7H');
   assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/);
+  // Unless the hand is nothing but that card and its twin: there is no other way out of the turn.
+  t = turn(['7H'], '7H');
+  R.act(t, 0, { type: 'discard', card: '7H' }); assert.deepStrictEqual([t.hands[0], t.turn], [['7H'], 1], 'a hand of the card alone may throw it back');
   // Two of the same card never make a set, but can each be in a run; and laying off counts them.
   assert.deepStrictEqual(R.shapes(['7H', '7H', '7S'], R.normalise({ decks: 2 })), [], 'not a set');
   t = turn(['5H', '6H', '7H', '6H', '8H', '9C'], '4C');

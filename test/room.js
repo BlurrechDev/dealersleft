@@ -628,7 +628,9 @@ async function main() {
   {
     const results = [];
     const play = async (gameId, options, bots) => {
-      const r = table(gameId, { options, onResult: (x) => results.push(x) });
+      // (Contract Rummy's seven deals run to a thousand moves or more: at quick play's fixed 40ms a
+      // move that is most of a minute, so its computer players move at the scaled pace instead.)
+      const r = table(gameId, Object.assign({ options, onResult: (x) => results.push(x) }, gameId === 'contract' ? { quick: 'fast' } : null));
       join(r, 'p1', 'Ann'); r.setConnected('p1', true);
       for (let i = 0; i < bots; i++) r.handle('p1', { type: 'addBot' });
       r.handle('p1', { type: 'start' });

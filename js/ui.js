@@ -853,7 +853,9 @@
     // (Where the table allows the bidder to call their own card, every card can be called.)
     const self = !!T.v.options && T.v.options.self === true;
     const held = (c) => !self && g.hand.includes(c);
-    if (!ui.pRank || held(ui.pRank + ui.pSuit)) ui.pRank = 'AKQJT98765432'.split('').find((r) => !held(r + ui.pSuit));
+    // The card offered first is the highest not in the hand, even where the bidder may call their own:
+    // playing alone is chosen, never one tap away by default.
+    if (!ui.pRank || held(ui.pRank + ui.pSuit)) { const ranks = 'AKQJT98765432'.split(''); ui.pRank = ranks.find((r) => !g.hand.includes(r + ui.pSuit)) || ranks.find((r) => !held(r + ui.pSuit)); }
     const card = ui.pRank + ui.pSuit;
     return h('div', { class: 'bidbox' },
       h('div', { class: 'brow' }, ['S', 'H', 'D', 'C'].map((st) =>
@@ -2611,15 +2613,21 @@
   // across games. base: every game before this one; deal: this game's; now: its score as last
   // drawn. A game left unfinished counts as it stood when a new deal replaced it.
   const VEGAS_KEY = 'ct.solitaire.vegas';
-  function vegasTotal(deal, now, reset) {
+  // Each deal's own score is kept by its deal, so a game drawn again (resumed, or open in two tabs)
+  // is never counted twice, and a deal is only charged once a move has been made in it. The oldest
+  // deals fold into the base.
+  function vegasTotal(deal, now, moved, reset) {
     let t = null;
     try { t = JSON.parse(localStorage.getItem(VEGAS_KEY) || 'null'); } catch (e) { /* unreadable: start again */ }
-    if (!t || typeof t.base !== 'number' || !isFinite(t.base)) t = { v: 1, base: 0, deal: null, now: 0 };
-    if (t.deal !== deal) { t.base += t.deal == null ? 0 : Number(t.now) || 0; t.deal = deal; }
-    t.now = now;
-    if (reset) t.base = -now; // from nothing again once this game is over
+    if (!t || typeof t.base !== 'number' || !isFinite(t.base)) t = { v: 2, base: 0, deals: {}, order: [] };
+    if (t.v !== 2) t = { v: 2, base: t.base, deals: t.deal != null ? { [t.deal]: Number(t.now) || 0 } : {}, order: t.deal != null ? [String(t.deal)] : [] }; // (from the first way of keeping it)
+    const key = String(deal);
+    if (moved && !(key in t.deals)) { t.order.push(key); while (t.order.length > 20) { const old = t.order.shift(); t.base += Number(t.deals[old]) || 0; delete t.deals[old]; } }
+    if (key in t.deals) t.deals[key] = now;
+    const sum = () => t.base + Object.values(t.deals).reduce((a, x) => a + (Number(x) || 0), 0);
+    if (reset) t.base -= sum(); // from nothing again once this game is over
     try { localStorage.setItem(VEGAS_KEY, JSON.stringify(t)); } catch (e) { /* private mode */ }
-    return t.base + now;
+    return sum() + (key in t.deals ? 0 : now); // (a deal not yet begun shows what it would cost)
   }
   const money = (x) => (x < 0 ? '−$' + fmt(-x) : '$' + fmt(x));
 
@@ -2668,7 +2676,7 @@
     };
     // The score, where the table keeps one: Standard Points, Vegas, or Vegas with a running total.
     const sc = g.score || null;
-    const total = sc && sc.kind === 'running' ? vegasTotal(g.deal, sc.total) : null;
+    const total = sc && sc.kind === 'running' ? vegasTotal(g.deal, sc.total, g.moves > 0) : null;
     const scoreText = !sc ? null : sc.kind === 'standard' ? plural(sc.total, 'Point') : total != null ? `${money(sc.total)} · Total ${money(total)}` : money(sc.total);
     const send = (a) => { ui.sol = null; ui.solQuit = false; ctx.act(a); };
     // Cards let go on a place stay in the hand until this drawing, which shows them where they went.
@@ -2804,7 +2812,7 @@
       ] : [
         h('p', { class: 'gold' }, sc.total >= 0 ? `Vegas: Won ${money(sc.total)}` : `Vegas: Lost ${money(-sc.total)}`),
         h('p', { class: 'dimtx' }, `$${S.VEGAS.cost} to Deal, ` + (sc.home ? `$${S.VEGAS.card} Back for Each of ${plural(sc.home, 'Card')} Home` : 'No Cards Home')),
-        total != null ? h('p', null, `Running Total: ${money(total)} `, total !== 0 ? button('Start the Total Again', () => { vegasTotal(g.deal, sc.total, true); ctx.rerender(); }, 'small') : null) : null,
+        total != null ? h('p', null, `Running Total: ${money(total)} `, total !== 0 ? button('Start the Total Again', () => { vegasTotal(g.deal, sc.total, g.moves > 0, true); ctx.rerender(); }, 'small') : null) : null,
       ];
       out.panel = h('div', { class: 'panel' }, h('h2', null, g.won ? 'Solved' : 'Game Over'),
         h('p', null, g.won ? `All 52 Cards Home in ${plural(g.moves, 'Move')} and ${upText(g.ms)}` : `${g.home} of 52 Cards Home`), scoreLines);
@@ -2936,7 +2944,7 @@
             button('Let It Go', () => send({ type: 'buy', take: false }), 'primary')];
           const left = con ? g.buysMax - g.buys[me] : 0;
           out.hand = out.hand ? h('div', null, h('div', { class: 'handnote' }, 'Buying it out of turn costs a penalty card: the top of the stock comes with it.'
-            + (con ? ` After this you may buy ${left > 1 ? 'once more' : 'no more'} this deal.` : '')), out.hand) : out.hand;
+            + (con ? ` After this you may buy ${['no more', 'once more', 'twice more'][Math.min(2, left - 1)]} this deal.` : '')), out.hand) : out.hand;
         } else out.prompt = [`${T.name(g.buy.drawer)} Passed Over the `, ct(g.buy.card), `: ${v.seats[g.turn].name} May Buy It`];
       } else if (!myTurn) out.prompt = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : '';
       else if (g.phase === 'draw') {
@@ -2987,7 +2995,7 @@
       const won = done ? g.winners : [];
       out.panel = h('div', { class: 'panel' },
         h('h2', null, done ? 'Game Over' : deal),
-        r.void ? h('p', null, o.reshuffle === 'always' ? 'The Stock Ran Out Too Often: The Hand Is Void and Will Be Dealt Again' : 'The Stock Ran Out Twice: The Hand Is Void and Will Be Dealt Again') : null,
+        r.void ? h('p', null, `${o.reshuffle === 'always' ? 'The Stock Ran Out Too Often' : 'The Stock Ran Out Twice'}: The ${con ? 'Deal' : 'Hand'} Is Void and Will Be Dealt Again`) : null,
         r.winner != null ? h('p', { class: r.clean ? 'gold' : '' }, `${T.name(r.winner)} Went Out${r.clean ? (con ? ' in One Go' : kal ? ' in One Go: A Kalooki' : ' in One Go: Rummy') : ''}${r.double ? ', So the Hand Counts Double' : ''}`) : null,
         con && r.winner == null && !r.void ? h('p', null, 'The Stock Ran Out for Good: Everyone Counts What They Hold') : null,
         r.lowest ? h('p', null, `The Stock Ran Out ${o.reshuffle === 'always' ? 'Too Often' : 'Twice'}: ${names(r.lowest)} Held the Least`) : null,
@@ -2998,7 +3006,7 @@
           h('td', null, T.name(i), r.hands[i].length ? h('div', { class: 'rleft' }, r.hands[i].map((c) => chipEl(c))) : null),
           h('td', { class: 'num dimtx' }, r.gained[i] ? '+' + r.gained[i] : r.left[i] ? `${r.left[i]} in Hand` : ''),
           h('td', { class: 'num' }, g.scores[i], ' Pts')))));
-      out.prompt = done ? 'Game Over' : r.void ? 'Hand Void' : 'Hand Finished';
+      out.prompt = done ? 'Game Over' : `${con ? 'Deal' : 'Hand'} ${r.void ? 'Void' : 'Finished'}`;
       let tell = null;
       const game = con ? 'Contract Rummy' : kal ? 'Kalooki' : 'Rummy';
       if (done && seated) {
