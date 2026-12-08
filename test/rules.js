@@ -76,6 +76,29 @@ function play(id, opts, seed) {
   return { steps, hands, ended: true };
 }
 
+// Advanced Rules: random settings the game accepts (its own checks say which), and the edges.
+const ADVANCED = {
+  shed: (pick, k) => {
+    const S = GAMES.shed;
+    if (k === 0) return { ranks: 'AK-----' }; // the least: Aces go on anything, Kings burn
+    if (k === 1) return { ranks: '2345678' }; // every effect on, on the low ranks
+    for (;;) {
+      const r = S.EFFECTS.map((e) => (S.NEEDED.includes(e) || pick() < 0.7 ? C.RANKS[Math.floor(pick() * 13)] : '-')).join('');
+      if (!S.checkRanks(r)) return { ranks: r };
+    }
+  },
+  hearts: (pick, k) => {
+    const H = GAMES.hearts;
+    if (k === 0) return { points: '1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0', target: 10 }; // one point in a hand
+    if (k === 1) return { points: '50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,-50', moonPts: 500, target: 1000 };
+    if (k === 2) return { points: '-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,50,50,50,50,50', target: 500 }; // bonuses nearly outweigh the penalties
+    for (;;) {
+      const p = Array.from({ length: 17 }, () => (pick() < 0.4 ? 0 : Math.floor(pick() * 61) - 20)).join(',');
+      if (!H.checkPoints(p)) return Object.assign({ points: p, target: [50, 100, 250, 333][k % 4] }, k % 3 ? null : { moonPts: 1 + Math.floor(pick() * 200) });
+    }
+  },
+};
+
 let total = 0;
 const failures = [];
 for (const id of Object.keys(SCHEMA)) {
@@ -119,6 +142,16 @@ for (const id of Object.keys(SCHEMA)) {
       why.push(`${f.key}=${JSON.stringify(c[0])}`);
     }
     sets.push({ why: 'mix ' + why.join(' '), opts: o });
+  }
+  // And Advanced Rules, where a game has them (set on the page in Customise the Rules, and checked
+  // by the game): random ones over random mixes of the rest, and the edges of what is allowed.
+  if (ADVANCED[id]) {
+    const mixes = sets.slice(-40);
+    for (let k = 0; k < 30; k++) {
+      const o = mixes[k].opts;
+      const extra = ADVANCED[id](pick, k);
+      sets.push({ why: 'advanced ' + JSON.stringify(extra), opts: Object.assign({}, o, extra) });
+    }
   }
   let ended = 0, cut = 0, steps = 0;
   for (const [k, set] of sets.entries()) {

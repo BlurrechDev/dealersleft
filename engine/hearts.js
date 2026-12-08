@@ -36,6 +36,57 @@
   const PASS_OFF = { left: 1, across: 2, left2: 2, right2: -2, right: -1 };
   const passOff = (dir, n) => (PASS_OFF[dir] + n) % n;
   const defaults = Object.assign({ style: 'american', players: 4, target: 100 }, PRESETS.american);
+  const TARGET = [10, 1000]; // the lowest and highest score a game may be played to
+
+  // ---------- what each card is worth (Advanced Rules) ----------
+  // A table may give any of these cards any whole number of points from -50 to 50 (`points`: the
+  // numbers in this order, joined by commas). More than nothing is a penalty card; less is a bonus,
+  // as the J♦ is. Then the Heart Values, Spade Penalties and Jack of Diamonds settings say nothing,
+  // and the moon is taking every card worth more than nothing. `moonPts`, if given (1 to 500), is
+  // what a moon is worth instead of every penalty point there is.
+  const PTS_CARDS = ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH', 'AH', 'QS', 'KS', 'AS', 'JD'];
+  const PTS = [-50, 50], MOON_PTS = [1, 500];
+  const parsed = new Map(); // points text -> { card: points }, as it is read over and over
+  // Why a points table cannot be played, in a few words, or null if it can.
+  function checkPoints(text) {
+    if (typeof text !== 'string' || !/^-?\d{1,2}(,-?\d{1,2}){16}$/.test(text)) return 'Not a Table of Points';
+    const v = text.split(',').map(Number);
+    if (v.some((x) => x < PTS[0] || x > PTS[1])) return `Each Card Is Worth ${PTS[0]} to ${PTS[1]}`;
+    // Scores must climb towards the target, or the game would never end.
+    if (!v.some((x) => x > 0)) return 'At Least One Card Must Cost Points';
+    if (v.reduce((a, b) => a + b, 0) < 1) return 'The Penalties Must Outweigh the Bonuses';
+    return null;
+  }
+  function tableOf(text) {
+    let t = parsed.get(text);
+    if (!t) {
+      t = {};
+      text.split(',').forEach((x, i) => { if (Number(x)) t[PTS_CARDS[i]] = Number(x); });
+      if (parsed.size > 200) parsed.clear();
+      parsed.set(text, t);
+    }
+    return t;
+  }
+  // What the cards are worth at this table, as the numbers in PTS_CARDS order, whichever way it was set.
+  function pointsOf(opts) {
+    const o = normalise(opts), s = { opts: o };
+    return PTS_CARDS.map((c) => points(s, c));
+  }
+  // A points table the everyday settings can say as well is put that way, so that the rules can
+  // match a rule set again. One that cannot be played is dropped.
+  function canon(opts) {
+    if (opts.points === undefined) return opts;
+    const o = Object.assign({}, opts);
+    if (checkPoints(opts.points)) { delete o.points; return o; }
+    for (const spot of [false, true]) for (const spades of [false, true]) for (const jack of [false, true]) {
+      const plain = { spot, spades, jack };
+      if (pointsOf(plain).join(',') === opts.points) { delete o.points; return Object.assign(o, plain); }
+    }
+    return o;
+  }
+  // Settings only Advanced Rules sets: a table with any of them is no rule set's.
+  const ADVANCED = ['points', 'moonPts'];
+  const bespoke = (opts) => { const o = normalise(opts); return o.points !== undefined || o.moonPts !== undefined; };
 
   function normalise(opts) {
     opts = opts || {};
@@ -44,7 +95,7 @@
     o.passCount = Math.max(1, Math.min(4, Math.floor(o.passCount) || 3));
     if (!PASS_MODES[o.passMode]) o.passMode = 'rotate4';
     o.passMode = fitPass(o.players, o.passMode);
-    o.target = Math.max(10, Math.floor(o.target) || 100);
+    o.target = Math.max(TARGET[0], Math.min(TARGET[1], Math.floor(o.target) || 100));
     o.showTaken = o.showTaken === true;
     o.moonEnds = o.moonEnds !== false;
     o.jack = o.jack === true;
@@ -54,6 +105,14 @@
     o.ten = o.ten === true;
     o.tie = o.tie === 'play' ? 'play' : 'share';
     o.exact = o.exact === 'half' || o.exact === 'zero' ? o.exact : 'none';
+    // Points of the table's own: refused if they cannot be played (the everyday settings then
+    // stand), and a moon worth a set amount, kept within bounds. Either makes the rules no rule set's.
+    if (o.points !== undefined && checkPoints(o.points)) delete o.points;
+    if (o.moonPts !== undefined) {
+      const m = Math.round(Number(o.moonPts));
+      if (o.moon && m >= MOON_PTS[0]) o.moonPts = Math.min(MOON_PTS[1], m); else delete o.moonPts;
+    }
+    if (o.points !== undefined || o.moonPts !== undefined) o.style = 'custom';
     return o;
   }
 
@@ -63,6 +122,7 @@
   // off: it is a bonus, not a penalty card, and plays no part in shooting the moon. Spot Hearts
   // (face value): each heart counts its rank, 2 to 14 for the Ace, and the Q♠ 25.
   function points(s, card) {
+    if (s.opts.points) return tableOf(s.opts.points)[card] || 0;
     if (card[1] === 'H') return s.opts.spot ? rv(card) : 1;
     if (card === 'QS') return s.opts.spot ? 25 : 13;
     if (s.opts.spades) { if (card === 'KS') return 10; if (card === 'AS') return 7; }
@@ -233,9 +293,9 @@
       // while a card that still changes the score is in someone's hand: the 10♣ that doubles, or
       // the J♦ worth 10 off.
       const all = allPen(s);
-      let shooter = s.opts.moon && s.opts.moonEnds === true ? penPoints(s).findIndex((p) => p === all) : -1;
+      let shooter = s.opts.moon && s.opts.moonEnds === true && all > 0 ? penPoints(s).findIndex((p) => p === all) : -1;
       if (shooter >= 0 && s.opts.sun && s.taken[shooter].length === s.trickNo * s.n) shooter = -1;
-      if (shooter >= 0 && s.hands.some((hand) => (s.opts.ten && hand.includes('TC')) || (s.opts.jack && hand.includes('JD')))) shooter = -1;
+      if (shooter >= 0 && s.hands.some((hand) => (s.opts.ten && hand.includes('TC')) || hand.some((c) => points(s, c) < 0))) shooter = -1;
       if (shooter < 0) { s.leader = s.turn = w; return; }
       log(s, `${s.names[shooter]} Has Every Penalty Card: The Hand Ends There`);
       scoreHand(s);
@@ -276,7 +336,7 @@
         // Taking every trick as well, where the sun counts, scores the moon twice over.
         const cards = s.taken.reduce((t, x) => t + x.length, 0);
         sun = s.opts.sun === true && !s.hands.some((h) => h.length) && s.taken[shooter].length === cards;
-        const worth = total * (sun ? 2 : 1);
+        const worth = (s.opts.moonPts || total) * (sun ? 2 : 1);
         // Either everyone else takes the points, or the shooter takes them off their own score.
         // The Jack of Diamonds' 10 off still goes to whoever took it, and the 10♣ doubles the lot.
         const bonus = raw.map((p, i) => p - pen[i]);
@@ -346,7 +406,9 @@
   // Shooting the moon, where the table plays it. A computer player with a hand that can win nearly
   // every trick (high hearts, the Queen of Spades or her guards, and Aces and Kings elsewhere) goes
   // for it, and gives up the moment someone else takes a penalty card.
-  function moonHand(hand) {
+  function moonHand(hand, s) {
+    // (With points of the table's own, nobody plans a moon: the hand that makes one is anybody's guess.)
+    if (s && s.opts.points) return false;
     const has = (c) => hand.includes(c);
     const hearts = hand.filter((c) => c[1] === 'H');
     const tops = hand.filter((c) => c[0] === 'A' || c[0] === 'K').length;
@@ -361,7 +423,7 @@
     if (!s.opts.moon) return false;
     if (!s.moonPlan || s.moonPlan.hand !== s.handNo) s.moonPlan = { hand: s.handNo };
     const key = 'seat' + seat;
-    if (!(key in s.moonPlan)) s.moonPlan[key] = s.phase === 'play' && s.trickNo === 0 && !s.trick.some((t) => t.seat === seat) ? moonHand(s.hands[seat]) : false;
+    if (!(key in s.moonPlan)) s.moonPlan[key] = s.phase === 'play' && s.trickNo === 0 && !s.trick.some((t) => t.seat === seat) ? moonHand(s.hands[seat], s) : false;
     if (!s.moonPlan[key]) return false;
     const pen = penPoints(s);
     if (pen.some((p, i) => p > 0 && i !== seat)) { s.moonPlan[key] = false; return false; }
@@ -381,7 +443,7 @@
     if (who === seat) return null;
     // The more they have taken, and the more tricks, the surer it is; late in the hand even a few points will do.
     // The Queen alone is often taken unwillingly, so it counts for less than hearts.
-    const hearts = s.taken[who].filter((c) => c[1] === 'H').length;
+    const hearts = s.taken[who].filter((c) => (s.opts.points ? penalty(s, c) > 0 : c[1] === 'H')).length; // (with points of the table's own, its penalty cards)
     return hearts >= 5 || (hearts >= 3 && s.trickNo >= 5) || (hearts >= 1 && s.trickNo >= 8) || (who === runner && s.trickNo >= 2) || (won[who] >= s.trickNo - 1 && s.trickNo >= 5) ? who : null;
   }
 
@@ -393,14 +455,33 @@
     return who >= 0 && who !== seat && penPoints(s)[who] === allPen(s) ? who : null;
   }
 
+  // The cards worth 5 or more at this table: the ones a computer player watches out for.
+  const bigCards = (s) => C.deck().filter((c) => penalty(s, c) >= 5);
+
   function botPass(s, seat) {
     const hand = s.hands[seat];
     // Going for the moon: keep the high cards and pass the low ones.
-    if (s.opts.moon && moonHand(hand)) return hand.slice().sort((a, b) => (rv(a) + (a[1] === 'H' ? 20 : 0)) - (rv(b) + (b[1] === 'H' ? 20 : 0))).slice(0, s.opts.passCount);
+    // (A bonus card, the J♦ worth 10 off, is kept as well: it is taken with everything else.)
+    if (s.opts.moon && moonHand(hand, s)) {
+      const worth = (c) => rv(c) + (c[1] === 'H' ? 20 : 0) + (points(s, c) < 0 ? 40 : 0);
+      return hand.slice().sort((a, b) => worth(a) - worth(b)).slice(0, s.opts.passCount);
+    }
     const len = {}; for (const c of hand) len[c[1]] = (len[c[1]] || 0) + 1;
     const lowSpades = hand.filter((c) => c[1] === 'S' && rv(c) < 12).length;
+    // With points of the table's own: the costliest cards go first, and the high cards of a suit
+    // whose big penalty card is still to be found, which could be made to take it.
+    const big = s.opts.points ? bigCards(s) : null;
     const danger = (c) => {
       const r = rv(c);
+      if (points(s, c) < 0) return -50 + r; // a bonus card (the J♦ worth 10 off) is kept, never passed
+      if (big) {
+        let d = r * 2 + (penalty(s, c) ? 30 + 4 * penalty(s, c) : 0);
+        if (big.some((b) => b !== c && b[1] === c[1] && rv(c) > rv(b) && !hand.includes(b))) d += 25;
+        if (c === 'TC' && s.opts.ten) d += 10;
+        if (len[c[1]] <= 2) d += 12;
+        return d;
+      }
+      if (c === 'QS')
       if (c === 'QS') return lowSpades >= 4 ? 20 : 100;
       if (c === 'AS' || c === 'KS') return s.opts.spades ? 95 : (lowSpades >= 3 ? 30 : 85);
       let d = r * 2;
@@ -415,6 +496,9 @@
 
   function botPlay(s, seat) {
     const cards = legal(s, seat);
+    // (The moon is planned on the first card a player plays, so it is planned even when that card
+    // is forced, as the 2♣ is: otherwise whoever holds the 2♣ would never go for the moon.)
+    const shoot = shooting(s, seat);
     if (cards.length === 1) return cards[0];
     // The 10♣, where it doubles its taker's points, is a card to give away like a small penalty card.
     const pen = (c) => points(s, c) || (c === 'TC' && s.opts.ten ? 4 : 0);
@@ -427,10 +511,11 @@
 
     // Going for the moon: win everything. Lead and follow high; when void, throw away a low card
     // that is not a penalty card, since a penalty card given away ends the attempt.
-    if (shooting(s, seat)) {
+    if (shoot) {
       if (!s.trick.length) return cards.slice().sort((a, b) => rv(b) - rv(a))[0];
       if (cards[0][1] === suitOf) return cards.slice().sort((a, b) => rv(b) - rv(a))[0];
-      const safe = cards.filter((c) => !penalty(s, c));
+      // (Nor a bonus card, such as the J♦ worth 10 off: that is worth keeping for a trick of one's own.)
+      const safe = cards.filter((c) => !points(s, c));
       return (safe.length ? safe : cards).slice().sort((a, b) => rv(a) - rv(b))[0];
     }
 
@@ -471,6 +556,14 @@
       }
     }
 
+    // With points of the table's own, the big penalty cards still out (not taken, not held).
+    const bigOut = s.opts.points ? bigCards(s).filter((c) => !played.has(c) && !s.hands[seat].includes(c)) : null;
+    const above = (c) => bigOut && bigOut.some((b) => b[1] === c[1] && rv(c) > rv(b));
+    if (!s.trick.length && bigOut) {
+      // Lead low, never a card that costs points or a bonus worth keeping, nor a high card over a big penalty card still out.
+      const score = (c) => rv(c) + 3 * penalty(s, c) + (points(s, c) < 0 ? 20 : 0) + (above(c) ? 20 : 0);
+      return cards.slice().sort((a, b) => score(a) - score(b))[0];
+    }
     if (!s.trick.length) {
       // Lead low. Low spades are good for drawing out the queen; high spades are not while she is out.
       const score = (c) => {
@@ -486,6 +579,14 @@
     const suit = s.trick[0].card[1];
     if (cards[0][1] === suit) {
       const top = Math.max(...s.trick.filter((t) => t.card[1] === suit).map((t) => rv(t.card)));
+      // A trick with a bonus card in it worth more than its penalties (the J♦ and a heart or two)
+      // is worth winning: last to play, as cheaply as possible; otherwise as high as possible, so
+      // nobody after can take it. (Not with a card that would cost more than the trick gives.)
+      const worth = s.trick.reduce((t, x) => t + points(s, x.card), 0);
+      if (worth < 0) {
+        const over = cards.filter((c) => rv(c) > top && worth + points(s, c) < 0).sort(byRank);
+        if (over.length) return s.trick.length === s.n - 1 ? over[0] : over[over.length - 1];
+      }
       const under = cards.filter((c) => rv(c) < top).sort(byRank);
       if (under.length) {
         const worst = under.filter(pen).sort((a, b) => pen(b) - pen(a))[0];
@@ -500,6 +601,10 @@
     }
 
     // Void in the suit led: throw the most dangerous card.
+    if (bigOut) {
+      const worst = (c) => (pen(c) < 0 ? -1 : pen(c) > 0 ? 100 + pen(c) : above(c) ? 90 : rv(c));
+      return cards.slice().sort((a, b) => worst(b) - worst(a))[0];
+    }
     const dump = (c) => {
       if (pen(c) < 0) return -1; // the Jack of Diamonds is worth keeping for a trick of one's own
       if (pen(c) > 1) return 100 + pen(c);
@@ -529,5 +634,6 @@
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 5, defaults, PRESETS, PASS_MODES, THREE_PASS, FIVE_PASS, fitPass, passOff, normalise,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, allPen, say, handName,
+    PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, canon, ADVANCED, bespoke,
   };
 });
