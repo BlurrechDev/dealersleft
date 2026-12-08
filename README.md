@@ -983,8 +983,9 @@ minify.js       takes comments and spare white space out of the scripts and styl
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
                 per-address limits, security headers, tables saved across restarts
 deploy/         service unit, Caddy configuration, install script and Terraform for a public server
-test/minify.js  the minifier: the language's corners, every file the page loads, and the engine
-                tests run again against minified engines
+test/minify.js  the minifier: the language's corners, every file the page loads, and then sim.js and
+                room.js run against minified engines, as players get them (`npm test` runs those
+                two only this way; run either alone to test the engines as written)
 test/sim.js     rule checks and whole-game simulations
 test/rules.js   every choice of every rule setting on the new-game page (read from js/app.js), and
                 random mixes of them, played to the end by the computer: no game may throw or stall

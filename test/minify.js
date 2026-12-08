@@ -1,7 +1,9 @@
 // The minifier (minify.js) is the one thing between the scripts as written and the scripts as sent,
 // so it is tested three ways: on the awkward corners of the language, on every file the page loads
 // (each must still parse, with every line where it was), and by running the engines' own tests
-// against minified copies of the engines.
+// against minified copies of the engines. Those tests run only here, never on the engines as
+// written: the minified ones are what players get, and with every line kept where it was a failure
+// still points at the right line of the source.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -92,7 +94,10 @@ const run = (name) => new Promise((resolve) => {
 });
 Promise.all(suites.map(run)).then((done) => {
   fs.rmSync(dir, { recursive: true, force: true });
-  for (const r of done) assert.strictEqual(r.code, 0, `${r.name} against the minified engines:\n${r.text.slice(-2000)}`);
+  for (const r of done) {
+    assert.strictEqual(r.code, 0, `${r.name} against the minified engines:\n${r.text.slice(-2000)}`);
+    process.stdout.write(r.text.replace(/^all good\n?/m, '')); // each suite's own lines, as if run alone
+  }
   console.log('minify   ok  the engine and table tests pass against the minified engines');
   console.log('all good');
 });

@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/scope.js && node test/layout.js && node test/minify.js && node test/sim.js && node test/rules.js && node test/room.js && node test/results.js && node test/restart.js && node test/server.js",
+    "test": "node test/scope.js && node test/layout.js && node test/minify.js && node test/rules.js && node test/results.js && node test/restart.js && node test/server.js",
     "load": "bash test/load/run.sh"
   },
   "engines": { "node": ">=18" }
