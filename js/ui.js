@@ -1206,7 +1206,7 @@
           () => { const c = ui.toss; ui.toss = null; ctx.act({ type: 'discard', card: c }); }, 'primary', !ui.toss))];
       } else out.prompt = mine && !mine.folded && !mine.out ? 'Waiting for the Others to Throw Away a Card' : 'Players Are Throwing Away a Card';
     } else if (L) {
-      const raiseLabel = (amt) => (amt >= L.maxTo && L.maxTo === mine.bet + mine.chips ? `All-In ${fmt(amt)}` : `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
+      const raiseLabel = (amt) => (amt >= L.maxTo && L.maxTo === mine.bet + mine.chips ? `All-In ${fmt(amt)}` : `${L.complete ? 'Complete to' : L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
       const stay = [L.canCheck ? null : button('Fold', () => ctx.act({ type: 'fold' }), 'danger'),
         L.canCheck ? button('Check', () => ctx.act({ type: 'check' })) : button(`Call ${fmt(L.toCall)}`, () => ctx.act({ type: 'call' }))];
       out.prompt = L.toCall ? `Your Turn: ${fmt(L.toCall)} to Call` : 'Your Turn';
@@ -1294,7 +1294,7 @@
     const bets = `Bets ${fmt(g.small)}/${fmt(g.big)}`;
     // (Short, for the top bar on a phone: Stud's bring-in is said in the middle of the table.)
     const kind = g.opts.limit === 'pot' ? 'Pot-Limit' : g.opts.limit === 'no' ? 'No-Limit' : null;
-    const stakes = draw && g.opts.forced !== 'ante' ? `Blinds ${fmt(g.sb)}/${fmt(g.bb)}` + (kind ? ' · ' + kind : '') : kind ? `Ante ${fmt(g.ante)} · ${kind}` : `${bets} · Ante ${fmt(g.ante)}`;
+    const stakes = draw && g.opts.forced !== 'ante' ? `Blinds ${fmt(g.sb)}/${fmt(g.bb)} · ` + (kind || bets) : kind ? `Ante ${fmt(g.ante)} · ${kind}` : `${bets} · Ante ${fmt(g.ante)}`;
     const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
     const res = g.result, over = g.phase === 'handOver' || g.phase === 'gameOver';
     const won = new Set();
@@ -1372,9 +1372,9 @@
       out.prompt = L.bringIn != null ? 'Your Turn: You Bring It In' : L.toCall ? `Your Turn: ${fmt(L.toCall)} to Call` : 'Your Turn';
       if (!L.canRaise) out.controls = [h('div', { class: 'actions' }, stay)];
       else if (L.sizes) {
-        // An open pair on fourth street: the bet may be small or big.
-        out.controls = [h('div', { class: 'actions' }, stay, L.sizes.map((x) => button(allInLabel(x, `Bet ${fmt(x)}`), () => ctx.act({ type: 'raise', amount: x }), 'primary'))),
-          h('p', { class: 'hint' }, 'An open pair is showing: you may bet the small bet or the big bet.')];
+        // An open pair on fourth street: the bet or raise may be small or big.
+        out.controls = [h('div', { class: 'actions' }, stay, L.sizes.map((x) => button(allInLabel(x, `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(x)}`), () => ctx.act({ type: 'raise', amount: x }), 'primary'))),
+          L.sizes.length > 1 ? h('p', { class: 'hint' }, `An open pair is showing: you may ${L.isBet ? 'bet' : 'raise by'} the small bet or the big bet.`) : null];
       } else {
         const label = (amt) => allInLabel(amt, `${L.complete ? 'Complete to' : L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
         out.controls = amountControls(T, { key: `${g.handNo}/${g.phase}/${g.currentBet}`, min: L.minTo, max: L.maxTo, start: L.minTo, label,

@@ -39,7 +39,19 @@
   // rebuy: 'buy', a player out of chips is staked again, and the game ends after `hands` hands.
   const BASE = { style: 'holdem', chips: 1000, sb: 10, blindsUp: 0, guide: true, tellHand: true, straddle: 'off', bomb: 0, runout: 'once', rebuy: 'out', hands: 60 };
   const defaults = Object.assign({}, BASE, PRESETS.holdem);
-  const RAISE_CAP = 4; // fixed-limit: a bet and three raises per round
+  const RAISE_CAP = 4; // fixed-limit: a bet and three raises per round (none once heads-up: noCap)
+
+  // How many times the blinds (Stud and Draw: the stakes) have doubled by hand `handNo`. Buying back
+  // in, they stop doubling once the big blind is a quarter of the starting chips, as a game that
+  // nobody is knocked out of would otherwise end with blinds bigger than a buy-back.
+  function blindMult(o, handNo) {
+    let mult = 1;
+    for (let k = o.blindsUp ? Math.floor((handNo - 1) / o.blindsUp) : 0; k > 0; k--) {
+      if (o.rebuy === 'buy' && 2 * o.sb * mult * 4 >= o.chips) break;
+      mult *= 2;
+    }
+    return mult;
+  }
 
   function normalise(opts) {
     opts = opts || {};
@@ -92,14 +104,16 @@
       return 0;
     };
 
-    let flush = null;
-    for (const s in bySuit) if (bySuit[s].length >= 5) flush = bySuit[s].sort((a, b) => b - a);
-    if (flush) {
-      const has = new Array(15).fill(false);
-      for (const r of flush) has[r] = true;
-      const sf = straightHigh(has);
-      if (sf) return [8, sf];
+    // (Ten cards or more can hold two flushes: the best straight flush, and the best flush, of any suit.)
+    let flush = null, sf = 0;
+    for (const s in bySuit) {
+      if (bySuit[s].length < 5) continue;
+      const f = bySuit[s].sort((a, b) => b - a), has = new Array(15).fill(false);
+      for (const r of f) has[r] = true;
+      sf = Math.max(sf, straightHigh(has));
+      if (!flush || cmp(f.slice(0, 5), flush.slice(0, 5)) > 0) flush = f;
     }
+    if (sf) return [8, sf];
 
     const quads = [], trips = [], pairs = [], singles = [];
     for (let r = 14; r >= 2; r--) {
@@ -112,6 +126,9 @@
       const kick = Math.max(...trips, ...pairs, ...singles, 0);
       return [7, quads[0], kick];
     }
+    // Short deck, a flush beats a full house: looked for first, so that eight cards or more holding
+    // both make the flush. (evaluate() then swaps the two categories.)
+    if (flush && short) return [5].concat(flush.slice(0, 5));
     if (trips.length && (trips.length > 1 || pairs.length)) {
       return [6, trips[0], Math.max(trips[1] || 0, pairs[0] || 0)];
     }
@@ -240,8 +257,7 @@
 
   function startHand(s) {
     s.handNo++;
-    const mult = s.opts.blindsUp ? Math.pow(2, Math.floor((s.handNo - 1) / s.opts.blindsUp)) : 1;
-    s.sb = s.opts.sb * mult; s.bb = s.sb * 2;
+    s.sb = s.opts.sb * blindMult(s.opts, s.handNo); s.bb = s.sb * 2;
     // Buying back in: a player with no chips left is staked again, and it counts against them.
     if (s.opts.rebuy === 'buy') {
       if (!s.rebuys) s.rebuys = s.players.map(() => 0);
@@ -253,7 +269,7 @@
     s.button = nextSeat(s, s.button, alive);
     s.deck = C.shuffle(deckFor(s.opts), s.rng);
     s.board = []; s.result = null; s.auto = 0; s.winner = null;
-    s.board2 = null; s.shared = 0; s.straddleSeat = null; s.bbAnte = 0; s.bomb = 0; s.discarded = false;
+    s.board2 = null; s.shared = 0; s.straddleSeat = null; s.bbAnte = 0; s.bomb = 0; s.discarded = false; s.fullTo = null; s.noCap = false;
     let seat = s.button;
     for (let i = 0; i < count * s.opts.hole; i++) { seat = nextSeat(s, seat, alive); s.players[seat].hole.push(s.deck.pop()); }
     for (const p of s.players) if (!p.out) p.hole.sort((a, b) => rv(b) - rv(a));
@@ -335,6 +351,11 @@
   // in stud.js, set the street's own bet as betUnit.)
   const betSize = (s) => s.betUnit || (s.phase === 'turn' || s.phase === 'river' ? s.bb * 2 : s.bb);
 
+  // Fixed-limit, the bet the next raise is counted from: where the last whole bet or raise left it.
+  // After an all-in of less than half a bet that stays below the bet (fullTo), so the next player
+  // may complete it; after one of half a bet or more, it is a whole bet, and fullTo is above the bet.
+  const fullBase = (s) => (s.opts.limit === 'fixed' && s.fullTo != null ? s.fullTo : s.currentBet);
+
   function limits(s, seat) {
     const p = s.players[seat];
     const toCall = Math.max(0, s.currentBet - p.bet);
@@ -342,13 +363,26 @@
     const others = s.players.some((q) => q !== p && canAct(q));
     let minTo = s.currentBet + s.minRaise, maxTo = stack;
     if (kind === 'pot') maxTo = Math.min(stack, s.currentBet + pot + toCall); // call, then raise by the pot
-    if (kind === 'fixed') { minTo = s.currentBet + betSize(s); maxTo = Math.min(stack, minTo); }
+    if (kind === 'fixed') { minTo = fullBase(s) + betSize(s); maxTo = Math.min(stack, minTo); }
     minTo = Math.min(minTo, maxTo);
-    return {
+    const L = {
       toCall: Math.min(toCall, p.chips), canCheck: toCall === 0,
-      canRaise: !p.capped && others && stack > s.currentBet && !(kind === 'fixed' && s.raises >= RAISE_CAP),
+      // (Fixed-limit, a bet and three raises, unless only two could still act when the cap came: noCap.)
+      canRaise: !p.capped && others && stack > s.currentBet && !(kind === 'fixed' && s.raises >= RAISE_CAP && !s.noCap),
       minTo, maxTo, pot, isBet: s.currentBet === 0, fixed: kind === 'fixed',
     };
+    if (kind === 'fixed' && fullBase(s) < s.currentBet) L.complete = true; // completing a short all-in bet or raise
+    return L;
+  }
+
+  // Fixed-limit, after a bet or raise to `to` from fullBase `base`: the level the betting now stands at
+  // (fullTo), and whether the raise cap is lifted, as it is when only two players could still act once
+  // it was reached. Shared with stud.js.
+  function counted(s, to, base, full, unit) {
+    if (s.opts.limit !== 'fixed') return;
+    const level = full ? Math.max(to, base + unit) : base;
+    s.fullTo = level !== to ? level : null;
+    if (full && s.raises === RAISE_CAP) s.noCap = s.players.filter(canAct).length <= 2;
   }
 
   function act(s, seat, a) {
@@ -376,17 +410,21 @@
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You cannot raise here');
       if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`Raise must be between ${L.minTo} and ${L.maxTo}`);
-      // (A fixed-limit raise is always a full one, the straddle's two big blinds before the flop included.)
-      const size = to - s.currentBet, full = s.opts.limit === 'fixed' ? !p.allIn || size >= betSize(s) : size >= s.minRaise, opening = s.currentBet === 0;
+      // (A fixed-limit raise is always a full one, the straddle's two big blinds before the flop included.
+      // Fixed-limit, an all-in of half a bet or more counts as a whole bet or raise, as Robert's Rules have it.)
+      const fixed = s.opts.limit === 'fixed', allIn = to === p.bet + p.chips, base = fullBase(s);
+      const size = to - base, full = fixed ? !allIn || size * 2 >= betSize(s) : size >= s.minRaise, opening = s.currentBet === 0;
       put(s, seat, to - p.bet);
       // A full raise reopens the betting; a short all-in only asks the others to call.
       for (const q of s.players) {
         if (q === p || !canAct(q)) continue;
         if (full) { q.acted = false; q.capped = false; } else if (q.acted) { q.acted = false; q.capped = true; }
       }
-      if (full) s.minRaise = size;
-      s.currentBet = to; s.raises++;
-      log(s, `${name} ${opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      if (full && !fixed) s.minRaise = size;
+      s.currentBet = to;
+      if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
+      counted(s, to, base, full, betSize(s));
+      log(s, `${name} ${L.complete ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
     } else {
       throw new Error('Unknown action');
     }
@@ -401,7 +439,7 @@
     if (discardDue(s)) return startDiscard(s, s.phase);
     if (s.phase === 'river') return finish(s, true);
     for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; }
-    s.currentBet = 0; s.minRaise = s.bb; s.raises = 0;
+    s.currentBet = 0; s.minRaise = s.bb; s.raises = 0; s.fullTo = null; s.noCap = false;
     // Run it twice: once nobody can bet any more before the river, the rest of the board is dealt
     // twice, without burning (so that it always fits in the deck), and each pot is split between them.
     const inHand = s.players.filter((p) => !p.out && !p.folded).length;
@@ -445,13 +483,23 @@
     return pots;
   }
 
+  // A bet nobody could match: the last side pot, when only one player is left in it, holds what they
+  // put in above everyone else, which goes back to them; any of it that a player who folded had put in
+  // (dead money) is won. The part that goes back, or 0.
+  function unmatched(s, pots) {
+    const last = pots[pots.length - 1];
+    if (pots.length < 2 || last.eligible.length !== 1) return 0;
+    const i = last.eligible[0], others = Math.max(0, ...s.players.map((p, j) => (j === i ? 0 : p.total)));
+    return Math.max(0, Math.min(last.amount, s.players[i].total - others));
+  }
+
   // The pot as the table shows it: once the betting is over, a bet nobody could match is not part
   // of it (it goes back to whoever made it).
   function shownPot(s) {
     // (The throw before any betting is not the end of a round: the blinds are still to be called.)
     if (s.turn != null || (s.phase === 'discard' && s.discardFrom === 'deal' && !s.bomb)) return potTotal(s);
     const pots = sidePots(s);
-    return pots.reduce((t, p, i) => t + (p.eligible.length === 1 && pots.length > 1 && i > 0 ? 0 : p.amount), 0);
+    return pots.reduce((t, p) => t + p.amount, 0) - unmatched(s, pots);
   }
 
   // What a player has come to: their chips, less what they were staked again when buying back in.
@@ -485,7 +533,7 @@
       const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
       const share = Math.floor(amount / order.length);
       let odd = amount - share * order.length;
-      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (board) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
+      for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (result.took) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
       result.pots.push(Object.assign(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false }, extra));
       const who = winners.map((i) => s.names[i]).join(' and ');
       log(s, `${who} ${verb || (winners.length > 1 ? 'Split' : 'Wins')} ${amount}${BOARD_WORD[board || 0]}${how}`);
@@ -513,11 +561,15 @@
     };
     const pots = sidePots(s);
     pots.forEach((pot, idx) => {
-      // A bet nobody could match is not won: it goes back, and the table is told so.
+      // A bet nobody could match is not won: it goes back, and the table is told so. (Any of that
+      // pot that came from a player who folded is won, as a pot of its own.)
       if (pot.eligible.length === 1 && pots.length > 1 && idx > 0) {
-        s.players[pot.eligible[0]].chips += pot.amount;
-        result.pots.push({ amount: pot.amount, winners: pot.eligible, returned: true });
-        return log(s, `${s.names[pot.eligible[0]]} Gets ${pot.amount} Back: Nobody Could Match the Bet`);
+        const back = unmatched(s, pots);
+        if (pot.amount > back) award(pot.amount - back, pot.eligible, 0, 0);
+        if (!back) return;
+        s.players[pot.eligible[0]].chips += back;
+        result.pots.push({ amount: back, winners: pot.eligible, returned: true });
+        return log(s, `${s.names[pot.eligible[0]]} Gets ${back} Back: Nobody Could Match the Bet`);
       }
       // Run twice, half of each pot goes with each board (the odd chip with the first).
       if (boards.length > 1 && pot.eligible.length > 1) {
@@ -708,7 +760,7 @@
 
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
-    limits, put, nextSeat, canAct, shownPot, // (the betting, for Stud and Draw: stud.js)
+    limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, // (the betting, for Stud and Draw: stud.js)
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
     evaluate, best, cmp, describe, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };

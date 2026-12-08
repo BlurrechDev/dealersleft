@@ -208,6 +208,18 @@ Also adjustable: antes, starting chips, blinds, and whether the blinds double ev
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
 money only.
 
+Fixed after review (8 December 2026), as Robert's Rules of Poker have them: in fixed-limit an
+all-in bet or raise of less than half a bet does not reopen the betting or count towards the cap,
+and the next player may call it or complete it to the whole bet ("Completes to 20"); one of half a
+bet or more counts as a whole bet or raise (after an all-in 15 into a 20 bet, the next raise is to
+40). A bet and three raises at most, except when only two players could still act once the cap was
+reached: then the raises have no limit. With the 36-card deck and three hole cards or more used as
+Any, a hand holding both a flush and a full house is the flush, and ten cards or more holding two
+flushes make the better one. A folded player's chips in the last side pot are won, not handed back
+with the bet nobody could match: only the part above everyone else's stake goes back, and the pot
+shown and the log say so. With Buy Back In and the blinds doubling, they stop doubling once the big
+blind is a quarter of the starting chips.
+
 House rules, none of them on unless chosen (a game saved before them plays as it always did):
 
 - **Ante**: None, Half a Big Blind, One Big Blind, or **Big Blind Antes for Everyone**: the player
@@ -293,7 +305,8 @@ Two to eight players; of Poker's other settings they keep the starting chips, ru
   or **Antes** (as at home: half a small bet each; the dealer's left speaks first, and after the
   draw whoever opened). **Cards You May Draw**: **Up to 3, or 4 Keeping an Ace** (the default, the
   commonest house rule), Up to 3, or Up to 5. **Betting**: **Fixed-Limit** (the default: the small
-  bet before the draw, the big bet after it, a bet and three raises a round), Pot-Limit or No-Limit.
+  bet before the draw, the big bet after it, a bet and three raises a round, no cap once only two
+  can act), Pot-Limit or No-Limit.
   When the stock runs out in the draw, the cards thrown away so far and the folded hands, but not
   the drawing player's own discards, are shuffled to deal from, as card rooms do (Wikipedia,
   "Five-card draw").
@@ -330,6 +343,20 @@ times, against what it can see: in Stud and Razz the other up cards and the dead
 hand for each player that would have drawn as many cards as they did. It draws as players do:
 nothing to a straight or better, one to two pair or a four-card flush or open-ended straight, two
 to three of a kind, three to a pair, and to nothing four keeping an ace where allowed.
+
+Fixed after review (8 December 2026), as Robert's Rules of Poker have them: a bring-in all-in for
+less than the bring-in still makes the others come in for the whole bring-in; a bring-in player
+all-in from the ante passes it to the next player who can bet, who must bring it in or complete
+("Ann Is All-In From the Ante: Bob Brings It In"). With an open pair on fourth street, until a big
+bet or raise is made every bet and raise may be the small or the big bet (one button where a
+short stack makes both the same); after it, raises go by the big bet. Fixed-limit short all-ins,
+the half-bet rule, and no raise cap once only two can act, as in Poker above. A split pot's odd
+chip goes, in Stud, to the player with the highest card by suit, in Razz the lowest (in Draw still
+to the first winner left of the dealer). Stakes Double with Buy Back In stops once the small bet is
+a quarter of the starting chips. The computer now bets its starting hand by its worth on third
+street and before the draw: three of a kind (or two pair, in Draw) always raised or completed while
+no more than one bet is in, a big pair most of the time, and neither folded to a single bet. Draw's
+top bar shows the bets beside the blinds.
 
 ### Hearts
 
