@@ -585,7 +585,7 @@
     if (a.type === 'fold') return 'Folded';
     if (a.type === 'check' || (a.type === 'call' && !toCall)) return 'Checked';
     if (a.type === 'call') return toCall >= p.chips ? `Called ${p.chips}, All-In` : `Called ${toCall}`;
-    if (a.type === 'raise') return (s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    if (a.type === 'raise') return (limits(s, seat).complete ? 'Completed to ' : s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
     return null;
   }
   const handName = (s) => 'Hand ' + s.handNo;
@@ -608,6 +608,8 @@
   const ours = (s) => !!s && s.game === 'stud';
   const table = Object.assign({}, P, {
     boardless,
+    // (Draw's own settings have their defaults too, so the new-game page shows a choice lit for each.)
+    defaults: Object.assign({}, P.defaults, { bet: 'fixed', forced: 'blinds', drawMax: 'ace' }),
     normalise: (o) => (boardless(o) ? normalise(o) : P.normalise(o)),
     seats: (o) => (boardless(o) ? MAX : P.seats(o)),
     create: (o, names, rng) => (boardless(o) ? create(o, names, rng) : P.create(o, names, rng)),

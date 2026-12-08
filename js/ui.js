@@ -1266,7 +1266,7 @@
     { name: 'Six Low', says: 'Highest card a Six, as 6-4-3-2-A', cards: ['6S', '4H', '3C', '2D', 'AH'], test: /^Six Low/ },
     { name: 'Seven Low', says: 'Highest card a Seven, as 7-5-3-2-A', cards: ['7C', '5D', '3S', '2H', 'AC'], test: /^Seven Low/ },
     { name: 'Eight Low', says: 'Highest card an Eight, as 8-6-4-2-A', cards: ['8H', '6C', '4D', '2S', 'AS'], test: /^Eight Low/ },
-    { name: 'Nine to King Low', says: 'Five different ranks, the highest a Nine or more', cards: ['KD', 'JS', '9H', '5C', '3D'], test: / Low,/ },
+    { name: 'Nine to King Low', says: 'Five different ranks, the highest a Nine or more', cards: ['KD', 'JS', '9H', '5C', '3D'], test: /^(Nine|Ten|Jack|Queen|King) Low/ }, // (a start of Five Low or less marks no row)
     { name: 'A Pair or Worse', says: 'Any hand without a pair beats any hand with one', cards: ['4S', '4D', '7C', '3H', 'AD'], test: /^(Pair|Two|Three|Full|Four)/ },
   ];
   function razzHands(T, now) {
