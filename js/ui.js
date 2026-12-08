@@ -1634,13 +1634,13 @@
         const old = over ? ui.pkBest : 0;
         headline = g.day ? `${dname}, ${dayText(g.day)}` : 'All Picked Up';
         line = [`52 Cards in ${secs(g.ms)} Seconds`, h('br'),
-          h('span', { class: 'gold' }, g.day
+          h('span', { class: 'gold' }, !over ? `Throw ${g.roundNo} of ${g.rounds}` : g.day
             ? (refused ? '' : g.past ? (!old ? `Your First Go at This ${g.flutter ? 'Flutter' : 'Scatter'}` : g.ms < old ? `Your Best on This One! Was ${secs(old)} Seconds` : `Your Best on This One Is ${secs(old)} Seconds`)
               : !old ? `Your First Go at Today\u2019s ${g.flutter ? 'Flutter' : 'Scatter'}` : g.ms < old ? `Your Best Today! Was ${secs(old)} Seconds` : `Your Best Today Is ${secs(old)} Seconds`)
             : (!old ? 'Your First Time on This Device' : g.ms < old ? `A New Best! Was ${secs(old)} Seconds` : `Your Best Is ${secs(old)} Seconds`))];
       } else if (over) {
         headline = 'Game Over';
-        line = `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} the Scramble in ${secs(g.ms)} Seconds`;
+        line = `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} the Scramble in ${secs(g.rounds > 1 && g.allMs != null ? g.allMs : g.ms)} Seconds`; // (every throw's time together)
       } else {
         headline = `Throw ${g.roundNo} of ${g.rounds}`;
         line = `${top.map(T.name).join(' and ')} Picked Up the Most`;
@@ -1753,8 +1753,10 @@
 
     for (let i = 0; i < n; i++) {
       const folded = b && !b.live[i] && (betting || show);
+      // Running out of chips: out of the game, or with no chips this deal, sitting out the poker.
+      const gone = !!(g.out && g.out[i]), sits = folded && b.sitOut && b.sitOut[i];
       out.plates[i] = {
-        sub: folded ? 'Folded' : fmt(g.chips[i]),
+        sub: gone ? 'Out' : sits ? 'Sits Out' : folded ? 'Folded' : fmt(g.chips[i]),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [
           (i === g.dealer && g.swapped === true) || (g.sale && g.sale.buyer === i) ? (!ended ? swappedTag() : null) : null,
@@ -1765,7 +1767,7 @@
           betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
           backsEl(g.counts[i]),
         ],
-        cls: (g.turn === i ? 'turn ' : '') + (folded ? 'folded ' : '') + ((show && pk.winners.includes(i)) || (ended && res.winner === i) ? 'won' : ''),
+        cls: (g.turn === i ? 'turn ' : '') + (folded || gone ? 'folded ' : '') + ((show && pk.winners.includes(i)) || (ended && res.winner === i) ? 'won' : ''),
       };
     }
 
@@ -1827,7 +1829,7 @@
         style: k < 0 ? null : { left: (50 + 34.5 * Math.cos(a)).toFixed(2) + '%', top: (50 + 34.5 * Math.sin(a)).toFixed(2) + '%' },
       }, h('span', { class: 'tl' }, label()), h('b', null, fmt(amount)),
       took ? h('small', { class: claim ? null : 'took', title: 'Won This Deal' }, `${names(took.seats)} +${fmt(took.amount)}`)
-        : anteing ? h('small', { class: 'ante', title: 'The Ante: a Chip From Each Player' }, `+${n}`) : null));
+        : anteing ? h('small', { class: 'ante', title: 'The Ante: A Chip From Each Player' }, `+${g.out ? g.out.filter((x) => !x).length : n}`) : null));
     }
     if (g.corners) {
       // One corner for each Ace, at the corners of the board. On a narrow screen without the phone
@@ -1981,60 +1983,70 @@
         // Anyone can jump in: everyone is told which card is wanted, nobody whose it is (its holder sees it lit).
         // Not yours: you may pass, and once everyone has, it is missed at once (nobody else is told who passed).
         out.prompt = g.passed ? ['You Don\u2019t Have the ', cardText(g.wanted), '. Waiting for Whoever Holds It ', playClock]
-          : ['Next Card: the ', cardText(g.wanted), ', Whoever Holds It ', playClock];
+          : ['Next Card: The ', cardText(g.wanted), ', Whoever Holds It ', playClock];
         if (g.mayPass) out.controls = [h('div', { class: 'actions' }, button(['Pass: I Don\u2019t Have the ', cardText(g.wanted)], () => ctx.act({ type: 'pass' }), 'primary big passbtn'))];
       } else if (mustPlay) {
         out.prompt = ['Your Card: Play the ', cardText(mustPlay), ' ', playClock];
         out.controls = [button(['Play the ', cardText(mustPlay)], () => playTo(mustPlay), 'primary playbtn')];
+      } else if (mineLeads && g.leadColour) {
+        // The Other Colour: a suit of the other colour from the one just played.
+        const suits = g.leadColour === 'red' ? `a Red Suit, ${SYM.H} or ${SYM.D}` : `a Black Suit, ${SYM.S} or ${SYM.C}`;
+        out.prompt = [missedLead, g.opts.lead === 'any' ? `Your Lead: Start ${suits}, With Any Card of It` : `Your Lead: Start ${suits}, With Its Lowest Card`, playClock ? ' ' : null, playClock];
       } else if (mineLeads) {
         out.prompt = [missedLead, g.opts.lead === 'any' ? (g.notSuit ? `Your Lead: Start Any Suit but ${SYM[g.notSuit]}, With Any Card of It` : 'Your Lead: Start Any Suit, With Any Card of It')
           : g.notSuit ? `Your Lead: Start Any Suit but ${SYM[g.notSuit]} With Its Lowest Card` : 'Your Lead: Start Any Suit With Its Lowest Card', playClock ? ' ' : null, playClock];
       } else if (g.turn != null) out.prompt = [missedLead, `Waiting for ${v.seats[g.turn].name} to ${g.leading === false ? 'Play' : 'Lead'}`, playClock ? ' ' : null, playClock];
       else if (g.stopped && ms && !ms.lead) out.prompt = ms.passed ? ['Stopped: Everyone Passed on the ', cardText(ms.card)] : slow ? ['Stopped: ', slow, ' Missed the ', cardText(ms.card)] : ['Stopped: Nobody Played the ', cardText(ms.card), ' in Time'];
-      else if (g.stopped && g.stopWhy === 'ace') out.prompt = 'Stopped: the Ace Ends the Run';
-      else if (g.stopped && g.stopWhy === 'played') out.prompt = g.stopCard ? ['Stopped: the ', cardText(g.stopCard), ' Has Already Been Played'] : 'Stopped: the Next Card Has Already Been Played';
+      else if (g.stopped && g.stopWhy === 'ace') out.prompt = 'Stopped: The Ace Ends the Run';
+      else if (g.stopped && g.stopWhy === 'played') out.prompt = g.stopCard ? ['Stopped: The ', cardText(g.stopCard), ' Has Already Been Played'] : 'Stopped: The Next Card Has Already Been Played';
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
     } else {
       const over = g.phase === 'gameOver';
       // Each player's cards left, what the whole deal won or lost them (the ante, the hearts stakes,
       // the poker and the rummy together) and the chips they have now, under headings.
+      // Buying back in, the game is won on chips less the starting chips given again (as in Poker).
+      const net = (i) => (over && g.rebuys ? g.chips[i] - g.rebuys[i] * g.opts.chips : g.chips[i]);
       const rows = v.seats.map((s, i) => ({
-        i, label: T.name(i), n: g.chips[i],
-        left: i === res.winner ? 'Out' : fmt(res.left[i]),
+        i, label: T.name(i), n: net(i),
+        // (No cards left and not the one who went out: out of the game, and not dealt in.)
+        left: i === res.winner ? 'Out' : !res.left[i] ? '\u2014' : fmt(res.left[i]),
         moved: g.dealFrom ? g.chips[i] - g.dealFrom[i] : null,
         win: over ? g.winners.includes(i) : res.winner != null && i === res.winner,
       }));
       if (over) rows.sort((x, y) => y.n - x.n);
       const signed = (x) => (x > 0 ? '+' + fmt(x) : x < 0 ? '−' + fmt(-x) : '0');
       const table = h('table', { class: 'scores tdeal' },
-        h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Cards Left'), g.dealFrom ? h('th', { class: 'num' }, over ? 'Last Deal' : 'This Deal') : null, h('th', { class: 'num' }, 'Chips')),
+        h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Cards Left'), g.dealFrom ? h('th', { class: 'num' }, over ? 'Last Deal' : 'This Deal') : null, h('th', { class: 'num' }, over && g.rebuys ? 'Less Buy-Backs' : 'Chips')),
         rows.map((r) => h('tr', { class: r.win ? 'win' : '' },
           h('td', null, r.label),
           h('td', { class: 'num dimtx' }, r.left),
           r.moved != null ? h('td', { class: 'num ' + (r.moved > 0 ? 'up' : r.moved < 0 ? 'down' : 'dimtx') }, signed(r.moved)) : null,
-          h('td', { class: 'num' }, fmt(r.n)))));
+          h('td', { class: 'num' }, fmt(r.n), over && g.rebuys && g.rebuys[r.i] ? h('span', { class: 'dimtx' }, ` (${plural(g.rebuys[r.i], 'Buy-Back')})`) : null))));
       const outTook = res.winner != null ? res.kitty + res.paid : 0;
       // At the End, played for with a last poker hand: everyone's five cards, the winners' in gold.
       const last = over && res.last ? res.last : null;
       const lastEl = last ? [
         h('p', { class: 'gold' }, `${names(last.winners)} ${verb(last.winners, 'Takes', 'Take')} the ${plural(last.rest, 'Chip')} Left on the Layout With the Last Poker Hand${last.winners.length > 1 ? `: ${fmt(last.amount)} Each` : ''}`),
-        h('div', { class: 'sleft' }, last.hands.map((x, i) => h('div', { class: 'sgroup' + (last.winners.includes(i) ? ' under' : '') },
-          `${T.name(i)}: ${x.text}`, h('div', { class: 'scards' }, x.cards.map((c) => cardEl(c, 'mini')))))),
+        // (A player out of the game was dealt no last hand.)
+        h('div', { class: 'sleft' }, last.hands.map((x, i) => (!x ? null : h('div', { class: 'sgroup' + (last.winners.includes(i) ? ' under' : '') },
+          `${T.name(i)}: ${x.text}`, h('div', { class: 'scards' }, x.cards.map((c) => cardEl(c, 'mini'))))))),
       ] : null;
       out.panel = h('div', { class: 'panel' },
         h('h2', null, over ? 'Game Over' : `Deal ${g.dealNo}`),
         h('p', null, res.blocked
           ? `Nobody Could Start Another Suit, So Nobody Went Out: ${plural(res.paid, 'Chip')} Went Into the ${kitty}, One for Each Card Left`
           : logLine(T, `${T.name(res.winner)} Went Out and Took ${plural(outTook, 'Chip')}: ${fmt(res.kitty)} From the ${kitty} and ${fmt(res.paid)} for the Cards Left`)),
-        over && res.shared ? h('p', null, `The Rest of the Layout Was Shared Out: ${fmt(res.shared)} Each`) : null,
+        over && res.shared ? h('p', null, res.sharedTo && res.sharedTo.length === 1 ? `${T.name(res.sharedTo[0])} ${verb(res.sharedTo, 'Takes', 'Take')} the Rest of the Layout: ${fmt(res.shared)}`
+          : `The Rest of the Layout Was Shared Out${res.sharedTo ? ' Among Those Still In' : ''}: ${fmt(res.shared)} Each`) : null,
         lastEl,
-        over ? h('p', { class: 'gold' }, `${names(g.winners)} ${verb(g.winners, 'Wins', 'Win')} With the Most Chips`) : null,
+        over ? h('p', { class: 'gold' }, g.rebuys ? `${names(g.winners)} ${verb(g.winners, 'Finishes', 'Finish')} Furthest Ahead`
+          : g.dealNo < g.deals ? `${names(g.winners)} ${verb(g.winners, 'Has', 'Have')} All the Chips` : `${names(g.winners)} ${verb(g.winners, 'Wins', 'Win')} With the Most Chips`) : null,
         table);
       out.prompt = over ? 'Game Over' : 'Deal Finished';
       let tell = null;
       if (over && seated) {
-        const place = 1 + g.chips.filter((x) => x > g.chips[me]).length;
-        tell = g.winners.includes(me) ? `I won at Tripoley with ${fmt(g.chips[me])} chips after ${g.deals} deals.` : `I came ${ordinal(place)} of ${n} at Tripoley with ${fmt(g.chips[me])} chips.`;
+        const place = 1 + v.seats.filter((_, i) => net(i) > net(me)).length, less = g.rebuys ? ' less buy-backs' : '';
+        tell = g.winners.includes(me) ? `I won at Tripoley with ${fmt(net(me))} chips${less} after ${g.dealNo} deals.` : `I came ${ordinal(place)} of ${n} at Tripoley with ${fmt(net(me))} chips${less}.`;
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);
     }
@@ -2057,7 +2069,7 @@
         order: 'SHCD', marks, legal: chains ? chains.flat() : null,
         onTap: mineLeads ? tapRun : null,
       });
-      out.mine = [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
+      out.mine = g.out && g.out[me] ? 'Out of the Game' : [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
     }
     return out;
   }

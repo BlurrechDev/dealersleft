@@ -148,7 +148,8 @@
     hearts: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     // Contract bridge is scored by partnership (seats 0 and 2 against 1 and 3).
     bridge: (s) => ({ scores: s.names.map((_, i) => (s.scores.length === s.n ? s.scores[i] : s.scores[i % 2])), winners: s.winners, unit: 'Pts' }),
-    tripoley: (s) => ({ scores: s.chips, winners: s.winners, unit: 'Chips' }),
+    // Tripoley likewise: buying back in, chips ahead or behind of all the chips each was given (Net Chips).
+    tripoley: (s) => { const net = s.opts.rebuy === 'buy'; return { scores: net ? s.chips.map((_, i) => tripoley.score(s, i) - s.opts.chips) : s.chips, winners: s.winners, unit: net ? 'Net Chips' : 'Chips' }; },
     // Shed is scored by the order players went out: 1 for first out, the Shed last.
     shed: (s) => ({ scores: s.names.map((_, i) => (s.out.indexOf(i) + 1) || s.n), winners: s.winners, unit: 'Place', low: true }),
     // Rummy is won on points scored, or lost on penalty points; Kalooki is always penalty points.
@@ -190,7 +191,7 @@
   // is what every player starts on: nothing, or in Tripoley their chips. Poker is left out: its
   // hands run to dozens, and a stack of chips after each is not a score. Shed and Solitaire are
   // one round.
-  const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, contract: 0, rummy500: 0, gin: 0, pickup: 0, blackjack: 0, tripoley: (s) => s.opts.chips };
+  const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, contract: 0, rummy500: 0, gin: 0, pickup: 0, blackjack: 0, tripoley: (s) => (s.opts.rebuy === 'buy' ? 0 : s.opts.chips) };
   const SHEET_MAX = 40; // a game of more hands than this is recorded without its sheet
   // (Contract Rummy counts its deals by contract: a void deal is dealt again as the same row.)
   const roundOf = (s) => (s.stage != null ? s.stage + 1 : s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);

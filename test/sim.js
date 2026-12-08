@@ -1048,13 +1048,41 @@ function run(game, s, check) {
           throws++;
           if (s.phase === 'handOver') pickup.next(s);
         }
-        assert.strictEqual(s.roundNo, rounds);
-        assert.strictEqual(s.scores.reduce((a, b) => a + b, 0), rounds * pickup.total(s.opts));
+        // (Alone it is one throw against the clock, whatever Length says: its time is the result.)
+        const played = players === 1 ? 1 : rounds;
+        assert.strictEqual(s.opts.rounds, played, 'alone: one throw');
+        assert.strictEqual(s.roundNo, played);
+        assert.strictEqual(s.scores.reduce((a, b) => a + b, 0), played * pickup.total(s.opts));
         assert(s.winners.length >= 1 && s.winners.every((i) => s.scores[i] === Math.max(...s.scores)));
       }
     }
   }
   console.log(`pickup   ok  ${throws} throws`);
+
+  // Alone, Length is not offered and is one throw, so the time kept is the whole game's (8 Dec 2026);
+  // a game of several throws is won in all their times together, not the last throw's.
+  {
+    const realNow = Date.now;
+    let t = 1000;
+    Date.now = () => t;
+    try {
+      const solo = pickup.create({ players: 1, rounds: 3 }, ['Me'], C.seeded(1));
+      pickup.advance(solo); pickup.advance(solo);
+      while (solo.phase === 'play') { t += 100; pickup.act(solo, 0, pickup.bot(solo, 0)); }
+      assert.deepStrictEqual([solo.phase, solo.ms, pickup.view(solo, 0).allMs], ['gameOver', 5200, 5200], 'alone: one throw, and its time is the result');
+      const s = pickup.create({ players: 2, rounds: 3 }, names(2), C.seeded(2));
+      const times = [];
+      while (s.phase !== 'gameOver') {
+        if (s.phase === 'handOver') { pickup.next(s); continue; }
+        pickup.advance(s); pickup.advance(s);
+        const start = t, step = 100 * (times.length + 1);
+        let k = 0;
+        while (s.phase === 'play') { t += step; pickup.act(s, k++ % 2, pickup.bot(s, k % 2)); }
+        times.push(t - start);
+      }
+      assert.deepStrictEqual([s.ms, pickup.view(s, 0).allMs], [times[2], times[0] + times[1] + times[2]], 'every throw counted in the time the game was won in');
+    } finally { Date.now = realNow; }
+  }
 
   // The Daily Flutter: alone; the same layout for everyone on the day, different from the Scatter's;
   // spread so every card shows, falling Kings first so the low cards lie on top; and picked up with
@@ -1136,12 +1164,9 @@ function run(game, s, check) {
       assert.strictEqual(d.day, later);
       assert.notStrictEqual(lay(a), lay(d), 'tomorrow brings a different one');
     } finally { Date.now = realNow; }
-    const three = pickup.create({ players: 1, rounds: 3, daily: true }, ['E'], C.seeded(1));
-    const first = lay(three);
-    pickup.advance(three); pickup.advance(three);
-    while (three.phase === 'play') pickup.act(three, 0, pickup.bot(three, 0));
-    pickup.next(three);
-    assert.notStrictEqual(lay(three), first, 'each throw of a longer daily game is laid out afresh');
+    // The day's scatter is one throw, even asked for more by hand (8 Dec 2026): its time is the day's result.
+    for (const rounds of [3, 5]) assert.strictEqual(pickup.create({ players: 1, rounds, daily: true }, ['E'], C.seeded(1)).opts.rounds, 1, 'a daily scatter is one throw');
+    assert.strictEqual(pickup.normalise({ players: 2, rounds: 5, daily: true }).rounds, 1);
   }
   console.log('pickup   ok  daily scatter: the same for everyone, new each day');
 }
@@ -1168,7 +1193,7 @@ function run(game, s, check) {
       assert.strictEqual(s.hands.reduce((a, h) => a + h.length, 0) + s.spare.length + s.played.length, s.phase === 'corner' ? 0 : 52, 'nor any card');
       if (s.phase === 'corner') assert(s.opts.corners && T.view(s, T.pending(s)[0]).hand.length === 0, 'a corner bet is blind');
       // What a deal won or lost a player is reckoned from their chips before the ante.
-      if (s.phase === 'corner' || (s.phase === 'swap' && !s.opts.corners)) s.chips.forEach((x, i) => assert.strictEqual(T.view(s, 0).dealFrom[i] - x - (s.corner && s.corner.amounts ? s.corner.amounts[i] : 0), 9, 'the deal starts from the chips before the ante (and any corner bet)'));
+      if (s.phase === 'corner' || (s.phase === 'swap' && !s.opts.corners)) s.chips.forEach((x, i) => assert.strictEqual(T.view(s, 0).dealFrom[i] - x - (s.corner && s.corner.amounts ? s.corner.amounts[i] : 0), s.out[i] ? 0 : Math.min(9, T.view(s, 0).dealFrom[i]), 'the deal starts from the chips before the ante (and any corner bet; a player short antes what they have)'));
       // The corners wait for the rummy: nothing is settled while the Aces are still in the hands.
       if (s.corner && s.corner.won && s.phase !== 'rummy' && !s.result) assert.deepStrictEqual(s.corner.won, {}, 'no corner is settled before the rummy');
       // A corner is taken only by a bettor on it who has played its Ace; at the end of the deal every corner bet on is settled.
@@ -1263,7 +1288,8 @@ function run(game, s, check) {
           passedOut++;
           continue;
         }
-        if (others.length && manual % 3 === 0) {
+        // (Not the last to pass on a card in the spare: a player out of the game has passed already.)
+        if (others.length > (s.turn == null ? 1 : 0) && manual % 3 === 0) {
           const p = others[0];
           T.act(s, p, { type: 'pass' });
           assert(T.view(s, p).passed && !T.view(s, p).mayPass && !T.pending(s).includes(p));
@@ -1290,7 +1316,7 @@ function run(game, s, check) {
         if (s.phase === 'rummy' && s.stopped && !s.missed) assert(['ace', 'played'].includes(s.stopWhy) || s.opts.order === 'turns' || s.opts.play === 'auto', 'jumping in, the spare hand is never named: ' + s.stopWhy); if (s.stopped) stopped++;
         // A run stopped by a card played in an earlier run says so, naming the card.
         if (s.phase === 'rummy' && s.stopped && s.stopWhy === 'played' && !s.missed) {
-          assert.strictEqual(s.log[s.log.length - 1], `The ${C.label(T.view(s, 0).stopCard)} Has Already Been Played: the Run Stops`);
+          assert.strictEqual(s.log[s.log.length - 1], `The ${C.label(T.view(s, 0).stopCard)} Has Already Been Played: The Run Stops`);
           playedStops++;
         }
         T.advance(s); continue; }
@@ -1502,7 +1528,7 @@ function run(game, s, check) {
     T.act(t, (t.dealer + 2) % 3, { type: 'fold' });
     assert(t.phase === 'hearts' && t.sale.unsold && t.sale.buyer === null);
     assert.deepStrictEqual(t.chips, chips); assert.deepStrictEqual(t.spare, spare);
-    assert.strictEqual(t.log[t.log.length - 2], 'Everyone Folded: the Spare Hand Stays Face Down');
+    assert.strictEqual(t.log[t.log.length - 2], 'Everyone Folded: The Spare Hand Stays Face Down');
     // A bid that leaves nobody able to go higher closes it at once too.
     const u = T.create({ players: 3, deals: 4, spare: 'bid' }, names(3), C.seeded(31));
     T.act(u, u.dealer, { type: 'swap', take: false });
@@ -1634,7 +1660,7 @@ function run(game, s, check) {
     s.hands = hands;
     T.act(s, d, { type: 'swap', take: false });
     assert.deepStrictEqual(s.corner.won, {}); assert.strictEqual(s.corners.S, 5); assert.strictEqual(s.corners.D, 1);
-    assert(s.log.includes('The Corners Wait for the Rummy: a Bettor Who Plays Their Ace Takes Its Corner'));
+    assert(s.log.includes('The Corners Wait for the Rummy: A Bettor Who Plays Their Ace Takes Its Corner'));
     // In the rummy: the A♠ played by a player who did not bet on it (the D bettor): its chips stay.
     // The A♦ played by its bettor: paid.
     const play = (seat, card) => { s.phase = 'rummy'; s.turn = seat; s.next = { seat, card }; s.pile = s.pile || []; T.act(s, seat, { type: 'play', cards: [card] }); };
@@ -1789,7 +1815,7 @@ function run(game, s, check) {
     const took = (id) => s.claims.filter((c) => c.stake === id).map((c) => c.seats[0]);
     assert(s.hands[p(1)].includes('KH') && !s.played.includes('KH'), 'the missed card stays in the hand');
     assert(s.stopped && s.turn === null && !T.timed(s), 'and the run stops there');
-    assert(s.log.includes(`${s.names[p(1)]} Missed the K♥: the Run Stops`));
+    assert(s.log.includes(`${s.names[p(1)]} Missed the K♥: The Run Stops`));
     assert.deepStrictEqual(T.view(s, p(0)).missed, { seat: p(1), card: 'KH', lead: false });
     assert.deepStrictEqual([took('QH'), took('KH'), took('KQ')], [[p(1)], [], []], 'the Queen paid; the King and the pair not');
     assert.strictEqual(s.layout.KH, stakes.KH);
@@ -1827,7 +1853,7 @@ function run(game, s, check) {
     assert.deepStrictEqual(s.claims.map((c) => c.stake), ['TH', 'JH', 'QH'], 'each paying card as it goes');
     assert.deepStrictEqual([s.turn, s.next.card], [1, 'KH'], 'the K♥ still theirs to play');
     T.timeUp(s);
-    assert(s.log.includes('Nobody Played the K♥ in Time: the Run Stops'), 'a miss names nobody');
+    assert(s.log.includes('Nobody Played the K♥ in Time: The Run Stops'), 'a miss names nobody');
     assert.strictEqual(T.view(s, 0).missed.seat, null); assert.strictEqual(T.view(s, 1).missed.seat, 1, 'but its holder is told');
     assert(!s.claims.some((c) => c.stake === 'KQ'), 'the pair needs both played');
   }
@@ -1896,7 +1922,7 @@ function run(game, s, check) {
     const held = T.create({ players: 3, deals: 4, hearts: 'held', run: 6, spare: 'none' }, names(3), C.seeded(3));
     assert.strictEqual(held.phase, 'hearts', 'nobody swaps: straight on from the deal');
     // Rummoli: its own nine places, anted and paid like Tripoley's.
-    const r = T.create({ players: 4, deals: 4, layout: 'rummoli' }, names(4), C.seeded(9));
+    const r = T.create({ players: 4, deals: 4, layout: 'rummoli', newSuit: 'any' }, names(4), C.seeded(9)); // (any suit next: hearts after diamonds below)
     assert.deepStrictEqual(Object.keys(r.layout).sort(), ['AKD', 'AS', 'JD', 'KH', 'QC', 'TS', 'kitty', 'pot', 'run'], 'Rummoli’s places');
     assert(Object.values(r.layout).every((x) => x === 4) && r.chips.every((x) => x === 191), 'a chip on each from everyone');
     assert.deepStrictEqual(T.view(r, 0).stakes.map((x) => x.name), ['Ten of Spades', 'Jack of Diamonds', 'Queen of Clubs', 'King of Hearts', 'Ace of Spades', 'Ace and King of Diamonds', '7, 8 and 9 of One Suit', 'Rummoli Pot', 'Poker Pot']);
@@ -1934,9 +1960,12 @@ function run(game, s, check) {
       if (opts.end === 'poker' && L) {
         lastHands++;
         assert.strictEqual(g.result.shared, null, 'played for, not shared');
-        assert(L.hands.length === n && L.hands.every((x) => x.cards.length === 5) && new Set(L.hands.flatMap((x) => x.cards)).size === 5 * n, 'five different cards each');
-        const sc = L.hands.map((x) => poker.evaluate(x.cards)), top = sc.reduce((a, x) => (poker.cmp(x, a) > 0 ? x : a));
-        assert.deepStrictEqual(L.winners.slice().sort(), sc.map((x, i) => (poker.cmp(x, top) === 0 ? i : -1)).filter((i) => i >= 0), 'the best hand wins it');
+        // (Only those still in the game are dealt a last hand: null for a player out of it.)
+        const dealt = L.hands.map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+        assert(L.hands.length === n && dealt.length >= 2 && L.hands.every((x, i) => (x ? !g.out[i] : g.out[i])), 'everyone still in, and only they');
+        assert(dealt.every((i) => L.hands[i].cards.length === 5) && new Set(dealt.flatMap((i) => L.hands[i].cards)).size === 5 * dealt.length, 'five different cards each');
+        const sc = L.hands.map((x) => (x ? poker.evaluate(x.cards) : null)), top = dealt.map((i) => sc[i]).reduce((a, x) => (poker.cmp(x, a) > 0 ? x : a));
+        assert.deepStrictEqual(L.winners.slice().sort(), dealt.filter((i) => poker.cmp(sc[i], top) === 0), 'the best hand wins it');
         assert.strictEqual(L.amount, Math.floor(L.rest / L.winners.length));
         assert(g.log.some((l) => l.startsWith('A Last Poker Hand for the ')));
       } else assert.strictEqual(L, undefined, 'shared out, as it always was');
@@ -1945,6 +1974,174 @@ function run(game, s, check) {
     console.log(`tripoley ok  the Rummoli board, the sequence stake 7-8-9 and 6-7-8, nobody swapping (${noSwap} deals), the leftover layout played for with a last poker hand (${lastHands} games)`);
   }
   console.log(`tripoley ok  ${deals} deals (${blockedDeals} with nobody out, ${ties} tied poker hands): chips and cards always add up, leads follow the rules, ${manual} cards played by hand (${missed} missed, ${chains} runs of several, ${opened} open to anyone, ${spareWaits} cards in the spare left to time out), ${rummyPaid} stakes paid in the rummy, ${cornerBets} corner bets (${cornerWins} won), the spare sold ${sold} times in turn and ${openSold} in the open (${openBids} open bids, ${openFolds} folds, ${openUnsold} times none, ${openClosedByFolds} closed early), ${limitBets} bets to a limit, ${noLimitBets} with no limit (${noLimitAllIn} as high as the shortest stack)`);
+}
+
+// Tripoley, after review (8 Dec 2026): nobody goes below nought, and Running Out of Chips is a
+// setting, as in Poker (Out of the Game, the default, or Buy Back In); a card's holder cannot pass on
+// it; and Rummoli's next suit, one of the other colour.
+{
+  const T = tripoley;
+  const { finalResult } = require('../engine/room.js');
+  const toPhase = (s, phase) => {
+    for (let guard = 0; s.phase !== phase; guard++) {
+      assert(guard < 3000 && s.phase !== 'handOver' && s.phase !== 'gameOver', 'reached ' + phase);
+      if (s.auto) { T.advance(s); continue; }
+      const p = T.pending(s);
+      if (!p.length) { T.timeUp(s); continue; }
+      const m = T.bot(s, p[0]);
+      if (m == null) T.timeUp(s); else T.act(s, p[0], m);
+    }
+  };
+  const toEnd = (s) => { for (let guard = 0; s.phase !== 'handOver' && s.phase !== 'gameOver'; guard++) { assert(guard < 3000); if (s.auto) { T.advance(s); continue; } const p = T.pending(s); if (!p.length) { T.timeUp(s); continue; } const m = T.bot(s, p[0]); if (m == null) T.timeUp(s); else T.act(s, p[0], m); } };
+  const sum = (s) => s.chips.reduce((a, b) => a + b, 0) + Object.values(s.layout).reduce((a, b) => a + b, 0) + Object.values(s.corners).reduce((a, b) => a + b, 0) + (s.phase === 'bet' ? s.bet.total : 0);
+
+  // The setting: Out of the Game unless Buy Back In is chosen, and nothing else accepted.
+  assert.deepStrictEqual(['out', 'buy', 'x', undefined].map((rebuy) => T.normalise({ rebuy }).rebuy), ['out', 'buy', 'out', 'out']);
+  // Rummy Next Suit: the other colour is a third choice, and Rummoli's unless set.
+  assert.deepStrictEqual([{}, { layout: 'rummoli' }, { layout: 'rummoli', newSuit: 'any' }, { newSuit: 'colour' }, { newSuit: 'x' }, { layout: 'rummoli', newSuit: 'other' }].map((o) => T.normalise(o).newSuit), ['any', 'colour', 'any', 'colour', 'any', 'other']);
+
+  // Fixed bets: a bet is no bigger than the shortest stack still in can match.
+  let s = T.create({ players: 4, betting: 'fixed', bet: 5, spare: 'none' }, names(4), C.seeded(3));
+  toPhase(s, 'bet');
+  let seat = s.turn;
+  s.chips[0] += s.chips[seat] - 1; s.chips[seat] = 1;
+  assert.deepStrictEqual([T.view(s, seat).actions.max, T.view(s, seat).actions.raiseTo], [1, 1]);
+  T.act(s, seat, { type: 'raise' });
+  assert.deepStrictEqual([s.chips[seat], s.bet.current], [0, 1], 'a fixed bet of 5 with 1 chip bets the 1');
+  assert(T.view(s, s.turn).actions.max === 0 && !T.view(s, s.turn).actions.canRaise, 'and nobody can raise past what the all-in player has');
+  // To a limit: likewise.
+  s = T.create({ players: 4, betting: 'limit', limit: 10, spare: 'none' }, names(4), C.seeded(4));
+  toPhase(s, 'bet');
+  seat = s.turn;
+  const short = (seat + 1) % 4;
+  s.chips[0 === short ? 1 : 0] += s.chips[short] - 4; s.chips[short] = 4;
+  assert.strictEqual(T.view(s, seat).actions.max, 4);
+  assert.throws(() => T.act(s, seat, { type: 'raise', amount: 10 }), /1 to 4/);
+  T.act(s, seat, { type: 'raise', amount: 4 }); T.act(s, short, { type: 'call' });
+  assert.strictEqual(s.chips[short], 0, 'a call never takes a player below nought');
+  // No limit: a player with no chips at the start of the betting sits it out, and the others still bet.
+  s = T.create({ players: 4, betting: 'nolimit', spare: 'none' }, names(4), C.seeded(5));
+  toPhase(s, 'hearts');
+  const broke = (s.dealer + 2) % 4;
+  s.chips[(broke + 1) % 4] += s.chips[broke]; s.chips[broke] = 0;
+  T.advance(s);
+  assert(s.phase === 'bet' && !s.bet.live[broke] && s.bet.sitOut[broke] && T.view(s, 0).bet.sitOut[broke], 'no chips: sits out the poker');
+  assert(T.view(s, s.turn).actions.max > 0, 'and the betting is not frozen for everyone else');
+  assert(s.log.includes(`${s.names[broke]} Has No Chips: Sits Out the Poker`));
+  // Fewer than two with chips: no betting, the best hand takes the Pot.
+  s = T.create({ players: 3, spare: 'none' }, names(3), C.seeded(6));
+  toPhase(s, 'hearts');
+  s.chips[0] += s.chips[1] + s.chips[2]; s.chips[1] = 0; s.chips[2] = 0;
+  T.advance(s);
+  assert(s.phase === 'showdown' && s.poker.shown.length === 3 && s.log.includes('Too Few Players Have Chips to Bet: The Best Hand Takes the Pot'));
+  // A corner: never bet with no chips.
+  s = T.create({ players: 3, corners: true, chips: 100 }, names(3), C.seeded(7));
+  s.chips[1] += s.chips[0]; s.chips[0] = 0;
+  assert.strictEqual(T.view(s, 0).mayCorner, null);
+  assert.throws(() => T.act(s, 0, { type: 'corner', suit: 'S', amount: 1 }), /no chips/);
+  // The ante, and the cards left in the rummy: a player short pays what they have.
+  s = T.create({ players: 3, deals: 4, play: 'auto', spare: 'none' }, names(3), C.seeded(8));
+  toEnd(s);
+  if (s.phase === 'handOver') {
+    const total = sum(s), poor = s.result.winner === 1 ? 2 : 1;
+    s.chips[0 === poor ? 2 : 0] += s.chips[poor] - 3; s.chips[poor] = 3;
+    T.next(s);
+    assert.deepStrictEqual([s.chips[poor], sum(s)], [0, total], 'antes the 3 it has, and is at nought');
+    assert(s.log.includes(`${s.names[poor]} Is Short: Puts 3 Chips on the Layout`));
+    toEnd(s);
+    assert(s.chips.every((x) => x >= 0) && sum(s) === total, 'never below nought, and no chip made or lost');
+  }
+
+  // Out of the Game: a player with no chips at the end of a deal is dealt no more; once only one has
+  // chips the game is over, and they take what is left on the layout.
+  const broken = (opts, who, seed) => {
+    const g = T.create(Object.assign({ players: 3, deals: 4, play: 'auto', spare: 'none', chips: 100 }, opts), names(3), C.seeded(seed));
+    toPhase(g, 'showdown');
+    for (const i of who) { g.chips[0] += g.chips[i]; g.chips[i] = 0; g.spare.push(...g.hands[i]); g.hands[i] = []; } // (nothing to win in the rummy either)
+    toEnd(g);
+    return g;
+  };
+  s = broken({}, [1], 11);
+  assert(s.phase === 'handOver' && s.out[1] && !s.out[0] && !s.out[2] && s.log.includes('Bob Has No Chips Left: Out of the Game'));
+  const before = sum(s);
+  T.next(s);
+  assert(s.hands[1].length === 0 && s.dealer !== 1 && s.hands[0].length + s.hands[2].length + s.spare.length === 52, 'dealt nothing');
+  assert(T.view(s, 0).out[1] && s.chips[1] === 0 && sum(s) === before, 'and pays no ante');
+  toEnd(s);
+  s = broken({}, [1, 2], 12);
+  assert.strictEqual(s.phase, 'gameOver', 'only one player has chips: the game is over before its last deal');
+  assert(s.dealNo === 1 && s.chips[0] === 300 && s.winners.join() === '0' && s.log.includes('Ann Is the Only Player With Chips Left'));
+  assert.deepStrictEqual(s.result.sharedTo, [0], 'what was left on the layout went to them');
+  // Buy Back In: nobody goes out; a player with no chips is given the starting chips again, counted against them.
+  s = broken({ rebuy: 'buy' }, [1], 11);
+  assert(s.phase === 'handOver' && !s.out[1] && s.chips[1] === 0);
+  T.next(s);
+  assert(s.rebuys[1] === 1 && s.dealFrom[1] === 100 && s.chips[1] === 91 && s.hands[1].length > 0 && s.log.includes('Bob Ran Out of Chips and Bought Back In'));
+  assert.strictEqual(T.score(s, 1), -9, 'its score is its chips less the chips it was given again');
+  while (s.phase !== 'gameOver') { toEnd(s); if (s.phase === 'handOver') T.next(s); }
+  const top = Math.max(...[0, 1, 2].map((i) => T.score(s, i)));
+  assert.deepStrictEqual(s.winners, [0, 1, 2].filter((i) => T.score(s, i) === top), 'won on chips less buy-backs');
+  const rec = finalResult('tripoley', s, []);
+  assert.deepStrictEqual([rec.unit, rec.players.map((p) => p.score)], ['Net Chips', [0, 1, 2].map((i) => s.chips[i] - (1 + s.rebuys[i]) * 100)], 'recorded as chips ahead or behind');
+  assert.deepStrictEqual(T.view(s, 0).rebuys, s.rebuys);
+  // A game saved before 8 Dec 2026 (no setting, nobody out yet, chips perhaps below nought) plays Out of the Game.
+  s = broken({}, [], 13);
+  delete s.opts.rebuy; delete s.out; delete s.rebuys;
+  s.chips[0] += s.chips[2] + 5; s.chips[2] = -5;
+  T.next(s);
+  assert(s.chips[2] === -5 && !s.out[2], 'below nought in an old game: no ante taken');
+  toEnd(s);
+  assert.strictEqual(s.out[2], s.chips[2] <= 0, 'and out of the game at the end of the deal, unless it won chips back');
+  assert.strictEqual(finalResult('tripoley', Object.assign({}, s, { winners: [0] }), []).unit, 'Chips');
+
+  // Four computer players, 12 deals, the default rules: nobody below nought, and the betting never frozen.
+  let frozen = 0, rounds = 0, ended = 0;
+  for (let g = 0; g < 60; g++) {
+    const t = T.create({ players: 4, deals: 12, chips: 100, play: 'auto' }, names(4), C.seeded(1000 + g));
+    while (t.phase !== 'gameOver') {
+      if (t.phase === 'handOver') { T.next(t); continue; }
+      if (t.phase === 'bet' && t.bet.total === 0 && t.bet.acted.every((x) => !x)) { rounds++; if (!T.view(t, t.turn).actions.canRaise) frozen++; }
+      if (t.auto) T.advance(t);
+      else { const p = T.pending(t); if (!p.length) T.timeUp(t); else { const m = T.bot(t, p[0]); if (m == null) T.timeUp(t); else T.act(t, p[0], m); } }
+      assert(t.chips.every((x) => x >= 0), 'never below nought');
+    }
+    if (t.dealNo < 12) ended++;
+  }
+  assert.strictEqual(frozen, 0, 'a bet can always be made');
+  console.log(`tripoley ok  running out of chips: never below nought, bets capped at the shortest stack, out of the game or buying back in (${ended} of 60 games over early), ${rounds} betting rounds none frozen`);
+
+  // Jumping in, the holder of the card wanted cannot pass on it: playing it is compulsory.
+  let tried = 0;
+  for (let seed = 1; seed < 200 && !tried; seed++) {
+    const tr = T.create({ players: 3, spare: 'none' }, names(3), C.seeded(seed));
+    for (let k = 0; k < 300 && !(tr.phase === 'rummy' && T.open(tr) && tr.turn != null); k++) {
+      if (tr.phase === 'handOver' || tr.phase === 'gameOver') break;
+      if (tr.auto) { T.advance(tr); continue; }
+      const p = T.pending(tr); if (!p.length) { T.timeUp(tr); continue; }
+      const m = T.bot(tr, p[0]); if (m == null) T.timeUp(tr); else T.act(tr, p[0], m);
+    }
+    if (!(tr.phase === 'rummy' && T.open(tr) && tr.turn != null)) continue;
+    const holder = tr.turn, passes = tr.passes.slice();
+    assert.throws(() => T.act(tr, holder, { type: 'pass' }), /play it/);
+    assert.deepStrictEqual(tr.passes, passes, 'the run goes on');
+    tried++;
+  }
+  assert(tried, 'a card wanted with its holder found');
+
+  // The Other Colour: after a black suit, a red one leads, and the other way round; with none, the lead passes left.
+  s = T.create({ players: 3, layout: 'rummoli', play: 'auto', spare: 'none' }, names(3), C.seeded(14));
+  assert.strictEqual(s.opts.newSuit, 'colour');
+  s.phase = 'rummy'; s.claims = []; s.by = {}; s.pile = [];
+  s.hands = [['2S', '5H', '3D', '4C'], ['2H', '6S'], ['7D', '8C']]; s.spare = []; s.lastSuit = 'S';
+  assert.deepStrictEqual(T.leadsFor(s, 0).sort(), ['3D', '5H'], 'after spades: hearts or diamonds');
+  s.lastSuit = 'D';
+  assert.deepStrictEqual(T.leadsFor(s, 0).sort(), ['2S', '4C'], 'after diamonds: spades or clubs');
+  assert.strictEqual(T.view(s, 0).leadColour, 'black');
+  s.hands[0] = ['5H', '3D']; s.lastSuit = 'H'; s.leader = 0; s.stopped = true; s.turn = null;
+  T.advance(s);
+  assert.strictEqual(s.turn != null ? s.turn : s.next.seat, 1, 'no black card: the lead passes to the left');
+  assert(s.log.includes('Ann Has No Card of the Other Colour to Lead: Bob Leads'));
+  console.log('tripoley ok  the holder of the card wanted cannot pass; the other colour leads next');
 }
 
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.

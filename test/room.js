@@ -486,7 +486,7 @@ async function main() {
         assert.deepStrictEqual(s.pile.map((x) => x.card), ['9H', 'TH', 'JH'], 'jumped in with two at once');
       } else {
         await sleep(260);
-        assert(s.hands[1].includes('TH') && s.missed.seat === 1 && s.log.includes('Bob Missed the 10♥: the Run Stops'), 'too slow: missed, and the run stops');
+        assert(s.hands[1].includes('TH') && s.missed.seat === 1 && s.log.includes('Bob Missed the 10♥: The Run Stops'), 'too slow: missed, and the run stops');
       }
       r.close();
     }

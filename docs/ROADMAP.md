@@ -1118,3 +1118,21 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
       full table) and does not fold them to a single bet.
 - [x] Text: Your Own Hand hint for Poker, the Real Money FAQ with Buy Back In, Draw's deck-runs-out
       FAQ (folded hands go in too), the stock log line, and Draw's top bar showing the bets.
+- [x] Tripoley: chips never go below nought. A player short pays what they have (the ante, the
+      cards left, the Kitty when nobody goes out); fixed bets and bets to a limit are capped at the
+      shortest stack still in, as No-Limit was; no corner bet with no chips; a player with no chips
+      sits out the poker. One player at nought no longer freezes No-Limit betting for the rest of
+      the game (it did in 267 of 400 four-player games by deal 12). New setting, Running Out of
+      Chips, as Poker's: Out of the Game (default, and for saved games) drops a player with no
+      chips from later deals and ends the game once one player has chips; Buy Back In stakes them
+      again, the game won and recorded on chips less buy-backs (Net Chips).
+- [x] Tripoley: the holder of the card wanted can no longer Pass on it (a hand-made request ended
+      the run at once); playing it is compulsory, as Pagat has it.
+- [x] Tripoley: Rummy Next Suit has a third choice, The Other Colour (Wikipedia's Rummoli), set
+      when Rummoli is chosen under Layout and by the /rummoli page.
+- [x] Tripoley text: At the End says tied last hands share; the held stakes are paid once any
+      bidding for the spare is over; a capital after every colon in the rummy prompts and logs.
+- [x] 52 Pickup: alone (and a day's scatter) is one throw, Length hidden, so the time on the
+      result card, the share text and the best kept on the device is the whole game's, and nothing
+      says "Your First Time on This Device" between throws; a game of several throws is won in all
+      their times together.
