@@ -9,7 +9,7 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
-### Built, Merged, Not Yet Live (7 December 2026)
+### Built and Live (7 December 2026, in 34c7b6f)
 
 - [x] **Gin Rummy**, with Oklahoma Gin, Big Gin and the undercut bonus as settings (entry below).
 - [x] **Bridge scoring**: Chicago, Duplicate by Board, Honours and a score sheet (entry below).
@@ -77,7 +77,7 @@ The rest, by game:
 ### Search and Sharing
 
 - [ ] Search Console and Bing Webmaster Tools: verify, and submit the sitemap (the owner's to do).
-- [ ] Run a few pages through Google's Rich Results Test once the fourth pass is live.
+- [ ] Run a few pages through Google's Rich Results Test (the fourth pass is live).
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
 - [ ] Pages for new rule sets as they are built: `/pontoon`, `/spot-hearts`, `/omaha-hi-lo`,
@@ -311,11 +311,11 @@ The rest, by game:
       the table's turn clock, the cards dealt when all have answered (a game saved mid-round in turn
       carries on). In the rummy, whoever played the last card and lacks the next is passed for.
 - [x] **The Daily Flutter, every suit at once, 7 December 2026** (asked for by the owner: it was too
-      strict; tested, not yet live). Each suit is still picked up in order, Ace to King, but all four
+      strict; tested, live by 34c7b6f). Each suit is still picked up in order, Ace to King, but all four
       go along together: the next card of any suit may be taken, so the 2♥ once the A♥ is in,
       whatever the spades have reached. It had been one suit finished before the next was begun.
 - [x] **The poker hands guide as an icon, and two rules for it, 7 December 2026** (asked for by the
-      owner; tested, not yet live). The Hand Ranks button is now an icon, a fan of four cards with a
+      owner; tested, live by 34c7b6f). The Hand Ranks button is now an icon, a fan of four cards with a
       question mark on the front one (the owner's pick from a sheet of options),  in the top bar
       left of the menu; in Tripoley from the deal until the rummy. Poker and Tripoley each gain Poker Hands Guide (Shown, the default, or Hidden:
       no button at the table) and Your Own Hand (Named for You, the default, or Not Named: the table
@@ -340,7 +340,7 @@ The rest, by game:
       outbid or never wanting it, folds as soon as it is asked. In the rummy a tap on a lit card plays it (and the cards
       below it in a run) on a touch screen too, with no Play to confirm.
 - [x] **Bridge scoring: Chicago, duplicate by board, honours and a score sheet, 7 December 2026**
-      (asked for by the owner; tested, not yet live). The contract figures were checked against
+      (asked for by the owner; tested, live by 34c7b6f). The contract figures were checked against
       the Laws of Duplicate Bridge 2017 and the rubber laws (trick scores, overtricks, the
       fourth-and-later undertricks, the bonus for making a doubled contract, game, part-score,
       slam and rubber bonuses, honours) and were all right; every table is now pinned in
@@ -366,7 +366,7 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
-- [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
+- [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, live by 34c7b6f). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock
       cards, and the game to 100 with the game, box and shutout bonuses. Settings: Play To (100,
@@ -376,7 +376,7 @@ The rest, by game:
 - [x] **Poker hands, best to worst, 7 December 2026** (asked for by the owner; live in df617c6). A button above your cards in Poker and Tripoley's poker opens the hands in
       order with an example of each, your own marked; Short-Deck's order where it differs.
 - [x] **Claim, passes, No More Moves, the Daily Flutter and a countdown, 7 December 2026** (asked
-      for by the owner; tested, not yet live). Hearts and Bridge offer Claim on your lead only when
+      for by the owner; tested, live by 34c7b6f). Hearts and Bridge offer Claim on your lead only when
       your cards must take every trick left, from what you can see; the tricks are given at once and
       the hand claimed with is shown. Tripoley's rummy has Pass for a card you do not hold (everyone
       passing stops the run), and a run stopped by a card already played says so. Solitaire says
@@ -385,14 +385,14 @@ The rest, by game:
       first, picked up a suit at a time, Ace to King) has its own board; a previous day opens to
       show that day's fastest and a button to play it.
 - [x] **Tripoley corners paid in the rummy, any-card leads, and taps that light, 7 December 2026**
-      (asked for by the owner; tested, not yet live). A Corner Ace is taken by a bettor who plays
+      (asked for by the owner; tested, live by 34c7b6f). A Corner Ace is taken by a bettor who plays
       that Ace in the rummy, not by whoever is dealt it. Rummy Leads: Your Lowest Card of the Suit
       (the default) or Any Card. On a touch screen the game tiles, the tip link and the Results
       sort buttons light only once a tap is confirmed (the browser's click, which a scroll never
       sends), and a tile opens a tenth of a second later so the light is seen; with a mouse,
       hover lights them as before. Tried at phone size in the browser, not on a real phone.
 - [x] **No-limit poker in Tripoley, and one way to choose an amount, 7 December 2026** (asked for
-      by the owner; tested, not yet live). Tripoley's Poker Betting has No-Limit, the default for a
+      by the owner; tested, live by 34c7b6f). Tripoley's Poker Betting has No-Limit, the default for a
       new game: any bet up to what the shortest stack still in can match, raised as often as
       anyone likes; Fixed Bets and Any Amount to a Limit stay. Every bet and bid (Poker, Tripoley's
       poker, the spare hand) uses the same control: a slider; Min, ½ Pot, Pot, Max; a row of steps
@@ -414,7 +414,7 @@ The rest, by game:
       the others. There from the start: a description, a canonical address, link-preview tags
       with a picture, a `robots.txt` that allows everything but `/api/`, and an `<h1>` on the game
       list (the logo, named "Dealer's Left"). The easy wins, done on 6 December 2026 (tested in
-      `test/server.js`, not yet live):
+      `test/server.js`, live by 34c7b6f):
       - [x] A `sitemap.xml`, named in `robots.txt`, both written with the site's address.
       - [x] A longer page title ("Dealer's Left: Free Card Games Online, No Sign-Up"), a title for
         each screen, structured data (`WebSite` and `WebApplication`), and a no-JavaScript
@@ -430,7 +430,7 @@ The rest, by game:
         Bing: its verification CNAME (a name of its choosing pointed at verify.bing.com,
         `aws_route53_record.verify_bing`) is live too, the same day; pressing Verify is the owner's.
       - [x] A page of its own for each game that a search engine can read without running the
-        script (6 December 2026, tested in `test/server.js`, not yet live). Every game had been
+        script (6 December 2026, tested in `test/server.js`, live by 34c7b6f). Every game had been
         drawn by the script at `#/game` addresses, which Google treats as one page, so "play
         Tripoley online" had nothing to land on. Now each game is at `/tripoley` (`/52-pickup`
         for 52 Pickup), sent with its own title, description and canonical address and with the
@@ -438,7 +438,7 @@ The rest, by game:
         games. The game list links to each, and all are in the sitemap. The words live in
         `engine/guide.js`, shared by the page and the server; Poker, Hearts, Bridge and 52 Pickup
         were given How to Play for it, which now shows at their tables too.
-      - [x] SEO pass against the owner's checklist (7 December 2026, tested, not yet live): pages
+      - [x] SEO pass against the owner's checklist (7 December 2026, tested, live by 34c7b6f): pages
         for six ways of playing (`/british-hearts`, `/singapore-bridge`, `/solitaire-race`,
         `/daily-solitaire`, `/pot-limit-omaha`, `/short-deck-poker`), with the app showing their
         How to Play and starting with their rules; Play With Friends and Set Your Own Rules on every
@@ -446,11 +446,11 @@ The rest, by game:
         address; `lastmod` in the sitemap. Invite links were checked to need no sign-up.
       - [ ] Outreach (the owner's): Pagat's places-to-play lists, Show HN, Curlie, AlternativeTo,
         r/WebGames, and links to dead Flash and Java card games. Drafts were written, nothing sent.
-      - [x] Second SEO pass (7 December 2026, tested, not yet live): other names (Shithead, Palace,
+      - [x] Second SEO pass (7 December 2026, tested, live by 34c7b6f): other names (Shithead, Palace,
         Karma, Tripoli, Michigan Rummy, Kaluki, Klondike, Patience) on the pages and in
         `alternateName`; `/omnibus-hearts`; a share picture for each page; IndexNow
         (`deploy/indexnow.js`); the app's game screen has its heading, and the game tiles are links.
-      - [x] Third SEO pass (7 December 2026, tested, not yet live): Tips for Winning and Questions
+      - [x] Third SEO pass (7 December 2026, tested, live by 34c7b6f): Tips for Winning and Questions
         About each game (with `FAQPage` data); the app's game screen keeps the server's sections and
         links (other ways of playing, other games), and the game list links every way of playing;
         `/daily-solitaire` carries the day's date and fastest times. Solitaire's Turning One is now
@@ -476,7 +476,7 @@ The rest, by game:
       its own page (`/?r=` and its id) with a link preview naming the winner and everyone's score,
       and the end of a public game shares that link. Games against the computer or at private
       tables are only in the players' browsers, so they go as words with the game's link. Tested
-      in `test/server.js` and in a browser at phone width; not yet live, and the previews not yet
+      in `test/server.js` and in a browser at phone width; live by 34c7b6f, and the previews not yet
       seen in a real messaging app.
 
 ## Leaving and going quiet
