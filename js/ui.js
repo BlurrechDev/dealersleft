@@ -2884,7 +2884,7 @@
     const r5 = g.game === 'rummy500';
     const over = g.phase === 'handOver' || g.phase === 'gameOver';
     const low = kal || con || o.scoring === 'penalty'; // the fewest points wins
-    const out = { felt: [], plates: {}, info: con ? [`${deal} of ${g.deals}`, job] : [deal, kal ? `Limit ${o.limit}` : low ? `Ends at ${o.target}` : `First to ${o.target}`], prompt: '', controls: null, hand: null, panel: null };
+    const out = { felt: [], plates: {}, info: con ? [`${deal} of ${g.deals}`, job] : [deal, kal ? `Limit ${o.limit}` : low ? `Ends at ${o.target}` : r5 ? `Play to ${o.target}` : `First to ${o.target}`], prompt: '', controls: null, hand: null, panel: null };
     const myTurn = seated && !over && g.turn === me;
     const ct = (c) => (c === JOKER ? 'Joker' : cardText(c));
     // Cards are chosen by where they sit in the hand, since Kalooki has two of every card.

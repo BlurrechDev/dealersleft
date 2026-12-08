@@ -236,7 +236,7 @@
     return Object.assign({
       id: G.id, name: G.name, realtime: true, patience: true, dailyBoard: true, lone: true, total: TOTAL,
       defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-      cleared, homeCount: cleared, today: () => C.dayFor(), since: G.since, dailyDeck, choose: G.choose, stuck: G.stuck,
+      cleared, homeCount: cleared, today: () => C.dayFor(), since: G.since, dailyDeck, choose: G.choose, stuck: G.stuck, score: G.score,
     }, G.extra || {});
   }
 

@@ -1236,7 +1236,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .sol.watching .srs { font-size: 12px; line-height: 16px; }
 .srace.many .sr { padding: 5px 6px 6px; }
 .srace.many .srt { font-size: 11.5px; }
-.sol.stopped .stop, .sol.stopped .scols { opacity: .55; }
+.sol.stopped .stop, .sol.stopped .scols, .sol.stopped .pyr, .sol.stopped .tri { opacity: .55; }
 .sol.watching { justify-content: center; padding: 16px; --sw: 96px; --sg: 12px; }
 .sol.watching .srace { flex-direction: column; width: min(420px, 100%); gap: 10px; }
 .sol.watching .sr { flex: none; padding: 10px 12px 12px; }

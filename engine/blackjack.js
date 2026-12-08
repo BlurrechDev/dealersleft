@@ -80,6 +80,8 @@
   const isNatural = (hand) => hand.cards.length === 2 && !hand.split && total(hand.cards).total === 21;
   const net = (s, i) => s.chips[i] - s.opts.chips * (1 + s.rebuys[i]); // how far ahead of everything they were staked
   const stakeOf = (hand) => hand.stake || hand.bet; // the bet the hand was dealt with (a double or buy adds one of these)
+  // The double-down rescue gives back what the player paid to double; a free double (Free Bet) gives back nothing.
+  const rescueBack = (hand) => (hand.paidDouble != null ? hand.paidDouble : Math.max(0, hand.bet - stakeOf(hand)));
   const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
   // The words at the table: a Pontoon table has a banker, and players twist, stick and buy.
   const isPontoon = (s) => s.opts.style === 'pontoon';
@@ -169,7 +171,8 @@
     }
     // An Ace on show: everyone may insure against a dealer blackjack, or take even money on their own.
     if (step < 2 && o.insurance && o.holeCard !== 'both' && s.dealer.cards[0][0] === 'A') {
-      const asked = everyone.filter((i) => !s.table[i][0].surrendered && (s.table[i][0].natural || s.chips[i] >= s.table[i][0].bet / 2));
+      const asked = everyone.filter((i) => !s.table[i][0].surrendered && (s.table[i][0].natural ? !o.always21 : s.chips[i] >= s.table[i][0].bet / 2));
+      // (Where a player's 21 always wins, a blackjack is paid 3 to 2 whatever the dealer has: even money would only lose.)
       if (asked.length) {
         s.insure = { asked, answers: s.names.map(() => null) };
         s.phase = 'insure';
@@ -345,7 +348,7 @@
         let back; // what comes back for the bet: nothing, the bet, or the bet and winnings
         if (hand.even) { hand.result = 'even'; back = hand.bet * 2; }
         else if (hand.surrendered) { hand.result = 'surrender'; back = hand.bet / 2; }
-        else if (hand.rescued) { hand.result = 'rescue'; back = Math.max(0, hand.bet - stakeOf(hand)); } // the first bet lost, the double back
+        else if (hand.rescued) { hand.result = 'rescue'; back = rescueBack(hand); } // the first bet lost, the double back
         else if (hand.bust) { hand.result = 'bust'; back = 0; }
         else if (hand.natural) {
           // (Where a player's 21 always wins, a blackjack beats the dealer's blackjack.)
@@ -353,7 +356,8 @@
           else { hand.result = 'blackjack'; back = hand.bet * (1 + bonus); }
         }
         else if (dealerNatural) { hand.result = 'lose'; back = 0; }
-        else if (hand.charlie) { hand.result = 'charlie'; back = win(trick); }
+        // (A five-card 21 that is also a charlie is paid whichever is more.)
+        else if (hand.charlie) { const b = k && odds > trick; hand.result = b ? 'bonus' : 'charlie'; back = win(b ? odds : trick); }
         else if (o.always21 && t === 21) { hand.result = k ? 'bonus' : 'win'; back = win(odds); }
         else if (push22) { hand.result = 'push'; back = hand.bet; }
         else if (d.total > 21 || t > d.total) { hand.result = k ? 'bonus' : 'win'; back = win(odds); }
@@ -399,7 +403,7 @@
     const o = s.opts, seat = s.turn, two = hand.cards.length === 2, t = total(hand.cards);
     // A doubled hand still open has had its card: it stands, or is rescued (the double-down rescue).
     // (rescueBack: what comes back, the doubled part of the bet.)
-    if (hand.doubled) return { hit: false, stand: true, double: false, split: false, surrender: false, rescue: true, rescueBack: Math.max(0, hand.bet - stakeOf(hand)) };
+    if (hand.doubled) return { hit: false, stand: true, double: false, split: false, surrender: false, rescue: rescueBack(hand) > 0, rescueBack: rescueBack(hand) };
     const stake = stakeOf(hand), afford = s.chips[seat] >= stake;
     const locked = oneCard(s, hand); // split Aces, one card each: kept, or split again where allowed
     const pair = isPair(s, hand.cards) && s.table[seat].length < o.splitTo && (!locked || o.splitAces === 'resplit');
@@ -514,22 +518,22 @@
       case 'double': {
         if (!can.double) throw new Error('You cannot double this hand');
         const more = stakeOf(hand);
-        if (can.freeDouble) hand.free = (hand.free || 0) + more;
-        else { s.chips[seat] -= more; hand.bet += more; }
+        if (can.freeDouble) { hand.free = (hand.free || 0) + more; hand.paidDouble = 0; }
+        else { s.chips[seat] -= more; hand.bet += more; hand.paidDouble = more; }
         hand.doubled = true;
         const card = draw(s);
         hand.cards.push(card);
-        const t = total(hand.cards).total;
-        if (t > 21) hand.bust = true;
-        // With the double-down rescue, a doubled hand short of 21 may still be given up: it waits for Stand or Rescue.
-        hand.done = !s.opts.rescue || t >= 21;
+        const t = drew(s, hand); // (doubling into a fifth card may make a five-card charlie)
+        // With the double-down rescue, a doubled hand short of 21 may still be given up: it waits for Stand or Rescue
+        // (not after a free double, where there is nothing to take back).
+        hand.done = hand.done || !s.opts.rescue || !hand.paidDouble;
         s.log.push(`${name} Doubled${can.freeDouble ? ' for Free' : ''} and Drew ${C.label(card)}${which}: ${t > 21 ? 'Bust' : t}`);
         break;
       }
       case 'rescue': {
         if (!can.rescue) throw new Error('Only a doubled hand can be rescued');
         hand.rescued = true; hand.done = true;
-        s.log.push(`${name} Rescued the Double${which}: Lost ${stakeOf(hand)}, Took Back ${can.rescueBack}`);
+        s.log.push(`${name} Rescued the Double${which}: Lost ${hand.bet - can.rescueBack}, Took Back ${can.rescueBack}`);
         break;
       }
       case 'split': {
@@ -555,7 +559,8 @@
       default: throw new Error('Unknown move');
     }
     if (hand.charlie) s.log.push(`${name} Has ${charlieWord(s)}${which}`);
-    else if (hand.bonus) { s.log.push(`${name} Has a ${hand.bonus}${which}, Paid ${bonusOf(hand).odds}`); }
+    // (Paid at once only where a player's 21 always wins; otherwise the dealer may still tie it.)
+    else if (hand.bonus) s.log.push(`${name} Has a ${hand.bonus}${which}, ${won21(s, hand) ? 'Paid' : 'Paying'} ${bonusOf(hand).odds}${won21(s, hand) ? '' : ' if It Wins'}`);
     if (hand.done) nextTurn(s);
   }
 

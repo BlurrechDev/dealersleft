@@ -4507,6 +4507,35 @@ function run(game, s, check) {
   s = hand({ style: 'custom', bonuses: true, always21: false }, 100, '2S', '9H', '3D', '7C', '4H', '5C', '7D', 'KS');
   go(s, 'hit', 'hit', 'hit');
   assert.strictEqual(s.chips[0], 1150, 'the bonuses on their own: a five-card 21 beating the dealer’s 19');
+  // Spanish 21's rules mixed with others: the bonus said as paid only where it is sure to be; a dealer 21 pushes it.
+  s = hand({ style: 'custom', bonuses: true }, 100, '2S', '9H', '3D', '7C', '4D', '5H', '7S', '5C');
+  go(s, 'hit', 'hit', 'hit');
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['push', 1000], 'a five-card 21 against the dealer’s 21 pushes');
+  assert(s.log.includes('Ann Has a Five-Card 21, Paying 3 to 2 if It Wins'), 'and was not said to be paid');
+  // With a Five-Card Charlie at evens, a five-card 21 is paid the bonus, the more of the two.
+  s = hand({ style: 'custom', bonuses: true, charlie: true }, 100, '2S', '9H', '3D', '7C', '4H', '5C', '7D', 'KS');
+  go(s, 'hit', 'hit', 'hit');
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['bonus', 1150], 'a five-card 21 that is also a charlie');
+  // Doubling into a fifth card makes a Five-Card Charlie.
+  s = hand({ style: 'custom', double: 'cards', charlie: true }, 100, '2S', '9H', '3D', 'KC', '2C', '3C', '5H');
+  go(s, 'hit', 'hit', 'double');
+  assert.deepStrictEqual([s.table[0][0].charlie, s.table[0][0].result, s.chips[0]], [true, 'charlie', 1200], 'a doubled fifth card is a charlie');
+  // No even money where a blackjack always wins (it is paid 3 to 2 whatever the dealer has).
+  s = hand({ style: 'custom', always21: true, insurance: true }, 100, 'AS', 'AH', 'KD', '7C');
+  assert.notStrictEqual(s.phase, 'insure', 'a blackjack is not offered even money');
+  assert.strictEqual(finish(s).chips[0], 1150);
+  // Free Bet with the rescue: a free double has nothing to take back, so it is not offered; a paid double after a free
+  // split gives back what was paid, the house's free bet lost.
+  s = hand({ style: 'freebet', rescue: true }, 100, '5S', '9H', '4D', '7C', '6C');
+  B.act(s, 0, { type: 'double' });
+  assert(s.table[0][0].free === 100 && s.phase !== 'play', 'a free-doubled hand stands without waiting for a rescue');
+  s = hand({ style: 'custom', free: true, rescue: true, double: 'any', das: true, splitTo: 4 }, 100, '6S', '9H', '6D', '8C', '5C', 'KD', '2C');
+  B.act(s, 0, { type: 'split' });
+  B.act(s, 0, { type: 'stand' });
+  B.act(s, 0, { type: 'double' });
+  assert.deepStrictEqual([B.view(s, 0).can.rescue, B.view(s, 0).can.rescueBack], [true, 100], 'a paid double after a free split');
+  B.act(s, 0, { type: 'rescue' });
+  assert(s.log.includes('Ann Rescued the Double on the Second Hand: Lost 0, Took Back 100'));
   // Split Aces hit, double and split again, up to four hands.
   s = sp(100, 'AS', '9H', 'AD', '7C', 'AC', '5S', 'AH', '3D');
   B.act(s, 0, { type: 'split' });

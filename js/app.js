@@ -384,6 +384,8 @@
     const fit = (o) => { if (gameId === 'hearts') o.passMode = CT.hearts.fitPass(o.players, o.passMode); return o; };
     // Tripoley's layout brings its own sequence stake (Rummoli boards have the 7, 8 and 9), which can be changed after.
     if (gameId === 'tripoley' && key === 'layout') next.run = value === 'rummoli' ? 7 : 8;
+    // Buying cards leaves no double to rescue: the hidden rescue setting is turned off, so the rules can match a preset.
+    if (gameId === 'blackjack' && key === 'double' && value === 'buy') next.rescue = false;
     if (!presets) return next;
     // (A preset may change what the decks need, as Shed's cards dealt: they are judged again after it.)
     if (key === 'style') return fit(presets[value] ? CT.room.deckChoice(gameId, Object.assign(next, presets[value]), 'players') : next);
@@ -391,7 +393,10 @@
     const was = next.passMode;
     fit(next);
     if (keys.includes(key) || next.passMode !== was) {
-      const match = Object.keys(presets).find((name) => keys.every((k) => presets[name][k] === next[k]));
+      // (Matched on the rules as played, where a game tidies them: a setting hidden by another, such as
+      // Pineapple's throw with two hole cards, does not stop a match.)
+      const E = window.CT[gameId], norm = E && E.normalise ? E.normalise(Object.assign({}, next)) : next;
+      const match = Object.keys(presets).find((name) => keys.every((k) => presets[name][k] === norm[k]));
       next.style = match || 'custom';
     }
     return next;
@@ -1376,7 +1381,8 @@
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
-        : GAMES[r.game] && GAMES[r.game].patience && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Cleared It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Cleared ${r.players[0].score} of 28 Cards`)
+        : GAMES[r.game] && GAMES[r.game].patience && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Cleared It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Cleared ${r.players[0].score} of 28 Cards`)
+          + (r.points == null ? '' : ` · ${r.points.toLocaleString()} Points`))
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },

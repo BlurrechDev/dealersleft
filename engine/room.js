@@ -169,7 +169,12 @@
     pyramid: (s) => patienceFinal(pyramid, s),
     tripeaks: (s) => patienceFinal(tripeaks, s),
   };
-  function patienceFinal(E, s) { const done = s.boards.find((b) => b.out === 'won'); return { scores: s.boards.map(E.cleared), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day }; }
+  function patienceFinal(E, s) {
+    const done = s.boards.find((b) => b.out === 'won');
+    // (A game alone scored by streaks keeps its points, as Solitaire's do.)
+    const sc = s.boards.length === 1 && E.score ? E.score(s, s.boards[0]) : null, points = sc ? sc.total : null;
+    return { scores: s.boards.map(E.cleared), winners: s.winners, unit: 'Cards', ms: done ? done.ms : null, day: s.day, ...(points != null ? { points } : null) };
+  }
 
   // The score sheet. Games scored a hand (a deal, a throw) at a time have what each player scored
   // in each one written down as it ends, for the table to show and the result to carry. The value

@@ -707,6 +707,7 @@
           log(s, `${name} Puts ${s.taken.length > 1 ? 'the Cards' : 'the ' + label(s.took)} Back`);
           const pass = s.pass || a.pass === true;
           clearTurn(s); s.pass = pass; s.phase = 'draw';
+          if (a.idle) idleTurn(s, seat);
           return;
         } else if (kal && s.took && !s.opened[seat]) {
           // A discard taken for a first meld that did not come off goes back where it was.
@@ -715,6 +716,7 @@
           log(s, `${name} Puts the ${label(s.took)} Back`);
           const pass = s.pass || a.pass === true;
           clearTurn(s); s.pass = pass; s.phase = 'draw';
+          if (a.idle) idleTurn(s, seat);
           return;
         } else throw new Error('There is nothing to take back');
         if (a.pass === true) s.pass = true;
@@ -1292,8 +1294,17 @@
       if (s.phase === 'draw') return { type: 'draw', from: 'stock' };
       const o = s.opts, hand = s.hands[seat];
       const pool = hand.filter((c) => !blocked(s, seat, c));
-      if (!pool.length) return { type: 'undo' };
+      // Cards taken from the pile that cannot be kept go back, and the turn is played out from the stock
+      // in the same move (idle: true), so a quiet turn costs one strike, as it does after a plain draw.
+      if (!pool.length) return { type: 'undo', idle: true };
       return { type: 'discard', card: pool.reduce((a, b) => (worth(b, o) > worth(a, o) ? b : a)) };
+    }
+
+    // The rest of a quiet turn whose taken cards went back: a card from the stock, then the dearest discard.
+    function idleTurn(s, seat) {
+      act(s, seat, { type: 'draw', from: 'stock' });
+      const m = s.phase === 'play' && s.turn === seat ? idleMove(s, seat) : null;
+      if (m && m.type === 'discard') act(s, seat, m);
     }
 
     // A discard offered for buying is a window of its own: no turn clock (on a plate it would say who

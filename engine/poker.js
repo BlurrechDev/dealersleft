@@ -447,7 +447,8 @@
   // The pot as the table shows it: once the betting is over, a bet nobody could match is not part
   // of it (it goes back to whoever made it).
   function shownPot(s) {
-    if (s.turn != null) return potTotal(s);
+    // (The throw before any betting is not the end of a round: the blinds are still to be called.)
+    if (s.turn != null || (s.phase === 'discard' && s.discardFrom === 'deal' && !s.bomb)) return potTotal(s);
     const pots = sidePots(s);
     return pots.reduce((t, p, i) => t + (p.eligible.length === 1 && pots.length > 1 && i > 0 ? 0 : p.amount), 0);
   }

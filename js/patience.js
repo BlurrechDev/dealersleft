@@ -130,7 +130,7 @@
     const W = Math.min(sizes.w, 900), pad = sizes.narrow ? 4 : 12;
     const gap = sizes.narrow ? 2 : Math.max(3, Math.min(8, Math.round(W * 0.008)));
     const room = sizes.h - 44 - 104 - 2 * pad - (T.n > 1 ? 48 : 0) - gaps * gap - 8;
-    const cw = Math.floor(Math.max(30, Math.min(104, (W - 2 * pad - (across - 1) * gap) / across, room / tall / 1.4)));
+    const cw = Math.floor(Math.max(28, Math.min(104, (W - 2 * pad - (across - 1) * gap) / across, room / tall / 1.4)));
     return { cw, ch: Math.round(cw * 1.4), gap, pad, room };
   }
 
