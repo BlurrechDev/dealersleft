@@ -25,7 +25,7 @@
   // pattern without it. With five, passing across is two places to the left one time and two to
   // the right the next: Left, Right, Across, Hold is Left, Right, Two Left, Two Right, Hold.
   const THREE_PASS = { rotate3h: 'rotate4', rotate3: 'rotate2', across: 'none' };
-  const FIVE_PASS = { across: 'none' };
+  const FIVE_PASS = { across: 'none', rotate3: 'rotate4' }; // (no Left, Right, Across at five: it gains its Hold)
   function fitPass(players, mode) {
     if (players === 3 && THREE_PASS[mode]) return THREE_PASS[mode];
     if (players === 5 && FIVE_PASS[mode]) return FIVE_PASS[mode];
@@ -229,10 +229,13 @@
     if (s.hands[0].length) {
       // The moon is shot the moment one player holds every penalty card. Where the table plays it
       // that way the hand ends there: the tricks left cannot change anything. Unless the sun counts
-      // and the shooter has taken every trick so far: then the hand goes on until they lose one.
+      // and the shooter has taken every trick so far: then the hand goes on until they lose one. Nor
+      // while a card that still changes the score is in someone's hand: the 10♣ that doubles, or
+      // the J♦ worth 10 off.
       const all = allPen(s);
       let shooter = s.opts.moon && s.opts.moonEnds === true ? penPoints(s).findIndex((p) => p === all) : -1;
       if (shooter >= 0 && s.opts.sun && s.taken[shooter].length === s.trickNo * s.n) shooter = -1;
+      if (shooter >= 0 && s.hands.some((hand) => (s.opts.ten && hand.includes('TC')) || (s.opts.jack && hand.includes('JD')))) shooter = -1;
       if (shooter < 0) { s.leader = s.turn = w; return; }
       log(s, `${s.names[shooter]} Has Every Penalty Card: The Hand Ends There`);
       scoreHand(s);

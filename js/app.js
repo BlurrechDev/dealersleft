@@ -60,7 +60,7 @@
       { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon,
         hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. The tricks left could not change anything, unless the sun counts and they have taken every trick so far.' },
       { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon,
-        hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, or 129 at face value), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
+        hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, 129 at face value, or 146 at face value with the spade penalties), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
       { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon,
         hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
       { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
