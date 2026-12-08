@@ -280,12 +280,12 @@
       { key: 'charlie', label: 'Five-Card Charlie', choices: [[false, 'Off'], [true, 'On, Paid Evens'], ['2:1', 'On, Paid 2 to 1']],
         hint: 'On: five cards without going over 21 win at once, whatever the dealer makes, unless the dealer has blackjack. Pontoon calls it a five card trick.' },
       { key: 'always21', label: 'Your 21', choices: [[false, 'Beats a Lower Total'], [true, 'Always Wins']],
-        hint: 'Always wins, as in Spanish 21: any 21 of yours wins, even against the dealer’s 21, and your blackjack beats the dealer’s blackjack.' },
+        hint: 'Always wins, as in Spanish 21: any 21 of yours wins, even against the dealer’s 21, except against a dealer blackjack; and your blackjack beats the dealer’s blackjack.' },
       { key: 'bonuses', label: 'Bonuses on 21', choices: [[false, 'Off'], [true, 'On']],
         hint: 'On, as in Spanish 21: a 21 of five cards pays 3 to 2, six cards 2 to 1, seven or more 3 to 1; a 6-7-8 or 7-7-7 pays 3 to 2, 2 to 1 in one suit, 3 to 1 in spades. Not on a doubled or split hand.' },
       { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'Late'], ['early', 'Early']],
-        hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack.' },
-      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead.' },
+        hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack. Where the dealer’s second card is dealt after everyone plays, surrender comes before that card, so a dealer blackjack made with it does not take a surrendered hand.' },
+      { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead, except where a 21 always wins: a blackjack is then paid 3 to 2 whatever the dealer has.' },
       { key: 'holeCard', label: "Dealer's Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays'], ['both', 'Both Cards Face Down, Checked']],
         hint: 'Checked: the dealer looks under a 10 or an Ace and a blackjack ends the hand at once. Dealt after, as in Europe: a dealer blackjack also takes any doubled or split bets. Both face down, as in Pontoon: neither card is seen until everyone has played.' },
       { key: 'ties', label: 'Ties With the Dealer', choices: [['push', 'Bet Returned'], ['dealer', 'Dealer Wins']], hint: 'Dealer wins: the same total loses, a blackjack against a dealer blackjack included.' },
@@ -1779,6 +1779,7 @@
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesSummary(v.gameId, v.options).concat(tableSummary(v)),
         howTo: (v) => ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) // a Pontoon or Spanish 21 table tells its own rules
+          : v.gameId === 'blackjack' && v.options && v.options.style === 'freebet' ? { how: GUIDE.byId('blackjack').freebet } // a Free Bet table too, from Blackjack's page (it has none of its own)
           : v.gameId === 'poker' && GAMES.poker.boardless(v.options) ? GUIDE.VARIANTS.find((x) => x.id === 'poker' && x.options && x.options.style === v.options.style) // and Draw, Stud and Razz theirs
             : GUIDE.byId(v.gameId)) || {}).how || null,
         daily: (id, day) => (day && app.dayBoards[`${id || 'pickup'}/${day}`]) || app.boards[id || 'pickup'] || null, dailyMine: (id) => { const m = dailyMine(id || 'pickup'); return m && m.id; },

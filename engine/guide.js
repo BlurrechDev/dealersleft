@@ -183,6 +183,16 @@
         'With insurance on, when the dealer shows an Ace anyone may stake half their bet that the dealer has blackjack. It pays 2 to 1 if so, and is lost if not. A player holding a blackjack may take even money instead: their bet paid 1 to 1 at once.',
         'After the last hand, whoever is furthest ahead of what they were staked wins.',
       ],
+      // How to Play at a Free Bet Blackjack table, shown in its drawer (the rule set has no page of its own).
+      freebet: [
+        'Free Bet Blackjack is Blackjack where the house puts up some of your bets. Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over. Picture cards count 10, an Ace 1 or 11, whichever suits the hand.',
+        'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card, and on a hard 9, 10 or 11 the double is free. A pair can be Split into two hands, and split again up to four hands; splitting any pair but tens is free. Split Aces get one card each.',
+        'A free bet that wins is paid as if it were yours, and one that loses costs you nothing: only your own bet is at risk.',
+        'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17, hitting a soft 17 (an Ace and a 6). A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
+        'The price of the free bets: when the dealer makes 22, every hand still in is a push and gets its bet back, rather than winning.',
+        'An Ace with a 10 or a picture card as the first two cards is a blackjack: it pays 3 to 2, even against a dealer’s 22, and beats everything but another blackjack. The dealer looks under a 10 or an Ace, and a dealer blackjack ends the hand before anyone plays.',
+        'After the last hand, whoever is furthest ahead of what they were staked wins.',
+      ],
       faq: [
         ['Does the Dealer Hit on Soft 17?', 'Not unless the host says so. By default the dealer stands on every 17, a soft 17 (an Ace and a 6) included; a host can set the dealer to hit it.'],
         ['What Does Blackjack Pay?', 'Three to two by default, so a bet of 10 wins 15. A host can choose six to five instead, which pays 12 on the same bet.'],
@@ -781,7 +791,7 @@
     {
       id: 'blackjack', path: 'pontoon', name: 'Pontoon', players: [1, 5],
       options: { style: 'pontoon', decks: 1 },
-      pick: 'Start a new game of Blackjack and choose Pontoon under Rules; a new Pontoon game is dealt from one deck, as at home.',
+      pick: 'Start a new game of Blackjack, choose Pontoon under Rules and 1 under Decks to deal from one deck, as at home; the Play Pontoon button above does both.',
       blurb: 'British Twenty-One: Twist, Stick or Buy',
       cards: ['2C', '3H', '4S', '5D', '6C'], // a five card trick
       about: 'Play Pontoon free online, the British game of twenty-one: twist, stick or buy against a banker who wins ties. Alone or with friends, no sign-up.',

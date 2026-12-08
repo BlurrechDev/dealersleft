@@ -1063,3 +1063,15 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
+
+## Fixed After Review (8 December 2026), tested, not yet live
+
+- [x] Blackjack: a shoe that runs dry mid-hand is the discards shuffled, leaving out the cards on
+      the table (one deck and five players dealt a card already showing in about 12 of 8,000 hands).
+      Basic strategy: 11 against an Ace hit with 4+ decks where the dealer stands on soft 17; the
+      no-double-after-split pair changes; with the dealer hitting soft 17, soft 19 v 6 and soft 18 v
+      2 doubled and 15 and 17 v Ace surrendered. Free Bet: a dealer's 22 is logged and shown as a
+      push, the Game Over line names Free Bet Blackjack, and its drawer has its own How to Play
+      (from Blackjack's guide entry; no page of its own). "an Eight-Card 21". Hints: surrender with
+      no hole card comes before the dealer's second card; Your 21 Always Wins except against a
+      dealer blackjack; no even money where a 21 always wins; Pontoon's page says to choose 1 deck.
