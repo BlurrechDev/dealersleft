@@ -88,10 +88,10 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Thirteen ways of playing that people search for by name have pages of
+**Pages for ways of playing.** Sixteen ways of playing that people search for by name have pages of
 their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/spot-hearts`, `/singapore-bridge`,
 `/solitaire-race`, `/daily-solitaire`, `/pontoon`, `/spanish-21`, `/pot-limit-omaha`, `/5-card-omaha`, `/6-card-omaha`,
-`/short-deck-poker` and `/oklahoma-gin`. Each is only a way the game really
+`/short-deck-poker`, `/five-card-draw`, `/seven-card-stud`, `/razz` and `/oklahoma-gin`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
 chosen. Every game and way page also says how to play with friends (a private table link, no
@@ -271,6 +271,65 @@ At a Short-Deck table the list puts the flush above the full house. Two rules, i
 Tripoley, let a table play it harder: **Poker Hands Guide** (Shown or Hidden, no button) and **Your
 Own Hand** (Named for You, or Not Named: the table does not name the hand you hold or mark its
 cards, and the server leaves it out of what it sends; the showdown still names every hand).
+
+### Five-Card Draw, Seven-Card Stud and Razz
+
+Added on 8 December 2026 (tested, not yet live). Poker without a shared board, as three more
+choices under Poker's **Rules** (after Short-Deck), each with a page of its own: `/five-card-draw`,
+`/seven-card-stud` and `/razz`. They are on Poker's tile rather than one of their own because
+people look for them as kinds of poker, and the room can hand them on cleanly: the engine the room
+runs for Poker is `engine/stud.js`'s `table`, which plays a game of one of these itself and every
+other by `engine/poker.js` (a game saved before them is poker.js's, move for move, which
+`test/sim.js` checks). The hands are valued by poker.js and the betting is its own (`limits`, side
+pots), given each street's bet as `betUnit`; poker.js gained only those exports and that one hook.
+Two to eight players; of Poker's other settings they keep the starting chips, running out of chips
+(and the length), the poker hands guide and your own hand named. Their own:
+
+- **Stakes**: the small and big bets, 10/20, 20/40 (the default), 50/100 or 100/200; and **Stakes
+  Double** every 8 or 15 hands, or never.
+- **Five-Card Draw**: five cards each, a round of betting, one draw, a second round, the showdown.
+  **Forced Bets**: **Blinds** (the default, as card rooms play it: half a small bet and a small bet;
+  the player after the big blind speaks first, and after the draw the first on the dealer's left)
+  or **Antes** (as at home: half a small bet each; the dealer's left speaks first, and after the
+  draw whoever opened). **Cards You May Draw**: **Up to 3, or 4 Keeping an Ace** (the default, the
+  commonest house rule), Up to 3, or Up to 5. **Betting**: **Fixed-Limit** (the default: the small
+  bet before the draw, the big bet after it, a bet and three raises a round), Pot-Limit or No-Limit.
+  When the stock runs out in the draw, the cards thrown away so far and the folded hands, but not
+  the drawing player's own discards, are shuffled to deal from, as card rooms do (Wikipedia,
+  "Five-card draw").
+- **Seven-Card Stud**: everyone antes a tenth of a small bet; two cards down and one up; the lowest
+  card showing brings it in for a quarter of a small bet (rounded up), suits breaking a tie with
+  clubs lowest, then diamonds, hearts, spades. The bring-in may be completed to the small bet by
+  that player or the next to raise; if everyone just calls the bring-in, its player has no option
+  to raise. Fourth, fifth and sixth street come face up and seventh down, a round of betting after
+  each, fixed-limit only: small bets on third and fourth street, big bets from fifth, and on fourth
+  street anyone showing a pair lets a player bet the big bet (as Robert's Rules and PokerStars
+  have it). From fourth street the best hand showing bets first; a tie goes to the player nearest
+  the dealer's left, and the deal moves round each hand. No cards are burnt, so eight players
+  still in on seventh street find four cards left: then one card is dealt face up in the middle
+  for everyone to use (Wikipedia, "Seven-card stud").
+- **Razz**: Seven-Card Stud for the lowest hand: aces low, straights and flushes ignored,
+  5-4-3-2-A the best, hands compared from the highest card down, any hand without a pair above any
+  hand with one. The highest card showing brings it in (a King highest; on a tie spades are
+  highest, so the K♠ always does), the lowest hand showing bets first, and there is no big bet for
+  a pair on fourth street. The hands guide becomes Razz's: the wheel, six low, seven low and so on.
+
+At the table each seat shows its cards dealt down as backs held close and those dealt up as faces
+fanned to show each corner, so seven cards and eight seats fit a phone 375 pixels wide; your own
+cards are those dealt down and then those dealt up, marked Up. A folded hand is taken off the
+table, as online (the computer players still count its up cards as dead). In the draw you tap the
+cards to throw away and press Draw, or Stand Pat; each seat then says how many it drew. The
+showdown shows every hand still in, named. The server sends a player their own cards, everyone's up
+cards, and at the showdown the hands shown, nothing else (checked in `test/sim.js` for every seat at
+every step of whole games).
+
+The computer plays each: it folds a starting hand not worth playing (Draw: less than a pair, or a
+small pair or a draw facing a raise; Stud: no pair, three to a flush or a straight; Razz: three cards
+not all different and 8 or under), and otherwise weighs its hand by dealing out the rest many
+times, against what it can see: in Stud and Razz the other up cards and the dead ones, in Draw a
+hand for each player that would have drawn as many cards as they did. It draws as players do:
+nothing to a straight or better, one to two pair or a four-card flush or open-ended straight, two
+to three of a kind, three to a pair, and to nothing four keeping an ace where allowed.
 
 ### Hearts
 
@@ -1212,7 +1271,7 @@ css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/patience.js  drawing Pyramid and TriPeaks, with js/ui.js's helpers
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki, contract and rummy500), gin, blackjack, solitaire,
+engine/         cards, poker, stud (Draw, Stud and Razz, and the table that runs every kind of poker), hearts, bridge, tripoley, shed, rummy (which also plays kalooki, contract and rummy500), gin, blackjack, solitaire,
                 freecell, spider, patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)

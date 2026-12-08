@@ -60,6 +60,12 @@ async function main() {
       r = finalResult('poker', s, seats);
       assert.deepStrictEqual([r.style, r.players.find((p) => p.won).score], [style, 1200], style + ': its rule set, and the winner holds every chip');
     }
+    // Five-Card Draw, Seven-Card Stud and Razz are kinds of Poker: the record says which.
+    for (const style of ['draw', 'stud', 'razz']) {
+      s = playOut('poker', { style, chips: 300 }, ['Ann', 'Bob', 'Cy']);
+      r = finalResult('poker', s, seats);
+      assert.deepStrictEqual([r.game, r.style, r.unit, r.players.filter((p) => p.won).length, r.players.find((p) => p.won).score], ['poker', style, 'Chips', 1, 900], style + ': the winner holds every chip');
+    }
 
     s = playOut('bridge', { deals: 2 }, ['N', 'E', 'S', 'W']);
     r = finalResult('bridge', s, seats);

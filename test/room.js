@@ -239,6 +239,28 @@ async function main() {
     r.handle('p1', { type: 'start' });
     await sleep(120);
     assert(texts(r).some((t) => t.startsWith('Time Ran Out')));
+    // Draw, Stud and Razz: nothing but the bring-in, which has to be put in; a quiet player stands pat.
+    const T = GAMES.poker;
+    for (const style of ['draw', 'stud', 'razz']) {
+      const t = T.create({ style }, ['Ann', 'Bob', 'Cy']);
+      for (let i = 0; i < 200 && t.phase !== 'gameOver'; i++) {
+        if (t.auto) { T.advance(t); continue; }
+        if (t.phase === 'handOver') { T.next(t); continue; }
+        const seat = T.pending(t)[0], move = T.idleMove(t, seat), chips = t.players[seat].chips;
+        assert(['check', 'fold', 'bring', 'draw'].includes(move.type), style + ': ' + move.type);
+        T.act(t, seat, move);
+        if (move.type !== 'bring') assert.strictEqual(t.players[seat].chips, chips, 'no chips put in');
+      }
+    }
+    const d = T.create({ style: 'draw' }, ['Ann', 'Bob', 'Cy']);
+    while (d.phase !== 'draw') { if (d.auto) T.advance(d); else T.act(d, T.pending(d)[0], { type: 'call' }); }
+    assert.deepStrictEqual(T.idleMove(d, T.pending(d)[0]), { type: 'draw', cards: [] }, 'a quiet player stands pat');
+    const r2 = table('poker', { options: { style: 'stud' } });
+    join(r2, 'p1', 'Ann'); join(r2, 'p2', 'Bob');
+    r2.handle('p1', { type: 'configure', turnLimit: 30 });
+    r2.handle('p1', { type: 'start' });
+    await sleep(120);
+    assert(texts(r2).some((t) => t.startsWith('Time Ran Out')), 'stud: time runs out too');
   }
   { // bridge: a quiet player passes in the auction, so no contract is bid in their name
     for (const style of ['contract', 'singapore']) {

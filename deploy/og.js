@@ -38,6 +38,9 @@ const VARIANT_CARDS = {
   'omaha-hi-lo': ['AS', '2H', '3D', 'KS'], // the nut low and a high hand in one
   'pineapple-poker': ['AS', 'KH', '7C'], // three hole cards, the third to go
   'crazy-pineapple': ['QH', 'JH', 'AC'],
+  'five-card-draw': ['JS', 'JH', '7D', '7C', 'AS'], // two pair, drawing one
+  'seven-card-stud': ['KS', 'KH', 'KD', '9C', '9S', '4D', '2H'], // seven cards: a full house
+  'razz': ['5D', '4C', '3H', '2S', 'AD'], // the wheel, the best low
   'rummoli': ['AD', 'KD'], // the board's pair that pays only together
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
   'liverpool-rummy': ['9H', '9S', '9D', '5C', '6C', '7C', '8C'], // the second deal's contract: a set and a run
