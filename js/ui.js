@@ -2622,7 +2622,7 @@
     if (!t || typeof t.base !== 'number' || !isFinite(t.base)) t = { v: 2, base: 0, deals: {}, order: [] };
     if (t.v !== 2) t = { v: 2, base: t.base, deals: t.deal != null ? { [t.deal]: Number(t.now) || 0 } : {}, order: t.deal != null ? [String(t.deal)] : [] }; // (from the first way of keeping it)
     const key = String(deal);
-    if (moved && !(key in t.deals)) { t.order.push(key); while (t.order.length > 20) { const old = t.order.shift(); t.base += Number(t.deals[old]) || 0; delete t.deals[old]; } }
+    if (moved && !(key in t.deals)) { t.deals[key] = now; t.order.push(key); while (t.order.length > 20) { const old = t.order.shift(); t.base += Number(t.deals[old]) || 0; delete t.deals[old]; } }
     if (key in t.deals) t.deals[key] = now;
     const sum = () => t.base + Object.values(t.deals).reduce((a, x) => a + (Number(x) || 0), 0);
     if (reset) t.base -= sum(); // from nothing again once this game is over

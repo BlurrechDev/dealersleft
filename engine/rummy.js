@@ -758,7 +758,8 @@
         // Contract Rummy: the deal, its contract, and the melds laid this turn so far (the last `fresh`).
         stage: con ? s.stage : null, deals: con ? rulesOf(s.opts).deals.length : null,
         contract: con ? contractOf(s) : null, last: con && lastDeal(s) && !!rulesOf(s.opts).allLast,
-        fresh: playing ? turnMelds(s).length : 0, met: playing && !!s.met, buysMax: con ? BUYS : null,
+        // (What has been laid this turn is the player's own to see on their turn: shown in another's, it read as theirs.)
+        fresh: playing && myTurn ? turnMelds(s).length : 0, met: playing && myTurn && !!s.met, buysMax: con ? BUYS : null,
         log: s.log.slice(-40),
       };
     }
