@@ -30,7 +30,9 @@
   const fmt = (n) => Number(n).toLocaleString('en-GB');
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const cap = (word) => word.charAt(0).toUpperCase() + word.slice(1);
-  const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+  // A number with a true minus sign: −10, not -10. (signed, below, gives it its sign either way.)
+  const minus = (n) => (n < 0 ? '−' + -n : String(n));
+  const ordinal = (n) =>n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 
   // A player who has not given a name plays as "You": the verbs after it are put right (engine/cards.js).
   const youLine = C.youLine;
@@ -693,7 +695,7 @@
     };
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
-        sub: [`${g.scores[i]} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` +${g.handPoints[i]}`) : null],
+        sub: [`${minus(g.scores[i])} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` ${signed(g.handPoints[i])}`) : null],
         cls: (g.turn === i ? 'turn ' : '') + (g.phase === 'pass' && g.waitingOn.includes(i) ? 'thinking' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [backsEl(g.counts[i]), pens(i)],
@@ -762,7 +764,7 @@
       }
     } else {
       const over = g.phase === 'gameOver';
-      const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: '+' + g.handResult.points[i], value: g.scores[i], win: over && g.winners.includes(i), i }));
+      const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: signed(g.handResult.points[i]), value: g.scores[i], win: over && g.winners.includes(i), i }));
       if (over) rows.sort((a, b) => a.value - b.value);
       const r = g.handResult, moon = r.moon, how = r.how || g.opts.moonScore;
       const exact = (r.exact || []).map((i) => `${T.name(i)} ${i === v.you ? 'Land' : 'Lands'} on ${g.opts.target} Exactly: Back to ${g.scores[i]}`);
@@ -2228,7 +2230,10 @@
 
     // What the next card has to be.
     const top = g.top;
-    const need = !top || top.rank === '2' ? 'Anything Goes' : g.lower ? (g.opts.seven === 'under' ? 'Lower Than 7' : '7 or Lower') : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
+    // Which card does what: from the game (a game saved before it said has the usual cards).
+    const fx = g.fx || { reset: '2', burn: 'T', copy: g.opts.three !== 'none' ? '3' : null, lower: g.opts.seven ? '7' : null, skip: g.opts.eight === true ? '8' : null, see: g.opts.eight === 'see' ? '8' : null,
+      reverse: g.opts.jack === '9' ? '9' : g.opts.jack ? 'J' : null, copyAll: g.opts.three === 'power', under: g.opts.seven === 'under' };
+    const need = !top || top.rank === fx.reset ? 'Anything Goes' : g.lower ? (fx.under ? `Lower Than ${rankName(fx.lower)}` : `${rankName(fx.lower)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     // A pick-up: the cards tried (or the one that could not be beaten) are held up in the middle
     // for a moment, then go to that player with the pile.
@@ -2270,7 +2275,7 @@
             ablaze ? h('div', { class: 'sflame' }) : null,
             heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' })),
           h('div', { class: 'sside' },
-            (g.opts.jack || g.opts.jokers === 'reverse') && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
+            (fx.reverse || g.opts.jokers === 'reverse') && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
             g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
         swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken ? ' bad' : '') }, burned ? 'Burned' : taken ? `${T.name(pk.seat)} ${how}` : need),
         g.log.length && !swapping ? h('div', { class: 'slast', style: sizes.narrow && n > 3 ? { maxWidth: Math.round(sizes.w - 2 * (Math.max(places * otherW + 3 * (places - 1), 108) + 10)) + 'px' } : null }, rich(logLine(T, g.log[g.log.length - 1]))) : null));
@@ -2326,7 +2331,8 @@
     } else if (g.grace) {
       // A missed go can still be challenged: the players it skips have ten seconds to play an 8 (or a copying 3).
       const left = v.windowIn != null ? clockEl(v.at + v.windowIn, 'mine') : null;
-      const or3 = g.opts.three === 'power' ? ' or a 3' : '';
+      const an = (r) => (/^[A8]/.test(rankName(r)) ? 'an ' : 'a ') + rankName(r);
+      const eight = an(fx.skip || '8'), or3 = fx.copy && fx.copyAll ? ' or ' + an(fx.copy) : '';
       const ch = seated ? g.challenge : null;
       ctx.ui.graceNow = ch ? g.grace.id : null; // the window we are being asked about, if any
       if (ch) {
@@ -2334,11 +2340,11 @@
         const gotAt = chosenAt(ch.from).filter((i) => ch.can.includes(poolOf(ch.from)[i])), got = cardsAt(ch.from, gotAt);
         const miss = button('Miss My Go', () => { ctx.ui.ssel = null; ctx.act({ type: 'pass' }); }, ch.can.length ? '' : 'primary');
         if (ch.can.length) {
-          out.prompt = [`You Miss a Go: Challenge With an 8${or3}? `, left];
+          out.prompt = [`You Miss a Go: Challenge With ${eight}${or3}? `, left];
           const on = pick(ch.from, false);
           if (ch.from === 'hand') handOpts = { asIs: true, legal: ch.can, selAt: gotAt, onTap: on };
           else tableOpts = { cls: 'me', legal: ch.can, selAt: gotAt, onUp: on };
-          out.controls = [button(got.length ? ['Challenge With', texts(got)] : `Choose an 8${or3} to Challenge`, () => go(ch.from, gotAt), 'primary playbtn', !got.length), miss];
+          out.controls = [button(got.length ? ['Challenge With', texts(got)] : `Choose ${eight}${or3} to Challenge`, () => go(ch.from, gotAt), 'primary playbtn', !got.length), miss];
         } else {
           out.prompt = ['You Miss a Go: Nothing to Challenge With ', left];
           if (ch.from === 'hand') handOpts = { asIs: true, legal: [], selAt: [], onTap: null };
@@ -2406,11 +2412,9 @@
       // What each card in the hand does at this table, in a word. ("Miss A Go" has its capital A on
       // purpose: the owner's choice for this label, where the rest of the site keeps small words small.)
       const o = g.opts;
-      // (A game saved before 8s and the change of direction had a third choice has true for the old one.)
-      const turner = o.jack === '9' ? '9' : o.jack ? 'J' : null;
-      const does = (c) => (c === JOKER ? (o.jokers === 'take' ? 'Give the Pile' : 'Reverse') : c[0] === '2' ? 'Neutralise' : c[0] === 'T' ? 'Burn'
-        : c[0] === '3' && o.three !== 'none' ? 'Copy' : c[0] === '7' && o.seven ? 'Lower' : c[0] === '8' && o.eight === 'see' ? 'See-Through'
-          : c[0] === '8' && o.eight ? 'Miss A Go' : c[0] === turner ? 'Reverse' : null);
+      const does = (c) => (c === JOKER ? (o.jokers === 'take' ? 'Give the Pile' : 'Reverse') : c[0] === fx.reset ? 'Neutralise' : c[0] === fx.burn ? 'Burn'
+        : c[0] === fx.copy ? 'Copy' : c[0] === fx.lower ? 'Lower' : c[0] === fx.see ? 'See-Through'
+          : c[0] === fx.skip ? 'Miss A Go' : c[0] === fx.reverse ? 'Reverse' : null);
       // With the hand gone the cards to play are up on the table: say so where the hand used to be, and light them up.
       const jumpUp = seated && g.jumpIn && g.jumpIn.from === 'up';
       const asked = (seated && g.challenge && g.challenge.from === 'up' && g.challenge.can.length > 0) || jumpUp;

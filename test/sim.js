@@ -6163,6 +6163,262 @@ function run(game, s, check) {
   console.log(`stud     ok  Five-Card Draw, Seven-Card Stud, Razz: ${games} games, ${hands} hands; bring-in (${bringChecks}) and first to act (${firstChecks}) checked, the open pair (${pairBets}), a shared seventh card, the discards reshuffled (${reshuffles} times), no card dealt down seen by another (${leaks} looks); Razz hands; the computer's draws and starting hands; Hold'em through the table unchanged`);
 }
 
+// ---------- Advanced Rules (8 December 2026): Shed's effects on any ranks, Hearts' own points ----------
+// A game saved before them (none of their options) plays card for card as it did: these marks were
+// taken from the engines, with the computer's own moves, before Advanced Rules was added, and again
+// once the fixes made alongside it were in (Shed: four of a kind with copying 3s, skips that went
+// round to the player who made them, and a see-through 8 that changed direction; Hearts: the
+// computer and the J♦, and the moon planned on a forced first card), which change some games.
+{
+  const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+  const playOut = (G, opts, n, seed) => {
+    const random = Math.random; Math.random = C.seeded(seed * 3 + 1);
+    const s = G.create(opts, Array.from({ length: n }, (_, i) => 'P' + i), C.seeded(seed)), trail = [];
+    try {
+      for (let g = 0; s.phase !== 'gameOver' && g < 200000; g++) {
+        if (s.phase === 'handOver') { trail.push(JSON.stringify(s.scores)); G.next(s); continue; }
+        if (s.auto) { G.advance(s); continue; }
+        const pend = G.pending(s);
+        if (!pend.length) { G.timeUp(s); continue; }
+        const seat = pend[g % pend.length], m = G.bot(s, seat);
+        if (m == null) { const o = pend.find((i) => i !== seat && G.bot(s, i)); if (o != null) G.act(s, o, G.bot(s, o)); else G.timeUp(s); continue; }
+        trail.push(seat + JSON.stringify(m));
+        G.act(s, seat, m);
+      }
+    } finally { Math.random = random; }
+    return { s, mark: mark([trail, s.log, s.winners, s.scores || s.out]) };
+  };
+  const SHED = {
+    house: [{ style: 'house' }, 4, '297e5c59b5967197 9bc71b05b6f33328 d50876dd21f09900'],
+    standard: [{ style: 'standard' }, 3, '8f5e764f9985f925 b365fb17cf7bfdbe 04ebbe3583c6a396'],
+    mix1: [{ style: 'custom', seven: 'under', eight: 'see', jack: '9', three: 'value', ten: 'notFace' }, 4, '98eb9062ff74151c 27a2c88b135bcdd8 fadf881a419b08db'],
+    mix2: [{ style: 'custom', jokers: 'reverse', jump: 'same', dealt: 4, threeBurn: true }, 5, '63cf5617f8f97063 371daa5a0df192cf 9f016778ecea388c'],
+    mix3: [{ style: 'custom', jokers: 'take', stack: false, challenge: false, first: 'lowest', mustPlay: false }, 6, '5d155bfd30d11721 8cae26770b3d8d36 41d8bfaf0e234b85'],
+    two: [{ style: 'house', decks: 2 }, 3, '0e94ba8082c56fca 52e776ce7ab2f45a 814eaed3a8a276cf'],
+    saved: [{}, 4, '297e5c59b5967197 9bc71b05b6f33328 d50876dd21f09900'],
+  };
+  const HEARTS = {
+    american: [{ style: 'american' }, 4, '25e94b46f4042518 2744879b4c6a9f6b'],
+    british: [{ style: 'british' }, 4, '4a2e160a42b13d19 fffb5f96f32f9adf'],
+    spot: [{ style: 'custom', spot: true, spades: true, target: 500 }, 4, 'dfff74526f9297d3 44c31140038d8d39'],
+    extras: [{ style: 'custom', jack: true, ten: true, sun: true, moonScore: 'best', exact: 'half', tie: 'play' }, 4, '1f5696acd9fc649c 3d12ae5af9288705'],
+    three: [{ style: 'american', players: 3, passCount: 2 }, 3, '942b6afa40a03eea db62581083382aff'],
+    five: [{ style: 'american', players: 5, moonEnds: false, moonScore: 'self' }, 5, '1452f13c4a803942 59dda32d19308db0'],
+    queen: [{ style: 'custom', heartsLead: 'queen', spades: true, target: 50 }, 4, '17e8b2deb3b035b1 98054b9c824b6e55'],
+    saved: [{}, 4, '25e94b46f4042518 2744879b4c6a9f6b'],
+  };
+  for (const [k, [o, n, want]] of Object.entries(SHED)) assert.strictEqual([1, 2, 3].map((seed) => playOut(shed, o, n, seed).mark).join(' '), want, `shed: a ${k} game saved before Advanced Rules plays as it did`);
+  for (const [k, [o, n, want]] of Object.entries(HEARTS)) assert.strictEqual([1, 2].map((seed) => playOut(hearts, o, n, seed).mark).join(' '), want, `hearts: a ${k} game saved before Advanced Rules plays as it did`);
+  // ...and the effects written out as they always were are the same game.
+  for (const k of ['house', 'standard', 'mix1']) {
+    const [o, n, want] = SHED[k], ranks = shed.ranksOf(o);
+    assert.strictEqual([1, 2, 3].map((seed) => playOut(shed, Object.assign({}, o, { ranks }), n, seed).mark).join(' '), want, `shed: ${k}'s cards written out as ranks (${ranks}) play the same game`);
+  }
+  assert.strictEqual(hearts.normalise({ style: 'american' }).points, undefined, 'hearts: no points of its own unless set');
+  assert.deepStrictEqual(shed.PRESETS.house, { three: 'power', seven: true, eight: true, challenge: true, jack: true, stack: true, burnAgain: true, threeBurn: false, swap: true, first: 'left', takeUp: true, mustPlay: true, ten: 'any', jokers: 'none', dealt: 3, jump: false }, 'shed: the presets as they were');
+  assert.deepStrictEqual(hearts.PRESETS.american, { firstLead: 'twoClubs', heartsLead: 'broken', safeFirstTrick: true, passMode: 'rotate4', passCount: 3, spades: false, jack: false, moon: true, moonEnds: true, moonScore: 'others', showTaken: false, spot: false, sun: false, ten: false, tie: 'share', exact: 'none' }, 'hearts: the presets as they were');
+
+  // ---- Shed: checking a set of ranks ----
+  const S = shed;
+  assert.strictEqual(S.checkRanks('2T378-J'), null);
+  assert.strictEqual(S.checkRanks('4A5Q6-9'), null);
+  assert.strictEqual(S.checkRanks('2T378-8'), '8s Cannot Do Two Things', 'one rank, one effect');
+  assert.strictEqual(S.checkRanks('-T378-J'), 'A Card Must Go on Anything', 'the game needs a card that goes on anything');
+  assert.strictEqual(S.checkRanks('2-378-J'), 'A Card Must Burn the Pile', 'and one that burns');
+  assert.strictEqual(S.checkRanks('3T42---'), 'Nothing Is Lower Than a 2');
+  for (const bad of [null, 7, '', '2T378', '2T378-JX', 'zT378-J', { reset: '2' }]) {
+    assert(S.checkRanks(bad), `refused: ${JSON.stringify(bad)}`);
+    assert.strictEqual(S.normalise({ style: 'house', ranks: bad }).ranks, undefined, 'a table sent ranks that cannot be played is played as its settings say');
+    assert.strictEqual(S.normalise({ style: 'house', ranks: bad }).style, 'house');
+  }
+  assert.deepStrictEqual([S.normalise({ style: 'house', ranks: '4A5Q6-9' }).style, S.bespoke({ ranks: '4A5Q6-9' }), S.bespoke({ style: 'house' })], ['custom', true, false], 'ranks of its own make the rules no rule set’s');
+  assert.deepStrictEqual([S.ranksOf({ style: 'house' }), S.ranksOf({ style: 'standard' }), S.ranksOf({ eight: 'see', jack: '9', three: 'none', seven: false })], ['2T378-J', '2T-----', '2T---89']);
+  // Ranks the everyday settings can say are put their way, so a rule set can match again.
+  assert.deepStrictEqual(S.canon({ style: 'custom', ranks: '2T378-J', three: 'value' }), { style: 'custom', three: 'value', seven: true, eight: true, jack: true });
+  assert.deepStrictEqual(S.canon({ ranks: '2T---8-' }), { three: 'none', seven: false, eight: 'see', jack: false });
+  assert.deepStrictEqual(S.canon({ ranks: '2T3785J' }), { ranks: '2T3785J' }, 'skipping and see-through on two ranks has no everyday way');
+  assert.deepStrictEqual(S.canon({ ranks: 'bad' }), {}, 'ranks that cannot be played are dropped');
+
+  // ---- Shed: the effects where they are put ----
+  const table = (opts, hand, pile, n) => {
+    const s = S.create(Object.assign({ players: n || 3, swap: false, challenge: false }, opts), names(n || 3), C.seeded(7));
+    s.turn = 0; s.dir = 1; s.pile = pile.slice(); s.stock = [];
+    s.hands = s.names.map((_, i) => (i === 0 ? hand.slice() : ['4C', '5C', '6C'].map((c) => c[0] + 'CDHS'[i])));
+    s.up = s.names.map(() => []); s.down = s.names.map((_, i) => ['9C', '9D', '9H', '9S'].slice(i, i + 1));
+    return s;
+  };
+  const play = (s, ...cards) => S.act(s, s.turn, { type: 'play', cards });
+  const own = { ranks: '4A5Q6-9', style: 'custom' }; // 4 goes on anything, Aces burn, 5 copies, Queen lowers, 6 skips, 9 reverses
+  let s = table(own, ['6S', 'KD'], ['4C'], 4); play(s, '6S');
+  assert.strictEqual(s.turn, 2, 'a 6 makes the next player miss a go');
+  s = table(own, ['AS', 'KD'], ['KC'], 4); play(s, 'AS');
+  assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'an Ace burns the pile');
+  assert(!S.canPlay(table(own, ['TS'], ['JC']), 'TS'), 'a 10 is an ordinary card');
+  assert(!S.canPlay(table(own, ['2S'], ['9C']), '2S'), 'and so is a 2');
+  assert(S.canPlay(table(own, ['4S'], ['KC']), '4S'), 'a 4 goes on anything');
+  s = table(own, ['4S', 'KD'], ['KC']); play(s, '4S');
+  assert(S.canPlay(s, '3D'), 'and anything follows a 4');
+  s = table(own, ['9S', 'KD'], ['3C'], 4); play(s, '9S');
+  assert.deepStrictEqual([s.dir, s.turn], [-1, 3], 'a 9 changes direction');
+  s = table(own, ['QS', 'KD'], ['3C'], 4); play(s, 'QS');
+  assert.deepStrictEqual([S.canPlay(s, '3D'), S.canPlay(s, 'QD'), S.canPlay(s, 'KD')], [true, true, false], 'after a Queen, a Queen or lower');
+  s = table(Object.assign({ seven: 'under' }, own), ['QS', 'KD'], ['3C'], 4); play(s, 'QS');
+  assert(!S.canPlay(s, 'QD') && S.canPlay(s, 'JD'), 'lower than a Queen');
+  s = table(own, ['5S', 'KD'], ['JC'], 4); play(s, '5S');
+  assert.deepStrictEqual([S.canPlay(s, 'TD'), S.canPlay(s, 'QD')], [false, true], 'a 5 copies the Jack beneath it');
+  s = table(own, ['5S', 'KD'], ['4C', '6C'], 4); play(s, '5S');
+  assert.strictEqual(s.turn, 2, 'and what it does: copying a 6 skips');
+  s = table(Object.assign({ three: 'value' }, own), ['5S', 'KD'], ['4C', '6C'], 4); play(s, '5S');
+  assert.strictEqual(s.turn, 1, 'copying the value only does not');
+  s = table({ ranks: '2T--8KJ', style: 'custom' }, ['KS', 'QD'], ['9C'], 4); play(s, 'KS');
+  assert.deepStrictEqual([S.canPlay(s, '9D'), S.canPlay(s, '8D'), s.turn], [true, false, 1], 'a see-through King: play on the 9 beneath it');
+  s = table({ ranks: '2T--8KJ', style: 'custom' }, ['8S', 'QD'], ['4C'], 4); play(s, '8S');
+  assert.strictEqual(s.turn, 2, 'while 8s still skip');
+  s = table({ ranks: '2T---3-', style: 'custom', challenge: true }, ['3S', 'KD'], ['4C'], 4); play(s, '3S');
+  assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'with nothing changing direction, a see-through card changes nothing');
+  assert.strictEqual(S.normalise({ ranks: '2T---3-', challenge: true }).challenge, false, 'no challenge without a card that skips');
+  // Challenging a missed go with the card that skips, wherever it is.
+  s = table({ ranks: '2T--6--', style: 'custom', challenge: true }, ['6S', 'KD'], ['4C'], 3);
+  s.hands[1] = ['6D', '7D', '8D'];
+  play(s, '6S');
+  assert(s.grace && s.grace.missed[0] === 1, 'a 6 that skips can be challenged');
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D'] }), /a 6/);
+  S.act(s, 1, { type: 'play', cards: ['6D'] });
+  assert(s.grace && s.grace.missed[0] === 2, 'with a 6: the miss passes on to the next player, who may challenge in turn');
+  // The table is told: a view says which card does what.
+  assert.deepStrictEqual(S.view(table(own, ['6S'], ['4C']), 0).fx, S.effects(S.normalise(own)));
+
+  // ---- Shed: fixes made alongside ----
+  // Four of a kind with copying 3s counted as the card they copy: each 3 is the card beneath it.
+  const tb = { threeBurn: true, style: 'custom' };
+  for (const [pile, card, burns] of [[['5C', '3C', '3D', '3H'], '6C', false], [['5C', '3C', '6D', '6H'], '6C', false], [['6C', '3C', '3D'], '3H', true],
+    [['9C', '3C', '9D', '9H'], '9S', true], [['6C', '6D', '6H', '8S'], '3H', false], [['3C', '3D', '3H'], '3S', true]]) {
+    s = table(Object.assign({ eight: 'see' }, tb), [card, 'KS'], pile); play(s, card);
+    assert.strictEqual(s.pile.length === 0, burns, `${pile.join(' ')} and a ${card}: ${burns ? 'burns' : 'no four of a kind'}`);
+  }
+  // Skips never come round to the player who made them.
+  s = table({}, ['8S', '8H', 'KD'], ['4C'], 2); play(s, '8S', '8H');
+  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Played 8♠ and 8♥: Bob Misses a Go, and Ann Plays Again']);
+  s = table({}, ['8S', '8H', '8D', 'KD'], ['4C'], 3); play(s, '8S', '8H', '8D');
+  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Played 8♠, 8♥ and 8♦: Bob and Cy Miss a Go, and Ann Plays Again']);
+  // A see-through 8 with no card changing direction leaves the direction alone.
+  s = table({ eight: 'see', jack: false, style: 'custom' }, ['8S', '9S'], ['5C'], 4); play(s, '8S');
+  assert.deepStrictEqual([s.dir, s.turn], [1, 1]);
+
+  // ---- Shed: the computer with effects anywhere ----
+  // Random sets of ranks, played to the end: every effect is used where it is (counted in the last 80 lines of each game's log), and every game ends.
+  const pick = C.seeded(2026);
+  const randomRanks = () => {
+    for (;;) {
+      const r = S.EFFECTS.map((k) => (S.NEEDED.includes(k) || pick() < 0.75 ? C.RANKS[Math.floor(pick() * 13)] : '-')).join('');
+      if (!S.checkRanks(r)) return r;
+    }
+  };
+  let games = 0, skipped = 0, burnt = 0, reversed = 0;
+  for (let k = 0; k < 120; k++) {
+    const ranks = randomRanks(), f = S.effects(S.normalise({ ranks }));
+    const { s: g } = playOut(S, { style: 'custom', ranks, seven: k % 2 ? 'under' : true, three: k % 3 ? 'power' : 'value', jump: k % 4 ? false : 'same', jokers: ['none', 'reverse', 'take'][k % 3] }, 2 + (k % 5), 100 + k);
+    assert.strictEqual(g.phase, 'gameOver', `shed with ranks ${ranks} ends`);
+    games++;
+    for (const line of g.log) {
+      if (/Misses? a Go/.test(line) && f.skip) skipped++;
+      if (/Burned/.test(line)) burnt++;
+      if (/Changes Direction/.test(line)) reversed++;
+    }
+  }
+  assert(skipped > 100 && burnt > 300 && reversed > 100, `the effects are used wherever they are: ${skipped} skips, ${burnt} burns, ${reversed} turns`);
+
+  // ---- Hearts: points of the table's own ----
+  const H = hearts, usual = H.pointsOf({}).join(',');
+  assert.strictEqual(usual, '1,1,1,1,1,1,1,1,1,1,1,1,1,13,0,0,0');
+  assert.strictEqual(H.pointsOf({ spot: true, spades: true, jack: true }).join(','), '2,3,4,5,6,7,8,9,10,11,12,13,14,25,10,7,-10');
+  assert.strictEqual(H.checkPoints(usual), null);
+  for (const bad of [null, 5, '', '1,1', usual + ',1', usual.replace('13', '51'), usual.replace('13', 'x'), '0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0', '0,0,0,0,0,0,0,0,0,0,0,0,0,5,0,0,-10']) {
+    assert(H.checkPoints(bad), `refused: ${bad}`);
+    assert.strictEqual(H.normalise({ style: 'american', points: bad }).points, undefined, 'points that cannot be played are dropped');
+  }
+  assert.deepStrictEqual([H.normalise({ target: 5 }).target, H.normalise({ target: 75 }).target, H.normalise({ target: 99999 }).target], [10, 75, 1000], 'any target from 10 to 1,000');
+  assert.deepStrictEqual([H.normalise({ moonPts: 0 }).moonPts, H.normalise({ moonPts: 40 }).moonPts, H.normalise({ moonPts: 9999 }).moonPts, H.normalise({ moonPts: 40, moon: false }).moonPts], [undefined, 40, 500, undefined]);
+  assert.deepStrictEqual([H.normalise({ style: 'american', moonPts: 40 }).style, H.bespoke({ points: usual.replace('13', '20') }), H.bespoke({ style: 'british' })], ['custom', true, false]);
+  assert.deepStrictEqual(H.canon({ style: 'custom', points: usual }), { style: 'custom', spot: false, spades: false, jack: false }, 'the usual points are the everyday settings');
+  assert.deepStrictEqual(H.canon({ points: '2,3,4,5,6,7,8,9,10,11,12,13,14,25,0,0,-10' }), { spot: true, spades: false, jack: true });
+  // A hand scored with them: the K♥ 5, the Q♠ 20, the 2♣... (not a card that can be given points) nothing, the J♦ 3 off.
+  const own17 = '1,1,1,1,1,1,1,1,1,1,1,5,1,20,0,0,-3';
+  const hs = H.create({ style: 'custom', points: own17, moon: false }, names(4), C.seeded(3));
+  hs.taken = [['KH', '2H', 'QS'], ['JD', '3H'], ['2C'], []];
+  hs.hands = hs.hands.map(() => []);
+  assert.deepStrictEqual(H.view(hs, 0).handPoints, [26, -2, 0, 0], 'each card worth what the table says');
+  // The moon: every card worth points; a set moon is worth what was set.
+  const moonHand = (opts) => {
+    const g = H.create(Object.assign({ style: 'custom', points: own17, moonEnds: false }, opts), names(4), C.seeded(3));
+    g.hands = g.hands.map(() => []);
+    g.taken = [C.deck().filter((c) => H.points(g, c) > 0), ['JD'], [], []];
+    g.trickNo = 13;
+    return g;
+  };
+  let g = moonHand({}); H.advance(Object.assign(g, { trick: [], trickWinner: 0, lastTrick: null })); // (an empty trick: scores the hand)
+  assert.deepStrictEqual([g.handResult.moon, g.handResult.points], [0, [0, 34, 37, 37]], 'a moon is worth every penalty point there is (37 here), the J♦ still 3 off');
+  g = moonHand({ moonPts: 50 }); H.advance(Object.assign(g, { trick: [], trickWinner: 0, lastTrick: null }));
+  assert.deepStrictEqual(g.handResult.points, [0, 47, 50, 50], 'or what the table set it at');
+  g = H.create({ style: 'custom', points: own17 }, names(4), C.seeded(3));
+  assert.strictEqual(H.view(g, 0).takenPen, null);
+  const shown = H.create({ style: 'custom', points: own17, showTaken: true }, names(4), C.seeded(3));
+  shown.taken = [['KH', '2C', 'JD', 'QS'], [], [], []];
+  assert.deepStrictEqual(H.view(shown, 1).takenPen[0], ['KH', 'JD', 'QS'], 'Penalty Cards Taken shows every card worth anything at this table, to everyone');
+  // The computer with points of its own: it plays to the end, avoids whatever costs points, and passes the costliest cards.
+  const costly = '0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,15,0'; // only the A♠ costs anything
+  let passedAce = 0, heldAce = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const x = H.create({ style: 'custom', points: costly, moon: false, target: 1000 }, names(4), C.seeded(seed));
+    for (let t = 0; t < 4000 && x.handNo <= 3 && x.phase !== 'gameOver'; t++) {
+      if (x.phase === 'pass') {
+        for (const i of H.pending(x)) {
+          const m = H.bot(x, i);
+          if (x.hands[i].includes('AS')) { heldAce++; if (m.cards.includes('AS')) passedAce++; }
+          H.act(x, i, m);
+        }
+        continue;
+      }
+      if (x.auto) H.advance(x);
+      else if (x.phase === 'handOver') H.next(x); else { const p = H.pending(x)[0]; H.act(x, p, H.bot(x, p)); }
+    }
+  }
+  assert(heldAce > 20 && passedAce / heldAce > 0.6, `the costliest card is passed: ${passedAce} of ${heldAce}`);
+  // Random points, bonuses and set moons: every game ends.
+  let games2 = 0;
+  for (let k = 0; k < 40; k++) {
+    const pts = Array.from({ length: 17 }, (_, i) => (k % 2 && i === 16 ? -Math.floor(pick() * 20) : Math.floor(pick() * 30) - 5)).join(',');
+    if (H.checkPoints(pts)) continue;
+    const { s: y } = playOut(H, { style: 'custom', points: pts, target: 100, moonPts: k % 3 ? undefined : 20 + k, showTaken: true }, 3 + (k % 3), 500 + k);
+    assert.strictEqual(y.phase, 'gameOver', `hearts with points ${pts} ends`);
+    games2++;
+  }
+  assert(games2 > 20);
+
+  // ---- Hearts: the computer and the J♦ (fixes made alongside) ----
+  let jdHeld = 0, jdPassed = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const x = H.create({ style: 'american', jack: true }, names(4), C.seeded(seed));
+    if (x.phase !== 'pass') continue;
+    for (const i of [0, 1, 2, 3]) if (x.hands[i].includes('JD')) { jdHeld++; if (H.bot(x, i).cards.includes('JD')) jdPassed++; }
+  }
+  assert(jdHeld > 100 && jdPassed === 0, `the J♦ that takes 10 off is never passed (${jdPassed} of ${jdHeld})`);
+  const jd = H.create({ style: 'american', jack: true }, names(4), C.seeded(5));
+  jd.phase = 'play'; jd.trickNo = 3; jd.heartsBroken = false;
+  jd.hands[3] = ['AD', '5D', '2C'];
+  jd.trick = [{ seat: 0, card: '4D' }, { seat: 1, card: 'JD' }, { seat: 2, card: '6D' }]; jd.turn = 3;
+  assert.strictEqual(H.bot(jd, 3).card, 'AD', 'last to play, the computer wins a trick that holds the J♦');
+
+  // ---- A table sent Advanced Rules is Custom, and its result says so ----
+  const r = new Room({ gameId: 'shed', options: { style: 'house', ranks: '4A5Q6-9' }, hosted: true });
+  assert.strictEqual(r.options.style, 'custom', 'a hosted table with ranks of its own is Custom, whatever it was sent');
+  const r2 = new Room({ gameId: 'hearts', options: { style: 'american', points: own17 }, hosted: true });
+  assert.deepStrictEqual([r2.options.style, r2.options.points], ['custom', own17], 'and seventeen numbers fit in a table’s options');
+  const r3 = new Room({ gameId: 'hearts', options: { style: 'american', points: 'nonsense' }, hosted: true });
+  assert.strictEqual(r3.options.style, 'american', 'points that cannot be played change nothing');
+  console.log(`advanced ok  saved games as they were; Shed's effects on any ranks (${games} games, ${skipped} skips, ${burnt} burns, ${reversed} turns), Hearts' own points (${games2} games), the checks on both, Custom at a table`);
+}
+
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.
 const room = new Room({ gameId: 'pickup', options: { players: 4, rounds: 1, pace: 'fast' }, speed: 0.002 });
 room.onUpdate = (r) => {

@@ -177,6 +177,76 @@ is not a score. Games finished before this was added have no sheet.
 
 Each game has presets, and every rule behind a preset can be changed on its own.
 
+### Customising the Rules, and Advanced Rules (8 December 2026)
+
+The new-game page (and the host's Change Rules in the lobby, which is the same panel) shows a game
+with rule sets as its **Rules** and its **Players**; everything else is under **Customise the
+Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
+
+- **What has changed.** The heading counts the settings that differ from the rule set chosen
+  ("Customise the Rules · 2 Changes"), or for Custom rules from the rule set they are nearest
+  ("Custom Rules · 3 Changes From House Rules"). Inside, a box lists them, with **Back to House
+  Rules** (or American Rules, and so on), which puts every rule back as that set has it and keeps
+  the players and decks. A game without rule sets says under its settings how many differ from its
+  usual rules, with **Back to the Usual Rules**. The players and the decks are not counted as
+  changes (`changesFrom`, `resetRules`).
+- **Headings.** The longer lists (Poker, Hearts, Shed, Blackjack, Tripoley) are under headings:
+  Shed's The Cards, What the Cards Do and Play, for instance (`GROUPS`).
+- **Shorter hints.** A hint of more than a couple of lines shows its first sentence and a **More**
+  button for the rest; one opened stays open.
+- **Seven across.** Choices of one or two characters (Players 2 to 8) fit seven to a row at 375
+  pixels wide.
+- **At the table.** The rules in the lobby and the table's menu begin with what differs from the
+  rule set ("Changed From House Rules: Sevens, Card Effects"). A table with anything set in
+  Advanced Rules is always Custom, so its name, the open-tables list and its result never claim a
+  rule set it is not playing: the room makes it so whatever it is sent (`fit` and `styleOf` in
+  `engine/room.js`), as the engine does (`normalise`).
+
+**Advanced Rules** sits at the foot of Customise the Rules, shut, for Shed and Hearts. What is set
+there goes to the game as options, which the game checks (`checkRanks`, `checkPoints`): a table set
+up by anyone plays only what can be played, and options that cannot be are dropped, leaving the
+everyday settings. A rule set chosen takes them away; settings that the everyday ones can say as
+well are put their way (`canon`), so that the rules can match a rule set again. A game saved
+before them has none, and plays card for card as it did (`test/sim.js`).
+
+- **Shed: Card Effects.** Each effect, Goes on Anything, Burns the Pile, Copies the Card Beneath,
+  Next Player Goes Lower, Next Player Misses a Go, See-Through and Changes Direction, can be given to
+  any rank, or to none (`ranks`, seven characters: "2T378-J" is House Rules). A rank does one thing
+  at most; a card that goes on anything and one that burns are needed, as without them a game can
+  go round for ever; nothing can send the next player lower than a 2. A rank taken by another
+  effect is dimmed, and choosing it says what it does already. With the copying card, Copying (The
+  Card and What It Does, or The Card Only), and with the lowering card, How Low (that card or lower,
+  or lower than it). The everyday Threes, Sevens, Eights and Change Direction give way while effects
+  are set; Tens becomes The Burning Card, and Threes in Four of a Kind, Copying Cards in Four of a
+  Kind. The table names each card's effect under it, the prompts say "Queen or Lower" or "Challenge
+  With a 6", and the computer plays the effects wherever they are. **Put Each Effect on Its Usual
+  Card** goes back.
+- **Hearts: Card Points.** Each heart, the Q♠, K♠, A♠ and J♦ can be worth any whole number from
+  −50 to 50 (`points`, seventeen numbers in that order): more than nothing is a penalty card, less
+  a bonus, as the J♦ is. All the Hearts sets them One Each, at Face Value or to Nothing at once. At
+  least one card must cost points, and the penalties must outweigh the bonuses, or scores would
+  never reach the target. A Moon Is Worth Every Penalty Point (taking every card worth more than
+  nothing), or A Set Amount from 1 to 500 (`moonPts`). Play To can be any score from 10 to 1,000 on
+  a slider (the Play To setting then shows it lit after its usual choices). Heart Values, Spade
+  Penalties and Jack of Diamonds give way while points are set. The computer passes the costliest
+  cards, keeps bonus cards, leads and throws by what each card is worth, keeps high cards over a big
+  penalty card still out, and does not try for the moon. **Back to the Usual Points** goes back.
+- **What is not built yet**: the same for Rummy and Kalooki card values, Blackjack payouts,
+  Tripoley's paying cards and Poker's blind structure (see docs/ROADMAP.md).
+
+A word in a table's options may now be up to 80 characters (it was 32), for Hearts' seventeen
+numbers (`cleanOptions` in `engine/room.js`).
+
+**Fixed alongside** (these change some games against the computer, not the rules as written):
+Shed's four of a kind with **Threes in Four of a Kind: Count as the Card Copied** reads each 3 as
+the card beneath it (5 3 3 3 then a 6 no longer burns, nor 5 3 6 6 then a 6); several skipping
+cards never come round to the player who played them (two 8s with two players: the other misses a
+go and the player goes again, and the log says so); and a see-through 8 or a 3 copying only the
+value no longer changes direction at a table where nothing does. Hearts' computer players never
+pass the J♦ that takes 10 off, win a trick that holds it when the trick is worth less than the
+bonus, never throw it away while going for the moon, and plan a moon even when their first card is
+forced (the 2♣). Hand points show a true minus (−10, not +-10).
+
 ### Choosing an Amount
 
 Every bet and bid is chosen the same way (`amountControls` in `js/ui.js`): Poker's raises,
@@ -381,8 +451,9 @@ Hold, is offered too. **Leading Hearts** can also be Once a Heart or the Q♠ Ha
 breaks hearts as a heart does.
 The Queen of Spades is the only spade penalty unless a table adds the K♠ (10) and A♠ (7), the
 fuller Black Maria count. With shooting the moon on, the hand ends the moment one player has taken
-every penalty card, since the tricks left cannot change anything; a table can have it played out
-instead, and can choose how a moon is scored: everyone else takes the points, the shooter
+every penalty card, unless the tricks left could still change the score: while the sun counts and
+that player has every trick so far, or while the J♦ (where it takes 10 off) or the 10♣ (where it
+doubles) is still in someone's hand; a table can have it played out instead, and can choose how a moon is scored: everyone else takes the points, the shooter
 takes them off their own score, or Whichever Is Better for the Shooter, chosen for them: the others
 take the points unless that would make one of them the winner (alone or sharing it), and then the
 shooter takes them off instead. **Shooting the Sun (Every Trick)** (off by default) can Count
@@ -667,7 +738,9 @@ eight of every rank and every card twice: two of the same card can be played tog
 kind is any four of one rank in a row on the pile, and of two of the same card on the table the one
 tapped is the one played. A game saved before Decks was a setting has none, and is one deck.
 
-**Standard** is the game as it is most often written up online (Wikipedia and Pagat agree on it):
+**Standard** is the game as it is most often written up online, as Wikipedia has it (Pagat's main
+rule differs in one thing: a player stuck on their face-up cards adds one of them to the pile they
+pick up):
 none of the 3, 7, 8 and Jack rules, the lowest card starts (a 3 showing face up, failing that a 3
 in a hand, then 4s and so on), you may pick the pile up even when you could play, and stuck on
 your face-up cards you take the pile alone.
@@ -695,7 +768,7 @@ Custom. A game saved before they were added has none of them, and plays exactly 
 - **Jumping In, With the Same Card**: when a card is played, anyone holding another of the same
   rank, in their hand or (with the hand gone) face up, may play it out of turn within four
   seconds, timed by the table like the challenge. Play carries on from them, and the players in
-  between lose their go; four of a kind made by jumping in burns the pile, and the jumper goes
+  between lose their go; four of a kind made by jumping in burns the pile, and (with After a Burn at Same Player) the jumper goes
   again. The player whose turn it is may play straight away, which ends the chance; a computer
   player whose turn it is waits the four seconds out. The chance is offered only to those who
   could take it, and the table waits only when somebody could (so a pause can tell the others

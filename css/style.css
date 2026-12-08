@@ -76,7 +76,7 @@ input[type=text] {
   flex: 1 1 auto; min-height: 40px; padding: 6px 12px; border-radius: 9px; cursor: pointer;
   background: rgba(0, 0, 0, .22); border: 1px solid var(--line); font-size: 14px;
 }
-.seg.tight button { flex: 1 1 40px; padding: 6px 4px; }
+.seg.tight button { flex: 1 1 30px; padding: 6px 4px; } /* seven across a phone: Players 2 to 8 on one row */
 .seg.pairs button { flex: 1 1 calc(50% - 3px); }
 .seg button.on { background: var(--gold); border-color: var(--gold); color: #1d1608; font-weight: 600; }
 .seg button.on span { color: inherit; }
@@ -272,6 +272,30 @@ body > noscript { display: block; max-width: 720px; margin: 0 auto; padding: 0 1
 .custom { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
 .custom summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
 .custom[open] summary { margin-bottom: 4px; }
+/* Inside Customise the Rules: how many settings differ from the rule set, what they are with a way
+   back, the settings under headings, and Advanced Rules shut away at the foot (see optionsPanel). */
+.custom summary .count { font-weight: 400; color: var(--gold); }
+.changes { margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; background: rgba(228, 184, 92, .08); border: 1px solid rgba(228, 184, 92, .35); }
+.changes .rules { margin: 0 0 10px; font-size: 13.5px; }
+.changes.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 13.5px; }
+h3.group { font-size: 15px; margin: 22px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--gold); }
+.custom h3.group:first-of-type { margin-top: 6px; padding-top: 0; border-top: 0; }
+.adv .field .field { margin: 10px 0 0; }
+.adv { margin: 18px 0 14px; border: 1px dashed var(--line); border-radius: 10px; padding: 0 10px; }
+.adv summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 14px; color: var(--muted); }
+.adv[open] summary { color: inherit; }
+.adv .btn.small { margin: 2px 0 12px; }
+.seg.ranks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.seg.ranks button { min-width: 0; padding: 6px 0; }
+@media (min-width: 640px) { .seg.ranks { grid-template-columns: repeat(14, 1fr); } }
+.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 4px 0 6px; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step .slabel { flex: 0 0 3em; font-size: 14px; }
+.step .btn.small { min-width: 34px; padding: 4px 0; margin: 0; }
+.step b { min-width: 2.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.adv > .step { max-width: 260px; margin-bottom: 14px; }
+input.slide { width: 100%; height: 34px; margin: 0; accent-color: var(--gold); }
+.hint .more { background: none; border: 0; padding: 0; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .cta { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 .hint + .field { margin-top: 16px; }

@@ -434,6 +434,31 @@ The rest, by game:
       eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
+- [x] **Customising the rules, and Advanced Rules, 8 December 2026** (asked for by the owner;
+      tested, not yet live). Everyday: Rules and Players on the page, the rest under Customise the
+      Rules, which counts and lists what differs from the rule set (or the nearest one, for Custom)
+      with a Back to (rule set) button; a game without rule sets says how many settings differ from
+      its usual rules, with Back to the Usual Rules; headings for the long lists; long hints cut to
+      their first sentence and More; seven small buttons to a row on a phone; the lobby and the
+      table's menu start their rules with what changed. Advanced Rules, shut at the foot of
+      Customise the Rules: Shed's seven card effects on any rank or none (a rank does one thing; a
+      card that goes on anything and one that burns are needed), Hearts' points for each heart, the
+      Q♠, K♠, A♠ and J♦ (−50 to 50; penalties must outweigh bonuses), a moon worth a set amount,
+      and any target from 10 to 1,000. Checked by the engines (`normalise`), so a hosted table gets
+      only what can be played; anything set there makes the table Custom, in its name and its
+      result. The computer plays both. A game saved before plays card for card as it did, by
+      fingerprints in `test/sim.js`; `test/rules.js` plays random Advanced Rules too. Fixed
+      alongside, from review: Shed's four of a kind with copying 3s, skips coming round to the
+      player who made them, a see-through 8 changing direction; Hearts' computer and the J♦, the
+      2♣ holder's moon, minus signs in hand points; Hearts' First Trick hint and When the Moon Is
+      Shot wording; Shed's Standard (Wikipedia's) and How to Play text. Checked in a browser at
+      375 by 812 and at desktop width, against the computer and at a hosted table (Shed with Aces
+      burning; Hearts five-handed with points of its own and Penalty Cards Taken shown). For the
+      owner to look at: the name Advanced Rules (Shed already has a rule set called House Rules);
+      a moon not tried by the computer with points of a table's own; Penalty Cards Taken counted
+      as a change from a rule set; the target slider's range. Next: Rummy and Kalooki card values,
+      Blackjack payouts (any ratio), Tripoley's paying cards and stakes, Poker's blind levels,
+      and a short note of what differs kept with a result.
 - [x] **Omaha Hi-Lo, Pineapple and Crazy Pineapple, 8 December 2026** (tested, live by 7064ad5). Three
       Poker rule sets and two settings behind them, neither on in any rule set from before, so a
       game saved before plays exactly as it did (`test/sim.js`). Pot: Split High and Low, Eight or

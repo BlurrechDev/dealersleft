@@ -147,7 +147,7 @@
       about: 'Play Shed, also called Shithead or Palace, free online with friends or the computer: house rules or your own, tens that burn the pile. No download.',
       how: [
         'Shed is the game many know as Shithead, and others as Palace or Karma. Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
-        'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three while the stock lasts. If you cannot play, you pick up the whole pile.',
+        'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three (four, where four each are dealt) while the stock lasts. If you cannot play, you pick up the whole pile.',
         'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s, Jacks and any Jokers do at this table.',
         'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
         'Six to eight players play with two decks shuffled together, and a smaller table may choose two for a longer game. Then there are eight of every rank, and two of the same card can be played together; any four of a rank in a row still burn the pile.',
@@ -155,7 +155,7 @@
       faq: [
         ['Is Shed the Same as Shithead?', 'Yes. Shed, Shithead, Palace and Karma are the same game under different names, and every group of friends plays it with house rules of its own. Here you can choose House Rules, the Standard game, or set each rule yourself.'],
         ['What Does a 10 Do in Shed?', 'A 10 can be played on anything and burns the pile, taking it out of the game; four of a kind burns it too. With both House Rules and Standard the same player then goes again, though a host can make it the next player’s turn instead.'],
-        ['What Happens If You Can’t Play in Shed?', 'You pick up the whole pile into your hand. If a face-down card you turn over will not go, it comes into your hand with the pile.'],
+        ['What Happens If You Can’t Play in Shed?', 'You pick up the whole pile into your hand. If a face-down card you turn over will not go, it comes into your hand with the pile. Under House Rules a player stuck on their face-up cards takes up the ones they tried along with the pile.'],
         ['What Do 7s and 8s Do in Shed?', 'With House Rules a 7 makes the next player go 7 or lower, and an 8 makes them miss a go, which they have ten seconds to challenge with an 8 of their own. In the Standard game both are ordinary cards.'],
         ['Can You Play Shed With Jokers, or Jump In?', 'Yes, as settings. Two Jokers to a deck either change the direction of play or make the next player take the pile. With jumping in on, anyone holding the same rank as the card just played has four seconds to play it out of turn, and play carries on from them.'],
         ['Who Loses at Shithead?', 'The last player left holding cards, who is called the Shed here. The first player out of cards wins.'],

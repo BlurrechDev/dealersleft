@@ -5,8 +5,8 @@
 // left holding cards is the Shed.
 // Always true: a 2 goes on anything and lets anything follow, a 10 burns the pile, and four of a
 // kind burns the pile. The rest are options. "House Rules" is one fixed set
-// of them; "Standard" is the game as it is most often written up online (Wikipedia and Pagat
-// agree on it): no other power cards, the lowest card starts, and a player may pick the pile up
+// of them; "Standard" is the game as it is most often written up online (as Wikipedia has it;
+// Pagat's stuck player adds a face-up card to the pile taken up): no other power cards, the lowest card starts, and a player may pick the pile up
 // even when they could play.
 // One deck deals nine cards to each of up to five players (twelve, four of each, to four). More
 // play with two decks shuffled together, as people do, and a smaller table may choose two for a
@@ -44,6 +44,66 @@
   const BASE = { style: 'house', players: 4, decks: 1 };
   const defaults = Object.assign({}, BASE, PRESETS.house);
 
+  // ---------- which card does what ----------
+  // Each thing a card can do, and the rank that does it at the usual table. The everyday settings
+  // (Threes, Sevens, Eights, Change Direction) turn these on and off on their usual cards. A table
+  // may instead give each one to any rank, or to none (`ranks`, set in Advanced Rules): seven
+  // characters, one for each of EFFECTS in order, a rank or '-' for none ("2T378-J" is House
+  // Rules). Then the Threes setting only says how the copying card copies (the card, or what it
+  // does too) and the Sevens setting whether its next player goes lower than it or that or lower.
+  const EFFECTS = ['reset', 'burn', 'copy', 'lower', 'skip', 'see', 'reverse'];
+  const USUAL = { reset: '2', burn: 'T', copy: '3', lower: '7', skip: '8', see: '8', reverse: 'J' };
+  const NEEDED = ['reset', 'burn']; // without a card that goes on anything, or one that burns, a game can go round for ever
+  // Why a set of ranks cannot be played, in a few words, or null if it can.
+  function checkRanks(r) {
+    if (typeof r !== 'string' || r.length !== EFFECTS.length || ![...r].every((c) => c === '-' || C.RANKS.includes(c))) return 'Not a Set of Card Effects';
+    for (const k of NEEDED) if (r[EFFECTS.indexOf(k)] === '-') return k === 'reset' ? 'A Card Must Go on Anything' : 'A Card Must Burn the Pile';
+    const used = [...r].filter((c) => c !== '-');
+    const twice = used.find((c, i) => used.indexOf(c) !== i);
+    if (twice) return `${ranksName(twice)} Cannot Do Two Things`;
+    if (r[EFFECTS.indexOf('lower')] === '2') return 'Nothing Is Lower Than a 2';
+    return null;
+  }
+  // What each effect is on at this table (`o` normalised): a rank, or null. copyAll: the copying card
+  // copies what the card beneath does as well as its value. under: the next player goes lower
+  // than the lowering card, not that card or lower.
+  function effects(o) {
+    const r = o.ranks;
+    if (typeof r === 'string') {
+      const at = (k) => (r[EFFECTS.indexOf(k)] === '-' ? null : r[EFFECTS.indexOf(k)]);
+      return { reset: at('reset'), burn: at('burn'), copy: at('copy'), lower: at('lower'), skip: at('skip'), see: at('see'), reverse: at('reverse'), copyAll: o.three !== 'value', under: o.seven === 'under' };
+    }
+    return {
+      reset: '2', burn: 'T', copy: o.three !== 'none' ? '3' : null, lower: o.seven ? '7' : null,
+      skip: o.eight === true ? '8' : null, see: o.eight === 'see' ? '8' : null, reverse: o.jack === '9' ? '9' : o.jack ? 'J' : null,
+      copyAll: o.three === 'power', under: o.seven === 'under',
+    };
+  }
+  // The table's effects as seven characters, whichever way they were set.
+  const ranksOf = (o) => { const f = effects(normalise(o)); return EFFECTS.map((k) => f[k] || '-').join(''); };
+  // Rules with `ranks` that the everyday settings can say as well are put that way, so that they
+  // can match a rule set again: the effects on their usual cards, with 8s skipping or see-through.
+  // Ranks that cannot be played are dropped.
+  function canon(opts) {
+    const r = opts.ranks;
+    if (r === undefined) return opts;
+    if (checkRanks(r)) { const o = Object.assign({}, opts); delete o.ranks; return o; }
+    const f = effects({ ranks: r, three: opts.three, seven: opts.seven });
+    const usual = f.reset === '2' && f.burn === 'T' && [null, '3'].includes(f.copy) && [null, '7'].includes(f.lower)
+      && [null, '8'].includes(f.skip) && [null, '8'].includes(f.see) && [null, 'J', '9'].includes(f.reverse);
+    if (!usual) return opts;
+    const o = Object.assign({}, opts);
+    delete o.ranks;
+    o.three = f.copy ? (opts.three === 'value' ? 'value' : 'power') : 'none';
+    o.seven = f.lower ? (opts.seven === 'under' ? 'under' : true) : false;
+    o.eight = f.skip ? true : f.see ? 'see' : false;
+    o.jack = f.reverse === '9' ? '9' : !!f.reverse;
+    return o;
+  }
+  // Settings only Advanced Rules sets: a table with any of them is no rule set's.
+  const ADVANCED = ['ranks'];
+  const bespoke = (opts) => typeof normalise(opts).ranks === 'string';
+
   function normalise(opts) {
     opts = opts || {};
     const o = Object.assign({}, BASE, PRESETS[opts.style] || PRESETS.house, opts);
@@ -62,8 +122,12 @@
     if (o.ten !== 'notFace') o.ten = 'any';
     if (!['reverse', 'take'].includes(o.jokers)) o.jokers = 'none';
     o.jump = o.jump === 'same' ? 'same' : false;
-    if (o.three === 'none') o.threeBurn = false;
-    if (o.eight !== true) o.challenge = false;
+    // Effects given to other cards: refused whole if they cannot be played, and then the table is the
+    // everyday settings'. Kept, the rules are no rule set's own.
+    if (o.ranks !== undefined) { if (checkRanks(o.ranks)) delete o.ranks; else o.style = 'custom'; }
+    const f = effects(o);
+    if (!f.copy) o.threeBurn = false;
+    if (!f.skip) o.challenge = false;
     return o;
   }
   const seats = (opts) => normalise(opts).players;
@@ -76,6 +140,8 @@
   };
   // A rank in words, as a sentence would have it: "a 6", "an 8", "an Ace", "a Joker".
   const rankName = (r) => (r === 'X' ? 'a Joker' : r === 'A' ? 'an Ace' : r === '8' ? 'an 8' : 'a ' + (r === 'T' ? '10' : { J: 'Jack', Q: 'Queen', K: 'King' }[r] || r));
+  // A rank in the plural, as a heading would have it: "8s", "10s", "Jacks".
+  const ranksName = (r) => ({ T: '10s', J: 'Jacks', Q: 'Queens', K: 'Kings', A: 'Aces', X: 'Jokers' }[r] || r + 's');
   const cardsText = (x) => `${x} Card${x === 1 ? '' : 's'}`;
   function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
 
@@ -122,15 +188,16 @@
 
   // ---------- what may be played ----------
 
-  const copies = (s) => s.opts.three !== 'none';
+  const fx = (s) => effects(s.opts);
+  const copies = (s) => !!fx(s).copy;
   // The cards the next player looks straight through, to play on the card beneath: 3s that copy,
   // 8s that are see-through, and Jokers that change direction. A 3 copies what the card does too
   // where the setting says so; an 8 or a Joker is simply not there, so a 7 beneath one still
   // sends the next player lower. Jokers that make the next player take the pile never stay on it.
-  const seeThrough = (s, rank) => (rank === '3' && copies(s)) || (rank === '8' && s.opts.eight === 'see') || (rank === 'X' && s.opts.jokers !== 'take');
-  const isWild = (s, card) => card[0] === '2' || card[0] === 'T' || card === JOKER || seeThrough(s, card[0]);
-  // The card that changes direction, if any: the Jack, or the 9.
-  const turnRank = (s) => (s.opts.jack === '9' ? '9' : s.opts.jack ? 'J' : null);
+  const seeThrough = (s, rank) => { const f = fx(s); return rank === f.copy || rank === f.see || (rank === 'X' && s.opts.jokers !== 'take'); };
+  const isWild = (s, card) => { const f = fx(s); return card[0] === f.reset || card[0] === f.burn || card === JOKER || seeThrough(s, card[0]); };
+  // The card that changes direction, if any: the Jack, or the 9 (or any rank, in Advanced Rules).
+  const turnRank = (s) => fx(s).reverse;
   const PICTURES = 'JQK';
 
   // The card the next play has to answer: the top of the pile, looking through any cards that are
@@ -138,43 +205,48 @@
   // that copies the value only lies on it, which takes away what it does.
   function topOf(s) {
     let copied = false;
+    const f = fx(s);
     for (let i = s.pile.length - 1; i >= 0; i--) {
       const r = s.pile[i][0];
-      if (seeThrough(s, r)) { if (r === '3' && s.opts.three !== 'power') copied = true; continue; }
+      if (seeThrough(s, r)) { if (r === f.copy && !f.copyAll) copied = true; continue; }
       return { rank: r, direct: i === s.pile.length - 1, copied };
     }
     return null;
   }
   // Must the next card be lower (than 7, or 7 or lower)?
   function goLower(s) {
-    const t = topOf(s);
-    return !!t && !!s.opts.seven && t.rank === '7' && !t.copied;
+    const t = topOf(s), f = fx(s);
+    return !!t && !!f.lower && t.rank === f.lower && !t.copied;
   }
-  const lowest = (s) => (s.opts.seven === 'under' ? 6 : 7); // the highest card that goes on a 7
+  const lowest = (s) => { const f = fx(s); return val(f.lower || '7') - (f.under ? 1 : 0); }; // the highest card that goes on a 7
   function canPlay(s, card) {
-    const t = topOf(s);
+    const t = topOf(s), f = fx(s);
     // Tens restricted: a 10 burns, but not on a Jack, Queen or King.
-    if (card[0] === 'T' && s.opts.ten === 'notFace' && t && PICTURES.includes(t.rank)) return false;
+    if (card[0] === f.burn && s.opts.ten === 'notFace' && t && PICTURES.includes(t.rank)) return false;
     if (isWild(s, card)) return true;
-    if (!t || t.rank === '2') return true;
+    if (!t || t.rank === f.reset) return true;
     return goLower(s) ? val(card[0]) <= lowest(s) : val(card[0]) >= val(t.rank);
   }
 
   // Four of a kind on top of the pile: four of the same card lying strictly one after another, so
   // a 3 among them, copying or not, breaks them up. (Four 3s in a row are four of a kind.) The
-  // option `threeBurn` instead lets a copying 3 stand in as one of the four.
+  // option `threeBurn` instead lets a copying 3 stand in as one of the four, as the card it
+  // copies: the nearest card beneath it that is not a 3 (3s with nothing beneath stay 3s). A
+  // see-through card or a Joker is a card of its own there, so it breaks the four up.
+  // (This once counted every 3 below the top card as that card, even a 3 that copied another.)
   function fourOnTop(s) {
     const p = s.pile;
     if (p.length < 4) return false;
     if (p[p.length - 1][0] !== 'X' && p.slice(-4).every((c) => c[0] === p[p.length - 1][0])) return true; // (four Jokers do what Jokers do)
     if (!copies(s) || !s.opts.threeBurn) return false;
-    let rank = null, count = 0;
-    for (let i = p.length - 1; i >= 0; i--) {
-      const r = p[i][0];
-      if (r !== '3') { if (rank == null) rank = r; if (r !== rank) break; }
-      count++;
-    }
-    return rank != null && count >= 4;
+    const three = fx(s).copy, as = [];
+    let below = null;
+    for (const c of p) { if (c[0] !== three) below = c[0]; as.push(c[0] === three ? below || three : c[0]); }
+    const top = as[as.length - 1];
+    if (top === 'X') return false;
+    let count = 0;
+    for (let i = as.length - 1; i >= 0 && as[i] === top; i--) count++;
+    return count >= 4;
   }
 
   // Where a player's next card comes from.
@@ -235,7 +307,8 @@
   function challengeCards(s, seat) {
     const src = source(s, seat);
     if (src !== 'hand' && src !== 'up') return [];
-    return from(s, seat, src).filter((c) => c[0] === '8' || (c[0] === '3' && s.opts.three === 'power'));
+    const f = fx(s);
+    return from(s, seat, src).filter((c) => c[0] === f.skip || (c[0] === f.copy && f.copyAll));
   }
   function openGrace(s, by, missed, next) {
     // Cards on the table are no secret: a player down to those with nothing to answer with is not waited for.
@@ -284,10 +357,11 @@
   function resolve(s, seat, cards, src, how) {
     const o = s.opts, rank = cards[0][0], k = cards.length, per = o.dealt === 4 ? 4 : 3;
     while (s.hands[seat].length < per && s.stock.length) s.hands[seat].push(s.stock.pop());
+    const f = fx(s);
     let power = rank;
-    if (rank === '3' && copies(s)) { const t = topOf(s); power = o.three === 'power' && t ? t.rank : null; }
+    if (rank === f.copy) { const t = topOf(s); power = f.copyAll && t ? t.rank : null; }
     else if (seeThrough(s, rank) && rank !== 'X') power = null; // a see-through 8 does nothing of its own
-    const burn = rank === 'T' || fourOnTop(s);
+    const burn = rank === f.burn || fourOnTop(s);
     const last = s.last = { seat, cards, from: src, burn, passed: [], reversed: false, challenge: how === 'challenge', jump: how === 'jump' };
     if (s.picked && s.picked.seat === seat) s.picked = null;
     const what = how === 'challenge' ? `${s.names[seat]} Challenges With ${labels(cards)}`
@@ -311,15 +385,20 @@
       return log(s, `${what}: ${s.names[next]} ${took ? `Takes the Pile (${cardsText(took)})` : 'Misses a Go'}`);
     }
     const times = o.stack ? k : 1;
-    if ((power === turnRank(s) || (power === 'X' && o.jokers === 'reverse')) && times % 2) { s.dir = -s.dir; last.reversed = true; }
-    const skips = power === '8' && o.eight === true ? times : 0;
+    // (A card that does nothing changes nothing: with no card changing direction, a see-through 8,
+    // or a 3 copying only the value, once turned play round for want of the first check.)
+    if (((power != null && power === turnRank(s)) || (power === 'X' && o.jokers === 'reverse')) && times % 2) { s.dir = -s.dir; last.reversed = true; }
+    // Never round to the player who made them: at most everyone else still in misses a go. (Two 8s
+    // with two players once skipped the other player and then the one who played them.)
+    const others = s.names.filter((_, i) => i !== seat && isIn(s, i)).length;
+    const skips = power != null && power === f.skip ? Math.min(times, isIn(s, seat) ? others : Math.max(0, others - 1)) : 0;
     const to = onFrom(s, seat, 1 + skips);
     s.turn = to.seat; last.passed = to.passed;
     // Whoever really loses a turn: passed over, and neither the player nor whoever plays next.
     const lose = to.passed.filter((x, i, a) => a.indexOf(x) === i && x !== seat && x !== to.seat);
     const missed = lose.map((x) => s.names[x]);
     log(s, what + (last.reversed ? ': Play Changes Direction'
-      : missed.length ? `: ${missed.join(' and ')} Miss${missed.length === 1 ? 'es' : ''} a Go`
+      : missed.length ? `: ${missed.length > 2 ? missed.slice(0, -1).join(', ') + ' and ' + missed[missed.length - 1] : missed.join(' and ')} Miss${missed.length === 1 ? 'es' : ''} a Go${to.seat === seat ? `, and ${s.names[seat]} Plays Again` : ''}`
         : skips && to.seat === seat ? ': Plays Again' : ''));
     if (o.challenge && lose.length) openGrace(s, seat, lose, to.seat);
     openJump(s, seat, rank);
@@ -408,10 +487,10 @@
         if (!waiting(s).length) closeGrace(s);
         return;
       }
-      const with3 = s.opts.three === 'power', ok = challengeCards(s, seat);
-      if (a.type !== 'play' || !ok.length) throw new Error(`Play an 8${with3 ? ' or a 3' : ''} to challenge, or miss your go`);
+      const f = fx(s), what = rankName(f.skip || '8') + (f.copy && f.copyAll ? ' or ' + rankName(f.copy) : ''), ok = challengeCards(s, seat);
+      if (a.type !== 'play' || !ok.length) throw new Error(`Play ${what} to challenge, or miss your go`);
       const src = source(s, seat), pool = from(s, seat, src), cards = chosen(a.cards, pool);
-      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only an 8${with3 ? ' or a 3' : ''} can challenge a missed go`);
+      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only ${what} can challenge a missed go`);
       s.grace = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src, 'challenge');
@@ -442,7 +521,8 @@
       if (src === 'down') throw new Error('Turn over one of your face-down cards');
       const pool = from(s, seat, src), cards = chosen(a.cards, pool);
       if (!canPlay(s, cards[0])) {
-        throw new Error(cards[0][0] === 'T' ? 'A 10 cannot go on a picture card' : goLower(s) ? `That needs ${lowest(s) === 7 ? 'a 7 or lower' : 'lower than a 7'}` : 'That card is too low');
+        const f = fx(s), low = rankName(f.lower || '7');
+        throw new Error(cards[0][0] === f.burn ? `${rankName(f.burn).replace(/^a/, 'A')} cannot go on a picture card` : goLower(s) ? `That needs ${f.under ? 'lower than ' + low : low + ' or lower'}` : 'That card is too low');
       }
       s.jump = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
@@ -492,8 +572,11 @@
   // How much a card is worth keeping: the cards that go on anything are kept longest, and a Joker
   // that hands the next player the pile longest but one. A 7 that sends the next player lower is
   // saved too: led over and over it only goes round in circles.
-  const keep = (s, card) => (card[0] === 'T' ? 17 : card === JOKER && s.opts.jokers === 'take' ? 16.5 : card[0] === '2' ? 16
-    : seeThrough(s, card[0]) ? 15 : card[0] === '7' && s.opts.seven ? 14.5 : val(card[0]));
+  const keep = (s, card) => {
+    const f = fx(s);
+    return card[0] === f.burn ? 17 : card === JOKER && s.opts.jokers === 'take' ? 16.5 : card[0] === f.reset ? 16
+      : seeThrough(s, card[0]) ? 15 : card[0] === f.lower ? 14.5 : val(card[0]);
+  };
 
   function bot(s, seat) {
     if (s.phase === 'swap') {
@@ -502,7 +585,7 @@
     }
     if (s.grace) {
       // Made to miss a go: an 8 is best spent passing it on. A 3 is worth more, so it is mostly kept.
-      const ok = challengeCards(s, seat), eights = ok.filter((c) => c[0] === '8');
+      const ok = challengeCards(s, seat), eights = ok.filter((c) => c[0] === fx(s).skip);
       if (eights.length) return { type: 'play', cards: eights };
       if (ok.length && (from(s, seat, source(s, seat)).length <= 2 || Math.random() < 0.25)) return { type: 'play', cards: [ok[0]] };
       return { type: 'pass' };
@@ -511,7 +594,7 @@
       // The player whose turn it is lets the others have their few seconds.
       if (seat === s.turn) return null;
       // Jumping in sheds cards for nothing, so it is mostly taken: always when it makes four of a
-      // kind (the pile burns, and the jumper goes again), seldom with a card worth saving.
+      // kind (the pile burns, and the jumper goes again where a burn does that), seldom with a card worth saving.
       const ok = jumpCards(s, seat), pool = from(s, seat, source(s, seat));
       let run = 0;
       for (let i = s.pile.length - 1; i >= 0 && s.pile[i][0] === s.jump.rank; i--) run++;
@@ -571,7 +654,7 @@
     const t = topOf(s), myTurn = mine && s.phase === 'play' && s.turn === seat;
     const src = myTurn ? source(s, seat) : null;
     return {
-      game: 'shed', phase: s.phase, opts: s.opts, n: s.n, dealer: s.dealer, turn: s.turn, dir: s.dir,
+      game: 'shed', phase: s.phase, opts: s.opts, fx: fx(s), n: s.n, dealer: s.dealer, turn: s.turn, dir: s.dir,
       hand: mine ? byRank(s.hands[seat]) : [],
       counts: s.hands.map((h) => h.length), up: s.up, down: s.down.map((d) => d.length),
       // Which of the places on the table (three, or four) each face-up and each face-down card is in.
@@ -594,6 +677,7 @@
 
   return {
     id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: MAX, defaults, PRESETS, normalise, decksFor, deckKeys,
+    EFFECTS, USUAL, NEEDED, checkRanks, effects, ranksOf, canon, ADVANCED, bespoke, rankName, ranksName,
     seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE, JUMP, JOKER,
     // While a chance to jump in is open no turn clock runs: a clock on a plate would say who holds the rank.
     open: (s) => s.phase === 'play' && !!s.jump,
