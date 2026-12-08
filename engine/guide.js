@@ -444,10 +444,10 @@
       about: 'Play Contract Rummy free online: Liverpool, Shanghai or Jamaican Kalooki, a new contract of sets and runs each deal. Against the computer or friends.',
       how: [
         'Contract Rummy is played over a fixed number of deals, each with its own contract: the melds your first lay-down must be. In Liverpool the first deal asks for two sets, the second for a set and a run, the third for two runs, and so on up to three runs in the seventh.',
-        'A set is three or more cards of one rank, of any suits; a run is four or more cards in order in one suit, the ace high or low but never in the middle. Two packs and four Jokers are shuffled together, more for five or more players, and a Joker stands for any card.',
+        'A set is three or more cards of one rank, of any suits; a run is four or more cards in order in one suit, the ace high or low but never in the middle (Shanghai: high only). Two packs and four Jokers are shuffled together, more for five or more players, and a Joker stands for any card.',
         'On your turn draw from the stock or take the top discard, then discard one card. When you can, lay down exactly your contract, all in one turn: the melds it asks for and no others, though each may be longer than it needs to be. The sets of one contract must be of different ranks.',
         'Once your contract is down you may lay off cards on any meld on the table, yours or anyone’s, that turn and every turn after. Holding the card a Joker stands for in a run, you may swap it in and take the Joker, which must go straight into a meld.',
-        'When a player draws from the stock instead of taking the discard, the others in turn may buy that discard, taking the top card of the stock with it as a penalty. Each player may buy three times a deal, and not once their contract is down.',
+        'When a player draws from the stock instead of taking the discard, the others in turn may buy that discard, taking the top card of the stock with it as a penalty. Only a player the card could help is asked. Each player may buy three times a deal, and not once their contract is down.',
         'The deal ends when someone has no cards left, by melding, laying off or discarding. Everyone else counts what they hold against them, and after the last deal the lowest total wins.',
         'Shanghai deals eleven cards every time and adds three harder deals: a set and a run of ten, three sets and a run of five, and three runs of five. Jamaican Kalooki has nine deals, from three sets up to four runs, with nine cards dealt at first, rising to sixteen. The Rules list says how this table plays.',
       ],
@@ -455,7 +455,7 @@
         ['What Are the Contracts in Liverpool Rummy?', 'Deal by deal: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; and three runs. A set is three of a kind or more, a run four in a suit or more. In the last deal you go down with every card at once, with no discard.'],
         ['How Many Cards Are Dealt in Contract Rummy?', 'In Liverpool, ten in each of the first three deals and twelve in the last four. Shanghai deals eleven every time, and Jamaican Kalooki nine in the first deal, rising to sixteen in the ninth.'],
         ['Can I Lay Down More Than the Contract?', 'Not in your first lay-down: it must be exactly the melds the deal asks for, though each meld may be longer than it needs to be. Once it is down you lay off on any meld. Jamaican Kalooki also lets you lay down new melds after your contract.'],
-        ['How Does Buying a Discard Work?', 'When the player whose turn it is draws from the stock, the discard they passed over is offered to the others in turn, from their left. Whoever buys it takes the top card of the stock as well. Each player may buy three times a deal, and not once their contract is down.'],
+        ['How Does Buying a Discard Work?', 'When the player whose turn it is draws from the stock, the discard they passed over is offered to the others in turn, from their left. Only a player the card could help is asked. Whoever buys it takes the top card of the stock as well. Each player may buy three times a deal, and not once their contract is down.'],
         ['What Do the Cards Count at the End?', 'In Liverpool, aces and Jokers 15, tens and picture cards 10, the rest their number. Shanghai counts 2 to 9 as 5, aces 15 and Jokers 50; Jamaican Kalooki counts Jokers 50, black aces 15 and red aces 1. The lowest total after the last deal wins.'],
         ['Is Contract Rummy the Same as Liverpool Rummy?', 'Liverpool is the best known contract rummy, and the one played here unless the host chooses Shanghai or Jamaican Kalooki. All three ask for a given set of melds each deal, the contracts growing harder as the game goes on.'],
       ],
@@ -514,7 +514,7 @@
         'When your deadwood comes to 10 or less after your discard you may knock: both hands go face up, arranged to leave the least deadwood. Your opponent lays off what they can on your melds, and you score the difference between your deadwood and theirs.',
         'If their deadwood is as low as yours, or lower, they have undercut you: they score the difference and a bonus of 25. Knocking with no deadwood at all is gin: 25 and all your opponent’s deadwood, with no laying off, and it can never be undercut.',
         'If only two cards are left in the stock and nobody has knocked, the hand is drawn and dealt again. The winner of each hand deals the next.',
-        'The first to 100 wins the game and 100 more. Each player then adds 25 for every hand they won, and if the loser scored nothing at all the winner’s total is doubled.',
+        'The first to 100 adds 100 for the game. Each player then adds 25 for every hand they won, and if the other player scored nothing at all the total of the one who reached 100 is doubled. The higher total wins the game, by the difference: a player who won many small hands can overtake the one who reached 100.',
       ],
       faq: [
         ['How Many Cards Do You Get in Gin Rummy?', 'Ten each, with one more turned up to start the discard pile. You draw to eleven on your turn and discard back to ten, so you always end a turn with ten cards.'],
@@ -678,7 +678,7 @@
         'Liverpool Rummy is played in seven deals. Ten cards are dealt in each of the first three and twelve in the last four, from two packs and four Jokers (more packs for five or more players).',
         'Each deal has a contract your first lay-down must be: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs. A set is three or more of a rank, any suits; a run four or more in order in one suit.',
         'On your turn take the top of the stock or the top discard, and end by discarding. Lay down exactly your contract, all in one turn, when you can; after that, lay off on any meld on the table. A Joker in a run can be won back by a player who is down and holds the card it stands for.',
-        'If you draw from the stock, the discard you passed over is offered round the table: whoever buys it takes a penalty card from the stock too. Three buys each a deal, and none once you are down.',
+        'If you draw from the stock, the discard you passed over is offered round the table: whoever buys it takes a penalty card from the stock too. Only a player the card could help is asked. Three buys each a deal, and none once you are down.',
         'In the seventh deal there is no discard to go out on: your three runs must take every card you hold, all at once. When someone goes out the others count their cards, aces and Jokers 15 and picture cards 10, and the lowest total after seven deals wins.',
       ],
       faq: [
@@ -702,7 +702,7 @@
         'Shanghai Rummy is played in ten deals, eleven cards each every time, from two packs and four Jokers (more packs for five or more players). The ace is high only: Q K A is a run, A 2 3 4 is not.',
         'The first seven contracts are Liverpool’s: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs. Then come a set and a run of ten, three sets and a run of five, and three runs of five.',
         'A set is three or more of a rank, a run four or more in order in one suit, and no meld may hold more than one Joker. Lay down exactly your contract in one turn, then lay off on any meld.',
-        'The last three contracts need more cards than you are dealt, so buying matters: when a player draws from the stock, the others in turn may buy the discard they passed over, with a penalty card from the stock. Three buys each a deal, none once you are down.',
+        'The last three contracts need more cards than you are dealt, so buying matters: when a player draws from the stock, the others in turn may buy the discard they passed over, with a penalty card from the stock. Only a player the card could help is asked. Three buys each a deal, none once you are down.',
         'You may go out on your last card melded, laid off or discarded. The others count 5 for each card from 2 to 9, 10 for tens and picture cards, 15 for an ace and 50 for a Joker, and the lowest total after ten deals wins.',
       ],
       faq: [
@@ -727,7 +727,7 @@
         'A 7 turned up means you may knock with 7 or less; a picture card means 10, as in the ordinary game. An ace means nobody may knock at all: the hand is won by going gin.',
         'If the upcard is a spade, everything the hand scores is doubled, gin and undercut bonuses included.',
         'Everything else is Gin Rummy: draw from the stock or take the top discard, then discard; melds stay in your hand until someone knocks; the defender lays off on the knocker’s melds; gin scores 25 and the opponent’s deadwood, an undercut the difference and a bonus.',
-        'The first to 100 wins, with 100 for the game and 25 for each hand won; a winner whose opponent scored nothing has their total doubled.',
+        'The first to 100 adds 100 for the game, each player adds 25 for each hand won, and a player whose opponent scored nothing has their total doubled; then the higher total wins.',
       ],
       faq: [
         ['What Is Oklahoma Gin?', 'Gin Rummy in which the first upcard of each hand sets the knock: its value, with picture cards counting 10, is the most deadwood you may knock with. An ace upcard means gin only, and a spade doubles the hand.'],

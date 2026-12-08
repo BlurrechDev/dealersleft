@@ -3143,10 +3143,26 @@ function run(game, s, check) {
     K.act(s, 0, K.idleMove(s, 0));
     K.act(s, 0, { type: 'meld', cards: ['2C', '3C', '4C', '5C'] }); // a first meld that falls short
     assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo', idle: true });
+    K.act(s, 0, K.idleMove(s, 0)); // (8 December 2026: the cards go back and the turn ends in the one move, one strike)
+    assert.deepStrictEqual([s.turn, s.phase, s.hands[0].length, s.melds.length, s.discard[s.discard.length - 1]], [1, 'draw', 6, 0, 'QH']);
+  }
+  { // 8 December 2026: a quiet turn with cards down costs one strike, whatever went down
+    // Kalooki, 21 of the 40 laid from a stock draw: back, and the dearest card thrown.
+    const s = setup(K, { players: 2 }, [['7S', '7H', '7D', '2C', '5D', '9H', 'JC', 'KD', '3S', '4H', '8C', 'QS', '6D'], ['2H', '3H', '8D']], '4S', ['2D', '6H', '5C']);
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'meld', cards: ['7S', '7H', '7D'] });
     K.act(s, 0, K.idleMove(s, 0));
-    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'discard', card: 'QH' });
-    K.act(s, 0, K.idleMove(s, 0));
-    assert.strictEqual(s.turn, 1);
+    assert.deepStrictEqual([s.turn, s.phase, s.hands[0].length, s.melds.length], [1, 'draw', 13, 0]);
+    // Kalooki with buying: the discard taken and put back is not offered round, and the turn still ends.
+    const b = setup(K, { players: 3, buying: true }, [['9H', '9D', '2C', '5D', '4H', 'JC', 'KD', '3S', '4H', '8C', 'QS', '6D', '7C'], ['9C', '9H', '2D', '5S', '3H', 'JD', 'KC', '3D', '4S', '8D', 'QH', '6C', '7D'], ['2S']], '9S', ['2D', '6H', '5C']);
+    K.act(b, 0, { type: 'draw', from: 'discard' });
+    K.act(b, 0, K.idleMove(b, 0));
+    assert.deepStrictEqual([b.phase, b.turn, b.buy, b.hands[0].length, b.discard.includes('9S')], ['draw', 1, null, 13, true]);
+    // The dearest card goes, but not a Joker while anything else can.
+    const j = setup(K, { players: 2 }, [[J, '2C', '5D'], ['2H', '3H', '8D']], '4S', ['2D', '6H', '3C']);
+    j.opened = [true, true];
+    K.act(j, 0, { type: 'draw', from: 'stock' });
+    assert.deepStrictEqual(K.idleMove(j, 0), { type: 'discard', card: '5D' });
   }
 
   // Whole games with the computer players, checking after every move that no card has gone missing.
@@ -3489,6 +3505,14 @@ function run(game, s, check) {
     assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.gained[0]], ['gameOver', 0, 0], 'out with every card, and the last deal ends the game');
     assert.deepStrictEqual(s.handResult.gained.slice(1), [5, 5], 'the others count their cards');
   }
+  { // 8 December 2026: out of time with part of a contract down, it all goes back and the turn ends, one strike
+    const s = setup('liverpool', 0, [['7S', '7H', '7D', '2C', '5D', '9H', 'JC', 'KD', '3S', '4H'], ['2H', '3D'], ['2D', '3C']], 'KS', ['5S']);
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'meld', cards: ['7S', '7H', '7D'] });
+    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo', idle: true });
+    K.act(s, 0, K.idleMove(s, 0));
+    assert.deepStrictEqual([s.turn, s.phase, s.hands[0].length, s.melds.length], [1, 'draw', 10, 0]);
+  }
 
   // Jamaican Kalooki: runs of a contract in different suits, more melds after the contract, Jokers
   // never thrown away, and once down, the stock only.
@@ -3676,6 +3700,12 @@ function run(game, s, check) {
     R.act(t, 0, { type: 'draw', from: 'stock' });
     t.hands[0] = ['7H', '8H', '9H'];
     assert.throws(() => R.act(t, 0, { type: 'meld', cards: ['7H', '8H', '9H'] }), /Keep one card back/);
+    // (8 December 2026) So a discard that could only go down with the last cards held is not on offer.
+    const u = setup([['5S', '6S'], ['KC', 'KD'], ['3C', '9H']], ['2D', '7S'], { lastDiscard: true });
+    assert.deepStrictEqual([R.canTake(u.hands[0], u.discard, 1, u.melds, u.opts), R.bot(u, 0)], [false, { type: 'draw', from: 'stock' }]);
+    assert.throws(() => R.act(u, 0, { type: 'draw', from: 'discard' }), /a card kept back for your discard/);
+    u.hands[0].push('9D');
+    assert.strictEqual(R.canTake(u.hands[0], u.discard, 1, u.melds, u.opts), true, 'with a card to spare it is');
   }
   // The stock gone: it is not remade; the player to draw may still take from the pile, or end the hand.
   {
@@ -4082,6 +4112,19 @@ function run(game, s, check) {
     assert.deepStrictEqual([t.phase, t.final.shutout, t.totals], ['gameOver', false, [140 + left + 5 * 25 + 100, 15 + 25]]);
     const r = require('../engine/room.js').finalResult('gin', t, [{ kind: 'human' }, { kind: 'bot' }]);
     assert.deepStrictEqual(r.players.map((p) => [p.score, p.won]), [[t.totals[0], true], [40, false]], 'the result carries the totals');
+    // 8 December 2026: as Pagat scores it, the higher total after the bonuses wins, even over the
+    // player who reached the target; equal totals are a draw.
+    const u = playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D', H1]);
+    u.scores = [60, 95]; u.won = [2, 20];
+    G.act(u, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([u.phase, u.final.reached, u.totals, u.winners, u.final.margin], ['gameOver', 0, [60 + left + 75 + 100, 95 + 500], [1], 595 - (235 + left)]);
+    assert(/Wins the Game by \d+, 595 to \d+$/.test(u.log[u.log.length - 1]), u.log[u.log.length - 1]);
+    const ur = require('../engine/room.js').finalResult('gin', u, [{ kind: 'human' }, { kind: 'bot' }]);
+    assert.deepStrictEqual(ur.players.map((p) => [p.score, p.won]), [[u.totals[0], false], [595, true]], 'the result names the higher total');
+    const e = playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 8D 2D', H1]);
+    e.scores = [90, 15 + left]; e.won = [0, 8]; // 90 + left + 25 + 100 against 15 + left + 200
+    G.act(e, 0, { type: 'knock', card: '2D' });
+    assert.deepStrictEqual([e.totals[0] === e.totals[1], e.winners], [true, [0, 1]], 'a draw');
   }
   { // What is played for someone out of time: pass, draw from the stock, discard, never a knock.
     const s = setup({}, [H0, H1], '6D');
@@ -4117,7 +4160,8 @@ function run(game, s, check) {
           if (r.kind !== 'knock') assert.deepStrictEqual(r.laid, [], 'nothing laid off on gin');
         }
       });
-      assert(s.winners.length === 1 && s.scores[s.winners[0]] >= s.opts.target);
+      assert(s.scores[s.final.reached] >= s.opts.target, 'someone reached the target');
+      assert(s.winners.every((w) => s.totals[w] === Math.max(...s.totals)), 'the higher total wins');
       if (s.final.shutout) shutouts++;
       JSON.parse(JSON.stringify(s.final));
       games++;

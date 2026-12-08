@@ -211,7 +211,7 @@
     ],
     gin: [
       { key: 'target', label: 'Play To', choices: [[100, '100'], [150, '150'], [250, '250']],
-        hint: 'Always two players. The winner adds 100 for the game, and each player 25 for every hand they won; a winner whose opponent scored nothing has their total doubled.' },
+        hint: 'Always two players. Whoever gets there adds 100 for the game, and each player 25 for every hand they won; one whose opponent scored nothing has their total doubled. Then the higher total wins.' },
       { key: 'bigGin', label: 'Big Gin', choices: [[false, 'Off'], [true, 'On, Worth 31']],
         hint: 'On: with all eleven cards in melds after you draw, you may go out without discarding, for 31 and your opponent’s deadwood instead of the 25 for gin.' },
       { key: 'oklahoma', label: 'Oklahoma', choices: [[false, 'Off'], [true, 'On']],

@@ -15,9 +15,10 @@
 // discards without knocking, the hand is drawn: nobody scores and the same dealer deals again.
 // Otherwise the winner of a hand deals the next, as Pagat gives the usual rule.
 //
-// The game goes to 100 (or 150 or 250). The winner adds a game bonus of 100, each player 25 for
-// every hand they won (the line or box bonus, which does not count towards the target), and a
-// winner whose opponent scored nothing has their whole total doubled: a shutout, or schneider.
+// The game goes to 100 (or 150 or 250). The player who gets there adds a game bonus of 100, each
+// player 25 for every hand they won (the line or box bonus, which does not count towards the
+// target), and one whose opponent scored nothing has their whole total doubled: a shutout, or
+// schneider. Then, as Pagat has it, the higher total wins the game, by the difference.
 //
 // Settings: Big Gin (all eleven cards melded after the draw, knocked with no discard, for 31),
 // Oklahoma (the first upcard's value is the most deadwood a player may knock with, an ace meaning
@@ -333,19 +334,23 @@
     clearTurn(s);
   }
 
-  // The game is won: the bonuses go on, and a shutout doubles the winner's total.
+  // The target is reached: the bonuses go on, and a shutout doubles the total of the player who reached it.
   function finish(s, winner) {
     const loser = other(winner), box = s.won.map((w) => w * BOX), game = [0, 0];
     game[winner] = GAME;
     const shutout = s.scores[loser] === 0;
     const totals = s.scores.map((x, i) => x + box[i] + game[i]);
     if (shutout) totals[winner] *= 2;
-    s.final = { points: s.scores.slice(), box, game, shutout, totals };
+    // As Pagat has it, the higher total after the bonuses wins, by the difference: the box bonuses
+    // can carry a player who did not reach the target past one who did. Equal totals are a draw.
+    const top = Math.max(...totals), winners = [0, 1].filter((i) => totals[i] === top);
+    s.final = { points: s.scores.slice(), box, game, shutout, totals, reached: winner, margin: Math.abs(totals[0] - totals[1]) };
     s.totals = totals;
-    s.winners = [winner];
+    s.winners = winners;
     s.phase = 'gameOver';
     log(s, `${s.names[winner]} Reaches ${s.opts.target}` + (shutout ? ': a Shutout, and the Total Is Doubled' : ''));
-    log(s, `${s.names[winner]} Wins the Game, ${totals[winner]} to ${totals[loser]}`);
+    if (winners.length > 1) log(s, `The Game Is Drawn, ${top} Each`);
+    else log(s, `${s.names[winners[0]]} Wins the Game by ${s.final.margin}, ${top} to ${totals[other(winners[0])]}`);
   }
 
   function advance(s) { s.auto = 0; }

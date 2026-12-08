@@ -3664,7 +3664,7 @@
           line('Points', f.points),
           line('Game Bonus', f.game),
           line('25 a Hand Won', f.box),
-          f.shutout ? line('Shutout', cols.map((i) => (won.includes(i) ? '× 2' : ''))) : null,
+          f.shutout ? line('Shutout', cols.map((i) => (i === (f.reached != null ? f.reached : won[0]) ? '× 2' : ''))) : null,
           line(h('b', null, 'Total'), f.totals.map((x) => h('b', null, x))));
       } else {
         table = h('table', { class: 'scores rscores' }, [0, 1].map((i) => h('tr', { class: r.winner === i ? 'win' : '' },
@@ -3675,17 +3675,26 @@
         h('p', { class: r.kind === 'gin' || r.kind === 'bigGin' || r.undercut ? 'gold' : '' }, head),
         h('p', null, score),
         rows,
-        done ? h('p', { class: 'gold' }, `${says(won[0], 'Win', 'Wins')} ${g.final.totals[won[0]]} to ${g.final.totals[1 - won[0]]}` + (g.final.shutout ? ': a Shutout' : '')) : null,
+        done ? h('p', { class: 'gold' }, ginResult(g, won, says, T.name)) : null,
         table);
       out.prompt = done ? 'Game Over' : r.kind === 'draw' ? 'Drawn Hand' : 'Hand Finished';
       let tell = null;
       if (done && seated) {
         const mine = g.final.totals[me], theirs = g.final.totals[1 - me];
-        tell = won.includes(me) ? `I won at Gin Rummy, ${mine} to ${theirs}${g.final.shutout ? ', a shutout' : ''}.` : `I lost at Gin Rummy, ${theirs} to ${mine}.`;
+        tell = won.length > 1 ? `I drew at Gin Rummy, ${mine} each.` : won.includes(me) ? `I won at Gin Rummy, ${mine} to ${theirs}${g.final.shutout ? ', a shutout' : ''}.` : `I lost at Gin Rummy, ${theirs} to ${mine}.`;
       } else if (seated && k === me && (r.kind === 'gin' || r.kind === 'bigGin')) tell = r.kind === 'bigGin' ? 'I went big gin at Gin Rummy.' : 'I went gin at Gin Rummy.';
       out.controls = endControls(T, r.kind === 'draw' ? 'Deal Again' : 'Deal Next Hand', tell);
     }
     return out;
+  }
+
+  // Gin Rummy's result, as Pagat scores it: the higher total after the bonuses wins, by the difference,
+  // even over the player who reached the target, whose game bonus the box bonuses can outweigh.
+  function ginResult(g, won, says, name) {
+    const f = g.final, t = f.totals;
+    if (won.length > 1) return `A Drawn Game, ${t[0]} Each`;
+    const w = won[0], by = `${says(w, 'Win', 'Wins')} by ${Math.abs(t[0] - t[1])}, ${t[w]} to ${t[1 - w]}` + (f.shutout ? ': a Shutout' : '');
+    return f.reached != null && f.reached !== w ? `${name(f.reached)} Reached ${g.opts.target} First, but ${by}` : by;
   }
 
   function plateEl(T, seat, info) {

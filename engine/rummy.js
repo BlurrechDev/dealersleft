@@ -270,12 +270,15 @@
   }
 
   // Rummy 500: can this card go straight into a meld, with the cards it comes with (`cards`, the card
-  // among them), or onto a meld on the table? A meld of any length holds three cards in a row or of a
-  // rank with the card in them, so two partners are enough to look for, among the cards near it.
+  // among them), or onto a meld on the table, leaving a card for the discard where going out needs
+  // one? A meld of any length holds three cards in a row or of a rank with the card in them, so two
+  // partners are enough to look for, among the cards near it.
   function usable(cards, d, melds, o) {
-    if (melds.some((m) => place(m, [d], o))) return true;
+    // (Going out only on a discard, a card must be left over once the card has gone down.)
+    const back = o.lastDiscard ? 1 : 0;
+    if (melds.some((m) => { const r = place(m, [d], o); return r && (r.how === 'swap' || cards.length - 1 >= back); })) return true;
     const rest = without(cards, [d]);
-    if (!rest) return false;
+    if (!rest || cards.length - 3 < back) return false;
     const near = rest.filter((c) => isJoker(c) || isJoker(d) || c[0] === d[0]
       || (c[1] === d[1] && spots(c, o).some((p) => spots(d, o).some((q) => Math.abs(p - q) <= 2))));
     for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) if (shapes([d, near[a], near[b]], o).length) return true;
@@ -601,7 +604,11 @@
           if (top < 0) throw new Error('There is no card to take');
           if (!(at >= 0 && at <= top)) throw new Error('There is no such card in the discard pile');
           const taken = s.discard.slice(at), deep = taken[0], owe = at < top || o.topCard !== 'free';
-          if (owe && !usable(hand.concat(taken), deep, s.melds, o)) throw new Error(`The ${label(deep)} has to go straight into a meld, and it would not go into one`);
+          if (owe && !usable(hand.concat(taken), deep, s.melds, o)) {
+            throw new Error(o.lastDiscard && usable(hand.concat(taken), deep, s.melds, Object.assign({}, o, { lastDiscard: false }))
+              ? `The ${label(deep)} has to go straight into a meld, with a card kept back for your discard, and that would leave none`
+              : `The ${label(deep)} has to go straight into a meld, and it would not go into one`);
+          }
           s.discard.length = at;
           hand.push(...taken);
           s.took = deep; s.taken = taken; s.owe = owe; s.drew = deep; s.phase = 'play';
@@ -700,6 +707,8 @@
           s.turnPts = 0; s.loose = 0; s.dirty = false; s.ends = {}; s.met = false;
           if (r5) s.owe = !!s.snap.owe;
           log(s, `${name} Takes Their Cards Back`);
+          // Out of time with cards down: the turn is played out in the same move, so it costs one strike.
+          if (a.idle) { act(s, seat, idleMove(s, seat)); return; }
         } else if (r5 && s.owe) {
           // Rummy 500: cards taken from the pile whose deepest has not gone down go back where they were.
           s.hands[seat] = without(hand, s.taken);
@@ -1293,15 +1302,18 @@
       if (s.phase === 'buy') return { type: 'buy', take: false };
       if (s.phase === 'draw') return { type: 'draw', from: 'stock' };
       const o = s.opts, hand = s.hands[seat];
-      const pool = hand.filter((c) => !blocked(s, seat, c));
-      // Cards taken from the pile that cannot be kept go back, and the turn is played out from the stock
-      // in the same move (idle: true), so a quiet turn costs one strike, as it does after a plain draw.
+      const free = hand.filter((c) => !blocked(s, seat, c)), plain = free.filter((c) => !isJoker(c));
+      // (A Joker goes only when nothing else can, as the computer plays it.)
+      const pool = plain.length ? plain : free;
+      // Cards taken from the pile that cannot be kept, or cards put down that cannot stay, go back, and the
+      // turn is played out in the same move (idle: true), so a quiet turn costs one strike, as it does after a plain draw.
       if (!pool.length) return { type: 'undo', idle: true };
       return { type: 'discard', card: pool.reduce((a, b) => (worth(b, o) > worth(a, o) ? b : a)) };
     }
 
     // The rest of a quiet turn whose taken cards went back: a card from the stock, then the dearest discard.
     function idleTurn(s, seat) {
+      s.bought = true; // (Kalooki buying: the card just put back is not offered round; the quiet turn goes straight on.)
       act(s, seat, { type: 'draw', from: 'stock' });
       const m = s.phase === 'play' && s.turn === seat ? idleMove(s, seat) : null;
       if (m && m.type === 'discard') act(s, seat, m);
