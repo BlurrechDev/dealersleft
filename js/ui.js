@@ -1339,7 +1339,7 @@
       h('li', { class: e.id === mineId ? 'me' : '' },
         h('span', { class: 'bn' }, i + 1),
         h('span', { class: 'bname' }, e.name, e.id === mineId ? h('i', null, 'You') : null),
-        h('span', { class: 'bt' }, game === 'solitaire' ? dayTime(e.ms) : (e.ms / 1000).toFixed(1) + ' Seconds'))));
+        h('span', { class: 'bt' }, game && game !== 'pickup' && game !== 'flutter' ? dayTime(e.ms) : (e.ms / 1000).toFixed(1) + ' Seconds')))); // (52 Pickup's in seconds, the deals' in minutes)
   }
   // '2026-12-05' as '5 Dec 2026'.
   function dayText(day) {
@@ -3349,5 +3349,7 @@
   }
 
   window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
-    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT }; // (the last line for test/layout.js)
+    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, // (the last line for test/layout.js)
+    // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
+    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money } };
 })();

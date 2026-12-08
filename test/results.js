@@ -126,6 +126,18 @@ async function main() {
       b.close();
     }
 
+    // Pyramid and TriPeaks: the layout cards cleared, a time only for one cleared, races as Solitaire's.
+    for (const id of ['pyramid', 'tripeaks']) {
+      s = playOut(id, {}, ['Solo']);
+      r = finalResult(id, s, [{ kind: 'human' }]);
+      assert(r.unit === 'Cards' && r.players.length === 1 && r.players[0].score >= 0 && r.players[0].score <= 28, id + ': the cards cleared');
+      assert(r.players[0].won === (r.players[0].score === 28) && (r.ms != null) === r.players[0].won, id + ': and a time only when it was cleared');
+      s = playOut(id, { players: 3 }, ['A', 'B', 'C']);
+      r = finalResult(id, s, seats);
+      assert(r.players.length === 3 && !r.low && r.players.every((p) => !p.won || p.score >= Math.max(...r.players.filter((q) => !q.won).map((q) => q.score), 0)), id + ' race: nobody beaten cleared more than a winner');
+      assert.strictEqual(new Room({ gameId: id, options: { players: 1 }, hosted: true }).seats.length, 2, id + ': a shared table is a race');
+    }
+
     s = playOut('pickup', { players: 3 }, ['A', 'B', 'C']);
     r = finalResult('pickup', s, seats);
     assert.strictEqual(r.players.reduce((n, p) => n + p.score, 0), 52);
@@ -352,6 +364,17 @@ async function main() {
     throw new Error('today\'s deal did not come out');
   })();
 
+  // And today's Daily Pyramid and Daily TriPeaks, the same way.
+  const clears = Object.fromEntries(['pyramid', 'tripeaks'].map((id) => {
+    const G = GAMES[id];
+    for (let go = 1; go <= 400; go++) {
+      const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
+      if (x.boards[0].out === 'won') return [id, moves];
+    }
+    throw new Error(`today's ${id} deal did not come out`);
+  }));
+
   // ---------- the Daily Scatter board ----------
   {
     const dir = tmp(), today = GAMES.pickup.today();
@@ -550,6 +573,22 @@ async function main() {
       assert.strictEqual((await board('?game=solitaire')).count, 0);
       assert.strictEqual((await board()).count, 2, 'and the scatter\'s board is as it was');
       cy.ctl.abort();
+      // The Daily Pyramid and Daily TriPeaks: boards of their own, dealt and timed at the server the same way.
+      for (const id of ['pyramid', 'tripeaks']) {
+        const empty = await board('?game=' + id);
+        assert.deepStrictEqual([empty.game, empty.day, empty.count], [id, b.day, 0]);
+        const t = await post('/api/create', { gameId: id, options: { players: 1, daily: true } }), pid = 'pid-daily-' + id;
+        await post('/api/action', { room: t.code, pid, action: { type: 'join', name: 'Eve', key: 'key-eve-' + id } });
+        const eve = watch(t.code, pid);
+        await post('/api/action', { room: t.code, pid, action: { type: 'start' } });
+        for (const m of clears[id]) await post('/api/action', { room: t.code, pid, action: { type: 'game', action: m } });
+        for (let i = 0; !(eve.view && eve.view.result && eve.view.game.phase === 'gameOver'); i++) { assert(i < 200, `no ${id} result arrived`); await sleep(20); }
+        assert.deepStrictEqual([eve.view.seats.length, eve.view.game.day, eve.view.game.won], [1, b.today, true], id + ': a table of one, the day\'s deal, cleared');
+        assert(eve.view.result.daily && eve.view.result.board === null && eve.view.result.ms > 0, id + ': too fast to be a person, so off the board');
+        assert.strictEqual((await board('?game=' + id)).count, 0);
+        eve.ctl.abort();
+      }
+      assert.strictEqual((await board('?game=solitaire')).count, 0, 'and the others\' boards are as they were');
       // The day is the date where the player is: the page gives it, the table deals that day's
       // deal, and that day's board can be asked for. Played again after midnight there, it is the
       // new day's. A date that is today nowhere gets Greenwich's.

@@ -5,6 +5,8 @@
   const CT = window.CT, UI = window.CTUI;
   const { h, rich, button, plural } = UI;
   const GAMES = CT.room.GAMES;
+  // Games played alone or as a race on the same deal: Solitaire, Pyramid and TriPeaks.
+  const alonePatience = (id) => id === 'solitaire' || !!(GAMES[id] && GAMES[id].patience);
   const root = document.getElementById('app');
   // Safari on a phone only shows a pressed (:active) colour when something listens for touches.
   document.addEventListener('touchstart', () => {}, { passive: true });
@@ -284,6 +286,26 @@
 
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: once you have turned through the whole stock with nothing moved, and nothing in it or on the columns can be played, you are told, and can take back your last move or give up. Always on for the Daily Solitaire.' },
+    ],
+    pyramid: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
+        hint: 'One plays alone. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
+        sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
+      { key: 'passes', label: 'Times Through the Stock', choices: [[3, 'Three'], [2, 'Two'], [1, 'Once']],
+        hint: 'Three is the usual rule (two redeals). Once is the strictest, and few deals come out. The Daily Pyramid is always three.' },
+      { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
+        hint: 'Say so: as soon as no King or pair making 13 is left, among the cards on show or any the stock can still bring up, you are told, and can take back your last move or give up. Always on for the Daily Pyramid.' },
+    ],
+    tripeaks: [
+      { key: 'players', label: 'Players', choices: [[1, '1'], [2, '2'], [3, '3'], [4, '4']], shared: [[2, '2'], [3, '3'], [4, '4']],
+        hint: 'One plays alone. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
+        sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
+      { key: 'wrap', label: 'King and Ace', choices: [[true, 'Next to Each Other'], [false, 'Ace Low Only']],
+        hint: 'Next to each other: a King or a 2 goes on an Ace, and an Ace or a Queen on a King, as most TriPeaks games play. Ace low only: only a 2 goes on an Ace, and only a Queen on a King. The Daily TriPeaks always wraps.' },
+      { key: 'scoring', label: 'Scoring', choices: [['none', 'Time'], ['streaks', 'Streaks']], when: (o) => o.players === 1,
+        hint: 'Streaks: each card in a run from the peaks scores one more than the last (1, 2, 3 and on), each card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last of the three 30.' },
+      { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
+        hint: 'Say so: as soon as no card on show goes on the waste, or on any card left in the stock, you are told, and can take back your last move or give up. Always on for the Daily TriPeaks.' },
     ],
   };
 
@@ -775,6 +797,20 @@
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
+    pyramid: {
+      game: 'pyramid', since: GAMES.pyramid.since,
+      name: 'Daily Pyramid', today: 'Today\u2019s Pyramid', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailypyramid', mine: 'dailyPyramidMine',
+      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear the pyramid as fast as you can.',
+      none: 'Nobody has cleared today\u2019s pyramid yet. Be the first.',
+      time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
+    },
+    tripeaks: {
+      game: 'tripeaks', since: GAMES.tripeaks.since,
+      name: 'Daily TriPeaks', today: 'Today\u2019s TriPeaks', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailytripeaks', mine: 'dailyTripeaksMine',
+      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear all three peaks as fast as you can.',
+      none: 'Nobody has cleared today\u2019s peaks yet. Be the first.',
+      time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
+    },
   };
   // The daily games played at a game (52 Pickup has two), and which one a result was.
   const dailiesOf = (gameId) => Object.keys(DAILY).filter((k) => DAILY[k].game === gameId);
@@ -1153,7 +1189,7 @@
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        h('p', { class: 'hint lead' }, game.id === 'solitaire' ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
+        h('p', { class: 'hint lead' }, alonePatience(game.id) ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
         h('div', { class: 'cta' }, button('Start a New Game', () => { if (way && way.options) app.opts[game.id] = Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]); nav('new'); }, kept ? 'big' : 'primary big'))),
       dailiesOf(game.id).map(dailySheet),
       h('div', { class: 'sheet' },
@@ -1313,7 +1349,7 @@
     const took = r.secs ? `Took ${r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
     const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
-      : r.game === 'solitaire' && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
+      : alonePatience(r.game) && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
       : r.game === 'blackjack' || r.unit === 'Net Chips' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
         : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
@@ -1328,6 +1364,7 @@
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
+        : GAMES[r.game] && GAMES[r.game].patience && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), r.players[0].won ? ` Cleared It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Cleared ${r.players[0].score} of 28 Cards`)
         : alone && r.ms ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), ` Picked Up All 52 in ${(r.ms / 1000).toFixed(1)} Seconds`)
         : h('ol', { class: 'rplayers' }, order.map((p) =>
           h('li', { class: p.won ? 'won' : '' },
@@ -1405,6 +1442,7 @@
   function resultText(r) {
     const name = GAMES[r.game] ? GAMES[r.game].name : r.game;
     const won = r.players.filter((p) => p.won), alone = r.players.length === 1, first = won[0] || r.players[0];
+    if (GAMES[r.game] && GAMES[r.game].patience && alone) return first.won ? `${first.name} cleared ${GAMES[r.game].name}${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} cleared ${first.score} of 28 cards at ${GAMES[r.game].name} at Dealer's Left.`;
     if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
     if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
     const names = won.map((p) => p.name).join(' and ');
@@ -1467,9 +1505,9 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId), opts = app.opts[app.gameId];
     const maxBots = GAMES.poker.seats(app.opts.poker) - 1;
     const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
-    const solo = app.gameId === 'solitaire' && opts.players === 1; // one player and nobody else: no table to host
+    const solo = alonePatience(app.gameId) && opts.players === 1; // one player and nobody else: no table to host
     const kept = solo ? resumeSheet() : null;
-    const playLabel = solo ? 'Deal the Cards' : app.gameId === 'solitaire' ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
+    const playLabel = solo ? 'Deal the Cards' : alonePatience(app.gameId) ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton(app.server ? `Back to ${game.name}` : 'All Games', () => nav(app.server ? 'game' : 'home')),

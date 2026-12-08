@@ -11,7 +11,7 @@
 {"@context": "https://schema.org", "@graph": [
   {"@type": "WebSite", "name": "Dealer's Left", "url": "", "@id": "#site", "inLanguage": "en"},
   {"@type": "WebApplication", "name": "Dealer's Left", "url": "", "@id": "#app", "isPartOf": {"@id": "#site"}, "applicationCategory": "GameApplication", "operatingSystem": "Any, in a web browser",
-   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"}, "isAccessibleForFree": true, "description": "Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play the computer or share a table with friends. No accounts."}
+   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "GBP"}, "isAccessibleForFree": true, "description": "Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, Pyramid, TriPeaks and 52 Pickup in the browser. Play the computer or share a table with friends. No accounts."}
 ]}
 </script>
 <!-- Link previews. The server fills in the full addresses when it serves this page. -->
@@ -34,8 +34,8 @@
 <main id="app"></main>
 <noscript>
   <p>Traditional card games in the browser, free and with no account: Texas Hold'em Poker, Hearts and
-  Black Maria, Contract and Singapore Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire
-  and 52 Pickup. Play against the computer, or host a table and share its link with friends.</p>
+  Black Maria, Contract and Singapore Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire,
+  Pyramid, TriPeaks and 52 Pickup. Play against the computer, or host a table and share its link with friends.</p>
   <p>Dealer's Left needs JavaScript to deal the cards.</p>
 </noscript>
 <!-- Plain scripts rather than modules, so the page also works when opened straight from disk. -->
@@ -52,10 +52,14 @@
 <script src="engine/gin.js"></script>
 <script src="engine/blackjack.js"></script>
 <script src="engine/solitaire.js"></script>
+<script src="engine/patience.js"></script>
+<script src="engine/pyramid.js"></script>
+<script src="engine/tripeaks.js"></script>
 <script src="engine/room.js"></script>
 <script src="engine/guide.js"></script>
 <script src="js/logo.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/patience.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # Dealer's Left
 
-Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire, Pyramid, TriPeaks and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -75,7 +75,7 @@ names itself "Dealer's Left: Free Card Games Online, No Sign-Up", carries struct
 sets its own title ("Play Rummy Online, Free · Dealer's Left").
 
 **Each game's own page.** Every game has an address of its own: `/poker`, `/hearts`, `/bridge`,
-`/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/tripoley`, `/kalooki` and `/52-pickup`. The
+`/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/pyramid-solitaire`, `/tripeaks`, `/tripoley`, `/kalooki` and `/52-pickup`. The
 server sends the page itself there, with that game's title, description, canonical address and
 link-preview tags, and with the game written into the page where the app will go: its name and
 line from the game list, a sentence on what it is, how many can play, How to Play, a button to
@@ -964,6 +964,59 @@ columns emptied and filled again) before it says so.
   minutes away, never played out by the computer, where a racer is covered after twelve seconds; the clock runs on meanwhile. Opened without a server, the deal is
   played in the browser and only that device keeps the time.
 
+### Pyramid and TriPeaks (8 December 2026)
+
+Two more patience games, each with its own tile and page (`/pyramid-solitaire`, `/tripeaks`), alone
+or as a race for two to four, built on what Solitaire has: tapping, Undo, the clock, the race bars,
+the No More Moves notice, the results, and a deal of the day with its board. What they share is in
+`engine/patience.js`; each game's own layout, moves and computer play are in `engine/pyramid.js` and
+`engine/tripeaks.js`, and both tables are drawn in `js/patience.js`, which borrows `js/ui.js`'s
+helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
+
+- **Pyramid.** 28 cards face up in seven rows, each row half covering the one above. Two uncovered
+  cards making 13 are taken (Jack 11, Queen 12), a King alone. The stock is turned a card at a time:
+  the card just turned, and the top of the waste beneath it, pair with any uncovered card or with
+  each other (Wikipedia's Pyramid article). Clearing the pyramid wins; the stock and waste need not
+  be cleared, as in Microsoft's Pyramid and Wikipedia's "Relaxed Pyramid". **Times Through the
+  Stock**: Three (the default: BVS Solitaire's rules, which Pagat links to for Pyramid, give "two
+  redeals", and most computer Pyramids play three), Two or Once. The stock sits in the pyramid's
+  empty top left corner and the waste in the top right, so the whole layout fits a phone.
+- **TriPeaks.** Three peaks of 3, 6 and 9 cards face down over a row of 10 face up, each row half
+  covering the one above; one stock card starts the waste. An uncovered card one higher or lower,
+  of any suit, goes onto the waste; a face-down card turns up once nothing lies over it; with nothing
+  to play the next stock card goes onto the waste; the stock is gone through once. **King and Ace**:
+  Next to Each Other (the default, as BVS and most computer TriPeaks play: a King or a 2 on an Ace),
+  or Ace Low Only. **Scoring** (one player): Time, or Streaks as BVS scores them: each card in a run
+  one more than the last, 5 off for each stock card (it ends the run), 15 for each of the first two
+  peaks and 30 for the last. On a phone the ten across are about 35 pixels wide; the stock and the
+  waste sit under the peaks, larger.
+- **Tapping.** Pyramid: a King goes at a tap; a card with only one partner on show goes with it;
+  with more than one the partners light up and the next tap chooses. TriPeaks: a card that will go
+  goes at a tap; one that will not shakes. No dragging.
+- **No More Moves** (a setting, on by default, always on for the day's deal) is said as soon as it
+  is certain, which in both games can be worked out exactly: in Pyramid, when no card on show, and
+  none the stock can still bring up however often it is turned, makes 13 or is a King; in TriPeaks,
+  when no card on show goes on the waste or on any card left in the stock. `test/patience.js` checks
+  it against a search of every move that could be made after any number of turns of the stock, at
+  well over a thousand positions, both ways round.
+- **Hint** (playing alone, not the day's deal): lights up the computer's move, or the stock.
+- **The computer** plays only on what a player could see (face-down cards and the stock's order
+  are not looked at): in Pyramid, a King at once, else the pair worth most (pyramid cards over stock
+  cards, and cards it uncovers, most of all a King or a card whose partner is showing); in TriPeaks,
+  the start of the longest run it can see, turning up most face-down cards. It gives up once there is
+  no way on. It clears about a third of Pyramid deals (three times through) and half of TriPeaks.
+- **Races** as Solitaire's: everyone has the same deal; the first to clear all 28 wins, else the
+  most cleared, level to whoever got there first. A shared table is always a race.
+- **The Daily Pyramid and Daily TriPeaks**: one deal a day for each, the same for everyone and one
+  the computer clears (shuffles made from the date until it does), from 8 December 2026. Played at a
+  table of one on the server, which keeps the time; each has its own board
+  (`data/daily-pyramid.jsonl`, `data/daily-tripeaks.jsonl`; a clear in under fifteen seconds is
+  taken for a script), its own best times on the device and its own previous days. The deals are
+  pinned in `test/patience.js`.
+- **Results**: the cards cleared (of 28), with the time for a game cleared.
+- Not done: a game for one is not kept to resume (as Solitaire's is), and there is no win animation
+  beyond the fanfare.
+
 ### 52 Pickup
 
 The joke game: the deck is thrown across the table and everyone grabs what they can. There are no
@@ -1028,9 +1081,10 @@ high to low if you prefer, and Sound on or off. Both are kept on the device.
 index.html      the page
 css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
+js/patience.js  drawing Pyramid and TriPeaks, with js/ui.js's helpers
 js/app.js       game list, each game's page, rule options, lobby, connection
 engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki and contract), gin, blackjack, solitaire,
-                pickup and the room,
+                patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)
 minify.js       takes comments and spare white space out of the scripts and styles as the server
@@ -1038,10 +1092,11 @@ minify.js       takes comments and spare white space out of the scripts and styl
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
                 per-address limits, security headers, tables saved across restarts
 deploy/         service unit, Caddy configuration, install script and Terraform for a public server
-test/minify.js  the minifier: the language's corners, every file the page loads, and then sim.js and
-                room.js run against minified engines, as players get them (`npm test` runs those
-                two only this way; run either alone to test the engines as written)
+test/minify.js  the minifier: the language's corners, every file the page loads, and then sim.js,
+                room.js and patience.js run against minified engines, as players get them (`npm test`
+                runs those only this way; run any alone to test the engines as written)
 test/sim.js     rule checks and whole-game simulations
+test/patience.js Pyramid and TriPeaks: the rules, Undo, No More Moves against a full search, races, the day's deals
 test/rules.js   every choice of every rule setting on the new-game page (read from js/app.js), and
                 random mixes of them, played to the end by the computer: no game may throw or stall
 test/room.js    a shared table when players leave or go quiet: replacement, turn limits, host hand-over

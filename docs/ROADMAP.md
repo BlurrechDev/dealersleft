@@ -35,6 +35,9 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       Built 8 December 2026, tested, not yet live (entry below).
 - [ ] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
       tapping, undo, races and daily deal. Spider, Pyramid and TriPeaks after it.
+- [x] **Pyramid and TriPeaks** (L): two patience games on one shared engine, with Solitaire's
+      tapping, undo, races and a daily deal each. Built 8 December 2026, tested, not yet live
+      (entry below).
 - [x] **Pontoon** (M): the British game as a Blackjack rule set: the dealer wins ties, a pontoon
       and a five card trick pay 2 to 1, stand only on 15 or more. A `/pontoon` page. Built
       7 December 2026, tested, live by e95b957 (entry below).
@@ -462,6 +465,25 @@ The rest, by game:
       you; a discard made when the time runs out does not, and bars going out next turn). Every
       default is as it was, the engine was checked move for move against the old one on 105 games,
       and a game saved before the settings plays as before (`test/sim.js`).
+- [x] **Pyramid and TriPeaks, 8 December 2026** (from the plans; tested, not yet live). Two new
+      games for one to four, each with its own tile, on one shared engine (`engine/patience.js`,
+      with `engine/pyramid.js` and `engine/tripeaks.js`) and one table file (`js/patience.js`, which
+      borrows `js/ui.js`'s helpers rather than adding to it). Solitaire's tapping, Undo, clock,
+      race bars, No More Moves notice and results, a Hint for a game alone, and a Daily Pyramid and
+      Daily TriPeaks, each with its own board on the server. Pyramid: pairs making 13, Kings alone,
+      the card just turned and the waste's top card both in play (Wikipedia); clearing the pyramid
+      wins (Microsoft's rule, Wikipedia's Relaxed Pyramid); Times Through the Stock, Three (BVS
+      Solitaire's two redeals, which Pagat links to, and most computer versions), Two or Once.
+      TriPeaks: one higher or lower onto the waste, the stock once; King and Ace Next to Each Other
+      (BVS, on by default) or Ace Low Only; Scoring by Time or Streaks (BVS: 1, 2, 3... a run, 5 off a
+      stock card, 15, 15 and 30 for the peaks). No More Moves is said as soon as it is certain
+      (worked out exactly in both games, and checked against a full search in `test/patience.js`).
+      The computer plays only on what a person can see. Pages `/pyramid-solitaire` and `/tripeaks`
+      with How to Play, tips, questions, structured data, pictures and sitemap entries, and on the
+      page of games for one. Checked in a browser at 375 by 812 and 1280 by 800, alone, racing two
+      computer players and on the day's deal. For the owner to look at: clearing the pyramid wins
+      with cards left in the stock; TriPeaks' ten across are about 35 pixels wide on a phone. Left
+      out: dragging cards, keeping a game for one to resume, a win animation beyond the fanfare.
 - [x] **Contract Rummy, 7 December 2026** (from the plans; tested, live by e95b957). A new game for
       three to eight on Rummy's engine, with Kalooki's buying, two packs and Jokers, and Kalooki's
       40-point first meld turned into a check of each deal's contract. Contracts: Liverpool (seven

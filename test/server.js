@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 20, 'the style sheet, eighteen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 24, 'the style sheet, twenty-two scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -342,6 +342,16 @@ async function main() {
     assert(s21Text.includes('Spanish Blackjack') && s21Text.includes('<a href="blackjack">Blackjack</a>'), 'its other name, and its game');
     const bjText = await fetch(B + '/blackjack').then((r) => r.text());
     assert(mapText.includes('<loc>https://cards.example/spanish-21</loc>') && bjText.includes('<a href="spanish-21">Spanish 21</a>'), 'spanish 21 in the sitemap, linked from Blackjack');
+    // Pyramid and TriPeaks, for one to four, with their other names, pictures, sitemap entries, and on the page of games for one.
+    const oneText = await fetch(B + '/card-games-for-one').then((r) => r.text());
+    for (const [path, name, alt] of [['pyramid-solitaire', 'Pyramid', ['Pyramid Solitaire']], ['tripeaks', 'TriPeaks', ['Tri Peaks', 'Three Peaks']]]) {
+      const text = await fetch(B + '/' + path).then((r) => r.text());
+      const game = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      assert.deepStrictEqual([game.name, game.alternateName, game.numberOfPlayers.minValue, game.numberOfPlayers.maxValue, game.image],
+        [name, alt, 1, 4, `https://cards.example/og/${path}.png`], name + '\'s structured data');
+      assert(mapText.includes(`<loc>https://cards.example/${path}</loc>`) && oneText.includes(`<a href="${path}">${name}</a>`), name + ' in the sitemap and on the page of games for one');
+      assert((await fetch(B + `/og/${path}.png`)).status === 200, name + '\'s picture');
+    }
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

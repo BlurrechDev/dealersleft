@@ -129,6 +129,18 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .gamecard.g-solitaire .l2 { left: 14px; top: 7px; }
 .gamecard.g-solitaire .l3 { left: 24px; top: 14px; }
 .gamecard.g-solitaire .l4 { left: 34px; top: 21px; }
+/* Pyramid: an 8 on top, the 5 that makes 13 with it and a King below, half covering it. */
+.gamecard.g-pyramid .logo .card { --w: 34px; transform: none; }
+.gamecard.g-pyramid .l1 { left: 20px; top: 0; }
+.gamecard.g-pyramid .l2 { left: 2px; top: 22px; }
+.gamecard.g-pyramid .l3 { left: 38px; top: 22px; }
+/* TriPeaks: a run up and back down, each card a step higher or lower. */
+.gamecard.g-tripeaks .logo { width: 90px; }
+.gamecard.g-tripeaks .logo .card { --w: 32px; transform: none; }
+.gamecard.g-tripeaks .l1 { left: 0; top: 22px; }
+.gamecard.g-tripeaks .l2 { left: 18px; top: 11px; }
+.gamecard.g-tripeaks .l3 { left: 36px; top: 0; }
+.gamecard.g-tripeaks .l4 { left: 54px; top: 11px; }
 .gamecard.g-bridge .logo { width: 90px; }
 .gamecard.g-bridge .logo .card { --w: 38px; top: 8px; }
 .gamecard.g-bridge .l1 { left: 0; transform: rotate(-18deg); }
@@ -1208,3 +1220,36 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .sol .card.enter, .bjcards .card.enter { animation: none; }
 }
+
+/* Pyramid and TriPeaks (js/patience.js): Solitaire's board (.sol), with a layout of their own in the
+   middle of the felt. Cards lie where the table puts them; later rows lie over earlier ones. */
+.game-pyramid .ring, .game-tripeaks .ring { display: none; }
+.pat > .pyr, .pat > .tri { margin-top: auto; margin-bottom: auto; }
+.pyr, .peaks { position: relative; margin-left: auto; margin-right: auto; flex: none; }
+.pyr > .card, .pyr > .spot, .peaks > .card { position: absolute; }
+.pyr .waste .card { position: absolute; left: 0; top: 0; }
+.pyr .waste .card + .card { margin-left: 0; }
+.pat .card.under { transform: translate(-3px, -3px); filter: brightness(.94); }
+.pat .card.free { cursor: pointer; }
+.pyr > .card.held { filter: brightness(.88) saturate(.9); } /* covered: shown, but not yet to be taken */
+.ppass { position: absolute; font-size: 11px; line-height: 14px; text-align: center; color: var(--muted); white-space: nowrap; }
+.pat .card.phint, .pat .spot.phint > .card { animation: pathint 1s ease-in-out 3; box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .8); }
+.pat .card.nope { animation: patnope .3s ease-in-out; }
+.pat .card.turnup { animation: patturn .22s ease-out both; }
+@keyframes pathint { 50% { box-shadow: 0 0 0 2px var(--gold), 0 0 4px rgba(228, 184, 92, .3); } }
+@keyframes patnope { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+@keyframes patturn { from { transform: scaleX(.1); } }
+/* TriPeaks: the stock, the waste and the run under the peaks, larger, where a thumb reaches. */
+.tri { display: flex; flex-direction: column; align-items: center; gap: 16px; flex: none; width: 100%; }
+.tbase { display: flex; align-items: center; gap: 14px; }
+.tbase .card { --w: var(--bw); }
+.tbase .waste { min-width: calc(var(--bw) * 1.6); }
+.tbase .waste .card + .card { margin-left: calc(var(--bw) * -.7); }
+.tbase .waste .card.under { transform: none; }
+.tside { min-width: 84px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 17px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tstreak.hot { color: var(--gold); font-weight: 600; }
+.tpts { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .pat .card.phint, .pat .spot.phint > .card, .pat .card.nope, .pat .card.turnup { animation: none; }
+}
+.pyr > .card.held .pip { visibility: hidden; } /* only a sliver would show between the two cards over it */

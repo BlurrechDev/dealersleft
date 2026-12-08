@@ -84,7 +84,7 @@ fs.mkdirSync(path.join(dir, 'engine')); fs.mkdirSync(path.join(dir, 'test'));
 for (const name of fs.readdirSync(path.join(ROOT, 'engine'))) {
   fs.writeFileSync(path.join(dir, 'engine', name), M.js(fs.readFileSync(path.join(ROOT, 'engine', name), 'utf8')));
 }
-const suites = ['sim.js', 'room.js'];
+const suites = ['sim.js', 'room.js', 'patience.js'];
 for (const name of suites) fs.copyFileSync(path.join(__dirname, name), path.join(dir, 'test', name));
 const run = (name) => new Promise((resolve) => {
   const child = spawn(process.execPath, [path.join(dir, 'test', name)], { cwd: dir });
