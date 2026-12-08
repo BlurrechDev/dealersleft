@@ -1,6 +1,6 @@
 # Dealer's Left
 
-Poker, Hearts, Bridge, Rummy, Gin Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
+Poker, Hearts, Bridge, Rummy, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup in the browser. Play against the computer, or host a table and
 share a link with people on the same network. Plain HTML, CSS and JavaScript; the server is one Node file
 with no dependencies.
 
@@ -101,7 +101,7 @@ games, and carries `VideoGame` and breadcrumb structured data. Other spellings o
 entry in `sitemap.xml` has a `lastmod`.
 
 **Other names.** A game known by other names says so (`aka` in `engine/guide.js`): Shed is also
-Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie;
+Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie; Contract Rummy is Liverpool Rummy and Shanghai Rummy;
 Solitaire is Klondike and Patience; Hearts is Black Lady; Blackjack is Twenty-One. The names are in
 the page's description and an "Also Known As" line, on the app's game screen too, and in the
 structured data as `alternateName`. In the app a game's screen has its name as the page's heading,
@@ -163,7 +163,7 @@ is not counted either. The counts come with the list of open tables (`/api/rooms
 page showing the game list asks for every ten seconds; a player starting or stopping is in the
 list within a second.
 
-**The score sheet.** Games scored a hand at a time (Hearts, Rummy, Kalooki, Bridge, Tripoley,
+**The score sheet.** Games scored a hand at a time (Hearts, Rummy, Kalooki, Contract Rummy, Bridge, Tripoley,
 Blackjack and 52 Pickup over several throws) keep a sheet: a line for each hand, deal or throw
 and a column for each player, with the totals beneath. Bridge partners share a column; chips in
 Tripoley and Blackjack are shown as won or lost. The sheet is under the standings when a hand or
@@ -609,6 +609,21 @@ share a set, and a card taken from the discard pile may be discarded the same tu
 player already held one just like it. With Jokers on there are still two. A game saved before Decks
 was a setting has none, and is one deck.
 
+House rules added on 7 December 2026 (tested, not yet live), each off by default:
+
+- **Aces: Round the Corner (Q K A 2).** A run may go on past the ace to the 2: Q K A 2 3 and K A 2
+  are runs, and a King can go below a low ace (K A 2 3). A run still holds each rank once, so
+  thirteen cards at most. An ace left in the hand counts 15, as where aces can be high.
+- **Laying Off: Only Once You Have Melded.** Cards may be added to the melds on the table only by a
+  player with a meld of their own down, laid earlier in the hand or earlier in the same turn (a meld
+  taken back does not count).
+- **When the Stock Runs Out: Reshuffled Every Time.** The discard pile, all but its top card, is
+  shuffled to make a new stock as often as the stock runs out. So that a hand nobody can go out of
+  still ends, the eleventh time it runs out in one hand ends the hand as the second time does with
+  Reshuffled Once (Rummy: the lowest hand wins it).
+
+A game saved before these settings has none of them in its rules, and plays as it always did.
+
 ### Kalooki
 
 British Kalooki ("Kalookie" on Pagat). Two to five players, two packs and two Jokers, 13 cards each.
@@ -636,8 +651,72 @@ top discard, the others are offered that discard in turn (only those who could m
 off are asked). Whoever buys it takes the top card of the stock with it as a penalty, and the
 drawer then draws as they meant to.
 
-Left out for now: stakes and buying back in, the rule that only two cards may be added to one
-end of a run in a turn, and having to call when down to three cards or fewer.
+House rules added on 7 December 2026 (tested, not yet live), each off by default, from Pagat's
+Kalookie page:
+
+- **Going Past the Limit: Buy Back In Once** (offered when the game ends When One Player Is Left).
+  The first time a player goes past the limit they come straight back in, on the highest score of
+  the players still within it; the second time they are out. There are no stakes here, so it is not
+  a choice: everyone buys back in once (Pagat allows twice, for a stake).
+- **Adding to a Run: Two at Most on One End in a Turn.** In one turn no more than two cards may go
+  on the same end of a run, anyone's; the other end is counted apart, and swapping a card for a
+  Joker is not adding one. Cards taken back are taken off the count.
+- **Three Cards or Fewer: Must Be Called.** A player who ends their turn with one, two or three
+  cards must say so. The Discard button does it for you ("Discard the 9♦ and Call") and the
+  computer always calls, so in practice it is missed only when a turn's time runs out and the
+  discard is made for the player: they then may not go out on their next turn, as Pagat has it.
+- **When the Stock Runs Out: Reshuffled Every Time**, as in Rummy above; the eleventh time in one
+  hand voids the hand.
+
+A game saved before these settings plays as it always did. Left out for now: stakes.
+
+### Contract Rummy
+
+Added on 7 December 2026 (tested, not yet live). Three to eight players, a fixed number of deals,
+each with its own contract: the melds a player's first lay-down must be. It has its own page at
+`/contract-rummy` (also called Liverpool Rummy and Shanghai Rummy), and its two best-known ways
+pages at `/liverpool-rummy` and `/shanghai-rummy`. The engine is Rummy's (`engine/contract.js`
+asks `engine/rummy.js` for it), with Kalooki's buying, Jokers and two packs, and Kalooki's 40-point
+first meld turned into a check of each deal's contract. The **Contracts** setting picks the way:
+
+- **Liverpool** (seven deals, the default; Pagat's Liverpool Rummy): two sets; a set and a run;
+  two runs; three sets; two sets and a run; a set and two runs; three runs. Ten cards in the first
+  three deals, twelve in the last four. The ace is high or low. In the seventh deal a player goes
+  out all at once, every card in melds, with no discard. Aces and Jokers count 15.
+- **Shanghai** (ten deals, eleven cards each): Liverpool's seven, then a set and a run of ten,
+  three sets and a run of five, and three runs of five. The ace is high only, and a meld holds
+  one Joker at most. Cards 2 to 9 count 5, tens and picture cards 10, aces 15 and Jokers 50.
+  Sources differ on the last three contracts and the scores: this is the commonest list (as
+  bargames101 and others give it), with Pagat's Joker at 50.
+- **Jamaican Kalooki** (nine deals, from the ASAJ rules of 2025): three sets; two sets and a run;
+  a set and two runs; three runs; four sets; three sets and a run; two sets and two runs; a set
+  and three runs; four runs. Nine cards in the first deal, one more each deal up to sixteen. A set
+  needs two real cards, no two Jokers sit side by side in a run, the runs of one contract are in
+  different suits, a Joker is never discarded, and a player who is down draws from the stock only
+  but may lay down new melds as well as lay off. Jokers count 50, black aces 15 and red aces 1;
+  going out in one go doubles the deal. The stock is remade once; if it runs out again the deal is
+  void and dealt again.
+
+In all three a set is three or more of a rank, any suits (two packs may give one card twice), and
+the sets of one contract are of different ranks; a run is four or more in one suit. The contract
+is laid in one turn, exactly the melds asked for (each may be longer), and until then nothing may
+be laid off; after it, cards go on any meld, the same turn included. Holding the card a Joker in a
+run stands for, a player who is down may swap it in and take the Joker. A discard passed over is
+offered for buying round the table, with a penalty card from the stock: three buys a deal each,
+and none once down. Up to four players use two packs and four Jokers, five or six three packs and
+six Jokers, seven or eight four packs and eight. Liverpool and Shanghai remake the stock as often
+as it runs out (ten times in a deal at most), and if it is gone for good everyone counts what they
+hold. The lowest total after the last deal wins.
+
+The computer plans its contract from all its cards at once (an exact search over the sets and runs
+its hand could make, Jokers included), keeps the cards that bring it nearer and throws the rest,
+highest first; it takes or buys a discard only when it shortens the way to the contract, lays the
+contract down as soon as it can (in Liverpool's last deal only with every card), and lays off all
+it can once down.
+
+Left out for now: Jamaican Kalooki's rule that a Joker taken back from a run must be moved to an
+end (here its Jokers are simply never taken back), a page of its own for Jamaican Kalooki, and the
+many local lists of contracts beyond these three.
 
 ### Gin Rummy
 
@@ -895,7 +974,7 @@ index.html      the page
 css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/app.js       game list, each game's page, rule options, lobby, connection
-engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki), gin, blackjack, solitaire,
+engine/         cards, poker, hearts, bridge, tripoley, shed, rummy (which also plays kalooki and contract), gin, blackjack, solitaire,
                 pickup and the room,
                 shared by browser and server
 results.js      the file of finished public games (Node only)

@@ -10,6 +10,7 @@ const tripoley = require('../engine/tripoley.js');
 const shed = require('../engine/shed.js');
 const rummy = require('../engine/rummy.js');
 const kalooki = require('../engine/kalooki.js');
+const contract = require('../engine/contract.js');
 const gin = require('../engine/gin.js');
 const blackjack = require('../engine/blackjack.js');
 const solitaire = require('../engine/solitaire.js');
@@ -2965,6 +2966,376 @@ function run(game, s, check) {
   }
   console.log('rummy    ok  sets, runs and the ace; laying off; the card just taken; going out, doubling and both ways of scoring');
   console.log('kalooki  ok  Jokers and swapping them; the first meld of 40; taking cards back; penalties, the limit and the void hand');
+}
+
+// ---------- house rules for Rummy and Kalooki (7 December 2026) ----------
+{
+  const R = rummy, K = kalooki, J = R.JOKER;
+  const setup = (G, opts, hands, top, stock) => {
+    const s = G.create(opts, names(hands.length), C.seeded(5));
+    s.hands = hands.map((h) => h.slice()); s.discard = [top]; if (stock) s.stock = stock.slice();
+    s.turn = 0; s.phase = 'draw';
+    return s;
+  };
+  // The defaults are as they were, and a game saved before the settings (none in its rules) plays as before.
+  assert.deepStrictEqual([R.defaults.layoff, R.defaults.reshuffle, K.defaults.reshuffle, K.defaults.buyBack, K.defaults.twoEnds, K.defaults.call], ['any', 'once', 'once', false, false, false]);
+  assert.deepStrictEqual([R.normalise({ ace: 'round' }).ace, R.normalise({ ace: 'nonsense' }).ace, K.normalise({ ace: 'round' }).ace], ['round', 'low', 'high'], 'round the corner is Rummy’s');
+
+  // Aces round the corner: Q K A 2 is a run, as is K A 2 3; a run still has each rank once.
+  const rc = R.normalise({ ace: 'round' }), both = R.normalise({ ace: 'both' });
+  const kinds = (cards, o) => R.shapes(cards, o).map((m) => (m.kind === 'set' ? 'set' : 'run' + m.lo));
+  assert.deepStrictEqual(kinds(['KH', 'AH', '2H'], both), [], 'high or low: never round the corner');
+  assert.deepStrictEqual(kinds(['KH', 'AH', '2H'], rc), ['run13']);
+  assert.deepStrictEqual(R.shapes(['2H', 'QH', 'AH', 'KH'], rc)[0].cards, ['QH', 'KH', 'AH', '2H'], 'in order, the 2 after the ace');
+  assert.deepStrictEqual(kinds(['AH', '2H', '3H'], rc), ['run1']);
+  assert.deepStrictEqual(kinds(['QH', 'KH', 'AH'], rc), ['run12']);
+  assert.deepStrictEqual(kinds(['4H', '5H', '6H'], rc), ['run4'], 'an ordinary run is as it was');
+  assert.deepStrictEqual(kinds(['KH', J, '2H'], rc), ['run13'], 'a Joker for the ace');
+  assert.deepStrictEqual(kinds(['7S', '7H', '7D'], rc), ['set']);
+  const thirteen = C.RANKS.split('').map((r) => r + 'C');
+  assert.deepStrictEqual(kinds(thirteen, rc).length > 0, true, 'all thirteen of a suit');
+  assert.deepStrictEqual(kinds(thirteen.concat(J), rc), [], 'but never fourteen: a rank twice');
+  const kA2 = R.shapes(['KH', 'AH', '2H'], rc)[0];
+  assert.deepStrictEqual(R.place(kA2, ['3H'], rc).meld.cards, ['KH', 'AH', '2H', '3H']);
+  assert.deepStrictEqual(R.place(kA2, ['QH'], rc).meld, Object.assign({}, kA2, { lo: 12, cards: ['QH', 'KH', 'AH', '2H'] }));
+  const a23 = R.shapes(['AH', '2H', '3H'], rc)[0];
+  assert.deepStrictEqual(R.place(a23, ['KH'], rc).meld, Object.assign({}, a23, { lo: 13, cards: ['KH', 'AH', '2H', '3H'] }), 'a King goes below a low ace');
+  assert.strictEqual(R.place(a23, ['KH'], both), null);
+  const jrun = R.shapes(['KH', J, '2H'], rc)[0];
+  assert.deepStrictEqual(R.place(jrun, ['AH'], rc).how, 'swap', 'the ace takes the Joker’s place');
+  const qk = R.shapes(thirteen.slice(0, 12), rc)[0]; // 2 to K
+  assert.deepStrictEqual([R.place(qk, ['AC'], rc).meld.cards.length, R.place(R.place(qk, ['AC'], rc).meld, [J], rc)], [13, null], 'a run of thirteen is full');
+  assert.strictEqual(R.worth('AS', rc), 15, 'an ace left counts 15, as where it can be high');
+  { // a whole turn: K A 2 melded, Q laid off below
+    const s = setup(R, { players: 2, ace: 'round' }, [['KH', 'AH', '2H', 'QH', '9C'], ['5S', '6S', '8D']], 'TD', ['4C', '7D']);
+    R.act(s, 0, { type: 'draw', from: 'stock' });
+    R.act(s, 0, { type: 'meld', cards: ['KH', 'AH', '2H'] });
+    R.act(s, 0, { type: 'layoff', cards: ['QH'], meld: 0 });
+    assert.deepStrictEqual(s.melds[0].cards, ['QH', 'KH', 'AH', '2H']);
+    const plan = R.bestMelds(['QH', 'KH', 'AH', '2H', '3H', '9C'], s.opts, 0);
+    assert.deepStrictEqual(plan.melds.map((m) => m.cards), [['QH', 'KH', 'AH', '2H', '3H']], 'the computer finds a run round the corner');
+  }
+
+  // Laying off only once you have melded: not before a meld of your own, but in the same turn after one.
+  {
+    const s = setup(R, { players: 2, layoff: 'melded' }, [['7C', '8D', '8S', '8H', 'KD'], ['2H', 'KH', 'QD']], '2D', ['3S', '9D', '4H']);
+    s.melds = [{ kind: 'run', suit: 'C', lo: 4, cards: ['4C', '5C', '6C'], by: 1 }];
+    R.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(R.view(s, 0).open, false);
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/);
+    R.act(s, 0, { type: 'meld', cards: ['8D', '8S', '8H'] });
+    R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 });
+    assert.deepStrictEqual(s.melds[0].cards, ['4C', '5C', '6C', '7C'], 'after a meld of your own, in the same turn');
+    R.act(s, 0, { type: 'undo' });
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/, 'taken back, the meld does not count');
+    const t = setup(R, { players: 2 }, [['7C', 'KD'], ['2H', 'KH', 'QD']], '2D', ['3S', '9D']);
+    t.melds = [{ kind: 'run', suit: 'C', lo: 4, cards: ['4C', '5C', '6C'], by: 1 }];
+    R.act(t, 0, { type: 'draw', from: 'stock' }); R.act(t, 0, { type: 'layoff', cards: ['7C'], meld: 0 });
+    assert.strictEqual(t.melds[0].cards.length, 4, 'at any time, as before');
+  }
+
+  // When the stock runs out: once, as before, or every time (up to ten times in a hand).
+  for (const G of [R, K]) {
+    const s = setup(G, { players: 2, reshuffle: 'always' }, [['9D', '2C'], ['KH', 'QD']], 'JD', []);
+    s.discard = ['5S', '6H', 'JD']; s.reused = 1; s.opened = [true, true];
+    G.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.deepStrictEqual([s.phase, s.reused, s.discard], ['play', 2, ['JD']], `${G.id}: remade a second time`);
+    const t = setup(G, { players: 2, reshuffle: 'always' }, [['9D', '2C'], ['KH', 'QD']], 'JD', []);
+    t.discard = ['5S', '6H', 'JD']; t.reused = 10;
+    G.act(t, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(t.phase, 'handOver', `${G.id}: but not an eleventh time`);
+    const u = setup(G, { players: 2 }, [['9D', '2C'], ['KH', 'QD']], 'JD', []);
+    u.discard = ['5S', '6H', 'JD']; u.reused = 1;
+    G.act(u, 0, { type: 'draw', from: 'stock' });
+    assert.strictEqual(u.phase, 'handOver', `${G.id}: once, as before`);
+  }
+
+  // Kalooki, going past the limit at a table played to the last player: back in once, on the highest
+  // score of those still within the limit; out the second time.
+  {
+    const s = setup(K, { players: 3, ending: 'last', limit: 100, buyBack: true }, [['QH', 'KH', 'AH', 'JH'], [J, 'AS', '5D'], ['2C']], '4S', ['2D', '6H', 'TH']);
+    s.opened = [true, true, true]; s.down = [true, true, true]; s.scores = [0, 80, 90];
+    K.act(s, 0, { type: 'draw', from: 'stock' }); K.act(s, 0, { type: 'meld', cards: ['QH', 'KH', 'AH'] });
+    K.act(s, 0, { type: 'layoff', cards: ['JH'], meld: 0 }); K.act(s, 0, { type: 'discard', card: 'TH' });
+    assert.deepStrictEqual([s.phase, s.gone, s.scores, s.handResult.back, s.handResult.out], ['handOver', [false, false, false], [0, 92, 92], [1], []], 'past 100 on 111: back in on 92, the highest within the limit');
+    assert(s.log.some((l) => / Is Past 100 and Buys Back In on 92$/.test(l)));
+    K.next(s);
+    s.turn = 0; s.phase = 'draw'; s.hands = [['2C', '3C'], ['KS', 'KD', 'QS'], ['4C']]; s.scores = [0, 95, 50]; s.opened = [true, true, true];
+    K.act(s, 0, { type: 'draw', from: 'stock' }); s.hands[0] = ['2C']; K.act(s, 0, { type: 'discard', card: '2C' });
+    assert.deepStrictEqual([s.gone, s.handResult.out, s.phase], [[false, true, false], [1], 'handOver'], 'the second time, out');
+    const old = setup(K, { players: 3, ending: 'last', limit: 100 }, [['QH', 'KH', 'AH', 'JH'], [J, 'AS', '5D'], ['2C']], '4S', ['2D', '6H', 'TH']);
+    delete old.opts.buyBack; // saved before the setting
+    old.opened = [true, true, true]; old.down = [true, true, true]; old.scores = [0, 80, 90];
+    K.act(old, 0, { type: 'draw', from: 'stock' }); K.act(old, 0, { type: 'meld', cards: ['QH', 'KH', 'AH'] });
+    K.act(old, 0, { type: 'layoff', cards: ['JH'], meld: 0 }); K.act(old, 0, { type: 'discard', card: 'TH' });
+    assert.deepStrictEqual(old.gone, [false, true, false], 'without the setting, out at once');
+  }
+
+  // Kalooki, two cards at most on one end of a run in a turn.
+  {
+    const hands = [['8H', '9H', 'TH', '4H', 'KD', '3C'], ['2C', '5S', '6D']];
+    const s = setup(K, { players: 2, twoEnds: true }, hands, '2D', ['3S', '9D']);
+    s.opened = [true, true]; s.melds = [{ kind: 'run', suit: 'H', lo: 5, cards: ['5H', '6H', '7H'], by: 1 }];
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'layoff', cards: ['8H'], meld: 0 });
+    K.act(s, 0, { type: 'layoff', cards: ['9H'], meld: 0 });
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }), /Two cards at most/);
+    K.act(s, 0, { type: 'layoff', cards: ['4H'], meld: 0 });
+    assert.deepStrictEqual([s.melds[0].cards, K.view(s, 0).ends], [['4H', '5H', '6H', '7H', '8H', '9H'], { '0hi': 2, '0lo': 1 }], 'the other end is open');
+    K.act(s, 0, { type: 'undo' });
+    K.act(s, 0, { type: 'layoff', cards: ['8H'], meld: 0 }); K.act(s, 0, { type: 'layoff', cards: ['9H'], meld: 0 });
+    assert.strictEqual(s.melds[0].cards.length, 5, 'taking cards back starts the count again');
+    K.act(s, 0, { type: 'discard', card: 'KD' });
+    s.hands[0] = ['TH', 'JH', '3C']; s.turn = 0; s.phase = 'draw';
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }); K.act(s, 0, { type: 'layoff', cards: ['JH'], meld: 0 });
+    assert.strictEqual(s.melds[0].cards.length, 7, 'and so does a new turn');
+    const free = setup(K, { players: 2 }, hands, '2D', ['3S', '9D']);
+    free.opened = [true, true]; free.melds = [{ kind: 'run', suit: 'H', lo: 5, cards: ['5H', '6H', '7H'], by: 1 }];
+    K.act(free, 0, { type: 'draw', from: 'stock' });
+    for (const c of ['8H', '9H', 'TH']) K.act(free, 0, { type: 'layoff', cards: [c], meld: 0 });
+    assert.strictEqual(free.melds[0].cards.length, 6, 'without the setting, as many as you like');
+  }
+
+  // Kalooki, calling three cards or fewer: the discard says so; one that does not bars going out next turn.
+  {
+    const s = setup(K, { players: 2, call: true }, [['5C', '9D', 'KS', '4H'], ['2C', '5S', '6D', '8H', 'TD']], '2D', ['3S', '9H', 'QC', '7C']);
+    s.opened = [true, true];
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'discard', card: 'KS', call: true });
+    assert.deepStrictEqual([s.uncalled[0], s.log[s.log.length - 1].endsWith('Discards the K♠')], [false, true], 'four left: nothing to call');
+    K.act(s, 1, { type: 'draw', from: 'stock' }); K.act(s, 1, { type: 'discard', card: 'TD' });
+    s.hands[0] = ['5C', '9D', '4H'];
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'discard', card: '9D' }); // three left, not called
+    assert.deepStrictEqual([s.uncalled[0], /Did Not Call/.test(s.log[s.log.length - 1])], [true, true]);
+    assert.strictEqual(K.view(s, 0).barred, true);
+    K.act(s, 1, { type: 'draw', from: 'stock' }); K.act(s, 1, { type: 'discard', card: '8H' });
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    s.hands[0] = ['5C']; // as if the rest had been laid off
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5C' }), /did not call/, 'barred from going out');
+    assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo' });
+    s.hands[0] = ['5C', 'QC'];
+    assert.strictEqual(K.bot(s, 0).type, 'discard');
+    K.act(s, 0, { type: 'discard', card: 'QC', call: true });
+    assert.deepStrictEqual([s.uncalled[0], s.phase], [false, 'draw'], 'and free again once that turn is over');
+    const t = setup(K, { players: 2 }, [['5C', '9D', 'KS', '4H'], ['2C', '5S', '6D']], '2D', ['3S']);
+    t.opened = [true, true];
+    K.act(t, 0, { type: 'draw', from: 'stock' }); K.act(t, 0, { type: 'discard', card: 'KS' });
+    assert.deepStrictEqual(t.uncalled, [false, false], 'nothing to call without the setting');
+  }
+
+  // A game saved before these settings has none of them in its rules: it plays move for move as a
+  // game with the defaults does.
+  for (const [G, opts, keys] of [[R, { players: 3 }, ['layoff', 'reshuffle']], [K, { players: 4, buying: true, ending: 'last', limit: 100 }, ['reshuffle', 'buyBack', 'twoEnds', 'call']], [R, { players: 2, ace: 'both', jokers: true }, ['layoff', 'reshuffle']]]) {
+    const a = G.create(opts, names(G.normalise(opts).players), C.seeded(31));
+    const b = JSON.parse(JSON.stringify(Object.assign({}, a, { rng: undefined })));
+    keys.forEach((k) => { assert(k in b.opts); delete b.opts[k]; });
+    delete b.uncalled;
+    a.rng = C.seeded(32); b.rng = C.seeded(32);
+    run(G, a); run(G, b);
+    assert.deepStrictEqual([b.scores, b.handNo, b.log], [a.scores, a.handNo, a.log], `${G.id}: a game saved before the new settings plays as before`);
+  }
+
+  // Whole games with every new rule: no card lost, every meld a meld, and the game always ends.
+  const count = (s) => s.hands.reduce((t, h) => t + h.length, 0) + s.stock.length + s.discard.length + s.melds.reduce((t, m) => t + m.cards.length, 0);
+  let games = 0, hands = 0, corners = 0, backs = 0, remade = 0, calls = 0, barredTurns = 0;
+  for (const [G, sets] of [[R, [{ ace: 'round' }, { ace: 'round', jokers: true, players: 3 }, { layoff: 'melded', players: 5 }, { reshuffle: 'always', players: 2 }, { ace: 'round', layoff: 'melded', reshuffle: 'always', players: 8 }]],
+    [K, [{ ending: 'last', buyBack: true, limit: 100 }, { twoEnds: true, players: 3 }, { call: true, players: 2 }, { reshuffle: 'always', buying: true }, { ending: 'last', buyBack: true, twoEnds: true, call: true, reshuffle: 'always', players: 5, limit: 100 }]]]) {
+    for (const opts of sets) {
+      for (let seed = 1; seed <= Math.max(3, Math.ceil(GAMES / 10)); seed++) {
+        const o = G.normalise(opts), s = G.create(opts, names(o.players), C.seeded(seed * 13 + games));
+        const total = G === K ? 106 : 52 * o.decks + (o.jokers ? 2 : 0);
+        let was = 0;
+        run(G, s, (st) => {
+          assert.strictEqual(count(st), total, 'every card is somewhere');
+          for (const m of st.melds) {
+            assert(G.shapes(m.cards, st.opts).some((w) => w.kind === m.kind && (w.kind === 'set' || w.lo === m.lo)), `a meld on the table is a meld: ${m.cards}`);
+            if (m.kind === 'run' && m.lo + m.cards.length - 1 > 14) corners++;
+          }
+          if (st.reused > 1) remade++;
+          if (st.log.length && /Calls: /.test(st.log[st.log.length - 1])) calls++;
+          if (st.uncalled && st.uncalled.some(Boolean)) barredTurns++;
+          if ((st.phase === 'handOver' || st.phase === 'gameOver') && st.handNo !== was) {
+            was = st.handNo; hands++;
+            backs += (st.handResult.back || []).length;
+          }
+        });
+        if (o.ending === 'last') assert(s.winners.every((i) => !s.gone[i]));
+        games++;
+      }
+    }
+  }
+  assert(corners > 0 && backs > 0 && calls > 0 && remade > 0, `runs round the corner ${corners}, bought back in ${backs}, calls ${calls}, stocks remade again ${remade}`);
+  console.log(`rules    ok  Rummy and Kalooki house rules: ${games} games, ${hands} hands, runs round the corner, laying off once melded, the stock remade every time, buying back in (${backs}), two cards an end, calling (${calls} calls)`);
+}
+
+// ---------- contract rummy (7 December 2026) ----------
+{
+  const K = contract, J = K.JOKER;
+  const opts = (contracts, players) => K.normalise({ contracts, players: players || 3 });
+  const setup = (contracts, stage, hands, top, stock) => {
+    const s = K.create({ contracts, players: hands.length }, names(hands.length), C.seeded(7));
+    s.stage = stage; s.hands = hands.map((h) => h.slice()); s.discard = [top]; s.stock = (stock || ['2C', '3D', '4S', '5H', '6C', '7D']).slice();
+    s.turn = 0; s.phase = 'draw'; s.discarder = hands.length - 1; s.bought = true; // (no offer to buy, unless a test asks for one)
+    return s;
+  };
+  // The ways of playing, and what each sets for itself.
+  assert.deepStrictEqual([K.defaults.contracts, K.defaults.players, K.minPlayers, K.maxPlayers], ['liverpool', 4, 3, 8]);
+  assert.strictEqual(K.normalise({ contracts: 'nonsense' }).contracts, 'liverpool');
+  assert.deepStrictEqual(['liverpool', 'shanghai', 'jamaica'].map((c) => { const o = opts(c); return [o.ace, o.reshuffle, o.double, o.scoring, o.buying, o.lastDiscard]; }),
+    [['both', 'always', false, 'penalty', true, false], ['high', 'always', false, 'penalty', true, false], ['both', 'once', true, 'penalty', true, false]]);
+  const words = (c) => K.CONTRACTS[c].deals.map(K.contractText);
+  assert.deepStrictEqual(words('liverpool'), ['Two Sets', 'A Set and a Run', 'Two Runs', 'Three Sets', 'Two Sets and a Run', 'A Set and Two Runs', 'Three Runs']);
+  assert.deepStrictEqual(words('shanghai').slice(7), ['A Set and a Run of Ten', 'Three Sets and a Run of Five', 'Three Runs of Five']);
+  assert.deepStrictEqual(words('jamaica'), ['Three Sets', 'Two Sets and a Run', 'A Set and Two Runs', 'Three Runs', 'Four Sets', 'Three Sets and a Run', 'Two Sets and Two Runs', 'A Set and Three Runs', 'Four Runs']);
+  // Cards dealt, and packs for the players: two packs and four Jokers up to four, three for five or six, four for seven or eight.
+  for (const [c, players, size, total] of [['liverpool', 4, 10, 108], ['liverpool', 5, 10, 162], ['shanghai', 8, 11, 216], ['jamaica', 3, 9, 108]]) {
+    const s = K.create({ contracts: c, players }, names(players), C.seeded(3));
+    const all = s.hands.flat().concat(s.stock, s.discard);
+    assert.deepStrictEqual([s.stage, s.hands[0].length, all.length, all.filter((x) => x === J).length * 27], [0, size, total, total], `${c} for ${players}`);
+  }
+  // What the cards count, the way of playing's own.
+  assert.deepStrictEqual(['AS', J, 'KD', '5H'].map((c) => K.worth(c, opts('liverpool'))), [15, 15, 10, 5]);
+  assert.deepStrictEqual(['AS', J, 'KD', '5H', '9C'].map((c) => K.worth(c, opts('shanghai'))), [15, 50, 10, 5, 5]);
+  assert.deepStrictEqual(['AS', 'AH', J, 'QD', '4C'].map((c) => K.worth(c, opts('jamaica'))), [15, 1, 50, 10, 4], 'Jamaican Kalooki: black aces 15, red aces 1');
+
+  // Melds: a run is four or more; the Joker rules of each way of playing.
+  const kinds = (cards, c) => K.shapes(cards, opts(c)).map((m) => m.kind);
+  assert.deepStrictEqual(kinds(['4H', '5H', '6H'], 'liverpool'), [], 'a run of three is not a run here');
+  assert.deepStrictEqual(kinds(['4H', '5H', '6H', '7H'], 'liverpool'), ['run']);
+  assert.deepStrictEqual(kinds(['8S', '8S', '8H'], 'liverpool'), ['set'], 'a set may hold one card twice, from two packs');
+  assert.deepStrictEqual(kinds(['AH', '2H', '3H', '4H'], 'liverpool'), ['run']);
+  assert.deepStrictEqual(kinds(['AH', '2H', '3H', '4H'], 'shanghai'), [], 'Shanghai: the ace is high only');
+  assert.deepStrictEqual([kinds(['8S', J, J], 'liverpool').length > 0, kinds(['8S', J, J], 'shanghai'), kinds(['8S', J, J], 'jamaica')], [true, [], []], 'one Joker a meld in Shanghai; two real cards a set in Jamaica');
+  assert.deepStrictEqual([kinds(['4H', J, J, '7H'], 'liverpool'), kinds(['4H', J, J, '7H'], 'jamaica')], [['run'], []], 'Jamaica: no two Jokers side by side');
+
+  // The contract: exactly its melds, laid in one turn, the sets of different ranks.
+  {
+    const s = setup('liverpool', 0, [['7C', '7D', '7S', '9H', '9S', '9D', '4H', '5H', '6H', '7H', 'KC'], ['2H', '3S', 'QD', 'JC'], ['2S', '3C', 'QH', 'JD']], 'KS');
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /two sets, with no run in it/);
+    K.act(s, 0, { type: 'meld', cards: ['7C', '7D', '7S'] });
+    assert.deepStrictEqual([K.view(s, 0).fresh, K.view(s, 0).met], [1, false]);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'KC' }), /lay all of it, or take your cards back/);
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['7H'], meld: 0 }), /Lay down your contract first: two sets/);
+    K.act(s, 0, { type: 'meld', cards: ['9H', '9S', '9D'] });
+    assert.strictEqual(K.view(s, 0).met, true);
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /only lay off/, 'no more melds once the contract is down');
+    K.act(s, 0, { type: 'layoff', cards: ['7H'], meld: 0 });
+    assert.strictEqual(s.melds[0].cards.length, 4, 'laying off in the same turn');
+    K.act(s, 0, { type: 'undo' });
+    assert.deepStrictEqual([s.melds.length, K.view(s, 0).met, s.hands[0].length], [0, false, 12], 'taken back, the contract is not met');
+    K.act(s, 0, { type: 'meld', cards: ['7C', '7D', '7S'] }); K.act(s, 0, { type: 'meld', cards: ['9H', '9S', '9D'] });
+    K.act(s, 0, { type: 'discard', card: 'KC' });
+    assert.strictEqual(s.opened[0], true, 'down, once the turn ends');
+
+    const t = setup('liverpool', 0, [['7C', '7D', '7S', '7H', '7C', '7D', 'KC'], ['2H', '3S'], ['2S', '3C']], 'KS');
+    K.act(t, 0, { type: 'draw', from: 'stock' });
+    K.act(t, 0, { type: 'meld', cards: ['7C', '7D', '7S'] });
+    assert.throws(() => K.act(t, 0, { type: 'meld', cards: ['7H', '7C', '7D'] }), /different ranks/);
+
+    const u = setup('shanghai', 7, [['3C', '3D', '3S', '2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'KC'], ['2S', '4D'], ['2D', '4C']], 'KS');
+    K.act(u, 0, { type: 'draw', from: 'stock' });
+    assert.throws(() => K.act(u, 0, { type: 'meld', cards: ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H'] }), /10 cards or more/);
+    K.act(u, 0, { type: 'meld', cards: ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH'] });
+    K.act(u, 0, { type: 'meld', cards: ['3C', '3D', '3S'] });
+    assert.strictEqual(K.view(u, 0).met, true, 'Shanghai: a set and a run of ten');
+  }
+
+  // Liverpool's last deal: three runs, going out with every card at once and no discard.
+  {
+    const hand = ['4H', '5H', '6H', '7H', '8C', '9C', 'TC', 'JC', 'QC', '2S', '3S', '4S', '5S'];
+    const s = setup('liverpool', 6, [hand.slice(0, 12), ['2H', '3D'], ['2D', '3C']], 'KS', ['5S']);
+    assert.strictEqual(K.view(s, 0).last, true);
+    K.act(s, 0, { type: 'draw', from: 'stock' }); // the 5♠: thirteen cards, three runs
+    K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] });
+    K.act(s, 0, { type: 'meld', cards: ['8C', '9C', 'TC', 'JC'] });
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /lay all of it/);
+    K.act(s, 0, { type: 'meld', cards: ['2S', '3S', '4S', '5S'] });
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /go out all at once, with no discard/, 'the contract down, but a card left over');
+    K.act(s, 0, { type: 'layoff', cards: ['QC'], meld: 1 });
+    assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.gained[0]], ['gameOver', 0, 0], 'out with every card, and the last deal ends the game');
+    assert.deepStrictEqual(s.handResult.gained.slice(1), [5, 5], 'the others count their cards');
+  }
+
+  // Jamaican Kalooki: runs of a contract in different suits, more melds after the contract, Jokers
+  // never thrown away, and once down, the stock only.
+  {
+    const s = setup('jamaica', 2, [['8D', '8S', '8C', '4H', '5H', '6H', '7H', '9H', 'TH', 'JH', 'QH', '2C', '3C', '4C', '5C', '9S', '9D', J, 'KD'], ['2H', '3D'], ['2D', '3S']], 'KS', ['5S', '4D', '3H', '6D']);
+    K.act(s, 0, { type: 'draw', from: 'stock' });
+    K.act(s, 0, { type: 'meld', cards: ['8D', '8S', '8C'] });
+    K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] });
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['9H', 'TH', 'JH', 'QH'] }), /runs of one contract must be in different suits/);
+    K.act(s, 0, { type: 'meld', cards: ['2C', '3C', '4C', '5C'] });
+    K.act(s, 0, { type: 'meld', cards: ['9H', 'TH', 'JH', 'QH'] });
+    assert.strictEqual(s.melds.length, 4, 'Jamaica: more melds once the contract is down');
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: J }), /A Joker cannot be discarded/);
+    K.act(s, 0, { type: 'discard', card: 'KD' });
+    s.bought = true; K.act(s, 1, { type: 'draw', from: 'stock' }); K.act(s, 1, { type: 'discard', card: '2H' });
+    s.bought = true; K.act(s, 2, { type: 'draw', from: 'stock' }); K.act(s, 2, { type: 'discard', card: '2D' });
+    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'discard' }), /draw from the stock/);
+    assert.strictEqual(K.view(s, 0).open, true);
+  }
+
+  // Buying: three times a deal, a penalty card each time, and none once down.
+  {
+    const offer = (buys, opened) => {
+      const s = setup('liverpool', 0, [['2C', '5D', 'KS', 'QS'], ['7C', '7D', '9S', '9H', 'TD'], ['3H', '4S', 'JD', 'AC']], '7H', ['5C', '6D', '8S', '2D']);
+      s.bought = false; s.buys[1] = buys; s.opened[1] = opened;
+      K.act(s, 0, { type: 'draw', from: 'stock' });
+      return s;
+    };
+    const s = offer(0, false);
+    assert.deepStrictEqual([s.phase, s.turn], ['buy', 1], 'the 7♥ is offered to the player it helps');
+    K.act(s, 1, { type: 'buy', take: true });
+    assert.deepStrictEqual([s.hands[1].length, s.buys[1], s.stock.length, s.hands[0].length, s.phase], [7, 1, 2, 5, 'play'], 'the discard and a penalty card, and the drawer draws');
+    assert.strictEqual(offer(2, false).phase, 'buy');
+    assert.strictEqual(offer(3, false).phase, 'play', 'three buys at most');
+    assert.strictEqual(offer(0, true).phase, 'play', 'none once your contract is down');
+  }
+
+  // Whole games of each way of playing, by the computer: every card somewhere, every meld one the
+  // game allows, every contract laid as the deal asks, and the lowest total wins after the last deal.
+  const count = (s) => s.hands.reduce((t, h) => t + h.length, 0) + s.stock.length + s.discard.length + s.melds.reduce((t, m) => t + m.cards.length, 0);
+  let games = 0, deals = 0, outs = 0, bought = 0, laid = 0, voids = 0;
+  for (const c of ['liverpool', 'shanghai', 'jamaica']) {
+    for (const players of [3, 4, 6, 8]) {
+      for (let seed = 1; seed <= Math.max(1, Math.ceil(GAMES / 60)); seed++) {
+        const s = K.create({ contracts: c, players }, names(players), C.seeded(seed * 101 + players));
+        const total = 54 * (players <= 4 ? 2 : players <= 6 ? 3 : 4), cr = K.CONTRACTS[c];
+        let was = s.opened.slice(), stage = 0;
+        run(K, s, (st) => {
+          assert.strictEqual(count(st), total, 'every card is somewhere');
+          for (const m of st.melds) assert(K.shapes(m.cards, st.opts).some((w) => w.kind === m.kind), `a meld on the table is a meld: ${m.cards}`);
+          if (st.phase === 'draw' || st.phase === 'play' || st.phase === 'buy') {
+            st.opened.forEach((o, i) => {
+              if (o && !was[i]) {
+                const mine = st.melds.filter((m) => m.by === i), want = cr.deals[st.stage];
+                const sets = mine.filter((m) => m.kind === 'set').length, runs = mine.filter((m) => m.kind === 'run').length;
+                const wantSets = want.filter((r) => r.kind === 'set').length, wantRuns = want.length - wantSets;
+                assert(cr.more ? sets >= wantSets && runs >= wantRuns : sets === wantSets && runs === wantRuns, `${c}: the contract laid as the deal asks`);
+                laid++;
+              }
+            });
+            was = st.opened.slice();
+          }
+          if (st.phase === 'handOver' || st.phase === 'gameOver') {
+            if (st.handResult.void) voids++; else { assert.strictEqual(st.stage, stage, 'one deal for each contract, in order'); stage++; }
+            if (st.handResult.winner != null) outs++;
+            bought += st.buys.reduce((t, x) => t + x, 0);
+            deals++;
+            was = st.names.map(() => false);
+          }
+        });
+        assert.deepStrictEqual([s.stage, stage], [cr.deals.length - 1, cr.deals.length], `${c}: every deal played`);
+        assert.deepStrictEqual(s.winners, s.scores.map((x, i) => i).filter((i) => s.scores[i] === Math.min(...s.scores)), `${c}: the lowest total wins`);
+        games++;
+      }
+    }
+  }
+  assert(bought > 0 && outs > deals * 0.7, `buys ${bought}, deals ended by someone going out ${outs} of ${deals}`);
+  console.log(`contract ok  Contract Rummy: contracts, runs of four, the sets of different ranks, Liverpool's last deal all at once, Shanghai's run of ten and one Joker a meld, Jamaica's rules, three buys a deal; ${games} games by the computer, ${deals} deals (${outs} gone out, ${voids} void), ${laid} contracts laid, ${bought} buys`);
 }
 
 // ---------- two decks (Shed and Rummy) ----------
