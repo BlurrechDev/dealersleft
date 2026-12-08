@@ -325,6 +325,15 @@ async function main() {
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
     assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
+    // Omaha Hi-Lo, Pineapple and Crazy Pineapple: their pages, pictures and sitemap entries, linked from Poker's page.
+    const pokerText = await fetch(B + '/poker').then((r) => r.text());
+    for (const [p, name] of [['omaha-hi-lo', 'Omaha Hi-Lo'], ['pineapple-poker', 'Pineapple Poker'], ['crazy-pineapple', 'Crazy Pineapple']]) {
+      const text = await fetch(B + '/' + p).then((r) => r.text());
+      const vg = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      assert.deepStrictEqual([vg.name, vg.image], [name, `https://cards.example/og/${p}.png`], name + "'s structured data");
+      assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && pokerText.includes(`<a href="${p}">${name}</a>`), name + ' in the sitemap and linked from Poker');
+      assert(fs.existsSync(path.join(__dirname, '..', 'og', p + '.png')), name + "'s picture");
+    }
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

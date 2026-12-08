@@ -200,6 +200,9 @@ as buttons.
 | 5-Card Omaha | 5 | exactly two | pot-limit | 52 |
 | 6-Card Omaha | 6 (seven players at most) | exactly two | pot-limit | 52 |
 | Short-Deck | 2 | any | no-limit, with antes | 36 (six and up; a flush beats a full house, A-6-7-8-9 is a straight) |
+| Omaha Hi-Lo | 4 | exactly two | pot-limit | 52, each pot split high and low, eight or better |
+| Pineapple | 3, one thrown away before any betting | any | no-limit | 52 |
+| Crazy Pineapple | 3, one thrown away after the betting on the flop | any | no-limit | 52 |
 
 Also adjustable: antes, starting chips, blinds, and whether the blinds double every so often.
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
@@ -229,6 +232,34 @@ House rules, none of them on unless chosen (a game saved before them plays as it
   player with no chips at the start of a hand is given the starting chips again, nobody is knocked
   out, and the game ends after its **Length** (30, 60 or 100 hands). Whoever is furthest ahead of
   all the chips they were given wins; the result records each player's chips less their buy-backs.
+
+**Omaha Hi-Lo, Pineapple and Crazy Pineapple (8 December 2026).** Two settings, neither on in any
+rule set from before them, so a game saved before plays exactly as it did:
+
+- **Pot**: **Best Hand Takes It**, or **Split High and Low, Eight or Better** (not with the 36-card
+  deck, which has no low). Half of each pot goes to the best hand, half to the best low: five
+  different ranks, none above an 8, the Ace lowest, compared from the top card down; straights and
+  flushes do not spoil a low, so A-2-3-4-5 is the best low and can be a straight for high too. In
+  Omaha the low is exactly two of your own cards and three from the board, which may be different
+  cards from the high hand's. With no low, the high hand takes it all (the log says No Low Hand);
+  one player best both ways scoops; players tied for a half share it, so a pot can be quartered.
+  The odd chip goes to the high half, and within a half to the first winner left of the button.
+  Side pots, and both boards when run twice, are each split the same way. At the showdown each
+  player's low is named under their high hand, the result line names the winning high hand and
+  the winning low (8-6-4-3-A Low), and Your Own Hand names your low as it is made. Omaha Hi-Lo is
+  pot-limit here, though card rooms often deal it fixed-limit (Pagat).
+- **Throw One Card Away** (three hole cards or more): **No**, **Before Any Betting** (Pineapple,
+  straight after the deal with the blinds in, as Pagat and Wikipedia have it), **Before the Flop**
+  (after the first betting round, as some home games play Pineapple), or **Before the Turn** (after
+  the betting on the flop: Crazy Pineapple). Everyone still in chooses at once, all-in players too;
+  nobody sees the card thrown, and a bomb pot throws before its flop. At the table your cards lift
+  when tapped and a Throw Away button sends the one lifted; the seats still choosing are lit. A
+  player whose clock runs out has the computer's choice thrown for them, never a fold.
+
+The computer values a low: at Hi-Lo it weighs its share of the pot, half for the best high hand and
+half for the best low (all to the high hand when nobody has one), so an Ace-2 is worth more and four
+middle cards less. It throws away the card whose loss leaves the best chance of winning, each
+choice tried against the same deals so that luck does not decide between them.
 
 The computer plays all of them: it treats the straddle as the price of seeing a flop cheaply, and
 in a bomb pot weighs its hand against everyone still in from the flop. It tries fewer deals when
