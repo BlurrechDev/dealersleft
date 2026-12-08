@@ -15,7 +15,7 @@
     {
       id: 'poker', path: 'poker', name: 'Poker', players: [2, 8],
       title: "Play Texas Hold'em Poker Online, Free",
-      settings: "Texas Hold'em, Limit Hold'em, Pot-Limit Omaha or Short-Deck, or a mix of your own: two to five hole cards, no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante, the starting chips, the blinds and how often they double.",
+      settings: "Texas Hold'em, Limit Hold'em, Pot-Limit Omaha with four, five or six hole cards, or Short-Deck, or a mix of your own: two to six hole cards, no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double.",
       blurb: "Hold'em, Omaha and Short-Deck",
       cards: ['AS', 'KS'],
       about: "Play Texas Hold'em, Limit Hold'em, Pot-Limit Omaha or Short-Deck poker free in your browser, against the computer or at a table with friends. No sign-up.",
@@ -23,7 +23,8 @@
         'Everyone is dealt cards of their own, face down, and five shared cards come face up in the middle: three at once (the flop), then one (the turn), then one more (the river). Your hand is the best five cards you can make from your own and the shared ones.',
         'There is a round of betting before the flop and after each of the shared cards. On your turn you can fold, check when nobody has bet, call to match the bet, or raise. The two players to the dealer’s left put in the small and big blinds before the cards are dealt, so there is always something to play for.',
         'The best hand still in at the end takes the pot, and if everyone else folds the last player in takes it without showing. A player who runs out of chips is out, and the last one with chips wins.',
-        "Texas Hold'em gives two cards each. Pot-Limit Omaha gives four, of which exactly two must be used, and a bet can be no bigger than the pot. Short-Deck takes out the twos to fives, and Limit Hold'em fixes the size of each bet. The Rules list says how this table plays.",
+        "Texas Hold'em gives two cards each. Pot-Limit Omaha gives four, of which exactly two must be used, and a bet can be no bigger than the pot; 5-Card and 6-Card Omaha give five or six. Short-Deck takes out the twos to fives, and Limit Hold'em fixes the size of each bet. The Rules list says how this table plays.",
+        'House rules a table may add: a straddle of two big blinds from the player under the gun, who then acts last before the flop; bomb pots, where everyone antes and the cards go straight to the flop; running the board twice when players are all-in, half of each pot to each board; and buying back in, so that nobody is knocked out and the game runs to a set number of hands.',
       ],
       faq: [
         ['What Beats What in Poker?', 'From the top: royal flush, straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, then the highest card. Short-Deck is the one exception here: with the small cards taken out, a flush beats a full house.'],
@@ -524,6 +525,54 @@
         'Be wary when the board pairs: a full house is then possible, and in Omaha someone often has it.',
         'Straight draws that use all four of your cards can have far more ways to come good than a straight draw in Hold’em, and are worth playing strongly.',
         'Bets grow with the pot. Keep the pot small with a middling hand, and build it early with a strong one.',
+      ],
+    },
+    {
+      id: 'poker', path: '5-card-omaha', name: '5-Card Omaha', aka: ['5-Card PLO', 'PLO5'], players: [2, 8],
+      options: { style: 'omaha5' },
+      pick: 'Start a new game of Poker and choose 5-Card Omaha under Rules.',
+      blurb: 'Five Hole Cards, Use Exactly Two, Pot-Limit',
+      about: 'Play 5-Card Omaha (5-Card PLO) free online with friends or against the computer: five hole cards, exactly two used, pot-limit. No download, no sign-up.',
+      how: [
+        'Each player is dealt five cards of their own, face down, and five shared cards come face up in the middle: three on the flop, then the turn, then the river.',
+        'Your hand is exactly two of your own five cards and exactly three of the shared ones, as in Pot-Limit Omaha. Five spades in your hand and one on the board is no flush; two of them with three on the board is.',
+        'There are blinds and four rounds of betting, and a bet or raise can be no bigger than the pot: call, then raise by at most what is in the middle.',
+        'The best hand still in at the end takes the pot. A player who runs out of chips is out, and the last one with chips wins, unless the table plays Buy Back In.',
+      ],
+      faq: [
+        ['How Is 5-Card Omaha Different From Pot-Limit Omaha?', 'Only in the fifth card. You still use exactly two of your own cards and three from the board, but five cards make ten pairs to choose from instead of six, so hands run stronger.'],
+        ['How Many Players Can Play 5-Card Omaha?', 'Two to eight. Five cards each for eight players and the board still leave enough of the deck to deal from.'],
+        ['What Wins Most Often in 5-Card Omaha?', 'Straights, flushes and full houses. With ten pairs to choose from, a hand needs to be near the best possible on the board to be safe.'],
+      ],
+      tips: [
+        'Look for five cards that all work together: double-suited hands with connected ranks are the strongest. One card that fits nothing costs more than in four-card Omaha, because everyone else has more ways to beat you.',
+        'Value draws to the best possible hand above the rest. With so many cards out, the second-best flush or the low end of a straight loses often.',
+        'Two pair and sets are weaker than they look on a board with a flush or straight possible.',
+        'Bets grow with the pot. Keep it small with a middling hand, and build it with the best possible hand or a big draw to it.',
+      ],
+    },
+    {
+      id: 'poker', path: '6-card-omaha', name: '6-Card Omaha', aka: ['6-Card PLO', 'PLO6'], players: [2, 7],
+      options: { style: 'omaha6' },
+      pick: 'Start a new game of Poker and choose 6-Card Omaha under Rules.',
+      blurb: 'Six Hole Cards, Use Exactly Two, Pot-Limit',
+      about: 'Play 6-Card Omaha (6-Card PLO) free online with friends or against the computer: six hole cards, exactly two used, pot-limit. No download, no sign-up.',
+      how: [
+        'Each player is dealt six cards of their own, face down, and five shared cards come face up in the middle: three on the flop, then the turn, then the river.',
+        'Your hand is exactly two of your own six cards and exactly three of the shared ones, as in every Omaha game. Holding four of a suit does not help you more than holding two.',
+        'There are blinds and four rounds of betting, and a bet or raise can be no bigger than the pot: call, then raise by at most what is in the middle.',
+        'With six cards each the deck goes round seven players at most. The best hand still in at the end takes the pot.',
+      ],
+      faq: [
+        ['How Many Players Can Play 6-Card Omaha?', 'Two to seven. Six cards each for seven players, with the board, uses all but a few of the 52.'],
+        ['How Many Cards Do You Use in 6-Card Omaha?', 'Exactly two of your own six and exactly three of the five on the board, the same as in four-card Omaha. The extra cards give you fifteen pairs to choose from.'],
+        ['Is 6-Card Omaha a Game of Draws?', 'Very much so. Most hands that see the flop have a draw to something, and the best possible hand wins far more often than in any other kind of poker here.'],
+      ],
+      tips: [
+        'Play for the best possible hand. With fifteen pairs in every player’s hand, a straight or flush that is not the best one is often beaten.',
+        'Hands with many cards close in rank make big straight draws, with twenty or more cards to hit. These are worth playing strongly.',
+        'A pair of aces alone is worth little. It wins only when the rest of the hand works with it.',
+        'Everyone holds more, so fold more readily to a big bet on a board that has paired or shows three of a suit.',
       ],
     },
     {

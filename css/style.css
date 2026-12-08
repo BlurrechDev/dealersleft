@@ -384,6 +384,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .game-shed .plate .backs { --bw: 19px; }
 .holes { display: flex; }
 .holes .card + .card { margin-left: calc(var(--mw) * -.42); }
+/* Five or six poker hole cards fan closer, to take no more room than four. */
+.holes.many .card + .card { margin-left: calc(var(--mw) * -.62); }
 .made { font-size: 11px; color: var(--gold); max-width: 120px; text-align: center; line-height: 1.2; }
 .pill { font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: 10px; background: var(--gold); color: #1d1608; font-variant-numeric: tabular-nums; }
 .allin { color: var(--gold); font-weight: 700; }
@@ -599,6 +601,14 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bcard { --w: min(var(--tw), calc((100vw - 214px) / 5)); }
 .bcard.flip { animation: flip .3s ease-out; }
 .bcard .idx b { font-size: calc(var(--w) * .36); }
+/* Poker run twice: the second board under the first, the shared cards left as gaps. The first board
+   stays where it always is, and the second grows down from it, clear of the seat at the top. */
+.board.two { transform: translate(-50%, calc(-50% + min(var(--tw), calc((100vw - 214px) / 5)) * .7 + 3px)); }
+.bcards.two { margin-top: 5px; }
+.bcard.bgap { visibility: hidden; }
+/* On a phone the seats either side come close to the boards: their hands named run twice keep narrower. */
+@media (max-width: 559px) { .felt:has(.board.two) .made { max-width: 88px; } }
+.bmine { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); width: max-content; max-width: min(320px, 80vw); margin-top: 6px; font-size: 12px; line-height: 1.3; color: var(--gold); }
 
 .auction {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 2;

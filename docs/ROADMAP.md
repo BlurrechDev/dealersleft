@@ -42,13 +42,13 @@ The top ten for what they give against the work:
        Split Aces rules** (S to M). Closes a gap the README lists.
 4. [ ] **Shed: Eights See-Through; Sevens strictly lower; Change Direction on Nines; Tens not on a
        picture card** (S to M, one shared change: the power cards as data).
-5. [ ] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages.
+5. [x] **Poker: 5-Card and 6-Card Omaha rule sets** (S), with pages (tested, not yet live).
 6. [ ] **Tripoley, At the End: the leftover layout played for with a last poker hand** (S to M).
 7. [ ] **Solitaire, Scoring: Standard Points and Vegas** (with a running total) (S to M).
 8. [ ] **Blackjack: Five-Card Charlie** (S), then the Pontoon rule set above.
 9. [ ] **Hearts: Spot Hearts (face value) and Reaching the Target Exactly** (S to M), with a
        `/spot-hearts` page.
-10. [ ] **Poker: straddle and bomb pots** (S to M).
+10. [x] **Poker: straddle and bomb pots** (S to M) (tested, not yet live).
 
 The rest, by game:
 
@@ -56,7 +56,8 @@ The rest, by game:
   (M).
 - **Shed:** two Jokers (change direction, or the next player takes the pile) and six players (M);
   four cards each in the hand, face up and face down (M); jumping in with the same card (L).
-- **Poker:** run it twice (M); big-blind ante (S); buying back in (S to M).
+- **Poker:** [x] run it twice, the big-blind ante and buying back in, built with the straddle and
+  bomb pots (tested, not yet live).
 - **Blackjack:** side bets, Perfect Pairs and 21+3 (M); early surrender (M); eight decks; tens
   split only as the same rank (S each); Free Bet Blackjack (M), Spanish 21 (L).
 - **Solitaire:** any card in an empty column (S to M).
@@ -366,6 +367,23 @@ The rest, by game:
       (the name, the score and the daily boards are all 52 cards), Kalooki (already two), and
       Tripoley, Poker, Bridge and Solitaire (one deck is the game). Games saved before have no Decks
       and play on with one.
+- [x] **Poker house rules, 7 December 2026** (from the house-rules review; tested, not yet live).
+      Two rule sets, 5-Card Omaha and 6-Card Omaha (pot-limit, exactly two of your own), Hole
+      Cards up to 6 (six seat seven at most), and pages at `/5-card-omaha` and `/6-card-omaha`
+      with link-preview pictures. Five settings, none of them on unless chosen, and a game saved
+      before them plays exactly as it did (pinned in `test/sim.js` with marks taken from the
+      engine before the change): Ante gains Big Blind Antes for Everyone; Straddle (Under the Gun,
+      Every Hand: two big blinds, the straddler acts last before the flop; not heads-up, nor by a
+      player with two big blinds or less); Bomb Pots (Every 10 Hands, or Once Round the Table:
+      everyone antes two big blinds, no blinds, straight to the flop); All-In Before the River
+      (Run It Twice: two boards, each pot halved between them, the second board drawn under the
+      first); Running Out of Chips (Buy Back In: staked again, nobody out, the game runs to a
+      Length of 30, 60 or 100 hands, and the result is the chips less the buy-backs). Five or six
+      hole cards fan closer at the other seats, to take no more room than four. Checked in a
+      browser at 375 by 812 and 1280 by 800 (six hole cards with seven players, two boards with
+      eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
+      short stack; the second board dealt without burning; the Length setting that comes with
+      buying back in.
 - [x] **Gin Rummy, 7 December 2026** (asked for by the owner; tested, not yet live). A new game for
       two, against the computer or a friend: the upcard offered to the non-dealer then the dealer,
       knocking with 10 or less, gin for 25, undercuts, laying off, the hand drawn at two stock

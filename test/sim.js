@@ -1605,6 +1605,194 @@ function run(game, s, check) {
   console.log('poker    ok  your own hand named or not, the poker hands guide shown or not (Tripoley too)');
 }
 
+// Poker's house rules (7 December 2026): 5- and 6-Card Omaha, the straddle, bomb pots, the big blind
+// ante, running it twice and buying back in. A game saved before them (none of their options) plays
+// exactly as it did: these marks were taken from the engine before any of them was added.
+{
+  const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+  const playOut = (opts, n, seed, move) => {
+    const s = poker.create(opts, names(n), C.seeded(seed)), chips = [];
+    for (let g = 0; s.phase !== 'gameOver' && g < 100000; g++) {
+      if (s.auto) poker.advance(s); else if (s.phase === 'handOver') { chips.push(s.players.map((p) => p.chips).join()); poker.next(s); }
+      else { const p = poker.pending(s)[0]; poker.act(s, p, move ? move(s, p) : poker.bot(s, p)); }
+    }
+    return { s, chips };
+  };
+  const was = { holdem: 'a36e5ee23bbb9ce1 29', limit: '1f9b4b7bdf6e9c42 14', omaha: '3704730c4d37be80 61', shortdeck: '5c9cfc916f8f00f6 39', custom: '0940c1d8cd151bfd 18' };
+  const sets = { holdem: { style: 'holdem' }, limit: { style: 'limit' }, omaha: { style: 'omaha' }, shortdeck: { style: 'shortdeck' }, custom: { style: 'custom', hole: 5, ante: 1, limit: 'no', blindsUp: 8 } };
+  for (const k of Object.keys(was)) {
+    const { s, chips } = playOut(Object.assign({ chips: 500, sb: 25 }, sets[k]), 4, 77);
+    assert.strictEqual(mark([chips, s.log, s.handNo, s.winner]) + ' ' + s.handNo, was[k], `poker: a ${k} game saved before the house rules plays as it always did`);
+    // ...and with every new rule set to its default, the same game.
+    const same = playOut(Object.assign({ chips: 500, sb: 25, straddle: 'off', bomb: 0, runout: 'once', rebuy: 'out', hands: 60 }, sets[k]), 4, 77);
+    assert.deepStrictEqual(same.s.log, s.log, `poker: the new rules at their defaults change nothing (${k})`);
+  }
+  const d = poker.normalise({});
+  assert.deepStrictEqual([d.straddle, d.bomb, d.runout, d.rebuy, d.ante], ['off', 0, 'once', 'out', 0], 'poker: none of the house rules unless chosen');
+  assert.deepStrictEqual(poker.PRESETS.holdem, { hole: 2, exactlyTwo: false, limit: 'no', deck: 'full', ante: 0 }, 'the presets as they were');
+
+  // 5-Card and 6-Card Omaha: pot-limit, exactly two of your own; six hole cards seat seven at most.
+  const o5 = poker.normalise({ style: 'omaha5' }), o6 = poker.normalise({ style: 'omaha6' });
+  assert.deepStrictEqual([o5.hole, o5.exactlyTwo, o5.limit, o6.hole, o6.exactlyTwo, o6.limit], [5, true, 'pot', 6, true, 'pot']);
+  assert.deepStrictEqual([poker.seats(o5), poker.seats(o6), poker.normalise({ hole: 9 }).hole], [8, 7, 6]);
+  assert.strictEqual(poker.best(o6, ['AS', 'KS', 'QS', 'JS', '2D', '3C'], ['TS', '9S', '2S', '7H', '8D'])[0], 5, 'six-card omaha: two spades from the hand and three on the board is a flush');
+  assert.notStrictEqual(poker.best(o6, ['AS', 'KS', 'QS', 'JS', '9S', '3C'], ['TS', '2D', '4C', '7H', '8D'])[0], 5, 'but five spades in hand and one on the board is not');
+
+  // Every rule played to the end by the computer: the chips always add up (with buying back in, the
+  // stakes bought add to them), and the turn is always on a live player.
+  const RULES = [
+    { style: 'omaha5' }, { style: 'omaha6' }, { straddle: 'utg' }, { bomb: 10 }, { bomb: 'orbit', style: 'omaha' }, { ante: 'bb' },
+    { runout: 'twice' }, { runout: 'twice', style: 'omaha6' }, { runout: 'twice', style: 'shortdeck', hole: 4 }, { rebuy: 'buy', hands: 30 },
+    { straddle: 'utg', bomb: 'orbit', ante: 'bb', runout: 'twice', rebuy: 'buy', hands: 30, limit: 'fixed' },
+  ];
+  let games = 0, twice = 0, bombs = 0, straddles = 0, rebought = 0;
+  for (let g = 0; g < Math.max(RULES.length * 3, GAMES / 2); g++) {
+    const rules = RULES[g % RULES.length], n = Math.min(poker.seats(rules), 2 + (g % 7));
+    const opts = Object.assign({ chips: 1000, sb: 10, blindsUp: 8 }, rules);
+    const s = poker.create(opts, names(n), C.seeded(5000 + g));
+    // Shove now and then, so that boards are run twice and stacks of every size meet.
+    let k = 0;
+    for (let guard = 0; s.phase !== 'gameOver'; guard++) {
+      assert(guard < 200000, 'poker: the game finishes');
+      if (s.auto) poker.advance(s);
+      else if (s.phase === 'handOver') {
+        if (s.result.hands2) twice++;
+        poker.next(s);
+        if (s.bomb) bombs++;
+        if (s.straddleSeat != null) straddles++;
+      } else {
+        const seat = poker.pending(s)[0], L = poker.view(s, seat).actions;
+        poker.act(s, seat, L && L.canRaise && ++k % 9 === 0 ? { type: 'raise', amount: L.maxTo } : poker.bot(s, seat));
+      }
+      const staked = (n + s.rebuys.reduce((a, b) => a + b, 0)) * 1000;
+      const total = s.players.reduce((t, p) => t + p.chips, 0) + (s.result ? 0 : s.players.reduce((t, p) => t + p.total, 0));
+      assert.strictEqual(total, staked, `poker: chips add up (${JSON.stringify(rules)})`);
+      if (s.turn != null) assert(!s.players[s.turn].folded && !s.players[s.turn].allIn && !s.players[s.turn].out, 'poker: the turn is on a live player');
+      if (s.board2) assert.deepStrictEqual(s.board2.slice(0, s.shared), s.board.slice(0, s.shared), 'poker: the two boards share what was dealt before the all-in');
+    }
+    if (opts.rebuy === 'buy') {
+      assert.strictEqual(s.handNo, opts.hands, 'poker: buying back in, the game runs its length');
+      assert(s.players.every((p) => !p.out), 'and nobody goes out');
+      rebought += s.rebuys.reduce((a, b) => a + b, 0);
+      const top = Math.max(...s.players.map((p, i) => poker.score(s, i)));
+      assert.deepStrictEqual(s.winners, s.players.map((p, i) => i).filter((i) => poker.score(s, i) === top), 'whoever is furthest ahead wins');
+    } else assert.strictEqual(s.players.filter((p) => !p.out).length, 1);
+    poker.view(s, 0); poker.view(s, -1);
+    games++;
+  }
+  assert(twice > 10 && bombs > 10 && straddles > 50 && rebought > 3, `poker: the house rules came up (${twice} boards run twice, ${bombs} bomb pots, ${straddles} straddles, ${rebought} buy-backs)`);
+
+  // The straddle: under the gun puts in two big blinds, the first to act is the next player, and if
+  // everyone calls, the straddler acts last. Heads-up there is none.
+  {
+    const s = poker.create({ straddle: 'utg', sb: 10 }, names(5), C.seeded(9));
+    const utg = s.straddleSeat;
+    assert(utg != null && s.players[utg].bet === 40 && s.currentBet === 40 && s.minRaise === 40, 'the straddle is two big blinds, and a raise goes to 80 at least');
+    assert.strictEqual(utg, (s.bbSeat + 1) % 5, 'under the gun, after the big blind');
+    assert.strictEqual(s.turn, (utg + 1) % 5, 'the player after the straddler acts first');
+    assert(s.log[s.log.length - 1].includes(`${s.names[utg]} Straddles 40`), 'and the table is told');
+    const order = [];
+    while (s.phase === 'preflop' && s.turn != null) { order.push(s.turn); poker.act(s, s.turn, { type: 'call' }); }
+    assert.strictEqual(order[order.length - 1], utg, 'the straddler acts last before the flop');
+    assert.strictEqual(poker.view(s, utg).actions, null);
+    const heads = poker.create({ straddle: 'utg' }, names(2), C.seeded(9));
+    assert.strictEqual(heads.straddleSeat, null, 'no straddle heads-up');
+    assert.strictEqual(heads.currentBet, heads.bb);
+    const three = poker.create({ straddle: 'utg' }, names(3), C.seeded(9));
+    assert.strictEqual(three.straddleSeat, three.button, 'three-handed, the button is under the gun');
+  }
+
+  // Bomb pots: every tenth hand, or once round the table (every fourth hand at four players).
+  {
+    const s = poker.create({ bomb: 10, chips: 100000 }, names(4), C.seeded(3)), at = [];
+    const orbit = poker.create({ bomb: 'orbit', chips: 100000 }, names(4), C.seeded(3)), atO = [];
+    for (const [t, list] of [[s, at], [orbit, atO]]) {
+      for (let guard = 0; t.handNo <= 20; guard++) {
+        if (t.phase === 'preflop' && t.bomb && t.board.length === 0 && t.turn == null && !list.includes(t.handNo)) {
+          list.push(t.handNo);
+          assert(t.players.every((p) => p.total === 2 * t.bb && p.bet === 0), 'everyone antes two big blinds, and nobody bets before the flop');
+          assert.deepStrictEqual([t.sbSeat, t.bbSeat, t.auto > 0], [null, null, true], 'no blinds: straight to the flop');
+          poker.advance(t);
+          assert.strictEqual(t.phase, 'flop');
+          assert.strictEqual(t.turn, poker.view(t, 0).turn);
+          continue;
+        }
+        if (t.auto) poker.advance(t); else if (t.phase === 'handOver') poker.next(t); else poker.act(t, t.turn, { type: t.board.length ? 'check' : 'call' });
+      }
+    }
+    assert.deepStrictEqual(at, [10, 20], 'every tenth hand');
+    assert.deepStrictEqual(atO, [4, 8, 12, 16, 20], 'once round the table');
+  }
+
+  // The big blind antes for everyone: one big blind more from the big blind, dead.
+  {
+    const s = poker.create({ ante: 'bb', sb: 10 }, names(4), C.seeded(4));
+    assert.deepStrictEqual([s.players[s.bbSeat].bet, s.players[s.bbSeat].total, s.bbAnte, s.currentBet, s.ante], [20, 40, 20, 20, 0]);
+    assert.strictEqual(s.players.reduce((t, p) => t + p.total, 0), 50, 'the blinds and one ante');
+    assert(s.log[s.log.length - 1].includes('Blinds 10/20, Big Blind Ante 20'));
+  }
+
+  // Run it twice: two players all-in before the flop, the first board to one and the second to the
+  // other, each takes half the pot.
+  {
+    const s = poker.create({ runout: 'twice', chips: 1000, sb: 10 }, names(2), C.seeded(6));
+    const [a, b] = [s.sbSeat, s.bbSeat];
+    s.players[a].hole = ['AS', 'AH']; s.players[b].hole = ['KS', 'KH'];
+    poker.act(s, s.turn, { type: 'raise', amount: 1000 });
+    poker.act(s, s.turn, { type: 'call' });
+    // Popped from the end: each street of the first board, then the same street of the second.
+    s.deck = ['QD', 'QC'].concat(['2C', '7D', '9S', 'KD', '3C', '8H', '4H', '5S', '6C', '2D'].reverse());
+    while (s.phase !== 'handOver') poker.advance(s);
+    assert.deepStrictEqual([s.board, s.board2], [['2C', '7D', '9S', '4H', '6C'], ['KD', '3C', '8H', '5S', '2D']], 'two whole boards');
+    assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.winners, p.board]), [[1000, [a], 1], [1000, [b], 2]], 'half the pot on each board');
+    assert.deepStrictEqual([s.players[a].chips, s.players[b].chips], [1000, 1000]);
+    assert.deepStrictEqual([s.result.hands[a], s.result.hands2[b]], ['Pair of Aces', 'Three Kings']);
+    assert(s.log.includes('All-In: The Board Is Run Twice') && s.log.some((l) => l === `${s.names[b]} Wins 1000 on the Second Board With Three Kings`));
+  }
+
+  // Side pots across two boards: three stacks all-in before the flop; every pot two players or more
+  // can win is halved between the boards, the bet nobody matched goes back whole, and not a chip is lost.
+  let backs = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = poker.create({ runout: 'twice', chips: 1000, sb: 5 }, names(3), C.seeded(seed));
+    [200, 600, 1000].forEach((c, i) => { s.players[i].chips = c; });
+    s.phase = 'handOver'; poker.next(s); // a new hand from these stacks
+    while (s.turn != null) { const L = poker.view(s, s.turn).actions; poker.act(s, s.turn, L.canRaise ? { type: 'raise', amount: L.maxTo } : { type: 'call' }); }
+    while (s.auto) poker.advance(s); // (to the end of the hand, or of the game)
+    assert(s.board2 && s.board2.length === 5, 'run twice');
+    const want = [];
+    poker.sidePots(s).forEach((pot, idx, all) => {
+      if (pot.eligible.length === 1 && idx > 0) { want.push([pot.amount, null]); backs++; } else { const half = Math.floor(pot.amount / 2); want.push([pot.amount - half, 1], [half, 2]); }
+    });
+    assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.returned ? null : p.board]), want, 'each pot halved between the boards (the odd chip to the first), a bet nobody matched back whole');
+    assert(want.length >= 4, 'a main pot and a side pot');
+    for (const p of s.result.pots.filter((x) => x.board)) {
+      const b = p.board === 1 ? s.board : s.board2;
+      const sc = (i) => poker.best(s.opts, s.players[i].hole, b);
+      const all = s.players.map((q, i) => i).filter((i) => !s.players[i].folded);
+      assert(p.winners.every((w) => all.every((i) => poker.cmp(sc(w), sc(i)) >= 0 || s.players[i].total < s.players[w].total)), 'each half to the best hand on its own board');
+    }
+    assert.strictEqual(s.players.reduce((t, p) => t + p.chips, 0), 1800, 'every chip accounted for');
+  }
+  assert(backs > 5, `a bet nobody could match, run twice (${backs})`);
+
+  // Buying back in: a player out of chips is staked again at the next hand, and what each has come to
+  // is their chips less the stakes bought back in with.
+  {
+    const s = poker.create({ rebuy: 'buy', hands: 30, chips: 500 }, names(3), C.seeded(8));
+    s.players[1].chips += s.players[0].chips + s.players[0].total; s.players[0].chips = 0; s.players[0].total = 0;
+    s.phase = 'handOver'; poker.next(s);
+    assert.deepStrictEqual([s.rebuys[0], s.players[0].out, s.players[0].chips + s.players[0].total], [1, false, 500], 'bought back in for the starting chips');
+    assert(s.log.includes(`${s.names[0]} Ran Out of Chips and Bought Back In`));
+    s.rebuys = [2, 0, 1]; s.players.forEach((p, i) => { p.chips = [900, 400, 200][i]; });
+    assert.deepStrictEqual([0, 1, 2].map((i) => poker.score(s, i)), [-100, 400, -300]);
+    const old = poker.create({ chips: 500 }, names(3), C.seeded(8));
+    delete old.rebuys;
+    assert.strictEqual(poker.score(old, 0), old.players[0].chips, 'a game saved before: its chips');
+  }
+  console.log(`poker    ok  house rules: games saved before play as they did; 5- and 6-Card Omaha, straddle, bomb pots, big blind ante, run it twice (${twice} boards, side pots across both), buy back in (${rebought} buy-backs), ${games} games`);
+}
+
 // ---------- shed ----------
 {
   const S = shed;

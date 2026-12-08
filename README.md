@@ -88,9 +88,10 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Seven ways of playing that people search for by name have pages of
+**Pages for ways of playing.** Nine ways of playing that people search for by name have pages of
 their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/singapore-bridge`,
-`/solitaire-race`, `/daily-solitaire`, `/pot-limit-omaha` and `/short-deck-poker`. Each is only a way the game really
+`/solitaire-race`, `/daily-solitaire`, `/pot-limit-omaha`, `/5-card-omaha`, `/6-card-omaha` and
+`/short-deck-poker`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
 chosen. Every game and way page also says how to play with friends (a private table link, no
@@ -196,11 +197,42 @@ as buttons.
 | Texas Hold'em | 2 | any | no-limit | 52 |
 | Limit Hold'em | 2 | any | fixed-limit | 52 |
 | Pot-Limit Omaha | 4 | exactly two | pot-limit | 52 |
+| 5-Card Omaha | 5 | exactly two | pot-limit | 52 |
+| 6-Card Omaha | 6 (seven players at most) | exactly two | pot-limit | 52 |
 | Short-Deck | 2 | any | no-limit, with antes | 36 (six and up; a flush beats a full house, A-6-7-8-9 is a straight) |
 
 Also adjustable: antes, starting chips, blinds, and whether the blinds double every so often.
 Two to eight players. Side pots, split pots and short all-in raises are handled. Chips are play
 money only.
+
+House rules, none of them on unless chosen (a game saved before them plays as it always did):
+
+- **Ante**: None, Half a Big Blind, One Big Blind, or **Big Blind Antes for Everyone**: the player
+  in the big blind puts in one big blind more, dead, after the blind itself (so a short big blind
+  pays the blind first).
+- **Straddle**: Off, or **Under the Gun, Every Hand**: the player after the big blind puts in two
+  big blinds before the cards are seen; the next player acts first, a raise goes to four big
+  blinds at least, and the straddler acts last before the flop. Never heads-up (with three, the
+  button straddles), and not by a player with two big blinds or less, who would be all-in.
+- **Bomb Pots**: Never, **Every 10 Hands**, or **Once Round the Table** (every time the deal has
+  gone round everyone still in: every fourth hand at four players). Everyone antes two big blinds,
+  there are no blinds and no betting before the flop; the betting starts on the flop, left of the
+  button. The table says Bomb Pot instead of the blinds.
+- **All-In Before the River**: **Run the Board Once**, or **Run It Twice**: once nobody can bet any
+  more before the river and two or more are still in, the rest of the board is dealt twice (without
+  burning, so it always fits in the deck; where it still would not, it is run once). Each pot,
+  side pots included, is split in half, the odd chip to the first board, and each half goes to the
+  best hand on its own board; a bet nobody could match goes back whole. The second board is drawn
+  under the first, its cards under the places they were dealt to, and each player's hand is named
+  for both.
+- **Running Out of Chips**: **Out of the Game** (the last with chips wins), or **Buy Back In**: a
+  player with no chips at the start of a hand is given the starting chips again, nobody is knocked
+  out, and the game ends after its **Length** (30, 60 or 100 hands). Whoever is furthest ahead of
+  all the chips they were given wins; the result records each player's chips less their buy-backs.
+
+The computer plays all of them: it treats the straddle as the price of seeing a flop cheaply, and
+in a bomb pot weighs its hand against everyone still in from the flop. It tries fewer deals when
+weighing six hole cards, which have fifteen pairs to try against each board.
 
 **The poker hands guide.** A button in the top bar, left of the menu, a fan of four cards with a
 question mark on the front one, in every poker game and in Tripoley until the rummy, opens the poker hands best to worst, each with an example, and marks the one you hold now.
