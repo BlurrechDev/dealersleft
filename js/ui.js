@@ -2612,7 +2612,8 @@
 
   // Called at every drawing of a solved game. Gives the canvas to lay over the felt (starting the
   // show the first time the win is seen), or nothing once it has been tapped away.
-  function solShowFor(key, fresh, redraw) {
+  // piles: the foundations the cards fly from (Spider's eight, four elsewhere).
+  function solShowFor(key, fresh, redraw, piles = 4) {
     if (solShow && solShow.key !== key) { solShowStop(solShow); solShow = null; }
     if (solShow) {
       // A screen that has changed shape under it: the picture no longer fits, so it goes.
@@ -2620,15 +2621,15 @@
       return solShow.gone ? null : solShow.canvas;
     }
     if (!fresh) return null;
-    const times = SHOW_RANKS.split('').flatMap((_, r) => [0, 1, 2, 3].map((p) => (r * 4 + p) * SHOW.every));
+    const times = SHOW_RANKS.split('').flatMap((_, r) => Array.from({ length: piles }, (x, p) => (r * piles + p) * SHOW.every));
     if (stillOnly()) { fanfare([]); return null; }
-    const s = solShow = { key, redraw, w: sizes.w, h: sizes.h, at: Date.now(), over: false, gone: false, raf: 0, hush: fanfare(times) };
+    const s = solShow = { key, redraw, count: 13 * piles, w: sizes.w, h: sizes.h, at: Date.now(), over: false, gone: false, raf: 0, hush: fanfare(times) };
     s.canvas = h('canvas', { class: 'swin', 'aria-hidden': 'true', onclick: () => solShowStop(s, true) });
     requestAnimationFrame(() => solShowRun(s)); // once this drawing of the table is on the page
     return s.canvas;
   }
   // How long the result should still wait for the cards: until the last one has left its pile.
-  const solShowWait = () => (solShow && !solShow.over && !solShow.gone ? Math.max(0, solShow.at + (52 * SHOW.every + 0.4) * 1000 - Date.now()) : 0);
+  const solShowWait = () => (solShow && !solShow.over && !solShow.gone ? Math.max(0, solShow.at + ((solShow.count || 52) * SHOW.every + 0.4) * 1000 - Date.now()) : 0);
 
   // Solitaire's Vegas scoring with a running total (a setting): the total is kept on this device
   // across games. base: every game before this one; deal: this game's; now: its score as last
@@ -2911,7 +2912,7 @@
     out.felt.push(P.board(racing ? raceEl() : null, send, live));
     out.mine = homeText(g.home);
     const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `${g.game}win${g.deal}`;
-    if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender));
+    if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender, g.game === 'spider' ? 8 : 4));
     else if (solShow && solShow.key.startsWith(g.game + 'win')) { solShowStop(solShow); solShow = null; }
     const sc = g.score || null;
     if (over && racing) {

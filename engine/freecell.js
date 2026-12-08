@@ -529,7 +529,8 @@
     if (canFinish(b)) return { type: 'finish' };
     let p = plans.get(b);
     const sig = sigOf(b);
-    if (!p || p.sigs[p.at] !== sig) {
+    // (A plan used up, as one towards more cards home is, is looked at again from where it ended.)
+    if (!p || p.at >= p.moves.length || p.sigs[p.at] !== sig) {
       // No way through found: as far as it can see towards more cards home, then a fresh look.
       const moves = solve(b, { budget: 15000, tries: 6, auto: s.opts.auto, chance: chance || Math.random })
         || solveOnce(b, { budget: 15000, auto: s.opts.auto, chance: chance || Math.random, partial: true });
