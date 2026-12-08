@@ -92,6 +92,9 @@ async function main() {
     const ahead = r.players.map((p) => p.score);
     assert(r.unit === 'Chips' && !r.low && r.players.length === 3 && r.players.every((p) => p.won === (p.score === Math.max(...ahead))), 'blackjack: furthest ahead of their stake wins');
     assert.deepStrictEqual(ahead, s.chips.map((c, i) => c - s.opts.chips * (1 + s.rebuys[i])), 'and the score is chips won or lost, new stakes counted against the player');
+    s = playOut('blackjack', { style: 'spanish', players: 3, hands: 5 }, ['A', 'B', 'C']);
+    r = finalResult('blackjack', s, seats);
+    assert(r.style === 'spanish' && r.unit === 'Chips' && r.players.every((p, i) => p.score === s.chips[i] - s.opts.chips * (1 + s.rebuys[i])), 'spanish 21: kept as Blackjack, its rule set named');
     s = playOut('solitaire', {}, ['Solo']);
     r = finalResult('solitaire', s, [{ kind: 'human' }]);
     assert(r.unit === 'Cards' && r.players.length === 1 && r.players[0].score >= 0 && r.players[0].score <= 52, 'solitaire: the cards brought home');

@@ -170,7 +170,7 @@
     },
     {
       id: 'blackjack', path: 'blackjack', name: 'Blackjack', aka: ['Twenty-One'], players: [1, 5],
-      settings: 'The rules, Casino Blackjack, Pontoon or Free Bet Blackjack, or each rule on its own: one to five players, the number of hands and decks, the starting chips, whether the dealer hits a soft 17, what a blackjack pays, when you may double, doubling after a split, splitting up to four hands, split Aces, splitting tens, a five-card charlie, early or late surrender, insurance, side bets (Perfect Pairs or 21+3), ties, and the dealer’s second card.',
+      settings: 'The rules, Casino Blackjack, Pontoon, Free Bet Blackjack or Spanish 21, or each rule on its own: one to five players, the number of hands and decks, Spanish decks without the 10s, the starting chips, whether the dealer hits a soft 17, what a blackjack pays, when you may double, the double-down rescue, doubling after a split, splitting up to four hands, split Aces, splitting tens, a five-card charlie, a player’s 21 always winning, bonuses on 21, early or late surrender, insurance, side bets (Perfect Pairs or 21+3), ties, and the dealer’s second card.',
       blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.',
       cards: ['AS', 'JC'], // an Ace and a black Jack
       about: 'Play Blackjack free online: hit, stand, double or split to beat the dealer to 21. Alone or at a table with friends, no money and no account.',
@@ -645,6 +645,38 @@
         'Split Aces, 9s and 8s. Keep 10s, 5s and 4s together.',
         'With four cards, twist on 17 or less: a five card trick pays 2 to 1, which is worth the risk of going bust.',
         'The banker wins ties, so a hand that only matches the banker loses. A 17 or 18 is less safe than it looks.',
+      ],
+    },
+    {
+      id: 'blackjack', path: 'spanish-21', name: 'Spanish 21', aka: 'Spanish Blackjack', players: [1, 5],
+      options: { style: 'spanish', decks: 6 },
+      pick: 'Start a new game of Blackjack and choose Spanish 21 under Rules; it is dealt from six Spanish decks, and a host can choose eight.',
+      blurb: 'Blackjack Without the 10s, With Bonuses on 21',
+      cards: ['6S', '7S', '8S'], // a 6-7-8 in spades, paid 3 to 1
+      about: 'Play Spanish 21 free online: blackjack without the 10s, where your 21 always wins, you double on any cards and bonuses pay up to 3 to 1. No sign-up.',
+      how: [
+        'Spanish 21 is blackjack played with Spanish decks of 48 cards: the four 10s are taken out, and the Jacks, Queens and Kings stay. Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over: picture cards count 10, an Ace 1 or 11.',
+        'Place a bet, and two cards are dealt to each player and to the dealer, one of the dealer’s face up. The dealer looks under a picture card or an Ace, and a dealer blackjack ends the hand at once, though your own blackjack still wins and is paid 3 to 2.',
+        'Hit takes another card and Stand keeps what you have. Double doubles the bet for exactly one more card, and can be done after any number of cards, not only the first two. Once the card is seen you may Rescue the doubled hand: give it up, take back the doubled part, and lose only your first bet.',
+        'A pair can be split into two hands with a bet on each, and split again up to four hands, Aces included. Split Aces play on like any other hand, and a split hand may double. On your first two cards you may Surrender, giving up the hand for half the bet back.',
+        'Your 21 always wins, even against the dealer’s 21. A 21 of five cards pays 3 to 2, six cards 2 to 1, and seven or more 3 to 1; a 6-7-8 or a 7-7-7 pays 3 to 2, 2 to 1 all in one suit and 3 to 1 in spades. The bonuses are not paid on a doubled or a split hand.',
+        'When everyone has played, the dealer turns over the hidden card and draws to 17, hitting a soft 17. After the last hand, whoever is furthest ahead of what they were staked wins.',
+      ],
+      faq: [
+        ['What Is the Difference Between Spanish 21 and Blackjack?', 'Spanish 21 takes the four 10s out of every deck, which makes strong hands rarer and favours the dealer. In return the player gets better rules: a 21 that always wins, a blackjack that beats the dealer’s, doubling after any number of cards, the double-down rescue, late surrender, and bonuses on a 21 of five cards or more and on 6-7-8 and 7-7-7.'],
+        ['Are There 10s in Spanish 21?', 'No 10s, but the Jacks, Queens and Kings stay, so twelve cards in every 48 count 10, where Blackjack has sixteen in 52.'],
+        ['What Is the Double-Down Rescue?', 'After doubling and seeing your card, you may give the hand up instead of standing. You lose your first bet and take back the doubled part, so a double that went wrong costs only what you started with.'],
+        ['Does 21 Beat the Dealer’s 21?', 'Yes. Any 21 of yours wins, however many cards it has, and your blackjack beats the dealer’s blackjack. A 21 only loses to nothing.'],
+        ['Is There a Super Bonus?', 'In casinos a 7-7-7 all in one suit against a dealer’s 7 wins a fixed sum, often 1,000 or 5,000 dollars. The chips here have no money value, so it is not paid: a suited 7-7-7 pays its 2 to 1, or 3 to 1 in spades.'],
+        ['Which Way Does the Dealer Play a Soft 17?', 'The dealer hits a soft 17 (an Ace and a 6), as at most Spanish 21 tables. A host can set the dealer to stand on it instead, which is better for the players.'],
+      ],
+      tips: [
+        'Hit a hard 12 against any card, and 13 almost always: with no 10s the dealer busts less often than in Blackjack, so standing on a weak hand gains less.',
+        'Stand on 15 or 16 against a 2 to 6 with two or three cards; with four, five or six, hit more often, since a 21 of five cards or more pays a bonus and 21 always wins.',
+        'Double 11 against anything and 10 against a 2 to 8, on your first few cards; double a soft 17 or 18 against a 4, 5 or 6.',
+        'Split Aces and 8s always; 2s and 3s against a 2 to 8, 7s against a 2 to 7, 6s against a 4 to 6. Never split 4s, 5s or picture cards.',
+        'Rescue a doubled 12 to 16 against an 8, 9, picture card or Ace, and a doubled 17 against an Ace.',
+        'Holding a 7 and an 8, or a 6 and an 8, against a low card, a hit that could make 6-7-8 can be worth more than standing, above all in one suit.',
       ],
     },
     {
