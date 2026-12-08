@@ -647,12 +647,12 @@ Three games in one deal, played for chips over 4, 8 or 12 deals, for three to se
   it at once, with nothing to confirm. **Rummy Order** decides who is
   told: Anyone Can Jump In (the default) says only which card comes next ("Next Card: The 7♥,
   Whoever Holds It"), with no turn clock or glow at the holder's seat, and a miss names nobody;
-  a card in the spare hand is asked for the same way and times out like a miss, so nobody learns
-  it was there. Anyone who does not hold the card may say so with **Pass** (whoever played the card before it,
-  not holding the next, is passed for at once: they know they cannot play it; the computer players
-  pass at once when they cannot play it). Passing tells nobody else anything, and the run waits for
-  the clock even once everyone has passed (8 December 2026: stopping early would have shown the
-  card was in the spare hand). Whoever holds the card wanted cannot pass on it (8 December
+  a card in the spare hand is asked for the same way. Anyone who does not hold the card may say so
+  with **Pass** (whoever played the card before it, not holding the next, is passed for at once:
+  they know they cannot play it; the computer players pass at once when they cannot play it), and
+  nobody else is told who has passed. Once every player has passed, the card must be in the spare
+  hand, so the run stops at once ("Everyone Passed on the 5♣: The Run Stops") rather than wait out
+  a card nobody can play; otherwise a card in the spare times out like a miss. Whoever holds the card wanted cannot pass on it (8 December
   2026: playing it is compulsory, as Pagat gives the game); they play it or let its time run out. A run that reaches a card already played stops there, and the
   table says so ("Stopped: The 9♣ Has Already Been Played");
   In Turn waits on the holder by name. Leads are always named. Set to Automatic, the cards in sequence play themselves and only

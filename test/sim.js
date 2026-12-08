@@ -1282,11 +1282,9 @@ function run(game, s, check) {
         for (const i of others) { assert(T.view(s, i).mayPass && !T.view(s, i).passed); assert.deepStrictEqual(T.bot(s, i), { type: 'pass' }, 'the computer passes on a card it lacks'); }
         if (s.turn != null) assert(!T.view(s, s.turn).mayPass, 'its holder plays it');
         if (s.turn == null && (spareWaits + passedOut) % 2) {
-          // A card in the spare hand: everyone passes, and it still runs its time, so nobody learns where it was.
+          // A card in the spare hand: everyone passes, and it is missed without waiting.
           for (const i of others) T.act(s, i, { type: 'pass' });
-          assert(!s.stopped && T.timed(s) && !T.pending(s).length, 'everyone passed, the clock still runs');
-          T.timeUp(s);
-          assert(s.stopped && s.log[s.log.length - 1].startsWith('Nobody Played the ') && !s.missed.passed);
+          assert(s.stopped && s.log[s.log.length - 1].startsWith('Everyone Passed on the ') && s.missed.passed);
           passedOut++;
           continue;
         }

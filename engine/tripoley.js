@@ -30,11 +30,11 @@
 // led can only be played if that suit is started again lower down).
 // Rummy order (a setting, when played by hand): anyone can jump in, so nobody is told who holds
 // the next card (the table only says which card is wanted, and its holder has ten seconds to play
-// it). A card in the spare hand is asked for the same way, and its ten seconds run out like any
-// other missed card, so nobody learns where it is. Or in turn, so the table waits on that player by
+// it). A card in the spare hand is asked for the same way: its ten seconds run out like any other
+// missed card, unless everyone passes first, when the run stops at once. Or in turn, so the table waits on that player by
 // name (and a card in the spare stops the run at once). Leads are always in turn. Jumping in, a
 // player without the card wanted may pass, and nobody else is told (the computer passes at once on a
-// card it does not hold); the card is missed only when its time runs out, even if everyone has passed.
+// card it does not hold); once everyone has passed, the card is in the spare hand and the run stops at once.
 // The layout (a setting): Tripoley's board, or Rummoli's, the Canadian board, whose stakes are other
 // cards (see RUMMOLI). The sequence stake (a setting): the 8, 9 and 10 of one suit, or the 7, 8 and 9,
 // or the 6, 7 and 8. At the end (a setting): whatever is left on the layout after the last deal is
@@ -764,8 +764,9 @@
       if (!s.passes) s.passes = [];
       if (s.passes.includes(seat)) throw new Error('You have passed already');
       s.passes.push(seat);
-      // (The run never stops early when everyone has passed: its holder cannot pass, so that would tell
-      // the table the card was in the spare hand. It runs its ten seconds like any other.)
+      // Everyone has passed: the card is in the spare hand (its holder cannot pass), so the run stops at
+      // once rather than wait out a card nobody can play.
+      if (s.passes.length >= s.n) missCard(s, true);
       return;
     }
     if (a.type === 'lead' || a.type === 'play') {
