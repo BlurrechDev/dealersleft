@@ -9,7 +9,7 @@ const C = require('../engine/cards.js');
 const { deckChoice } = require('../engine/room.js');
 
 const GAMES = {};
-for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'contract', 'gin', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
+for (const id of ['poker', 'hearts', 'bridge', 'rummy', 'kalooki', 'contract', 'rummy500', 'gin', 'shed', 'blackjack', 'solitaire', 'tripoley', 'pickup']) {
   GAMES[id] = require(`../engine/${id}.js`);
 }
 

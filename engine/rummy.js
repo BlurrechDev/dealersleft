@@ -18,7 +18,15 @@
 // and so on) that a player's first melds must be. Kalooki's first meld of 40 and the contract are
 // the same gate (`firstDone`): until it is passed a player may not lay off. Buying is Kalooki's.
 //
-// The games are one engine. `make('rummy')`, `make('kalooki')` and `make('contract')` give them.
+// Rummy 500 is the fourth (`make('rummy500')`, also called 500 Rum or Pinochle Rummy), as Pagat
+// writes it up: melds score for whoever lays them, a card laid off for whoever lays it off, and the
+// cards left in a hand count against it; the game is to 500 over as many hands as it takes. Any card
+// in the discard pile may be taken, with every card above it, so long as the deepest card taken goes
+// straight into a meld or onto one. Thirteen cards each for two players, seven for more; one deck up
+// to four players, two for five or more. A Joker on the table stays where it is (no swapping).
+//
+// The games are one engine. `make('rummy')`, `make('kalooki')`, `make('contract')` and
+// `make('rummy500')` give them.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).rummy = factory(root.CT.cards);
@@ -64,7 +72,12 @@
 
   // What a melded card counts towards a first meld in Kalooki: a Joker counts as the card it stands for.
   const placePts = (place) => (place === 14 ? 11 : place > 14 ? placePts(place - 13) : place >= 10 ? 10 : place);
-  function meldPts(m) {
+  // Rummy 500 (`o.scoring === 'melds'`): what a melded card scores for whoever put it down. A Joker or
+  // an ace 15, but an ace low in a run (A 2 3) only 1; pictures and tens 10, the rest their number.
+  const scoresMelds = (o) => !!o && o.scoring === 'melds';
+  const r5At = (m, i) => { const c = m.cards[i]; return isJoker(c) ? 15 : c[0] === 'A' ? (m.kind === 'run' && m.lo + i === 1 ? 1 : 15) : Math.min(10, C.rv(c)); };
+  function meldPts(m, o) {
+    if (scoresMelds(o)) return m.cards.reduce((t, _, i) => t + r5At(m, i), 0);
     if (m.kind === 'set') return placePts(C.rv(m.rank + 'S')) * m.cards.length;
     return m.cards.reduce((t, _, i) => t + placePts(m.lo + i), 0);
   }
@@ -174,7 +187,12 @@
   // of a run, or as the next suit of a set), or takes the place of a Joker in a run, which comes
   // back to the hand. Two cards onto a three-card set that has a Joker complete it and free the Joker.
   // Returns { how: 'layoff' | 'swap', meld } with the meld as it would then be, or null.
+  // (Rummy 500: a Joker once melded stands for its card for good, so there is no swapping.)
   function place(m, cards, o) {
+    const r = placeAny(m, cards, o);
+    return r && r.how === 'swap' && scoresMelds(o) ? null : r;
+  }
+  function placeAny(m, cards, o) {
     const cr = rulesOf(o);
     if (cr) return placeContract(m, cards, o, cr);
     const jokersIn = m.cards.filter(isJoker).length;
@@ -251,7 +269,20 @@
     return rest;
   }
 
-  // ---------- the three games ----------
+  // Rummy 500: can this card go straight into a meld, with the cards it comes with (`cards`, the card
+  // among them), or onto a meld on the table? A meld of any length holds three cards in a row or of a
+  // rank with the card in them, so two partners are enough to look for, among the cards near it.
+  function usable(cards, d, melds, o) {
+    if (melds.some((m) => place(m, [d], o))) return true;
+    const rest = without(cards, [d]);
+    if (!rest) return false;
+    const near = rest.filter((c) => isJoker(c) || isJoker(d) || c[0] === d[0]
+      || (c[1] === d[1] && spots(c, o).some((p) => spots(d, o).some((q) => Math.abs(p - q) <= 2))));
+    for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) if (shapes([d, near[a], near[b]], o).length) return true;
+    return false;
+  }
+
+  // ---------- the four games ----------
 
   const VARIANTS = {
     rummy: {
@@ -269,10 +300,15 @@
       base: { players: 4, contracts: 'liverpool' },
       aces: ['both', 'high'],
     },
+    rummy500: {
+      name: 'Rummy 500', min: 2, max: 8,
+      base: { players: 4, target: 500, jokers: false, lastDiscard: false, topCard: 'use' },
+      aces: ['both'], targets: [250, 500],
+    },
   };
 
   function make(id) {
-    const V = VARIANTS[id], kal = id === 'kalooki', con = id === 'contract';
+    const V = VARIANTS[id], kal = id === 'kalooki', con = id === 'contract', r5 = id === 'rummy500';
     const gated = kal || con; // a first meld to make before laying off: 40 points, or the deal's contract
     const defaults = Object.assign({}, V.base);
     // The decks a table of this many needs (Rummy only: Kalooki always has two).
@@ -292,6 +328,16 @@
         const cr = CONTRACTS[o.contracts];
         o.ace = cr.ace; o.double = cr.double; o.reshuffle = cr.reshuffle;
         o.lastDiscard = false; o.scoring = 'penalty'; o.buying = true; o.open = 0;
+      } else if (r5) {
+        // Rummy 500: the ace high or low (never round the corner), no bonus for going out in one go,
+        // and the decks the table needs: one up to four players, two for five or more.
+        o.ace = 'both'; o.double = false; o.scoring = 'melds'; o.open = 0; o.layoff = 'any';
+        o.decks = o.players >= 5 ? 2 : 1;
+        o.jokers = o.jokers === true; o.lastDiscard = o.lastDiscard === true;
+        o.target = V.targets.includes(Number(o.target)) ? Number(o.target) : V.base.target;
+        // 'use': the top discard taken alone must go straight into a meld too, as the deepest card of
+        // any take must; 'free': it may be kept (but not thrown back the same turn).
+        o.topCard = o.topCard === 'free' ? 'free' : 'use';
       } else if (kal) {
         o.limit = V.limits.includes(Number(o.limit)) ? Number(o.limit) : V.base.limit;
         o.open = Number(o.open) === 51 ? 51 : 40;
@@ -324,7 +370,7 @@
       return r >= 10 ? 10 : r;
     }
     const handWorth = (hand, o) => hand.reduce((t, c) => t + worth(c, o), 0);
-    const handSize = (n) => (kal ? 13 : n === 2 ? 10 : n <= 4 ? 7 : 6);
+    const handSize = (n) => (kal ? 13 : r5 ? (n === 2 ? 13 : 7) : n === 2 ? 10 : n <= 4 ? 7 : 6);
     const handName = (s) => (con ? 'Deal ' + (s.stage + 1) : 'Hand ' + s.handNo);
     // Contract Rummy: this deal's contract, and whether it is the last deal.
     const contractOf = (s) => rulesOf(s.opts).deals[s.stage];
@@ -384,8 +430,16 @@
       s.buy = null;     // Kalooki: the offer in progress, { card, drawer, queue }
       s.ends = {};      // Kalooki, two cards an end: cards laid off this turn on each end of each run ('3hi')
       s.met = false;    // Contract Rummy: the contract has been laid this turn
+      if (r5) { s.taken = null; s.owe = false; } // Rummy 500: the cards taken from the discard pile; the deepest (`took`) still to be used
     }
-    const snapshot = (s, seat) => { s.snap = clone({ hand: s.hands[seat], melds: s.melds, opened: s.opened[seat] }); s.dirty = false; };
+    const snapshot = (s, seat) => { s.snap = clone(Object.assign({ hand: s.hands[seat], melds: s.melds, opened: s.opened[seat] }, r5 ? { owe: s.owe } : null)); s.dirty = false; };
+    // Rummy 500: what each player has put down this hand, card by card: their melds, and the cards
+    // they laid off on anyone's (`own` says whose each card is).
+    function meldedBy(s) {
+      const out = s.names.map(() => 0);
+      for (const m of s.melds) m.cards.forEach((_, i) => { out[m.own ? m.own[i] : m.by] += r5At(m, i); });
+      return out;
+    }
 
     // The first meld, made this turn: Kalooki's melds worth 40 (or 51) between them, or the deal's
     // whole contract in Contract Rummy. (Rummy has none: its `open` is nought.)
@@ -441,6 +495,7 @@
       if (!hand.includes(card)) return 'You do not hold that card';
       if (hand.length === 1 && barred(s, seat)) return NOT_CALLED;
       if (s.loose > 0) return 'The Joker you took has to go into a meld this turn';
+      if (r5 && s.owe) return `The ${label(s.took)} you took has to go straight into a meld`;
       if (kal && !s.opened[seat]) {
         if (s.turnPts > 0 && s.turnPts < o.open) return `Your first melds must come to ${o.open} or more: these come to ${s.turnPts}`;
         if (s.took && !isOpen(s, seat)) return 'Before your first meld, the top discard can only be taken to meld it at once';
@@ -454,7 +509,8 @@
       // (With two decks, a player holding the card twice may discard the one they already had.)
       // (Nor its twin from a second deck: that would be a turn where nothing changed. Unless the hand
       // is nothing but that card, its twins with it: then there is no other way out of the turn.)
-      if (!kal && s.took === card && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
+      // (Rummy 500: after taking more than one card from the pile, any card may be thrown, the old top card too.)
+      if (!kal && s.took === card && !(r5 && s.taken && s.taken.length > 1) && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
       return null;
     }
 
@@ -539,13 +595,28 @@
             return;
           }
         }
+        if (a.from === 'discard' && r5) {
+          // Rummy 500: any card in the pile, with every card above it; the deepest must be used at once.
+          const top = s.discard.length - 1, at = a.at == null ? top : Math.floor(Number(a.at));
+          if (top < 0) throw new Error('There is no card to take');
+          if (!(at >= 0 && at <= top)) throw new Error('There is no such card in the discard pile');
+          const taken = s.discard.slice(at), deep = taken[0], owe = at < top || o.topCard !== 'free';
+          if (owe && !usable(hand.concat(taken), deep, s.melds, o)) throw new Error(`The ${label(deep)} has to go straight into a meld, and it would not go into one`);
+          s.discard.length = at;
+          hand.push(...taken);
+          s.took = deep; s.taken = taken; s.owe = owe; s.drew = deep; s.phase = 'play';
+          log(s, taken.length > 1 ? `${name} Takes the ${label(deep)} and the ${taken.length > 2 ? taken.length - 1 + ' Cards' : 'Card'} Above It` : `${name} Takes the ${label(deep)}`);
+          snapshot(s, seat);
+          return;
+        }
         if (a.from === 'discard') {
           if (!s.discard.length) throw new Error('There is no card to take');
           if (con && s.opened[seat] && rulesOf(o).downDraws) throw new Error('Once your contract is down you draw from the stock');
           card = s.discard.pop(); s.took = card;
           log(s, `${name} Takes the ${label(card)}`);
         } else {
-          if (!s.stock.length && !refill(s)) return endHand(s, null);
+          // (Rummy 500: an empty stock is never remade; wanting to draw from it ends the hand.)
+          if (!s.stock.length && (r5 || !refill(s))) return endHand(s, null);
           card = s.stock.pop();
           log(s, `${name} Draws`);
         }
@@ -564,6 +635,7 @@
         if (!m) throw new Error('Those cards do not make that meld');
         if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
+        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Meld the ${label(s.took)} first: a card taken from the discard pile is used at once`);
         let meets = false;
         if (con) {
           // The first melds of a deal are its contract, all laid in one turn; after that, laying off only
@@ -580,6 +652,7 @@
         }
         s.hands[seat] = rest;
         m.by = seat; s.melds.push(m); s.dirty = true;
+        if (r5) { m.own = m.cards.map(() => seat); s.owe = false; }
         if (meets) s.met = true;
         s.loose = Math.max(0, s.loose - cards.filter(isJoker).length);
         if (!s.opened[seat]) s.turnPts += meldPts(m);
@@ -591,6 +664,7 @@
         const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
         if (!rest || !cards.length) throw new Error('You do not hold those cards');
         if (!m) throw new Error('There is no such meld');
+        if (r5 && s.owe && !(cards.length === 1 && cards[0] === s.took)) throw new Error(`Use the ${label(s.took)} first: a card taken from the discard pile is used at once`);
         if (!isOpen(s, seat)) {
           throw new Error(con ? `Lay down your contract first: ${contractText(contractOf(s)).toLowerCase()}`
             : kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
@@ -604,6 +678,8 @@
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
         if (end) { s.ends = s.ends || {}; s.ends[end] = (s.ends[end] || 0) + 1; }
         s.hands[seat] = rest;
+        // (Rummy 500: the card laid off is the player's own, wherever it goes.)
+        if (r5) { r.meld.own = r.end === 'lo' ? [seat].concat(m.own) : m.own.concat(seat); s.owe = false; }
         s.melds[a.meld] = r.meld; s.dirty = true;
         s.opened[seat] = true;
         if (r.how === 'swap') {
@@ -622,7 +698,16 @@
           s.melds = clone(s.snap.melds);
           s.opened[seat] = s.snap.opened;
           s.turnPts = 0; s.loose = 0; s.dirty = false; s.ends = {}; s.met = false;
+          if (r5) s.owe = !!s.snap.owe;
           log(s, `${name} Takes Their Cards Back`);
+        } else if (r5 && s.owe) {
+          // Rummy 500: cards taken from the pile whose deepest has not gone down go back where they were.
+          s.hands[seat] = without(hand, s.taken);
+          s.discard.push(...s.taken);
+          log(s, `${name} Puts ${s.taken.length > 1 ? 'the Cards' : 'the ' + label(s.took)} Back`);
+          const pass = s.pass || a.pass === true;
+          clearTurn(s); s.pass = pass; s.phase = 'draw';
+          return;
         } else if (kal && s.took && !s.opened[seat]) {
           // A discard taken for a first meld that did not come off goes back where it was.
           s.hands[seat] = without(hand, [s.took]);
@@ -660,15 +745,20 @@
     }
 
     // Going out with nothing put down in an earlier turn is going rummy (in Kalooki, a Kalooki).
-    function goOut(s, seat) { endHand(s, seat, !s.down[seat]); }
+    function goOut(s, seat) { endHand(s, seat, !r5 && !s.down[seat]); }
 
     function endHand(s, winner, clean) {
       const o = s.opts, live = inPlay(s), penalty = o.scoring === 'penalty';
       const left = s.hands.map((h) => handWorth(h, o));
       const gained = new Array(s.n).fill(0);
       const double = winner != null && !!clean && o.double;
-      let lowest = null, voided = false;
-      if (winner != null) {
+      let lowest = null, voided = false, melded = null;
+      if (r5) {
+        // Rummy 500: everyone scores what they have put down, less what they still hold.
+        melded = meldedBy(s);
+        live.forEach((i) => { gained[i] = melded[i] - left[i]; });
+        log(s, winner != null ? `${s.names[winner]} Goes Out` : 'The Stock Has Run Out: The Hand Is Over');
+      } else if (winner != null) {
         const f = double ? 2 : 1;
         if (penalty) live.forEach((i) => { if (i !== winner) gained[i] = left[i] * f; });
         else gained[winner] = live.reduce((t, i) => t + left[i], 0) * f;
@@ -696,7 +786,14 @@
       const out = [], back = [];
       let over = false;
       const best = (pick) => { const v = pick(...live.map((i) => s.scores[i])); return live.filter((i) => s.scores[i] === v); };
-      if (con) {
+      let tie = false;
+      if (r5) {
+        // To 500 (or the table's target) or more: the highest wins, and a tie for highest plays another hand.
+        const lead = best(Math.max);
+        if (s.scores[lead[0]] >= o.target) {
+          if (lead.length === 1) { over = true; s.winners = lead; } else { tie = true; log(s, `${lead.map((i) => s.names[i]).join(' and ')} Are Tied on ${s.scores[lead[0]]}: Another Hand`); }
+        }
+      } else if (con) {
         // Contract Rummy ends with its last deal, and the lowest total wins.
         if (!voided && lastDeal(s)) { over = true; s.winners = best(Math.min); }
       } else if (kal) {
@@ -722,6 +819,7 @@
         }
       } else if (live.some((i) => s.scores[i] >= o.target)) { over = true; s.winners = best(penalty ? Math.min : Math.max); }
       s.handResult = { winner, clean: winner != null && !!clean, double, void: voided, lowest, left, gained, out, back, hands: s.hands.map((h) => h.slice()) };
+      if (r5) Object.assign(s.handResult, { melded, tie });
       if (over) log(s, `${s.winners.map((i) => s.names[i]).join(' and ')} ${s.winners.length > 1 ? 'Win' : 'Wins'} the Game`);
       s.phase = over ? 'gameOver' : 'handOver';
       s.turn = null;
@@ -750,7 +848,7 @@
         melds: s.melds,
         took: playing ? s.took : null, drew: myTurn && playing ? s.drew : null,
         open: mine ? isOpen(s, seat) : false, turnPts: playing ? s.turnPts : 0, loose: playing ? s.loose : 0,
-        canUndo: myTurn && playing && (s.dirty || (kal && !!s.took && !s.opened[seat])), dirty: playing && s.dirty,
+        canUndo: myTurn && playing && (s.dirty || (kal && !!s.took && !s.opened[seat]) || (r5 && !!s.owe)), dirty: playing && s.dirty,
         handResult: s.handResult, winners: s.winners || null,
         buy: s.phase === 'buy' && s.buy ? { card: s.buy.card, drawer: s.buy.drawer } : null,
         mayBuy: mine && s.phase === 'buy' && s.turn === seat,
@@ -762,6 +860,10 @@
         contract: con ? contractOf(s) : null, last: con && lastDeal(s) && !!rulesOf(s.opts).allLast,
         // (What has been laid this turn is the player's own to see on their turn: shown in another's, it read as theirs.)
         fresh: playing && myTurn ? turnMelds(s).length : 0, met: playing && myTurn && !!s.met, buysMax: con ? BUYS : null,
+        // Rummy 500: the whole discard pile, oldest first (every card in it can be seen); what each player
+        // has put down this hand; and, on a turn, how many cards were taken and whether the deepest is still owed.
+        pileCards: r5 ? s.discard.slice() : null, melded: r5 ? meldedBy(s) : null,
+        owe: r5 && playing && !!s.owe, taken: r5 && playing && s.taken ? s.taken.length : 0,
         log: s.log.slice(-40),
       };
     }
@@ -774,7 +876,7 @@
     function bestMelds(hand, o, need) {
       const nat = hand.filter((c) => !isJoker(c));
       let jokers = hand.length - nat.length;
-      const cands = [], add = (m) => { m.pts = meldPts(m); cands.push(m); return m; };
+      const cands = [], add = (m) => { m.pts = meldPts(m, o); cands.push(m); return m; };
       const byRank = {};
       for (const c of new Set(nat)) (byRank[c[0]] = byRank[c[0]] || []).push(c);
       for (const rank of Object.keys(byRank)) {
@@ -820,7 +922,7 @@
         let pick = null;
         for (let i = 0; i < left.length; i++) for (let j = i + 1; j < left.length; j++) {
           for (const m of shapes([left[i], left[j], JOKER], o)) {
-            m.pts = meldPts(m);
+            m.pts = meldPts(m, o);
             if (!pick || m.pts > pick.pts) pick = m;
           }
         }
@@ -832,7 +934,7 @@
         let pick = null;
         melds.forEach((m, i) => {
           const r = place(m, [JOKER], o);
-          const gain = r ? meldPts(r.meld) - m.pts : 0;
+          const gain = r ? meldPts(r.meld, o) - m.pts : 0;
           if (r && (!pick || gain > pick.gain)) pick = { i, gain, meld: r.meld };
         });
         if (!pick) break;
@@ -1066,8 +1168,83 @@
       return { type: 'discard', card };
     }
 
+    // ---------- the computer at Rummy 500 ----------
+    // It weighs a hand by what it could put down now (melds, and cards laid off on the table or on
+    // those melds) against what it would still hold, the cards held counting for more as the hand
+    // nears its end (`risk`). It takes from deep in the pile only when the cards gained are worth
+    // more, by a margin, than the cards it is left with.
+
+    // What these cards could put down now, and what would be left.
+    function r5Weigh(cards, o, melds) {
+      const plan = bestMelds(cards, o, 0);
+      let rest = plan.melds.reduce((r, m) => without(r, m.cards), cards);
+      const table = melds.concat(plan.melds).map((m) => Object.assign({}, m));
+      let laid = 0;
+      for (let moved = true; moved && rest.length;) {
+        moved = false;
+        for (const c of rest) {
+          const i = table.findIndex((m) => place(m, [c], o));
+          if (i < 0) continue;
+          const r = place(table[i], [c], o);
+          table[i] = r.meld; rest = without(rest, [c]); moved = true;
+          laid += isJoker(c) ? 15 : c[0] === 'A' ? (r.end === 'lo' && r.meld.kind === 'run' ? 1 : 15) : Math.min(10, C.rv(c));
+          break;
+        }
+      }
+      return { down: plan.pts + laid, left: handWorth(rest, o), plan };
+    }
+    // How much a card still held is feared: little while everyone holds plenty and the stock is deep,
+    // fully once someone is close to going out or the stock is nearly gone.
+    function r5Risk(s, seat) {
+      const fewest = Math.min(...inPlay(s).filter((i) => i !== seat).map((i) => s.hands[i].length));
+      let risk = fewest <= 2 ? 1 : fewest <= 4 ? 0.7 : 0.45;
+      if (s.stock.length < 6) risk = Math.max(risk, 0.85);
+      return risk;
+    }
+    const R5_DEEP = 14;      // how far down the pile the computer looks
+    const R5_STOCK = 3;      // what a card from the stock is worth, unseen
+    const R5_MARGIN = 6;     // what taking from deep in the pile must gain, over the stock, to be worth it
+    function r5Draw(s, seat) {
+      const o = s.opts, hand = s.hands[seat], pile = s.discard, top = pile.length - 1;
+      if (s.pass || top < 0) return { type: 'draw', from: 'stock' };
+      const noStock = !s.stock.length, risk = noStock ? 1 : r5Risk(s, seat);
+      const was = r5Weigh(hand, o, s.melds);
+      // With the stock gone, drawing ends the hand: what is held counts as it is, nothing more goes down.
+      const stay = noStock ? -handWorth(hand, o) : was.down - risk * was.left + R5_STOCK;
+      let best = null;
+      for (let at = top; at >= Math.max(0, top - R5_DEEP); at--) {
+        const taken = pile.slice(at), d = taken[0], cards = hand.concat(taken);
+        const owe = at < top || o.topCard !== 'free';
+        if (owe && !usable(cards, d, s.melds, o)) continue;
+        const w = r5Weigh(cards, o, s.melds);
+        // (The deepest card must go down this turn, in one of the melds or on the table.)
+        if (owe && !w.plan.melds.some((m) => m.cards.includes(d)) && !s.melds.some((m) => place(m, [d], o))) continue;
+        const gain = w.down - risk * w.left - (taken.length - 1) - stay;
+        if (gain > (at === top || noStock ? 0 : R5_MARGIN) && (!best || gain > best.gain)) best = { at, gain };
+      }
+      return best ? { type: 'draw', from: 'discard', at: best.at } : { type: 'draw', from: 'stock' };
+    }
+    // A card taken from the pile goes down first: in the best meld it makes, or laid off, or in any meld of three.
+    function r5Owed(s, seat) {
+      const o = s.opts, hand = s.hands[seat], d = s.took, back = o.lastDiscard ? 1 : 0;
+      const m = bestMelds(hand, o, 0).melds.find((x) => x.cards.includes(d));
+      if (m && hand.length - m.cards.length >= back) return { type: 'meld', cards: m.cards, kind: m.kind, lo: m.lo };
+      const i = s.melds.findIndex((x) => place(x, [d], o));
+      if (i >= 0 && hand.length > back) return { type: 'layoff', cards: [d], meld: i };
+      const rest = without(hand, [d]);
+      for (let a = 0; a < rest.length; a++) for (let b = a + 1; b < rest.length; b++) {
+        const w = shapes([d, rest[a], rest[b]], o)[0];
+        if (w && hand.length - 3 >= back) return { type: 'meld', cards: w.cards, kind: w.kind, lo: w.lo };
+      }
+      return { type: 'undo', pass: true };
+    }
+
     function bot(s, seat) {
       const o = s.opts, hand = s.hands[seat];
+      if (r5) {
+        if (s.phase === 'draw') return r5Draw(s, seat);
+        if (s.owe && !s.pass) return r5Owed(s, seat);
+      }
       if (con) {
         if (s.phase === 'buy') return { type: 'buy', take: conWantsBuy(s, seat) };
         if (s.phase === 'draw') return { type: 'draw', from: conWantsTop(s, seat) ? 'discard' : 'stock' };
@@ -1127,6 +1304,7 @@
 
     function say(s, seat, a) {
       if (a.type === 'buy') return a.take ? 'Bought the Discard' : 'Let the Discard Go';
+      if (a.type === 'draw' && r5 && a.from === 'discard' && a.at != null && s.discard && a.at < s.discard.length - 1) return 'Took From Deep in the Discards';
       if (a.type === 'draw') return a.from === 'discard' ? 'Took the Top Discard' : 'Drew a Card';
       if (a.type === 'meld') return 'Melded ' + labels(a.cards || []);
       if (a.type === 'layoff') return 'Laid Off the ' + label((a.cards || [a.card])[0]);
@@ -1138,6 +1316,9 @@
       id, name: V.name, minPlayers: V.min, maxPlayers: V.max, defaults, normalise, seats, decksFor,
       create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, BUY_MS,
       JOKER, isJoker, label, shapes, place, meldPts, worth, bestMelds, blocked, isOpen,
+      // Rummy 500: may the pile be taken from this card up (`at`, from the bottom), as the hand and table stand?
+      canTake: (hand, pile, at, melds, o) => (at === pile.length - 1 && o.topCard === 'free') || usable(hand.concat(pile.slice(at)), pile[at], melds, o),
+      handWorth,
       contractText, shortBy, planFor, CONTRACTS: con ? CONTRACTS : undefined,
     };
   }

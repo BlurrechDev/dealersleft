@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 20, 'the style sheet, eighteen scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 21, 'the style sheet, nineteen scripts and the icon each carry a fingerprint');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -325,6 +325,13 @@ async function main() {
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
     assert(conText.includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && conText.includes('<a href="shanghai-rummy">Shanghai Rummy</a>'), 'and linked from its page');
+    // Rummy 500, for two to eight, with its other names, its picture, and on the pages for two, three, four and groups.
+    const r5Text = await fetch(B + '/rummy-500').then((r) => r.text());
+    const r5Game = lds(r5Text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    assert.deepStrictEqual([r5Game.name, r5Game.alternateName, r5Game.numberOfPlayers.minValue, r5Game.numberOfPlayers.maxValue, r5Game.image],
+      ['Rummy 500', ['500 Rum', 'Pinochle Rummy'], 2, 8, 'https://cards.example/og/rummy-500.png'], 'rummy 500\'s structured data');
+    assert(mapText.includes('<loc>https://cards.example/rummy-500</loc>') && r5Text.includes('<title>Play Rummy 500 (500 Rum) Online, Free · Dealer\'s Left</title>'), 'rummy 500 in the sitemap, with its own title');
+    assert.deepStrictEqual(GUIDE.hubsOf('rummy500').map((x) => x.count), [2, 3, 4, 5], 'and on the pages for two, three, four and groups');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
     const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');

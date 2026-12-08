@@ -11,6 +11,7 @@ const shed = require('../engine/shed.js');
 const rummy = require('../engine/rummy.js');
 const kalooki = require('../engine/kalooki.js');
 const contract = require('../engine/contract.js');
+const rummy500 = require('../engine/rummy500.js');
 const gin = require('../engine/gin.js');
 const blackjack = require('../engine/blackjack.js');
 const solitaire = require('../engine/solitaire.js');
@@ -3336,6 +3337,184 @@ function run(game, s, check) {
   }
   assert(bought > 0 && outs > deals * 0.7, `buys ${bought}, deals ended by someone going out ${outs} of ${deals}`);
   console.log(`contract ok  Contract Rummy: contracts, runs of four, the sets of different ranks, Liverpool's last deal all at once, Shanghai's run of ten and one Joker a meld, Jamaica's rules, three buys a deal; ${games} games by the computer, ${deals} deals (${outs} gone out, ${voids} void), ${laid} contracts laid, ${bought} buys`);
+}
+
+// ---------- rummy 500 (8 December 2026) ----------
+{
+  const R = rummy500, J = R.JOKER;
+  const setup = (hands, pile, opts, stock) => {
+    const s = R.create(Object.assign({ players: hands.length }, opts || {}), names(hands.length), C.seeded(5));
+    s.hands = hands.map((h) => h.slice()); s.discard = pile.slice(); s.stock = (stock || ['2C', '3D', '4S', '5H', '6C', '7D']).slice();
+    s.melds = []; s.turn = 0; s.phase = 'draw';
+    return s;
+  };
+  // The game and what it sets for itself: the ace high or low, no bonus for going out in one go, decks by players.
+  assert.deepStrictEqual([R.name, R.minPlayers, R.maxPlayers, R.defaults.target, R.defaults.players], ['Rummy 500', 2, 8, 500, 4]);
+  assert.deepStrictEqual([3, 4, 5, 8].map((n) => R.normalise({ players: n }).decks), [1, 1, 2, 2], 'one deck up to four, two for five or more');
+  const o = R.normalise({ ace: 'low', double: true, target: 77, topCard: 'x' });
+  assert.deepStrictEqual([o.ace, o.double, o.scoring, o.target, o.topCard, o.lastDiscard, o.jokers], ['both', false, 'melds', 500, 'use', false, false]);
+  assert.strictEqual(R.decksFor, null, 'no Decks setting: the table sets them');
+  // Cards dealt: thirteen each for two, seven for more, from one deck or two (and two Jokers where chosen).
+  for (const [players, jokers, size, total] of [[2, false, 13, 52], [3, true, 7, 54], [4, false, 7, 52], [5, false, 7, 104], [8, true, 7, 106]]) {
+    const s = R.create({ players, jokers }, names(players), C.seeded(players));
+    const all = s.hands.flat().concat(s.stock, s.discard);
+    assert.deepStrictEqual([s.hands[0].length, all.length, s.discard.length], [size, total, 1], `${players} players`);
+  }
+  // What cards score: melded, an ace 15 but 1 low in A 2 3; a Joker 15; held, the same against you.
+  assert.deepStrictEqual(['AS', 'KD', 'TC', '9H', '2S', J].map((c) => R.worth(c, o)), [15, 10, 10, 9, 2, 15]);
+  const meld = (cards, kind) => R.shapes(cards, o).find((m) => !kind || m.kind === kind);
+  assert.deepStrictEqual([R.meldPts(meld(['AH', '2H', '3H']), o), R.meldPts(meld(['QH', 'KH', 'AH']), o), R.meldPts(meld(['AH', 'AS', 'AD']), o), R.meldPts(meld(['4C', J, '6C']), o)],
+    [6, 35, 45, 25], 'A 2 3 is 6, Q K A 35, three aces 45, a Joker 15');
+  assert.deepStrictEqual(R.shapes(['KH', 'AH', '2H'], o), [], 'never round the corner');
+
+  // Taking from deep in the pile: the card and every card above it, the deepest to be used at once.
+  {
+    const s = setup([['7H', '8H', 'KC', '2D'], ['3C', '4C', '5C']], ['9S', '6H', 'QD', 'JS', '4D']);
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 0 }), /9♠ has to go straight into a meld/, 'a card that would go nowhere cannot be taken');
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 7 }), /no such card/);
+    assert.deepStrictEqual(R.view(s, 0).pileCards, ['9S', '6H', 'QD', 'JS', '4D'], 'the whole pile can be seen, oldest first');
+    assert.strictEqual(R.canTake(s.hands[0], s.discard, 1, s.melds, s.opts), true);
+    assert.strictEqual(R.canTake(s.hands[0], s.discard, 4, s.melds, s.opts), false, 'the 4♦ alone would go nowhere');
+    R.act(s, 0, { type: 'draw', from: 'discard', at: 1 });
+    assert.deepStrictEqual([s.discard, s.hands[0].length, s.took, s.owe, R.view(s, 0).taken, R.view(s, 0).canUndo], [['9S'], 8, '6H', true, 4, true]);
+    assert.match(s.log[s.log.length - 1], /Takes the 6♥ and the 3 Cards Above It/);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KC' }), /6♥ you took has to go straight into a meld/);
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['QD', 'JS', 'KC'] }), /Those cards do not make/);
+    // Put back: the cards go back where they were, in order.
+    R.act(s, 0, { type: 'undo' });
+    assert.deepStrictEqual([s.discard, s.hands[0], s.phase], [['9S', '6H', 'QD', 'JS', '4D'], ['7H', '8H', 'KC', '2D'], 'draw']);
+    R.act(s, 0, { type: 'draw', from: 'discard', at: 1 });
+    R.act(s, 0, { type: 'meld', cards: ['6H', '7H', '8H'] });
+    assert.deepStrictEqual([s.owe, s.melds[0].own], [false, [0, 0, 0]]);
+    // Taken back, the deepest is owed again.
+    R.act(s, 0, { type: 'undo' });
+    assert.strictEqual(s.owe, true, 'taking cards back owes the deepest again');
+    R.act(s, 0, { type: 'meld', cards: ['6H', '7H', '8H'] });
+    // More than one card taken: the old top card may be thrown straight back.
+    R.act(s, 0, { type: 'discard', card: '4D' });
+    assert.deepStrictEqual([s.discard, s.turn], [['9S', '4D'], 1]);
+  }
+  // A meld first that leaves out the card owed is refused; the card laid off on a meld counts as used.
+  {
+    const s = setup([['5S', '5D', 'QC', '2H'], ['3C']], ['9C', '7S', 'KD']);
+    s.melds = [{ kind: 'run', suit: 'S', lo: 8, cards: ['8S', '9S', 'TS'], by: 1, own: [1, 1, 1] }];
+    s.hands[0].push('5H');
+    R.act(s, 0, { type: 'draw', from: 'discard', at: 1 }); // the 7♠ goes on the 8 9 10 of spades
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['5S', '5D', '5H'] }), /Meld the 7♠ first/);
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['KD'], meld: 0 }), /Use the 7♠ first/);
+    R.act(s, 0, { type: 'layoff', cards: ['7S'], meld: 0 });
+    assert.deepStrictEqual([s.melds[0].cards, s.melds[0].own, R.view(s, 1).melded], [['7S', '8S', '9S', 'TS'], [0, 1, 1, 1], [7, 27]], 'the card laid off scores for whoever laid it off');
+    R.act(s, 0, { type: 'meld', cards: ['5S', '5D', '5H'] });
+    assert.deepStrictEqual(R.view(s, 0).melded, [22, 27]);
+  }
+  // The top card alone: under the default it must be used at once too; where it may be kept, it may not be thrown back.
+  {
+    const s = setup([['7H', '9C', 'KC'], ['3C']], ['2S', 'QD']);
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard' }), /Q♦ has to go straight into a meld/);
+    const t = setup([['7H', '9C', 'KC'], ['3C']], ['2S', 'QD'], { topCard: 'free' });
+    R.act(t, 0, { type: 'draw', from: 'discard' });
+    assert.deepStrictEqual([t.owe, R.view(t, 0).canUndo], [false, false]);
+    assert.throws(() => R.act(t, 0, { type: 'discard', card: 'QD' }), /cannot discard the card you have just taken/);
+    R.act(t, 0, { type: 'discard', card: 'KC' });
+    assert.throws(() => R.act(t, 1, { type: 'draw', from: 'discard', at: 0 }), /2♠ has to go straight/, 'deeper than the top, the card must be used, whatever the setting');
+  }
+  // A Joker once melded stays: no swapping it out.
+  {
+    const s = setup([['5C', 'KD', '2H'], ['3D']], ['8S'], { jokers: true });
+    s.melds = [{ kind: 'run', suit: 'C', lo: 4, cards: ['4C', J, '6C'], by: 1, own: [1, 1, 1] }];
+    assert.strictEqual(R.place(s.melds[0], ['5C'], s.opts), null, 'the 5♣ does not take the Joker’s place');
+    assert.strictEqual(rummy.place(s.melds[0], ['5C'], rummy.normalise({ jokers: true })).how, 'swap', '(as it still does in Rummy)');
+  }
+  // Going out: the last card melded or laid off ends the hand (or, where chosen, only a discard does).
+  {
+    const s = setup([['7H', '8H', '9H'], ['KC', 'KD', '2S'], ['3C']], ['4D']);
+    s.melds = [{ kind: 'set', rank: 'Q', cards: ['QC', 'QD', 'QS'], by: 1, own: [1, 1, 1] }];
+    R.act(s, 0, { type: 'draw', from: 'stock' }); // the 7♦
+    R.act(s, 0, { type: 'discard', card: '7D' });
+    R.act(s, 1, { type: 'draw', from: 'stock' });
+    R.act(s, 1, { type: 'discard', card: '6C' });
+    R.act(s, 2, { type: 'draw', from: 'stock' });
+    R.act(s, 2, { type: 'discard', card: '5H' });
+    R.act(s, 0, { type: 'draw', from: 'stock' }); // the 4♠
+    s.hands[0] = ['7H', '8H', '9H', 'QH'];
+    R.act(s, 0, { type: 'layoff', cards: ['QH'], meld: 0 });
+    R.act(s, 0, { type: 'meld', cards: ['7H', '8H', '9H'] });
+    const r = s.handResult;
+    assert.deepStrictEqual([s.phase, r.winner, r.melded, r.left, r.gained, s.scores], ['handOver', 0, [34, 30, 0], [0, 22, 3], [34, 8, -3], [34, 8, -3]], 'melds less cards held, below nought too');
+    assert.strictEqual(r.clean, false, 'no bonus for going out in one go');
+    const t = setup([['7H', '8H', '9H'], ['KC']], ['4D'], { lastDiscard: true });
+    R.act(t, 0, { type: 'draw', from: 'stock' });
+    t.hands[0] = ['7H', '8H', '9H'];
+    assert.throws(() => R.act(t, 0, { type: 'meld', cards: ['7H', '8H', '9H'] }), /Keep one card back/);
+  }
+  // The stock gone: it is not remade; the player to draw may still take from the pile, or end the hand.
+  {
+    const s = setup([['7H', '8H', 'KC'], ['3C', 'QS']], ['9H', '2D'], {}, []);
+    assert.strictEqual(R.bot(s, 0).from, 'discard', 'the computer takes what it can use before the hand ends');
+    R.act(s, 0, { type: 'draw', from: 'stock' });
+    assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.gained, s.reused], ['handOver', null, [-25, -13], 0]);
+  }
+  // The game: to 500 or more, the highest wins; tied for highest, another hand.
+  {
+    const s = setup([['7H', '8H', '9H'], ['KC']], ['4D']);
+    s.scores = [480, 520];
+    R.act(s, 0, { type: 'draw', from: 'stock' });
+    s.hands[0] = ['7H', '8H', '9H'];
+    R.act(s, 0, { type: 'meld', cards: ['7H', '8H', '9H'] });
+    assert.deepStrictEqual([s.scores, s.phase, s.handResult.tie], [[504, 510], 'gameOver', false]);
+    assert.deepStrictEqual(s.winners, [1], 'the highest wins, not whoever went out');
+    const t = setup([['7H', '8H', '9H'], ['KC']], ['4D']);
+    t.scores = [486, 520];
+    R.act(t, 0, { type: 'draw', from: 'stock' });
+    t.hands[0] = ['7H', '8H', '9H'];
+    R.act(t, 0, { type: 'meld', cards: ['7H', '8H', '9H'] });
+    assert.deepStrictEqual([t.scores, t.phase, t.handResult.tie, t.winners], [[510, 510], 'handOver', true, null], 'tied for highest at 510: another hand');
+  }
+  // The computer: it takes from deep in the pile when the melds are worth it, and not for a scrap.
+  {
+    const s = setup([['QH', 'KH', '5C', '9D', '2S', '3D', '8C'], ['3C', '4C', '5D', '6S', '7S', '8D', 'JC']], ['AH', '4S', '6H', '7C', 'JS']);
+    assert.deepStrictEqual(R.bot(s, 0), { type: 'draw', from: 'discard', at: 0 }, 'the A♥ with Q K: worth the four cards above it, early in a hand');
+    const t = setup([['QH', '5C', '9D', '2S', '3D', '8C', 'JD'], ['3C', '4C']], ['TD', 'KS', 'KC', '9H', 'AS', '7C']);
+    assert.deepStrictEqual(R.bot(t, 0), { type: 'draw', from: 'stock' }, 'not 9 10 J for five dear cards, with a player two cards from going out');
+  }
+  // Whole games by the computer, at every size of table and every setting.
+  let games = 0, hands = 0, outs = 0, deep = 0, takes = 0, putBack = 0;
+  for (let k = 0; k < Math.max(12, Math.ceil(GAMES / 5)); k++) {
+    const players = [2, 3, 4, 5, 6, 8][k % 6];
+    const opts = { players, jokers: k % 3 === 0, lastDiscard: k % 4 === 1, topCard: k % 5 === 2 ? 'free' : 'use', target: k % 7 === 3 ? 250 : 500 };
+    const s = R.create(opts, names(players), C.seeded(k * 31 + 7));
+    const total = (players >= 5 ? 104 : 52) + (opts.jokers ? 2 : 0);
+    let n = 0;
+    while (s.phase !== 'gameOver') {
+      if (++n > 100000) throw new Error('rummy 500: the game did not finish');
+      if (s.phase === 'handOver') {
+        hands++; if (s.handResult.winner != null) outs++;
+        assert.deepStrictEqual(s.handResult.gained, s.handResult.melded.map((m, i) => m - s.handResult.left[i]));
+        R.next(s); continue;
+      }
+      const p = R.pending(s)[0], a = R.bot(s, p);
+      if (a.type === 'draw' && a.from === 'discard') { takes++; if (a.at < s.discard.length - 1) deep++; }
+      if (a.type === 'undo' && !s.dirty) putBack++;
+      R.act(s, p, a);
+      const count = s.hands.reduce((t, h) => t + h.length, 0) + s.stock.length + s.discard.length + s.melds.reduce((t, m) => t + m.cards.length, 0);
+      assert.strictEqual(count, total, 'every card is somewhere');
+      for (const m of s.melds) {
+        assert(m.own.length === m.cards.length && R.shapes(m.cards, s.opts).some((w) => w.kind === m.kind), 'a meld is a meld, and every card in it has its owner');
+      }
+    }
+    hands++; if (s.handResult.winner != null) outs++;
+    const top = Math.max(...s.scores);
+    assert(top >= s.opts.target && s.winners.length === 1 && s.scores[s.winners[0]] === top, 'one winner, the highest, at the target or past it');
+    games++;
+  }
+  assert(deep > hands && outs > hands * 0.8, `deep takes ${deep}, hands gone out ${outs} of ${hands}`);
+  // Rummy, Kalooki and Contract Rummy are untouched: their melds carry no owners, their views no pile.
+  {
+    const s = rummy.create({}, names(3), C.seeded(2));
+    run(rummy, s);
+    assert(s.melds.every((m) => !m.own) && rummy.view(s, 0).pileCards === null && rummy.view(s, 0).melded === null);
+  }
+  console.log(`rummy500 ok  Rummy 500: taking from deep in the pile, the deepest card used at once, melds and lay-offs scoring for whoever lays them, aces 15 or 1 low, the stock not remade, to 500 with ties played off; ${games} games by the computer, ${hands} hands (${outs} gone out), ${takes} takes from the pile (${deep} from deep in it), ${putBack} put back`);
 }
 
 // ---------- two decks (Shed and Rummy) ----------

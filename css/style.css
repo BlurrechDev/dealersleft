@@ -164,6 +164,14 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .gamecard.g-contract .l5 { left: 42px; top: 30px; }
 .gamecard.g-contract .l6 { left: 56px; top: 30px; }
 .gamecard.g-contract .l7 { left: 70px; top: 30px; }
+/* Rummy 500: the discard pile spread so that every card shows, the deeper cards a little lower. */
+.gamecard.g-rummy500 .logo { width: 86px; }
+.gamecard.g-rummy500 .logo .card { --w: 30px; transform: none; }
+.gamecard.g-rummy500 .l1 { left: 0; top: 14px; }
+.gamecard.g-rummy500 .l2 { left: 14px; top: 10px; }
+.gamecard.g-rummy500 .l3 { left: 28px; top: 6px; }
+.gamecard.g-rummy500 .l4 { left: 42px; top: 3px; }
+.gamecard.g-rummy500 .l5 { left: 56px; top: 0; }
 /* 52 Pickup: the deck thrown across the floor */
 .gamecard.g-pickup .logo { width: 96px; }
 .gamecard.g-pickup .logo .card { --w: 30px; }
@@ -1061,12 +1069,30 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rscores td { vertical-align: top; }
 .rleft { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0 2px; max-width: 250px; }
 .rleft .pen { margin-left: 0; }
+/* Rummy 500: the whole discard pile, oldest first, each card overlapping the last with its corner showing.
+   On your draw the cards that may be taken are lit; one tapped lifts, ringed, with every card above it. */
+.rpile { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; padding: 5px 0 0 8px; row-gap: 5px; }
+.rpc { padding: 0; margin-left: -8px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; transition: transform .12s; }
+.rpc .pen { margin-left: 0; align-items: flex-start; padding-left: 3px; }
+.rpc.ok { cursor: pointer; }
+.rpc.ok .pen { box-shadow: 0 0 0 1px rgba(228, 184, 92, .9), 0 1px 3px rgba(0, 0, 0, .45); }
+.rpc.no .pen { filter: brightness(.58) saturate(.5); }
+.rpc.with, .rpc.deep { transform: translateY(-5px); }
+.rpc.with .pen { filter: none; background: #fbf1d6; box-shadow: 0 0 0 2px var(--gold), 0 2px 5px rgba(0, 0, 0, .5); }
+.rpc.stays .pen { filter: brightness(.58) saturate(.5); box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
+.rpc.deep .pen { filter: none; background: #fff2c9; box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(228, 184, 92, .45), 0 2px 5px rgba(0, 0, 0, .5); }
+.rpilekey { font-size: 11.5px; color: var(--muted); text-align: center; }
+/* Your own cards in the melds, the ones that score for you, are underlined in gold. */
+.rmeld .pen.mine { box-shadow: 0 0 0 1px rgba(0, 0, 0, .4), inset 0 -3px 0 var(--gold); }
 /* On a phone the players sit round the edges, and the piles and melds run down the middle. */
 @media (max-width: 639px) {
   .rmid { top: 21%; transform: translateX(-50%); width: 54%; max-height: 77%; }
   .rstock .card, .rtop .card { --w: calc(var(--tw) * .9); }
   .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; }
   .rmeld { flex-wrap: wrap; justify-content: center; max-width: 100%; row-gap: 3px; }
+  /* Rummy 500: the pile keeps to the clear strip between the players at either side, ten cards a row. */
+  .rpile { max-width: 160px; }
+  .rpilekey { max-width: 170px; }
 }
 
 /* Gin Rummy: the hand shown in its melds, a little apart, with the deadwood after them and dimmed

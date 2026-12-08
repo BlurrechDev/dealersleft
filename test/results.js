@@ -76,6 +76,9 @@ async function main() {
     s = playOut('contract', { players: 3 }, ['A', 'B', 'C']);
     r = finalResult('contract', s, seats);
     assert(r.low && r.unit === 'Pts' && s.stage === 6 && r.players.every((p, i) => p.score === s.scores[i] && p.won === (p.score === Math.min(...s.scores))), 'contract rummy: seven deals of Liverpool, and the lowest score wins');
+    s = playOut('rummy500', { players: 3 }, ['A', 'B', 'C']);
+    r = finalResult('rummy500', s, seats);
+    assert(!r.low && r.unit === 'Pts' && r.style === null && r.players.filter((p) => p.won).length === 1 && r.players.find((p) => p.won).score === Math.max(...s.scores) && Math.max(...s.scores) >= 500, 'rummy 500: the highest score, at 500 or more, wins');
     s = playOut('gin', {}, ['A', 'B']);
     r = finalResult('gin', s, seats);
     assert(!r.low && r.unit === 'Pts' && r.players.length === 2 && r.players.filter((p) => p.won).length === 1, 'gin rummy: one winner, on points');

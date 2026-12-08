@@ -2,14 +2,14 @@
 // The same class runs in the browser (play against the computer) and in the Node server (LAN play).
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
+    module.exports = factory(require('./poker.js'), require('./hearts.js'), require('./bridge.js'), require('./pickup.js'), require('./tripoley.js'), require('./shed.js'), require('./rummy.js'), require('./kalooki.js'), require('./contract.js'), require('./rummy500.js'), require('./gin.js'), require('./blackjack.js'), require('./solitaire.js'), require('./cards.js'));
   } else {
-    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
+    (root.CT = root.CT || {}).room = factory(root.CT.poker, root.CT.hearts, root.CT.bridge, root.CT.pickup, root.CT.tripoley, root.CT.shed, root.CT.rummy, root.CT.kalooki, root.CT.contract, root.CT.rummy500, root.CT.gin, root.CT.blackjack, root.CT.solitaire, root.CT.cards);
   }
-})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire, C) {
+})(typeof self !== 'undefined' ? self : this, function (poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, rummy500, gin, blackjack, solitaire, C) {
   'use strict';
   // To add a game: write its engine, list it here, and describe it in js/app.js and js/ui.js.
-  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, gin, blackjack, solitaire };
+  const GAMES = { poker, hearts, bridge, pickup, tripoley, shed, rummy, kalooki, contract, rummy500, gin, blackjack, solitaire };
   const BOT_NAMES = ['Ada', 'Bertie', 'Clara', 'Dev', 'Edith', 'Felix', 'Greta', 'Hugo', 'Iris', 'Jasper', 'Kit', 'Lena'];
   // Waiting times, in milliseconds.
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
@@ -153,6 +153,7 @@
     rummy: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: s.opts.scoring === 'penalty' }),
     kalooki: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }),
     contract: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts', low: true }), // Contract Rummy: penalty points over all the deals
+    rummy500: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts' }), // Rummy 500: points melded, less points held, hand by hand
     // Gin Rummy: the points of the hands won, and once the game is over the bonuses with them.
     gin: (s) => ({ scores: s.totals || s.scores, winners: s.winners, unit: 'Pts' }),
     pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
@@ -171,7 +172,7 @@
   // is what every player starts on: nothing, or in Tripoley their chips. Poker is left out: its
   // hands run to dozens, and a stack of chips after each is not a score. Shed and Solitaire are
   // one round.
-  const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, contract: 0, gin: 0, pickup: 0, blackjack: 0, tripoley: (s) => s.opts.chips };
+  const SHEET_FROM = { hearts: 0, bridge: 0, rummy: 0, kalooki: 0, contract: 0, rummy500: 0, gin: 0, pickup: 0, blackjack: 0, tripoley: (s) => s.opts.chips };
   const SHEET_MAX = 40; // a game of more hands than this is recorded without its sheet
   // (Contract Rummy counts its deals by contract: a void deal is dealt again as the same row.)
   const roundOf = (s) => (s.stage != null ? s.stage + 1 : s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
