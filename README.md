@@ -188,8 +188,11 @@ dealersleft.com) and who makes it, an `Organization` with the logo (`apple-touch
 
 **The long words load last.** How to Play, tips, questions, descriptions and the rules a host can
 set are in `engine/guidetext.js`, apart from the names and lines in `engine/guide.js`. The page
-loads it as a deferred script, after the app has drawn the page: until then a game's page shows the
-words the server wrote into it, read from the page before the app draws over them. The server and
+does not load it with the other scripts: the app does, once it has drawn the page and the browser is
+idle, or as soon as a screen needs words it does not have (another game's page, the rules at a
+table), and draws that screen again when they arrive. The server names it, with its fingerprint, in
+`data-words` on the page's body. A game's page meanwhile shows the words the server wrote into it,
+read from the page before the app draws over them, and is not drawn again for them. The server and
 the tests get them through `engine/guide.js` at once. (The engines and `js/ui.js` still load on
 every page: the rules settings read every engine's defaults and rule sets as the page starts.)
 

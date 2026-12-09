@@ -1,8 +1,9 @@
 // The long words about each game and each way of playing one, by its page's address (engine/guide.js has
 // the short ones): how to play it, tips for winning, questions people ask, the sentence a search engine
 // shows for it, the rules a host can set, and how to set up a way of playing. The server writes them
-// into each game's own page, so the page needs none of them to start: it loads this file after the app
-// has drawn the page (a deferred script), and the app draws again when the words arrive. On the server,
+// into each game's own page, so the page needs none of them to start: the app loads this file itself,
+// once it has drawn the page and the browser is idle, or as soon as a screen needs words the page does
+// not have, and draws that screen again when they arrive (see loadWords in js/app.js). On the server,
 // and in the tests, engine/guide.js reads this file itself.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();

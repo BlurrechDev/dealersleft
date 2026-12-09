@@ -53,7 +53,7 @@ async function main() {
     const html = await res.text();
     assert.strictEqual(res.status, 200);
     const csp = res.headers.get('content-security-policy');
-    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "require-trusted-types-for 'script'", 'trusted-types logo']) assert(csp.includes(rule), rule);
+    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "require-trusted-types-for 'script'", 'trusted-types logo words']) assert(csp.includes(rule), rule);
     assert(!/unsafe|\*|https?:/.test(csp), 'nothing inline, nothing from elsewhere');
     assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff');
     assert.strictEqual(res.headers.get('x-frame-options'), 'DENY');
@@ -63,23 +63,27 @@ async function main() {
     assert(html.includes(`property="og:image" content="${A}/og.png"`), 'the preview picture is a full address');
     assert(html.includes(`property="og:url" content="${A}/"`));
     assert(html.includes(`rel="canonical" href="${A}/"`));
+    // The top of the game list as the app draws it, so that nothing moves when the app takes over: the
+    // logo as the heading, and a tile for each game, a link to its page.
+    assert(/<main id="app"><div class="screen home wide">\n<div class="brand"><h1><svg aria-hidden="true" [^]*<span class="vh">Dealer's Left<\/span><\/h1>/.test(html), 'the logo, as the heading');
+    assert(html.includes('<div class="gamegrid pre"><a class="gamecard g-poker" href="poker"><span class="logo" aria-hidden="true"><div class="card black l1" data-card="AS">'), 'each game a tile');
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
-    const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
+    const linked = Array.from(html.matchAll(/(?:src|href|data-words)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
     assert.strictEqual(linked.length, 5, 'the style sheet, the scripts as one file, the long words and the two icons each carry a fingerprint');
-    assert(/<script src="engine\/guidetext\.js\?v=\w+" defer><\/script>/.test(html), 'how to play each game arrives after the page is drawn');
-    assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
+    assert(/<body data-words="engine\/guidetext\.js\?v=\w+">/.test(html) && !/<script src="engine\/guidetext/.test(html), 'how to play each game is named for the app to load once the page is drawn, not loaded with it');
+    assert(!/(?:src|href|data-words)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/all.js');
     res = await fetch(`${A}/${name}?v=${v}`, { headers: { 'Accept-Encoding': 'identity' } });
     assert.strictEqual(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
-    // Every script index.html names before the long words, in its order, each as it is sent alone
+    // Every script index.html names, in its order, each as it is sent alone
     // (made smaller, every line kept), with a line naming it before it. Nothing else is loaded.
     const all = await res.text(), page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-    const names = Array.from(page.matchAll(/<script src="([^"]+)" defer><\/script>/g), (m) => m[1]).filter((n) => n !== 'engine/guidetext.js');
+    const names = Array.from(page.matchAll(/<script src="([^"]+)" defer><\/script>/g), (m) => m[1]);
     assert(names.length >= 20 && names[names.length - 1] === 'js/app.js');
     const alone = await Promise.all(names.map((n) => fetch(`${A}/${n}`, { headers: { 'Accept-Encoding': 'identity' } }).then((r) => r.text())));
     assert.strictEqual(all, names.map((n, i) => `;// ${n}\n${alone[i]}\n`).join(''), 'js/all.js is the scripts, one after another');
-    assert.strictEqual((html.match(/<script src=/g) || []).length, 2, 'and the page loads that and the long words, no more');
+    assert.strictEqual((html.match(/<script src=/g) || []).length, 1, 'and the page loads that, no more');
     assert(/<script src="js\/all\.js\?v=\w+" defer fetchpriority="high"><\/script>\n/.test(html), 'deferred, so the page is drawn without waiting for it');
     // Run in order, the engines, the table, the guide and the logo leave themselves where the page's
     // own scripts look for them (which need a page to run: test/layout.js loads js/ui.js against one).
@@ -333,13 +337,13 @@ async function main() {
     const key = await fetch(B + '/indexnow.txt');
     assert.strictEqual(key.status, 200);
     assert.strictEqual((await key.text()).trim(), fs.readFileSync(path.join(__dirname, '..', 'indexnow.txt'), 'utf8').trim());
-    assert(/<main id="app"><article class="guide">[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
+    assert(/<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="\.\/"[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<article class="guide">[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
     assert(/src="js\/all\.js\?v=\w+"/.test(tripText), 'and the app, to play');
     assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
     assert.strictEqual((await fetch(B + '/pickup')).status, 404, 'a game\'s page is at its own address only');
     assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
-    assert(html.includes('<ul class="glist"><li><a href="poker">Poker</a>'), 'the game list links to every game\'s page');
+    assert(require('../engine/guide.js').GAMES.every((g) => html.includes(`<a class="gamecard g-${g.id}" href="${g.path}">`)), 'the game list links to every game\'s page');
     assert(html.includes('"@type": "WebSite", "name": "Dealer\'s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
     // Structured data on every page parses, and says what is there: the site and its games on the game
     // list, the game itself (a VideoGame, for how many, free) and where it sits on each game's page.
@@ -443,7 +447,7 @@ async function main() {
       const text = await fetch(B + '/' + p).then((r) => r.text());
       const g = lds(text)[0]['@graph'].find(isGame);
       assert.deepStrictEqual([g.name, g.alternateName, g.numberOfPlayers.minValue, g.numberOfPlayers.maxValue, g.image], [name, aka, 1, 4, `https://cards.example/og/${p}.png`], `${name}'s structured data`);
-      assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && html.includes(`<li><a href="${p}">`), `${name} in the sitemap and the game list`);
+      assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && html.includes(`" href="${p}"><span class="logo"`), `${name} in the sitemap and the game list`);
       assert.strictEqual((await fetch(B + `/og/${p}.png`)).status, 200, `${name}'s picture`);
     }
     // Their daily boards, each its own.
@@ -508,6 +512,7 @@ async function main() {
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>${hub.name}</h1>`), 'one heading: ' + hub.path);
       assert(!/<script src=/.test(text) && !text.includes('<noscript>'), 'no app on it: ' + hub.path);
       assert(text.includes('<div class="brand"><a href="./"><svg'), 'the logo leads to the game list: ' + hub.path);
+      assert(!text.includes('data-words'), 'and no app, so not the long words either: ' + hub.path);
       assert(hub.games.length >= 5, 'enough games to be worth a page: ' + hub.path);
       for (const [at, words] of hub.games) {
         const g = GUIDE.byPath(at);
