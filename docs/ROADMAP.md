@@ -125,6 +125,12 @@ The rest, by game:
 
 ### At the Table
 
+- [x] **The lobby for friends in the same room** (9 December 2026, not yet live): the table's code
+      large, the link as a QR code (`js/qr.js`, tested against Core Image's codes in `test/qr.js`),
+      and Share Link the main button on a phone.
+- [x] **Hint the same in all five patience games** (9 December 2026, not yet live): Pyramid and
+      TriPeaks count hints on the button and ring the move green, as the other three do. None of the
+      five offers a hint on the day's deal or in a race; the FreeCell guide now says so.
 - [ ] **The poker hands guide's icon**: a fan of four cards with a ? on the front one, chosen by
       the owner from a sheet of options "for now" (7 December 2026); worth another look later.
 - [x] **Every game against the computer kept to resume** (9 December 2026, on a branch, not yet

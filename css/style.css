@@ -507,6 +507,26 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rooms + .codejoin, .hint + .codejoin { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .share { margin-top: 0; }
 @media (max-width: 559px) { .share { flex-wrap: wrap; } .share input { flex: 1 1 100%; } .share .btn { flex: 1; } }
+/* The lobby, for friends in the same room: the table's code large enough to read out across it, and
+   the link as a QR code, black on white whatever the felt (js/qr.js). Side by side where there is
+   room; on a phone the code above, the square under it. */
+.invite { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.tcode { margin: 0; flex: 1 1 auto; }
+.tcode b { display: block; font: 700 clamp(40px, 12.5vw, 60px)/1.05 var(--sans); letter-spacing: .14em; color: var(--gold); white-space: nowrap; }
+.qr { flex: none; width: 172px; padding: 0; border-radius: 6px; overflow: hidden; background: #fff; line-height: 0; }
+.qr svg { display: block; width: 100%; height: auto; }
+.qr .qbg { fill: #fff; }
+.qr path { fill: #000; }
+.invite + .hint { margin: 10px 0 14px; }
+.cta.sharebig { margin-top: 0; }
+.sharelink { display: block; width: 100%; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.sharelink + .field, .share + .field { margin-top: 18px; }
+@media (max-width: 559px) {
+  .invite { flex-direction: column; align-items: stretch; }
+  .tcode { text-align: center; }
+  .tcode b { text-indent: .14em; } /* (the spacing after the last letter, matched before the first) */
+  .qr { align-self: center; width: min(210px, 62vw); }
+}
 .codejoin input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .2em; }
 .codejoin input::placeholder { text-transform: none; letter-spacing: normal; }
 .rules { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
@@ -1550,7 +1570,8 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .sol.watching .srt { font-size: 15px; line-height: 20px; }
 .sol.watching .srb { height: 9px; border-radius: 5px; }
 .stimer { font-variant-numeric: tabular-nums; }
-/* FreeCell's free cells, and a move the computer suggests (its cards ringed green, the place blue). */
+/* FreeCell's free cells, and a move the computer suggests (its cards ringed green, the place blue;
+   the same green in Pyramid and TriPeaks, on the cards to take or the stock). */
 .cell.place .card.slot, .cell.place .card { box-shadow: 0 0 0 2px #7cc7ff, 0 0 14px rgba(124, 199, 255, .6); }
 .cell.over .card { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .7); }
 .sol .card.chint, .sol .spot.chint > .card { box-shadow: 0 0 0 3px #8fdc7a, 0 0 14px rgba(143, 220, 122, .65); }
@@ -1583,10 +1604,8 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .pat .card.free { cursor: pointer; }
 .pyr > .card.held { filter: brightness(.88) saturate(.9); } /* covered: shown, but not yet to be taken */
 .ppass { position: absolute; font-size: 11px; line-height: 14px; text-align: center; color: var(--muted); white-space: nowrap; }
-.pat .card.phint, .pat .spot.phint > .card { animation: pathint 1s ease-in-out 3; box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .8); }
 .pat .card.nope { animation: patnope .3s ease-in-out; }
 .pat .card.turnup { animation: patturn .22s ease-out both; }
-@keyframes pathint { 50% { box-shadow: 0 0 0 2px var(--gold), 0 0 4px rgba(228, 184, 92, .3); } }
 @keyframes patnope { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
 @keyframes patturn { from { transform: scaleX(.1); } }
 /* TriPeaks: the stock, the waste and the run under the peaks, larger, where a thumb reaches. */
@@ -1600,7 +1619,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .tstreak.hot { color: var(--gold-felt); font-weight: 600; }
 .tpts { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
-  .pat .card.phint, .pat .spot.phint > .card, .pat .card.nope, .pat .card.turnup { animation: none; }
+  .pat .card.nope, .pat .card.turnup { animation: none; }
 }
 .pyr > .card.held .pip { visibility: hidden; } /* only a sliver would show between the two cards over it */
 /* ---------- Five-Card Draw, Seven-Card Stud and Razz ---------- */

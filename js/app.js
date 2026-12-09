@@ -2464,8 +2464,22 @@
           button('Cancel', () => { app.ask = null; render(); }, 'big'))));
   }
 
+  // A link as a QR code: black on white whatever the page's colours, with the four modules of white
+  // round it that a camera needs, drawn as one path (js/qr.js).
+  function qrCode(url) {
+    let m;
+    try { m = CT.qr.matrix(url, { ecc: 'M' }); } catch (e) { return null; }
+    const NS = 'http://www.w3.org/2000/svg', side = m.size + 8;
+    const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const svg = el('svg', { viewBox: `0 0 ${side} ${side}`, 'aria-hidden': 'true', 'shape-rendering': 'crispEdges' });
+    svg.append(el('rect', { class: 'qbg', width: side, height: side }), el('path', { d: CT.qr.path(m, 4) }));
+    return h('div', { class: 'qr', role: 'img', 'aria-label': 'QR Code of the Link to This Table', title: url }, svg);
+  }
+
   function lobbyScreen(v) {
     const url = shareUrl(v.code);
+    const copyIt = () => copyText(url, 'Link Copied');
+    const shareIt = () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer's Left (code ${v.code}):`);
     // The rules as the host set them (not as the table tidies them), sent back with every change, a table setting's too.
     const hostRules = v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options;
     const configure = (patch) => send(Object.assign({ type: 'configure', gameId: v.gameId, options: hostRules }, patch));
@@ -2483,11 +2497,22 @@
         h('div', { class: 'info' }, h('span', null, v.public ? 'Public' : 'Private'))),
       h('div', { class: 'sheet' },
         h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}'s Table`),
-        h('div', { class: 'share' },
-          h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
-          button('Copy Link', () => copyText(url, 'Link Copied'), 'small'),
-          button('Share Link', () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer's Left (code ${v.code}):`), 'small')),
-        h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
+        // For friends in the same room: the code large enough to read out, and the link as a QR code
+        // for a phone's camera.
+        h('div', { class: 'invite' },
+          h('p', { class: 'tcode' }, h('span', { class: 'flabel' }, 'Table Code'), h('b', null, v.code)),
+          qrCode(url)),
+        h('p', { class: 'hint' }, `Point a phone’s camera at the square, or type the code under Have a Table Code? on the game list. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
+        // On a phone, Share Link is the main button: it brings up the phone's own share sheet.
+        onPhone() ? [
+          h('div', { class: 'cta sharebig' },
+            button('Share Link', shareIt, 'primary big'),
+            button('Copy Link', copyIt, 'big')),
+          h('input', { class: 'sharelink', type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() })]
+          : h('div', { class: 'share' },
+            h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
+            button('Copy Link', copyIt, 'small'),
+            button('Share Link', shareIt, 'small')),
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
         h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more people finishes, the names and scores are shown to everyone on the Results page.'
           : 'Private: results are kept only in the browsers of the people who played.')),

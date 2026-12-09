@@ -291,7 +291,7 @@
         ['Are These the Same Deal Numbers as Windows FreeCell?', 'Yes. The deals are made the same way, so deal 1 starts with the J♦, 2♦, 9♥, J♣, 5♦, 7♥, 7♣ and 5♥ across the top row, as it does in Windows.'],
         ['How Many Cards Can I Move at Once?', 'One more than your empty free cells, doubled for each empty column. With all four cells free that is five, and with an empty column too, ten. Moving into an empty column, that column does not count.'],
         ['Why Did a Card Go Home by Itself?', 'No card left out could ever need it, so it is moved for you, as Windows FreeCell does. This can be turned off when the game is set up, so that every card is played by hand.'],
-        ['Can I Get a Hint?', 'Yes, playing alone. The computer looks for a way through from where you are and shows its first move. A daily deal played with a hint stays off the day’s board.'],
+        ['Can I Get a Hint?', 'Yes, playing alone, though not on the Daily FreeCell, which is the same deal for everyone. The computer looks for a way through from where you are and shows its first move.'],
         ['Can I Race Someone at FreeCell?', 'Yes. Set Players to 2, 3 or 4 and everyone gets the same deal, against the computer or friends you send the link to.'],
       ],
       tips: [

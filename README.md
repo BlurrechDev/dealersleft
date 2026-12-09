@@ -59,6 +59,10 @@ Open the address it prints. Choose a game, press **Host a Table for Friends**, a
 tablet or computer. Set `PORT` to change the port (default 8377); the other settings, which matter
 on a public site, are listed at the top of `server.js` and in [docs/DEPLOY.md](docs/DEPLOY.md).
 
+For friends in the same room, the lobby shows the table's code large enough to read out across it
+and the link as a QR code for a phone's camera (drawn by `js/qr.js`, our own small encoder). On a
+phone, **Share Link** is the main button, with **Copy Link** beside it.
+
 In the lobby the host:
 
 - picks the game and every rule (the same options as solo play),
@@ -1433,7 +1437,8 @@ helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
   when no card on show goes on the waste or on any card left in the stock. `test/patience.js` checks
   it against a search of every move that could be made after any number of turns of the stock, at
   well over a thousand positions, both ways round.
-- **Hint** (playing alone, not the day's deal): lights up the computer's move, or the stock.
+- **Hint** (playing alone, not the day's deal): lights up the computer's move, or the stock, in
+  the same green as Solitaire's, FreeCell's and Spider's, and counts itself on the button for the deal.
 - **The computer** plays only on what a player could see (face-down cards and the stock's order
   are not looked at): in Pyramid, a King at once, else the pair worth most (pyramid cards over stock
   cards, and cards it uncovers, most of all a King or a card whose partner is showing); in TriPeaks,
@@ -1604,6 +1609,7 @@ css/style.css   styles; card faces are drawn in CSS, there are no image assets
 js/ui.js        drawing the table
 js/patience.js  drawing Pyramid and TriPeaks, with js/ui.js's helpers
 js/app.js       game list, each game's page, rule options, lobby, connection
+js/qr.js        the lobby's QR code of a table's link: bytes, level M, versions 1 to 10, as an SVG path
 engine/         cards, poker, stud (Draw, Stud and Razz, and the table that runs every kind of poker), hearts, bridge, tripoley, shed, rummy (which also plays kalooki, contract and rummy500), gin, blackjack, solitaire,
                 freecell, spider, patience (what pyramid and tripeaks share), pyramid, tripeaks, pickup and the room,
                 shared by browser and server
@@ -1619,6 +1625,7 @@ test/minify.js  the minifier: the language's corners, every file the page loads,
                 room.js and patience.js run against minified engines, as players get them (`npm test`
                 runs those only this way; run any alone to test the engines as written)
 test/sim.js     rule checks and whole-game simulations
+test/qr.js      the QR encoder, module for module against Core Image's codes, and read back by a reader of its own
 test/patience.js Pyramid and TriPeaks: the rules, Undo, No More Moves against a full search, races, the day's deals
 test/rules.js   every choice of every rule setting on the new-game page (read from js/app.js), and
                 random mixes of them, played to the end by the computer: no game may throw or stall
