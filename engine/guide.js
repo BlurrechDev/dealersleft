@@ -931,7 +931,7 @@
       title: 'Play Five-Card Draw Poker Online, Free',
       pick: 'Start a new game of Poker and choose Five-Card Draw under Rules.',
       blurb: 'Five Cards Each, One Draw to Improve',
-      about: 'Play Five-Card Draw poker free online: five cards each, one draw of up to three (four keeping an Ace), fixed-limit betting. Against the computer or with friends, no sign-up.',
+      about: 'Play Five-Card Draw poker free online: one draw of up to three cards (four keeping an Ace) and fixed-limit betting. Against the computer or friends, no sign-up.',
       how: [
         'Everyone is dealt five cards face down, and there are no shared cards: your hand is the five you hold.',
         'The two players on the dealer’s left put in the small and big blinds, and there is a round of betting, starting with the player after the big blind: fold, call or raise.',
