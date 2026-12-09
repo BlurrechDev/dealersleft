@@ -63,7 +63,7 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 30, 'the style sheet, twenty-seven scripts and the two icons each carry a fingerprint');
+    assert.strictEqual(linked.length, 31, 'the style sheet, twenty-eight scripts and the two icons each carry a fingerprint');
     assert(/<script src="engine\/guidetext\.js\?v=\w+" defer><\/script>/.test(html), 'how to play each game arrives after the page is drawn');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
