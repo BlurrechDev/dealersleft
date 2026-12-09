@@ -6337,7 +6337,27 @@ function run(game, s, check) {
       assert.strictEqual(!!got[0].daily, !hinted, `${id}: ${hinted ? 'a hint keeps it off the board' : 'without one it counts'}`);
     }
   }
-  console.log('patience ok  hints in Solitaire and Spider; Solitaire\'s Finish with the stock still out, and Cards Go Home; FreeCell\'s Aces home at the deal; how many cards a run may take');
+  // While a daily deal counts down its view sends no card face up: each goes face down ('--') in its
+  // own place, so the table is drawn the same; at Go the same places hold the cards.
+  {
+    const faces = (x) => JSON.stringify(x).match(/"[2-9TJQKA][SHDC]"/g) || [];
+    const covered = (x) => JSON.parse(JSON.stringify(x).replace(/"[2-9TJQKA][SHDC]"/g, `"${C.DOWN}"`));
+    const piles = { solitaire: ['tab', 'waste', 'found', 'stock'], freecell: ['tab', 'cells', 'found'], spider: ['tab', 'off', 'stock'] };
+    for (const [id, G] of [['solitaire', solitaire], ['freecell', freecell], ['spider', spider]]) {
+      const s = G.create({ daily: true }, ['A']);
+      assert.strictEqual(s.phase, 'count');
+      const before = G.view(s, 0);
+      assert.deepStrictEqual(faces(before), [], `${id}: not a card face up during the count down`);
+      assert(JSON.stringify(before.tab).includes(C.DOWN), `${id}: the cards on show are there, face down`);
+      G.advance(s);
+      const after = G.view(s, 0);
+      assert(s.phase === 'play' && faces(after.tab).length >= 7, `${id}: at Go the cards are face up`);
+      for (const k of piles[id]) assert.deepStrictEqual(before[k], covered(after[k]), `${id}: ${k} in the same shape before Go as after`);
+      const practice = G.create({}, ['A'], C.seeded(1));
+      assert(practice.phase === 'play' && faces(G.view(practice, 0).tab).length >= 7, `${id}: a practice game shows its cards at once`);
+    }
+  }
+  console.log('patience ok  hints in Solitaire and Spider; Solitaire\'s Finish with the stock still out, and Cards Go Home; FreeCell\'s Aces home at the deal; how many cards a run may take; no card face up in a daily\'s count down');
 }
 
 // ---------- Advanced Rules (8 December 2026): Shed's effects on any ranks, Hearts' own points ----------

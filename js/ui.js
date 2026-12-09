@@ -62,10 +62,11 @@
   }
 
   const JOKER = 'XX'; // Kalooki's wild card
+  const DOWN = '--'; // a face-down card in a patience game's view (as DOWN in engine/cards.js), drawn as a back
   // A face-up card is a picture to a screen reader, named ("Queen of Spades"), wherever it lies: played
   // to a trick, on a meld, in the pot. One that can be pressed is made a button by pressable, below.
   function cardEl(card, cls) {
-    if (!card) return h('div', { class: 'card back ' + (cls || '') });
+    if (!card || card === DOWN) return h('div', { class: 'card back ' + (cls || '') });
     if (card === JOKER) return h('div', { class: 'card joker ' + (cls || ''), 'data-card': card, role: 'img', 'aria-label': 'Joker' }, h('span', { class: 'idx' }, h('b', null, '\u2605')), h('span', { class: 'jname' }, 'Joker'), h('span', { class: 'pip' }, '\u2605'));
     const red = card[1] === 'H' || card[1] === 'D';
     return h('div', { class: `card ${red ? 'red' : 'black'} ${cls || ''}`, 'data-card': card, role: 'img', 'aria-label': cardName(card) },
@@ -81,7 +82,7 @@
   // table). A card that cannot be pressed just now (not your turn) can still be reached and read.
   const RANK_NAME = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
   const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
-  const cardName = (c) => (!c ? 'Face-Down Card' : c === JOKER ? 'Joker' : `${RANK_NAME[c[0]] || c[0]} of ${SUIT_NAME[c[1]]}`);
+  const cardName = (c) => (!c || c === DOWN ? 'Face-Down Card' : c === JOKER ? 'Joker' : `${RANK_NAME[c[0]] || c[0]} of ${SUIT_NAME[c[1]]}`);
   function pressable(el, label, press, opts) {
     opts = opts || {};
     el.setAttribute('role', 'button'); el.tabIndex = 0; el.dataset.press = '';
@@ -1567,6 +1568,10 @@
     const { g, ctx } = T, ui = ctx.ui, now = performance.now();
     if (ui.cdDeal !== g.deal) { ui.cdDeal = g.deal; ui.cdCount = null; ui.cdGo = null; }
     if (g.phase === 'count') {
+      // Under the felt the board is out of reach as well as out of sight: not a card can be tabbed
+      // to, pressed or named by a screen reader until Go (its cards are face down until then anyway).
+      for (const el of out.felt) if (el) el.inert = true;
+      if (out.hand) out.hand.inert = true;
       if (ui.cdCount == null) ui.cdCount = now;
       const until = ui.cdCount + ((CT.cards && CT.cards.COUNT_MS) || 3000);
       out.felt.push(h('div', { class: 'cdcover' }),
@@ -3144,7 +3149,8 @@
   function solitaireUI(T) {
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
-    const over = g.phase === 'gameOver', live = mine && !over && !g.out;
+    // Playing, and (after a daily's count down) the cards live: until Go the controls only hold their places.
+    const over = g.phase === 'gameOver', playing = mine && !over && !g.out, live = playing && g.phase !== 'count';
     // With the times through the stock limited, which time this is, in place of the stock's count (as in Pyramid).
     const passText = mine && g.passLimit ? `Pass ${g.passes} of ${g.passLimit}` : null;
     const out = { felt: [], plates: {}, info: [g.day ? 'Daily Solitaire' : g.draw === 3 ? 'Draw Three' : 'Draw One', passText || (mine ? `Stock: ${g.stock}` : null)], prompt: '', controls: null, hand: null, panel: null };
@@ -3363,7 +3369,7 @@
           g.canUndoMove ? keyTip(button('Undo Last Move', () => send({ type: 'undo', back: 'move' })), 'Undo Last Move (Z)') : null,
           button('Give Up', () => send({ type: 'giveUp' }), 'primary'),
         ];
-      } else if (live) {
+      } else if (playing) {
         out.controls = [
           keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null,
@@ -3390,7 +3396,8 @@
   function patienceUI(T, P) {
     const { g, ctx, seated, me, n } = T, ui = ctx.ui;
     const racing = n > 1, mine = seated && g.tab;
-    const over = g.phase === 'gameOver', live = mine && !over && !g.out;
+    // Playing, and (after a daily's count down) the cards live: until Go the controls only hold their places.
+    const over = g.phase === 'gameOver', playing = mine && !over && !g.out, live = playing && g.phase !== 'count';
     const out = { felt: [], plates: {}, info: P.info, prompt: '', controls: null, hand: null, panel: null };
     const homeText = (x) => `${x} of ${P.total} ${P.unit}`;
     for (let i = 0; i < n; i++) out.plates[i] = { sub: homeText(g.race[i].home), badges: [], cls: '', hidden: true };
@@ -3471,7 +3478,7 @@
           h('p', null, homeText(g.home), h('br'), h('span', { class: 'gold' }, P.stuckLine)),
           h('p', { class: 'dimtx' }, g.canUndo ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
         out.controls = [g.canUndo ? keyTip(button('Undo Last Move', () => send({ type: 'undo' })), 'Undo Last Move (Z)') : null, button('Give Up', () => send({ type: 'giveUp' }), 'primary')];
-      } else if (live) {
+      } else if (playing) {
         out.controls = [keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null].concat(P.extra(send),
           button(ui.solQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.solQuit) return send({ type: 'giveUp' }); ui.solQuit = true; ctx.rerender(); }, ui.solQuit ? 'danger' : ''));

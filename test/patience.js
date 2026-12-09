@@ -328,6 +328,22 @@ function playOut(G, opts, names, seed) {
       }
       return assert.fail(`${G.id}: the deal for ${day} did not come out`);
     };
+    // While it counts down the view sends no card face up: each goes face down in its own place,
+    // so the table is drawn the same; at Go the same places hold the cards.
+    {
+      const faces = (x) => JSON.stringify(x).match(/"[2-9TJQKA][SHDC]"/g) || [];
+      const covered = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x).replace(/"[2-9TJQKA][SHDC]"/g, `"${P.DOWN}"`)));
+      const s = G.create({ daily: true }, ['A']);
+      assert.strictEqual(s.phase, 'count');
+      const before = G.view(s, 0);
+      assert.deepStrictEqual(faces(before), [], `${G.id}: not a card face up during the count down`);
+      assert.strictEqual(before.lay.filter((c) => c === P.DOWN).length, 28, `${G.id}: every card of the layout there, face down`);
+      G.advance(s);
+      const after = G.view(s, 0);
+      assert(s.phase === 'play' && faces(after.lay).length >= (G === pyramid ? 28 : 10), `${G.id}: at Go the cards are face up`);
+      for (const k of ['lay', 'waste', 'turned', 'stock', 'wasteCount']) assert.deepStrictEqual(before[k], covered(after[k]), `${G.id}: ${k} in the same shape before Go as after`);
+      assert(faces(G.view(G.create({}, ['A'], C.seeded(1)), 0).lay).length >= 10, `${G.id}: a practice game shows its cards at once`);
+    }
     const days = ['2026-12-08', '2026-12-09', '2026-12-31', '2027-01-01', '2028-02-29'];
     assert.strictEqual(new Set(days.map((d) => out(d).join(''))).size, days.length, 'a different deal each day');
     assert.notStrictEqual(pyramid.dailyDeck('2026-12-08').join(''), tripeaks.dailyDeck('2026-12-08').join(''), 'and different for each game');
@@ -341,7 +357,7 @@ function playOut(G, opts, names, seed) {
   for (const id of Object.keys(pins)) { got[id] = {}; for (const day of Object.keys(pins[id])) got[id][day] = mark((id === 'pyramid' ? pyramid : tripeaks).dailyDeck(day)); }
   if (process.env.PIN) console.log(JSON.stringify(got));
   for (const id of Object.keys(pins)) for (const day of Object.keys(pins[id])) if (pins[id][day]) assert.strictEqual(got[id][day], pins[id][day], `the Daily ${id} for ${day} is no longer the deal it was`);
-  console.log('patience ok  the day\'s deal: the same for everyone, new each day, different for each game, always one the computer clears, pinned');
+  console.log('patience ok  the day\'s deal: the same for everyone, new each day, different for each game, always one the computer clears, pinned, hidden until Go');
 }
 
 // ---------- at the table ----------

@@ -1592,7 +1592,9 @@ decides who got there first.
 - **The count down:** every daily deal, today's or a day before, starts as 52 Pickup's scramble
   does: the table counts 3, 2, 1, and Go, with the cards covered by the felt, and the clock
   starts on Go (`COUNT_MS` in engine/cards.js; the patience engines' `count` phase, ended by
-  `advance`). Before, a patience daily's clock waited for the first move, so a player could
+  `advance`). Until Go the board is inert (no card can be tabbed to, pressed or read out) and the
+  table sends every card face down in its own place (`DOWN` and `hide` in engine/cards.js), so the
+  deal cannot be read from the page or the event stream either; at Go a screen reader hears "Go!". Before, a patience daily's clock waited for the first move, so a player could
   study the deal first. Practice games still start the clock at the first move.
 - **The days' games are pinned.** They are made from the date by the code, so a restart or a new
   version changes nothing, unless the version changes the code that makes them (the shuffle,

@@ -20,7 +20,7 @@
   const UNDO = 400; // moves that can be taken back
   const MAX_PLAYERS = 4;
   const TOTAL = 28;  // cards in the layout, in both games
-  const DOWN = '--'; // a face-down card, as a view shows it
+  const DOWN = C.DOWN; // a face-down card, as a view shows it ('--')
   const ORDER = 'A23456789TJQK';
   const rank = (card) => ORDER.indexOf(card[0]) + 1; // Ace 1 to King 13
   const top = (pile) => pile[pile.length - 1];
@@ -229,7 +229,10 @@
         lay: null,
       };
       if (!b) return v;
-      return Object.assign(v, G.seen(s, b), {
+      // Counting down: every card in its place, but face down (see DOWN in engine/cards.js).
+      const seen = G.seen(s, b);
+      if (s.phase === 'count') Object.assign(seen, { lay: C.hide(seen.lay), waste: C.hide(seen.waste), turned: seen.turned ? DOWN : seen.turned });
+      return Object.assign(v, seen, {
         moves: b.moves, out: b.out, won: b.out === 'won', home: cleared(b), doneMs: b.ms,
         canUndo: s.phase === 'play' && !b.out && b.undo.length > 0,
         canUndoMove: s.phase === 'play' && !b.out && b.undo.some((x) => x[0] === 'm'),

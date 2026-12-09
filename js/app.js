@@ -2772,11 +2772,15 @@
       return;
     }
     const now = tableNow(), was = heard;
+    now.phase = g.phase;
     heard = now;
     // Sitting down: the line above the hand is heard, but nothing that happened before.
     if (!was) return sayLater(true);
     if (now.prompt !== was.prompt) sayMoved = true;
     if (g.game === 'pickup' && g.phase === 'play') return sayLater(); // (the scramble: only what the line says)
+    // A daily's count down over: Go is shown on the felt, and the line then holds only the moves and
+    // the clock, which are not heard, so Go is said. (52 Pickup's line has words of its own at Go.)
+    if (was.phase === 'count' && g.phase === 'play') sayQueue.push('Go!');
     const before = new Set(was.trick.map((t) => t.label));
     for (const t of now.trick) {
       const m = !before.has(t.label) && /^(.*), Played by (.*)$/.exec(t.label);
