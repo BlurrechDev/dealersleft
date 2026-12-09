@@ -667,7 +667,8 @@
     reset: ['Goes on Anything, Anything Follows', 'Goes on Anything', 'Go on Anything'],
     burn: ['Burns the Pile', 'Burns', 'Burn'],
     copy: ['Copies the Card Beneath', 'Copies', 'Copy'],
-    lower: ['Next Player Goes Lower', 'Sends Lower', 'Send Lower'],
+    lower: ['Next Player Goes the Same or Lower', 'Same or Lower', 'Send to the Same or Lower'],
+    under: ['Next Player Goes Lower Only', 'Lower Only', 'Send Lower Only'],
     skip: ['Next Player Misses a Go', 'Skips', 'Skip'],
     see: ['See-Through: Play on the Card Beneath', 'See-Through', 'Are See-Through'],
     reverse: ['Changes Direction', 'Reverses', 'Reverse'],
@@ -691,7 +692,7 @@
       : k === 'reset' ? 'Goes on any card, and any card can follow it.'
         : k === 'burn' ? 'Goes on any card and burns the pile, out of the game.'
           : k === 'copy' ? `Goes on any card and copies the card beneath it${f.copyAll ? ', and what that card does' : ', as a card of that value only'}.`
-            : k === 'lower' ? (r === '2' ? 'Nothing is lower than a 2.' : `The next player must play ${f.under ? 'lower than' : 'the same or lower than'} ${S.rankName(r)}.`)
+            : k === 'lower' || k === 'under' ? (r === '2' ? 'Nothing is lower than a 2.' : `The next player must play ${k === 'under' ? 'lower than' : 'the same as or lower than'} ${S.rankName(r)}.`)
               : k === 'skip' ? 'The next player misses a go.'
                 : k === 'see' ? 'Goes on any card, and the next player plays on the card beneath it.'
                   : 'Play changes direction.');
@@ -710,18 +711,17 @@
       return h('div', { class: 'fxedit' },
         h('h4', null, `What ${S.ranksName(r)} Do`),
         last ? h('p', { class: 'hint' }, `The only card that ${mine === 'reset' ? 'goes on anything' : 'burns the pile'}: give another card that first, and then this one can change.`) : null,
-        h('div', { class: 'fxrows', role: 'group', 'aria-label': `What ${S.ranksName(r)} Do` }, [null].concat(S.EFFECTS).map((k) => {
-          const on = k === mine, off = !on && (last || (k === 'lower' && r === '2'));
+        h('div', { class: 'fxrows', role: 'group', 'aria-label': `What ${S.ranksName(r)} Do` }, [null].concat(S.POWERS).map((k) => {
+          const on = k === mine, off = !on && (last || ((k === 'lower' || k === 'under') && r === '2'));
           return h('button', { type: 'button', class: `fxrow${on ? ' on' : ''}${k ? ' pw-' + k : ''}`, disabled: disabled || off, 'aria-pressed': String(on), onclick: () => (on ? null : give(r, k)) },
             h('span', { class: 'fxdot', 'aria-hidden': 'true' }),
             h('span', { class: 'fxtext' }, h('b', null, k ? EFFECT_TEXT[k][0] : 'Ordinary'), h('small', null, say(k, r))),
             on ? h('span', { class: 'fxcheck', 'aria-hidden': 'true' }, '✓') : null);
         })),
-        mine === 'copy' ? pills('Every Copying Card Copies', [['power', 'The Card and What It Does'], ['value', 'The Card Only']], f.copyAll ? 'power' : 'value', (v) => onChange(applyOption('shed', opts, 'three', v)), disabled) : null,
-        mine === 'lower' ? pills('The Next Player Goes', [[true, 'The Same or Lower'], ['under', 'Lower Only']], f.under ? 'under' : true, (v) => onChange(applyOption('shed', opts, 'seven', v)), disabled) : null);
+        mine === 'copy' ? pills('Every Copying Card Copies', [['power', 'The Card and What It Does'], ['value', 'The Card Only']], f.copyAll ? 'power' : 'value', (v) => onChange(applyOption('shed', opts, 'three', v)), disabled) : null);
     };
     // Back to the usual cards: each effect still in play on the card it is usually on (8s skip rather than see through).
-    const usual = R.map((r) => { const k = S.EFFECTS.find((e) => S.USUAL[e] === r && f[e].length && !(e === 'see' && f.skip.length)); return k ? S.CODES[k] : '-'; }).join('');
+    const usual = R.map((r) => { const k = S.POWERS.find((e) => S.USUAL[e] === r && f[e].length && !(e === 'see' && f.skip.length)); return k ? S.CODES[k] : '-'; }).join('');
     const draw = () => {
       const pick = R.includes(app.ui.shedPick) ? app.ui.shedPick : null;
       wrap.replaceChildren(...[
@@ -787,7 +787,7 @@
   }
   const ADVANCED = {
     shed: { title: 'Advanced Rules: Card Effects', panel: shedEffects,
-      hint: 'Give any card any one of these powers, or none: a 5 that makes the next player miss a go, Aces that burn, 2s and 3s that both go on anything. Every game needs a card that goes on anything and a card that burns. Jokers, four of a kind and the settings above stay as they are.' },
+      hint: 'Give any card any one of these powers, or none: a 5 that makes the next player miss a go, Aces that burn, 2s and 3s that both go on anything, 7s that take the same or lower and 6s lower only. Every game needs a card that goes on anything and a card that burns. Jokers, four of a kind and the settings above stay as they are.' },
     hearts: { title: 'Advanced Rules: Card Points', panel: heartsPoints,
       hint: 'Give any card in the deck any points from −50 to 50: the hearts, the Q♠, a K♣ that costs 5, a J♦ that takes 10 off. Set what a moon is worth, and play to any score from 10 to 1,000. The computer players avoid whatever costs points.' },
   };
@@ -798,10 +798,9 @@
       const f = G.effects(G.normalise(opts));
       const one = (k) => {
         const names = andList(f[k].map(G.ranksName));
-        if (k === 'lower') return `${names} Send ${f.under ? 'Lower Than Themselves' : 'to the Same or Lower'}`;
         return `${names} ${EFFECT_TEXT[k][2]}${k === 'copy' && !f.copyAll ? ' the Card Only' : ''}`;
       };
-      return [['Card Effects', G.EFFECTS.filter((k) => f[k].length).map(one).join(', ')]];
+      return [['Card Effects', G.POWERS.filter((k) => f[k].length).map(one).join(', ')]];
     }
     if (gameId === 'hearts') {
       const o = G.normalise(opts), rows = [];

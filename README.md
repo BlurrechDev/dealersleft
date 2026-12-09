@@ -215,16 +215,18 @@ before them has none, and plays card for card as it did (`test/sim.js`).
 
 - **Shed: Card Effects.** Every rank, 2 to Ace, is shown as a card with what it does under it, each
   power in a colour of its own. Choosing a card opens what it can do instead: Ordinary, Goes on
-  Anything, Burns the Pile, Copies the Card Beneath, Next Player Goes Lower, Next Player Misses a Go,
-  See-Through or Changes Direction, each with a line saying what it means. A power may go on as many
+  Anything, Burns the Pile, Copies the Card Beneath, Next Player Goes the Same or Lower, Next Player
+  Goes Lower Only, Next Player Misses a Go, See-Through or Changes Direction, each with a line saying
+  what it means. The two lowering powers are set card by card, so 7s may take a 7 or lower at a
+  table where 6s take lower than a 6 (`l` and `u`; a table set up the old way with Lower Than 7
+  has every lowering card lower only). A power may go on as many
   ranks as you like (2s and 3s that both go on anything, 5s and 10s that both burn), or on none
   (`ranks`, thirteen letters from 2 to Ace, each a power's letter or `-`: "rc---ls-bd---" is House
   Rules; tables set up the earlier way, seven ranks for the seven powers, are read as they were). A
   card that goes on anything and one that burns are needed, as without them a game can go round for
   ever, so the last card with either keeps it until another card has it, and says so; nothing can
   send the next player lower than a 2. With a copying card chosen, Every Copying Card Copies (The
-  Card and What It Does, or The Card Only); with a lowering card, The Next Player Goes (The Same or
-  Lower, or Lower Only). The everyday Threes, Sevens, Eights and Change Direction give way while
+  Card and What It Does, or The Card Only). The everyday Threes, Sevens, Eights and Change Direction give way while
   effects are set; Tens becomes The Burning Card, and Threes in Four of a Kind, Copying Cards in Four
   of a Kind. The table names each card's effect under it, the prompts say "Queen or Lower" or
   "Challenge With a 6 or an 8", and the computer plays the effects wherever they are. **Put Each

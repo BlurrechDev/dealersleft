@@ -288,7 +288,7 @@ h3.group { font-size: 15px; margin: 22px 0 10px; padding-top: 12px; border-top: 
 .cardfx > .btn.small, .cardpts > .btn.small { margin-top: 12px; }
 /* Advanced Rules: every card as a card, with what it does (Shed) or what it is worth (Hearts) under
    it. A card chosen opens its own editor beneath the cards. Each power has a colour of its own. */
-.pw-reset { --pw: #7fd6c8; } .pw-burn { --pw: #ff9f73; } .pw-copy { --pw: #c4a8ff; } .pw-lower { --pw: #8dbaff; }
+.pw-reset { --pw: #7fd6c8; } .pw-burn { --pw: #ff9f73; } .pw-copy { --pw: #c4a8ff; } .pw-lower { --pw: #8dbaff; } .pw-under { --pw: #f2d27a; }
 .pw-skip { --pw: #f5a3c8; } .pw-see { --pw: #cfd8de; } .pw-reverse { --pw: #b5ec8e; }
 .cardfx, .cardpts { margin: 2px 0 12px; }
 .fxgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 4px; margin-top: 6px; }

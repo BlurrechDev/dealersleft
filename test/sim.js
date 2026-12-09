@@ -6260,7 +6260,10 @@ function run(game, s, check) {
   assert.deepStrictEqual(S.canon({ style: 'custom', ranks: '2T378-J', three: 'value' }), { style: 'custom', three: 'value', seven: true, eight: true, jack: true });
   assert.deepStrictEqual(S.canon({ ranks: '2T---8-' }), { three: 'none', seven: false, eight: 'see', jack: false });
   assert.deepStrictEqual(S.canon({ ranks: '2T3785J' }), { ranks: 'rc-v-ls-bd---' }, 'skipping and see-through on two ranks has no everyday way (and is put the new way)');
-  assert.deepStrictEqual(S.canon({ ranks: 'rc---ls-bd---', seven: 'under' }), { three: 'power', seven: 'under', eight: true, jack: true });
+  assert.deepStrictEqual(S.canon({ ranks: 'rc---us-bd---' }), { three: 'power', seven: 'under', eight: true, jack: true }, '7s lower only are the everyday Lower Than 7');
+  assert.deepStrictEqual(S.canon({ ranks: '2T378-J', seven: 'under' }), { seven: 'under', three: 'power', eight: true, jack: true }, 'and the old way with Lower Than 7 is read as it was');
+  assert.strictEqual(S.normalise({ ranks: '2T378-J', seven: 'under' }).ranks, 'rc---us-bd---');
+  assert.strictEqual(S.checkRanks('u-----r-b----'), 'Nothing Is Lower Than a 2');
   assert.deepStrictEqual(S.canon({ ranks: 'bad' }), {}, 'ranks that cannot be played are dropped');
 
   // ---- Shed: the effects where they are put ----
@@ -6358,6 +6361,13 @@ function run(game, s, check) {
     }
   }
   assert(skipped > 100 && burnt > 300 && reversed > 100, `the effects are used wherever they are: ${skipped} skips, ${burnt} burns, ${reversed} turns`);
+  // Lower only and the same or lower at one table: 7s take a 7 or lower, 6s lower than a 6.
+  const both = { ranks: 'r---ul-sbd---', style: 'custom' };
+  s = table(both, ['7S', 'KD'], ['3C'], 4); play(s, '7S');
+  assert.deepStrictEqual([S.canPlay(s, '7D'), S.canPlay(s, '6D'), S.view(s, 1).lowerOnly], [true, true, false], 'after a 7, a 7 or lower');
+  s = table(both, ['6S', 'KD'], ['3C'], 4); play(s, '6S');
+  assert.deepStrictEqual([S.canPlay(s, '6D'), S.canPlay(s, '5D'), S.view(s, 1).lowerOnly], [false, true, true], 'after a 6, lower than a 6');
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['6D'] }), /lower than a 6/);
   // An effect on several ranks: 5s and 10s burn, 2s and Queens go on anything, 6s and 8s skip, and the computer plays them all.
   const many = { ranks: 'r--bs-s-b-r--', style: 'custom' };
   s = table(many, ['5S', 'KD'], ['KC']); play(s, '5S');
@@ -6369,7 +6379,7 @@ function run(game, s, check) {
   assert.deepStrictEqual(S.bot(s, 1).cards, ['6D', '6H'], 'challenged with either skipping rank, one rank at a time: the one held most of');
   assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D', '6D'] }), /same rank/);
   for (let k = 0; k < 40; k++) {
-    const codes = [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclsvd'[Math.floor(pick() * 7)])).join('');
+    const codes = [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclusvd'[Math.floor(pick() * 8)])).join('');
     if (S.checkRanks(codes)) continue;
     const { s: g } = playOut(S, { style: 'custom', ranks: codes, challenge: true, jump: k % 2 ? 'same' : false }, 2 + (k % 5), 300 + k);
     assert.strictEqual(g.phase, 'gameOver', `shed with ranks ${codes} ends`);

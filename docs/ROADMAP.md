@@ -438,7 +438,8 @@ The rest, by game:
       Shed: every rank shown as a card with its power under it, each power in a colour of its own;
       choosing a card opens a list of what it can do instead, with a line on each, and any power
       may now go on several ranks or none (`ranks` is thirteen letters, one a rank; the earlier
-      seven-character tables are still read). Hearts: the whole deck suit by suit with each card's
+      seven-character tables are still read). Lower Only is a power of its own beside the Same or
+      Lower, card by card (asked for by the owner: 7s the same or lower and 6s lower only). Hearts: the whole deck suit by suit with each card's
       points under it, and any card may now score (`points` as "QS13,JD-10"; the earlier seventeen
       numbers are still read; up to 400 characters in a table's options); choosing a card opens a
       stepper and quick values under its suit. The gold button rows gave way to pills. Checked in a

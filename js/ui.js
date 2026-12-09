@@ -2235,7 +2235,7 @@
     // Which card does what: from the game (a game saved before it said has the usual cards).
     // What each rank does (by), and the ranks with each effect, as the engine says (effects in engine/shed.js).
     const fx = g.fx && g.fx.by ? g.fx : window.CT.shed.effects(g.opts);
-    const need = !top || (fx.by[top.rank] === 'reset' && !top.copied) ? 'Anything Goes' : g.lower ? (fx.under ? `Lower Than ${rankName(top.rank)}` : `${rankName(top.rank)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
+    const need = !top || (fx.by[top.rank] === 'reset' && !top.copied) ? 'Anything Goes' : g.lower ? (fx.by[top.rank] === 'under' ? `Lower Than ${rankName(top.rank)}` : `${rankName(top.rank)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     // A pick-up: the cards tried (or the one that could not be beaten) are held up in the middle
     // for a moment, then go to that player with the pile.
@@ -2414,7 +2414,7 @@
       // What each card in the hand does at this table, in a word. ("Miss A Go" has its capital A on
       // purpose: the owner's choice for this label, where the rest of the site keeps small words small.)
       const o = g.opts;
-      const DOES = { reset: 'Neutralise', burn: 'Burn', copy: 'Copy', lower: 'Lower', see: 'See-Through', skip: 'Miss A Go', reverse: 'Reverse' };
+      const DOES = { reset: 'Neutralise', burn: 'Burn', copy: 'Copy', lower: 'Lower', under: 'Lower Only', see: 'See-Through', skip: 'Miss A Go', reverse: 'Reverse' };
       const does = (c) => (c === JOKER ? (o.jokers === 'take' ? 'Give the Pile' : 'Reverse') : DOES[fx.by[c[0]]] || null);
       // With the hand gone the cards to play are up on the table: say so where the hand used to be, and light them up.
       const jumpUp = seated && g.jumpIn && g.jumpIn.from === 'up';

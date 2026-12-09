@@ -86,7 +86,7 @@ const ADVANCED = {
     for (;;) {
       // The old way (an effect each, on a rank or none), or the new (a power, or none, for each rank).
       const r = k % 2 ? S.EFFECTS.map((e) => (S.NEEDED.includes(e) || pick() < 0.7 ? C.RANKS[Math.floor(pick() * 13)] : '-')).join('')
-        : [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclsvd'[Math.floor(pick() * 7)])).join('');
+        : [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclusvd'[Math.floor(pick() * 8)])).join('');
       if (!S.checkRanks(r)) return { ranks: r };
     }
   },
