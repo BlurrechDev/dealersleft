@@ -654,7 +654,7 @@
     }
     return [
       v.host ? button('Play Again', () => ctx.send({ type: 'again', day: localDay() }), 'primary') : h('span', { class: 'wait' }, `Waiting for ${v.hostName || 'the host'}`),
-      v.host && !ctx.local ? button('Back to Lobby', () => ctx.send({ type: 'lobby' })) : null,
+      v.host && !ctx.local ? button('Change Players or Rules', () => ctx.send({ type: 'lobby' })) : null,
       share,
       // When a game is over, and only where the site has been given a tip page.
       ctx.tip && ctx.tip() ? h('a', { class: 'btn tipbtn', href: ctx.tip(), target: '_blank', rel: 'noopener noreferrer' }, 'Show Your Appreciation: Buy Me a Coffee \u2615') : null,
@@ -1794,7 +1794,7 @@
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
       // A table of one for the day's scatter has no lobby worth going back to.
-      if (solo && g.day && out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
+      if (solo && g.day && out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     }
     return out;
   }
@@ -2034,7 +2034,7 @@
       } else out.prompt = `Everyone Anted ${stakesUI.length} Chips. ` + (waiting.length > 2 ? `Waiting for ${waiting.length} Players to Bet on a Corner or Not`
         : waiting.length ? `Waiting for ${waiting.map(T.name).join(' and ')} to Bet on a Corner or Not` : 'Dealing…');
       if (seated) {
-        out.hand = h('div', { class: 'handnote' }, (g.opts.cornerBet === 'any' ? 'Everyone at once may put chips, as many as they like, on one corner' : 'Everyone at once may put a chip on one corner') + '; the cards are dealt when everyone has answered. If you bet on a corner and play its Ace in the rummy, you take everything on it; otherwise the chips stay for a later deal.');
+        out.hand = h('div', { class: 'handnote' }, (g.opts.cornerBet === 'any' ? 'Everyone may put chips, as many as they like, on one corner at the same time' : 'Everyone may put a chip on one corner at the same time') + '; the cards are dealt once everyone has answered. If you bet on a corner and play its Ace in the rummy, you take everything on it; otherwise the chips stay for a later deal.');
       }
     } else if (g.phase === 'swap') {
       if (seated && g.turn === me) {
@@ -2624,7 +2624,7 @@
   function bjTotal(hand, P) {
     if (hand.bust) return 'Bust';
     if (hand.natural) return P ? 'Pontoon' : 'Blackjack';
-    if (hand.charlie) return P ? 'Five Card Trick' : 'Five-Card Charlie';
+    if (hand.charlie) return P ? 'Five-Card Trick' : 'Five-Card Charlie';
     if (hand.bonus) return hand.bonus; // Spanish 21: a Five-Card 21, a 6-7-8 and so on
     return (hand.soft && hand.total < 21 ? 'Soft ' : '') + hand.total;
   }
@@ -2643,7 +2643,7 @@
       case 'rescue': return 'Double Rescued';
       case 'bust': return `Bust on ${t}`;
       case 'blackjack': return o.style === 'pontoon' ? 'Pontoon' : 'Blackjack';
-      case 'charlie': return o.style === 'pontoon' ? 'Five Card Trick' : 'Five-Card Charlie';
+      case 'charlie': return o.style === 'pontoon' ? 'Five-Card Trick' : 'Five-Card Charlie';
       case 'bonus': return hand.bonus || (hand.charlie ? 'Five-Card Charlie' : 'Bonus 21');
       case 'push': return o.free && d.total === 22 ? `${who}\u2019s 22 Pushes` : `Push on ${t}`;
       case 'win': return d.total > 21 ? `${who} Busts` : o.always21 && t === 21 ? 'Your 21 Always Wins' : `Your ${t} Beats ${theirs}`;
@@ -2664,7 +2664,7 @@
     const lines = [`${P ? 'Pontoon' : 'Blackjack'} Pays ${odds[o.pays] || '3 to 2'}`, o.soft17 === 'hit' ? `${who} Hits Soft 17` : `${who} Stands on 17`];
     if (o.holeCard === 'none') lines.push('No Hole Card');
     if (o.insurance && o.holeCard !== 'both') lines.push('Insurance Pays 2 to 1');
-    if (o.charlie) lines.push(`${P ? 'Five Card Trick' : 'Five-Card Charlie'} Pays ${o.charlie === '2:1' ? '2 to 1' : 'Evens'}`);
+    if (o.charlie) lines.push(`${P ? 'Five-Card Trick' : 'Five-Card Charlie'} Pays ${o.charlie === '2:1' ? '2 to 1' : 'Evens'}`);
     if (o.ties === 'dealer') lines.push(`${who} Wins Ties`);
     if (o.free) lines.push(`${who}’s 22 Pushes`);
     if (o.standMin) lines.push(`${P ? 'Stick' : 'Stand'} on ${o.standMin} or More`);
@@ -3230,7 +3230,7 @@
         board);
       out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day\u2019s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
       // A table of one for the day's deal has no lobby worth going back to.
-      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
+      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
       out.prompt = g.won ? 'Solved' : 'Game Over';
       // Standard points: the moves' points, the time bonus and what the time took off. Vegas: won or
@@ -3263,7 +3263,7 @@
         ];
       } else if (live) {
         out.controls = [
-          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null,
           g.canFinish ? button('Finish', () => send({ type: 'finish' }), 'primary') : null,
           button(ui.solQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.solQuit) return send({ type: 'giveUp' }); ui.solQuit = true; ctx.rerender(); }, ui.solQuit ? 'danger' : ''),
@@ -3353,7 +3353,7 @@
           : [homeText(g.home), h('br'), h('span', { class: 'gold' }, 'It Can Be Solved: Have Another Go')]),
         board);
       out.controls = endControls(T, null, g.won ? `${P.dailyName}, ${dayText(g.day)}: I solved it in ${dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
-      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
+      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
       out.prompt = g.won ? 'Solved' : 'Game Over';
       out.panel = h('div', { class: 'panel' }, h('h2', null, g.won ? 'Solved' : 'Game Over'),
@@ -3369,7 +3369,7 @@
           h('p', { class: 'dimtx' }, g.canUndo ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
         out.controls = [g.canUndo ? keyTip(button('Undo Last Move', () => send({ type: 'undo' })), 'Undo Last Move (Z)') : null, button('Give Up', () => send({ type: 'giveUp' }), 'primary')];
       } else if (live) {
-        out.controls = [keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+        out.controls = [keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null].concat(P.extra(send),
           button(ui.solQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.solQuit) return send({ type: 'giveUp' }); ui.solQuit = true; ctx.rerender(); }, ui.solQuit ? 'danger' : ''));
       }

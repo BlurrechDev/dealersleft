@@ -4796,7 +4796,7 @@ function run(game, s, check) {
   assert.strictEqual(B.advise(['5S', '5D'], 'TH', B.legal(hand({ style: 'freebet' }, 100, '5S', 'TH', '5D', '7C'))), 'double', 'and doubles fives');
 
   // Pontoon: the banker's cards both face down, sticking on 15 or more, buying, a pontoon and a
-  // five card trick paid 2 to 1, and the banker winning ties.
+  // five-card trick paid 2 to 1, and the banker winning ties.
   const pon = (bet, ...cards) => hand({ style: 'pontoon' }, bet, ...cards);
   assert.deepStrictEqual([B.normalise({ style: 'pontoon' }).ties, B.normalise({ style: 'pontoon' }).holeCard, B.normalise({ style: 'pontoon' }).double], ['dealer', 'both', 'buy']);
   s = pon(100, 'TS', '7H', '3D', '9C', '5C', '4C');
@@ -4828,8 +4828,8 @@ function run(game, s, check) {
   assert(!B.view(s, 0).can.buy, 'four cards on 11: the fifth cannot bust, so it is twisted, not bought');
   B.act(s, 0, { type: 'hit' });
   finish(s);
-  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['charlie', 1600], 'a five card trick pays 2 to 1 on everything staked');
-  assert(s.log.includes('Ann Has a Five Card Trick'));
+  assert.deepStrictEqual([s.table[0][0].result, s.chips[0]], ['charlie', 1600], 'a five-card trick pays 2 to 1 on everything staked');
+  assert(s.log.includes('Ann Has a Five-Card Trick'));
   assert(!B.view(pon(100, 'KS', '7H', 'QD', '9C'), 0).can.split, 'only cards of the same rank split');
   s = pon(100, '8S', '7H', '8D', '9C', '8C');
   B.act(s, 0, { type: 'split' });

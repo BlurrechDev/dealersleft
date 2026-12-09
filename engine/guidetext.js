@@ -12,13 +12,13 @@
 
   const TEXT = {
     poker: {
-      settings: "Texas Hold'em, Limit Hold'em, Pot-Limit Omaha with four, five or six hole cards, Short-Deck, Omaha Hi-Lo, Pineapple or Crazy Pineapple, or a mix of your own: two to six hole cards, a card thrown away before any betting, before the flop or before the turn, the pot split high and low (eight or better), no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double. Or poker without a shared board: Five-Card Draw, Seven-Card Stud or Razz, with the stakes, and for Draw the betting, blinds or antes and the cards that may be drawn.",
-      about: "Play Texas Hold'em, Omaha, Omaha Hi-Lo, Seven-Card Stud, Five-Card Draw or Razz poker free in your browser, against the computer or with friends. No sign-up.",
+      settings: "Texas Hold’em, Limit Hold’em, Pot-Limit Omaha with four, five or six hole cards, Short-Deck, Omaha Hi-Lo, Pineapple or Crazy Pineapple, or a mix of your own: two to six hole cards, a card thrown away before any betting, before the flop or before the turn, the pot split high and low (eight or better), no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double. Or poker without a shared board: Five-Card Draw, Seven-Card Stud or Razz, with the stakes, and for Draw the betting, blinds or antes and the cards that may be drawn.",
+      about: "Play Texas Hold’em, Omaha, Omaha Hi-Lo, Seven-Card Stud, Five-Card Draw or Razz poker free in your browser, against the computer or with friends. No sign-up.",
       how: [
         'Everyone is dealt cards of their own, face down, and five shared cards come face up in the middle: three at once (the flop), then one (the turn), then one more (the river). Your hand is the best five cards you can make from your own and the shared ones.',
         'There is a round of betting before the flop and after each of the shared cards. On your turn you can fold, check when nobody has bet, call to match the bet, or raise. The two players to the dealer’s left put in the small and big blinds before the cards are dealt, so there is always something to play for.',
         'The best hand still in at the end takes the pot, and if everyone else folds the last player in takes it without showing. A player who runs out of chips is out, and the last one with chips wins.',
-        "Texas Hold'em gives two cards each. Pot-Limit Omaha gives four, of which exactly two must be used, and a bet can be no bigger than the pot; 5-Card and 6-Card Omaha give five or six. Short-Deck takes out the twos to fives, and Limit Hold'em fixes the size of each bet. Omaha Hi-Lo splits each pot between the best hand and the best low, and Pineapple and Crazy Pineapple deal three cards each, one of which everyone throws away. The Rules list says how this table plays.",
+        "Texas Hold’em gives two cards each. Pot-Limit Omaha gives four, of which exactly two must be used, and a bet can be no bigger than the pot; 5-Card and 6-Card Omaha give five or six. Short-Deck takes out the twos to fives, and Limit Hold’em fixes the size of each bet. Omaha Hi-Lo splits each pot between the best hand and the best low, and Pineapple and Crazy Pineapple deal three cards each, one of which everyone throws away. The Rules list says how this table plays.",
         'Five-Card Draw, Seven-Card Stud and Razz (Seven-Card Stud played for the lowest hand) have no shared cards: each has a page of its own, linked below, that says how it plays.',
         'House rules a table may add: a straddle of two big blinds from the player under the gun, who then acts last before the flop; bomb pots, where everyone antes and the cards go straight to the flop; running the board twice when players are all-in, half of each pot to each board; and buying back in, so that nobody is knocked out and the game runs to a set number of hands.',
       ],
@@ -105,7 +105,7 @@
         'Once melds are on the table anyone can add to them on their own turn: the fourth card of a set, or the next card at either end of a run. Choose the card, then tap the meld.',
         'A card taken from the discard pile cannot be discarded in the same turn. Cards you have laid can be taken back until you discard.',
         'The first player out of cards wins the hand. If the stock runs out, the discard pile is shuffled to make a new one, once. If that runs out too the hand ends, and the lowest hand wins it.',
-        'At a table playing with Jokers, two join the pack. A Joker stands for any card in a meld, and one left in your hand counts 15 against you.',
+        'At a table playing with Jokers, two join the deck. A Joker stands for any card in a meld, and one left in your hand counts 15 against you.',
         'Seven or eight players play with two decks shuffled together, and a smaller table may choose two as well. Every card is then there twice, but a set still needs a different suit for each card.',
       ],
       faq: [
@@ -160,7 +160,7 @@
         'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17. A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
         "An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays; at a table where the dealer's second card comes after everyone has played, a dealer blackjack takes doubled and split bets too.",
         'With insurance on, when the dealer shows an Ace anyone may stake half their bet that the dealer has blackjack. It pays 2 to 1 if so, and is lost if not. A player holding a blackjack may take even money instead: their bet paid 1 to 1 at once.',
-        'After the last hand, whoever is furthest ahead of what they were staked wins.',
+        'After the last hand, whoever has gained the most chips wins.',
       ],
       // How to Play at a Free Bet Blackjack table, shown in its drawer (the rule set has no page of its own).
       freebet: [
@@ -170,7 +170,7 @@
         'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17, hitting a soft 17 (an Ace and a 6). A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
         'The price of the free bets: when the dealer makes 22, every hand still in is a push and gets its bet back, rather than winning.',
         'An Ace with a 10 or a picture card as the first two cards is a blackjack: it pays 3 to 2, even against a dealer’s 22, and beats everything but another blackjack. The dealer looks under a 10 or an Ace, and a dealer blackjack ends the hand before anyone plays.',
-        'After the last hand, whoever is furthest ahead of what they were staked wins.',
+        'After the last hand, whoever has gained the most chips wins.',
       ],
       faq: [
         ['Does the Dealer Hit on Soft 17?', 'Not unless the host says so. By default the dealer stands on every 17, a soft 17 (an Ace and a 6) included; a host can set the dealer to hit it.'],
@@ -223,7 +223,7 @@
       settings: 'Three, two or one time through the stock, and whether the table says when there are no more moves. Play alone, on the Daily Pyramid, or race two to four on the same deal.',
       about: 'Play Pyramid Solitaire free online: take away pairs that make 13. Alone, on the Daily Pyramid with a new deal every day, or racing friends on the same deal.',
       how: [
-        'Twenty-eight cards are dealt face up in a pyramid of seven rows, each row half covering the one above. The rest of the pack is the stock.',
+        'Twenty-eight cards are dealt face up in a pyramid of seven rows, each row half covering the one above. The rest of the deck is the stock.',
         'Take away two cards that add up to 13: an Ace counts 1, a Jack 11, a Queen 12, so a 6 and a 7, an 8 and a 5, a Jack and a 2, a Queen and an Ace. A King counts 13 and goes on its own. Only a card with nothing lying over it can be taken.',
         'Tap the stock to turn its top card face up beside it. That card, and the top card of the waste under it, can each be paired with any uncovered card in the pyramid, or with each other. Turn another and the last one goes onto the waste.',
         'When the stock runs out, tap it again to turn the waste over and go through it once more. Most tables allow three times through; you may choose two or once when the game is set up.',
@@ -234,7 +234,7 @@
       faq: [
         ['What Adds Up to 13 in Pyramid?', 'Ace and Queen, 2 and Jack, 3 and 10, 4 and 9, 5 and 8, 6 and 7. A King is 13 by itself and is taken away alone.'],
         ['How Many Times Can You Go Through the Stock in Pyramid?', 'Three times is the most common rule, which is two redeals, and it is how this table starts. You can choose two times, or once, the strictest, when you start a game.'],
-        ['Do You Have to Clear the Stock Too?', 'No. Here the game is won when the pyramid is cleared, as in most computer versions. Some old rules ask for every card in the pack to be paired off, which few deals allow.'],
+        ['Do You Have to Clear the Stock Too?', 'No. Here the game is won when the pyramid is cleared, as in most computer versions. Some old rules ask for every card in the deck to be paired off, which few deals allow.'],
         ['Can Every Pyramid Be Won?', 'No: many deals cannot be cleared however they are played. The Daily Pyramid is always picked from deals that can be.'],
         ['Can I Pair the Card From the Stock With the Waste?', 'Yes. The card just turned and the top card of the waste are both on show, and two that make 13 can be taken together.'],
       ],
@@ -306,11 +306,11 @@
       settings: 'One suit, two suits or four, whether the table says when there are no more moves, and scoring by time or by points as in Windows. Play alone, or race two to four on the same deal.',
       about: 'Play Spider Solitaire free online: one, two or four suits, a Daily Spider with a board of the day’s fastest, undo, and races with friends on the same deal.',
       how: [
-        'Two packs are dealt into ten columns, 54 cards with only the last card of each face up, and the other 50 wait in the stock. The aim is to build eight runs, each from King down to Ace in one suit; a run that is complete leaves the table by itself.',
+        'Two decks are dealt into ten columns, 54 cards with only the last card of each face up, and the other 50 wait in the stock. The aim is to build eight runs, each from King down to Ace in one suit; a run that is complete leaves the table by itself.',
         'A card can go on any card one rank higher, of any suit: a 6 on any 7. But only a run in one suit moves together, so build in suit where you can. A face-down card left on top of a column is turned over. Any card or run can fill an empty column.',
         'Tap a card to send it where it fits, onto its own suit first; with more than one place as good, the places light up for you to choose. Or drag it there, with whatever lies on it.',
         'Tap the stock to deal a new card face up onto every column at once. There are five deals, and none can be made while a column is empty: fill it first.',
-        'One suit plays with eight sets of spades and is the gentlest; two suits use spades and hearts; four suits are the two packs as they are, and few deals come out. Undo takes back a move at a time.',
+        'One suit plays with eight sets of spades and is the gentlest; two suits use spades and hearts; four suits are the two decks as they are, and few deals come out. Undo takes back a move at a time.',
         'Playing alone you are timed, or scored as Windows Spider scores: 500 to start, a point off for every move and deal, and 100 for every suit completed. Once the stock is used up and nothing could ever turn a card over or take a run off, the table says there are no more moves.',
         'With two to four players it is a race on the same deal. The first to get all eight suits off wins; if nobody does, the most suits off, level whoever got there first.',
       ],
@@ -361,9 +361,9 @@
     },
     kalooki: {
       settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, buying back in once, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, buying the discard, two cards at most on one end of a run in a turn, calling your last three cards, and the stock reshuffled once or every time.',
-      about: 'Play Kalooki (Kaluki) free online: two packs, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
+      about: 'Play Kalooki (Kaluki) free online: two decks, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
       how: [
-        'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card. A card taken from the discards cannot go straight back, unless you already held its twin.',
+        'Two decks and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card. A card taken from the discards cannot go straight back, unless you already held its twin.',
         'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
         'Your first melds must come to 40 points in one turn: an ace 11, tens and face cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
         'If you hold the card a Joker in a run stands for, choose it and tap the run to swap them. Holding both missing suits of a three-card set frees its Joker the same way. A Joker taken like this must go straight into another meld.',
@@ -372,11 +372,11 @@
         'At a table with buying on, when a player takes from the stock instead of the top discard, the others who could meld it are offered that discard in turn. Whoever buys it takes the top card of the stock with it as a penalty.',
       ],
       faq: [
-        ['How Many Cards Do You Get in Kalooki?', 'Thirteen each, dealt from two packs shuffled together with two Jokers, 106 cards in all. Two to five can play.'],
+        ['How Many Cards Do You Get in Kalooki?', 'Thirteen each, dealt from two decks shuffled together with two Jokers, 106 cards in all. Two to five can play.'],
         ['How Many Points Do You Need to Go Down in Kalooki?', 'Your first melds, all laid in one turn, must come to 40 points, or 51 at a table that sets it. An ace counts 11, tens and picture cards 10, the rest their number, and a Joker the card it stands for.'],
-        ['Can You Have Two of the Same Card in a Set?', 'No. A set is three or four cards of one rank, each of a different suit, so with two packs in play the second 7♠ cannot join a set that already has one.'],
+        ['Can You Have Two of the Same Card in a Set?', 'No. A set is three or four cards of one rank, each of a different suit, so with two decks in play the second 7♠ cannot join a set that already has one.'],
         ['What Is a Kalooki?', 'Going out in a single turn with nothing put down before it. By default it doubles the points everyone else is left holding; a host can choose No Bonus.'],
-        ['How Is Kalooki Different From Rummy?', 'Kalooki uses two packs and two Jokers, deals thirteen cards, asks 40 points of your first melds, and you can only go out by discarding your last card. The cards others are left holding count against them, and the lowest score wins.'],
+        ['How Is Kalooki Different From Rummy?', 'Kalooki uses two decks and two Jokers, deals thirteen cards, asks 40 points of your first melds, and you can only go out by discarding your last card. The cards others are left holding count against them, and the lowest score wins.'],
       ],
       tips: [
         'Count towards your 40 from the start. A Joker counts as the card it stands for, so one in a run of high cards gets you there faster.',
@@ -392,7 +392,7 @@
       about: 'Play Contract Rummy free online: Liverpool, Shanghai or Jamaican Kalooki, a new contract of sets and runs each deal. Against the computer or friends.',
       how: [
         'Contract Rummy is played over a fixed number of deals, each with its own contract: the melds your first lay-down must be. In Liverpool the first deal asks for two sets, the second for a set and a run, the third for two runs, and so on up to three runs in the seventh.',
-        'A set is three or more cards of one rank, of any suits; a run is four or more cards in order in one suit, the ace high or low but never in the middle (Shanghai: high only). Two packs and four Jokers are shuffled together, more for five or more players, and a Joker stands for any card.',
+        'A set is three or more cards of one rank, of any suits; a run is four or more cards in order in one suit, the ace high or low but never in the middle (Shanghai: high only). Two decks and four Jokers are shuffled together, more for five or more players, and a Joker stands for any card.',
         'On your turn draw from the stock or take the top discard, then discard one card. When you can, lay down exactly your contract, all in one turn: the melds it asks for and no others, though each may be longer than it needs to be. The sets of one contract must be of different ranks.',
         'Once your contract is down you may lay off cards on any meld on the table, yours or anyone’s, that turn and every turn after. Holding the card a Joker stands for in a run, you may swap it in and take the Joker, which must go straight into a meld.',
         'When a player draws from the stock instead of taking the discard, the others in turn may buy that discard, taking the top card of the stock with it as a penalty. Only a player the card could help is asked. Each player may buy three times a deal, and not once their contract is down.',
@@ -590,14 +590,14 @@
       pick: 'Start a new game of Contract Rummy: Liverpool (7 Deals) is the first choice under Contracts.',
       about: 'Play Liverpool Rummy free online: seven deals, each with its own contract of sets and runs, buying discards, and Jokers. Against the computer or friends.',
       how: [
-        'Liverpool Rummy is played in seven deals. Ten cards are dealt in each of the first three and twelve in the last four, from two packs and four Jokers (more packs for five or more players).',
+        'Liverpool Rummy is played in seven deals. Ten cards are dealt in each of the first three and twelve in the last four, from two decks and four Jokers (more decks for five or more players).',
         'Each deal has a contract your first lay-down must be: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs. A set is three or more of a rank, any suits; a run four or more in order in one suit.',
         'On your turn take the top of the stock or the top discard, and end by discarding. Lay down exactly your contract, all in one turn, when you can; after that, lay off on any meld on the table. A Joker in a run can be won back by a player who is down and holds the card it stands for.',
         'If you draw from the stock, the discard you passed over is offered round the table: whoever buys it takes a penalty card from the stock too. Only a player the card could help is asked. Three buys each a deal, and none once you are down.',
         'In the seventh deal there is no discard to go out on: your three runs must take every card you hold, all at once. When someone goes out the others count their cards, aces and Jokers 15 and picture cards 10, and the lowest total after seven deals wins.',
       ],
       faq: [
-        ['Why Is It Called Liverpool Rummy?', 'Nobody is quite sure. It is the American name for the classic contract rummy, played in seven deals with two packs and Jokers, and it has nothing particular to do with the city.'],
+        ['Why Is It Called Liverpool Rummy?', 'Nobody is quite sure. It is the American name for the classic contract rummy, played in seven deals with two decks and Jokers, and it has nothing particular to do with the city.'],
         ['What Is the Hardest Deal in Liverpool?', 'The last: three runs of four or more, using every card in your hand at once, with no discard. Twelve cards are dealt, so with the card you draw your runs must hold thirteen, unless you have bought.'],
         ['How Many Times Can You Buy in Liverpool?', 'Three times a deal here, each time taking a penalty card from the stock with the discard. Once your contract is down you can no longer buy.'],
       ],
@@ -611,7 +611,7 @@
       pick: 'Start a new game of Contract Rummy and choose Shanghai (10 Deals) under Contracts.',
       about: 'Play Shanghai Rummy free online: ten deals of eleven cards, contracts up to a run of ten, buying, and Jokers. Against the computer or with friends, no account.',
       how: [
-        'Shanghai Rummy is played in ten deals, eleven cards each every time, from two packs and four Jokers (more packs for five or more players). The ace is high only: Q K A is a run, A 2 3 4 is not.',
+        'Shanghai Rummy is played in ten deals, eleven cards each every time, from two decks and four Jokers (more decks for five or more players). The ace is high only: Q K A is a run, A 2 3 4 is not.',
         'The first seven contracts are Liverpool’s: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs. Then come a set and a run of ten, three sets and a run of five, and three runs of five.',
         'A set is three or more of a rank, a run four or more in order in one suit, and no meld may hold more than one Joker. Lay down exactly your contract in one turn, then lay off on any meld.',
         'The last three contracts need more cards than you are dealt, so buying matters: when a player draws from the stock, the others in turn may buy the discard they passed over, with a penalty card from the stock. Only a player the card could help is asked. Three buys each a deal, none once you are down.',
@@ -620,7 +620,7 @@
       faq: [
         ['What Are the Ten Contracts in Shanghai Rummy?', 'Two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs; a set and a run of ten; three sets and a run of five; and three runs of five.'],
         ['How Many Cards Do You Get in Shanghai Rummy?', 'Eleven in every deal. The eighth to tenth contracts need more cards than that, so you will need to buy a discard or two to make them.'],
-        ['Why Only One Joker in a Meld?', 'That is Shanghai’s rule as Pagat gives it: each set or run may hold one Joker at most, which makes the four Jokers in the pack go further round the table.'],
+        ['Why Only One Joker in a Meld?', 'That is Shanghai’s rule as Pagat gives it: each set or run may hold one Joker at most, which makes the four Jokers in the deck go further round the table.'],
       ],
       tips: [
         'Save your buys for the last three deals, where the contracts are longer than your hand.',
@@ -689,20 +689,20 @@
       ],
     },
     pontoon: {
-      pick: 'Start a new game of Blackjack, choose Pontoon under Rules and 1 under Decks to deal from one deck, as at home; the Play Pontoon button above does both.',
+      pick: 'Play Pontoon above deals from one deck, as at home.',
       about: 'Play Pontoon free online, the British game of twenty-one: twist, stick or buy against a banker who wins ties. Alone or with friends, no sign-up.',
       how: [
         'Pontoon is the British form of twenty-one. Everyone plays their own hand against the banker, here always the computer. Get nearer to 21 than the banker without going over: picture cards count 10, an Ace 1 or 11.',
         'Place a bet, and two cards are dealt to each player and to the banker, whose cards both stay face down until everyone has played. An Ace with a 10 or a picture card is a pontoon, the best hand there is. If the banker has one, it is shown at once and takes every bet.',
         'On your turn, Twist takes a card. Buy takes a card and adds your first bet to the stake again, and can be done until you first twist; a fifth card that cannot take you over 21 can only be twisted. Stick keeps what you have, but only on 15 or more. Over 21 is bust, and the bet is lost at once.',
         'Two cards of the same rank can be split into two hands, with a bet on each, and split again up to four hands. A King and a Queen are not a pair.',
-        'Five cards without going over 21 make a five card trick, which beats everything but a pontoon. A pontoon or a five card trick is paid 2 to 1, any other winning hand at evens.',
-        'When everyone has played, the banker turns both cards over and draws to 17. The banker wins ties: to win, a hand must beat the banker’s total. After the last hand, whoever is furthest ahead of what they were staked wins.',
+        'Five cards without going over 21 make a five-card trick, which beats everything but a pontoon. A pontoon or a five-card trick is paid 2 to 1, any other winning hand at evens.',
+        'When everyone has played, the banker turns both cards over and draws to 17. The banker wins ties: to win, a hand must beat the banker’s total. After the last hand, whoever has gained the most chips wins.',
       ],
       faq: [
-        ['What Is the Difference Between Pontoon and Blackjack?', 'In Pontoon both the banker’s cards are face down, the banker wins ties, you may stick only on 15 or more, and you buy cards rather than double. A pontoon and a five card trick pay 2 to 1. In Blackjack one of the dealer’s cards is on show, a tie gets your bet back, and a blackjack pays 3 to 2.'],
+        ['What Is the Difference Between Pontoon and Blackjack?', 'In Pontoon both the banker’s cards are face down, the banker wins ties, you may stick only on 15 or more, and you buy cards rather than double. A pontoon and a five-card trick pay 2 to 1. In Blackjack one of the dealer’s cards is on show, a tie gets your bet back, and a blackjack pays 3 to 2.'],
         ['What Do Twist, Stick and Buy Mean?', 'Twist is to take another card, as hit is in Blackjack, and stick is to stand. To buy is to take a card and raise your stake for it, by your first bet each time here.'],
-        ['What Beats a Five Card Trick?', 'Only a pontoon. A five card trick beats a 21 made with three or four cards, and wins whatever the banker makes unless the banker has a pontoon.'],
+        ['What Beats a Five-Card Trick?', 'Only a pontoon. A five-card trick beats a 21 made with three or four cards, and wins whatever the banker makes unless the banker has a pontoon.'],
         ['Can You Stick on 14 in Pontoon?', 'No. Below 15 you must twist or buy until your hand reaches 15 or more, or goes bust.'],
         ['Does the Bank Change Hands?', 'At home the bank often passes to a player who makes a pontoon. Here the computer is always the banker, so everyone plays against the same house all game.'],
       ],
@@ -710,7 +710,7 @@
         'Stick on 15 or more, and twist a soft hand (one with an Ace counted as 11) until it makes 19 or more.',
         'Buy on 9, 10 or 11, and on an Ace with a 5 or less. Many cards make a good hand of it, and unlike a double in Blackjack you can still take more cards after.',
         'Split Aces, 9s and 8s. Keep 10s, 5s and 4s together.',
-        'With four cards, twist on 17 or less: a five card trick pays 2 to 1, which is worth the risk of going bust.',
+        'With four cards, twist on 17 or less: a five-card trick pays 2 to 1, which is worth the risk of going bust.',
         'The banker wins ties, so a hand that only matches the banker loses. A 17 or 18 is less safe than it looks.',
       ],
     },
@@ -723,7 +723,7 @@
         'Hit takes another card and Stand keeps what you have. Double doubles the bet for exactly one more card, and can be done after any number of cards, not only the first two. Once the card is seen you may Rescue the doubled hand: give it up, take back the doubled part, and lose only your first bet.',
         'A pair can be split into two hands with a bet on each, and split again up to four hands, Aces included. Split Aces play on like any other hand, and a split hand may double. On your first two cards you may Surrender, giving up the hand for half the bet back.',
         'Your 21 always wins, even against the dealer’s 21. A 21 of five cards pays 3 to 2, six cards 2 to 1, and seven or more 3 to 1; a 6-7-8 or a 7-7-7 pays 3 to 2, 2 to 1 all in one suit and 3 to 1 in spades. The bonuses are not paid on a doubled or a split hand.',
-        'When everyone has played, the dealer turns over the hidden card and draws to 17, hitting a soft 17. After the last hand, whoever is furthest ahead of what they were staked wins.',
+        'When everyone has played, the dealer turns over the hidden card and draws to 17, hitting a soft 17. After the last hand, whoever has gained the most chips wins.',
       ],
       faq: [
         ['What Is the Difference Between Spanish 21 and Blackjack?', 'Spanish 21 takes the four 10s out of every deck, which makes strong hands rarer and favours the dealer. In return the player gets better rules: a 21 that always wins, a blackjack that beats the dealer’s, doubling after any number of cards, the double-down rescue, late surrender, and bonuses on a 21 of five cards or more and on 6-7-8 and 7-7-7.'],
@@ -876,7 +876,7 @@
     },
     'short-deck-poker': {
       pick: 'Start a new game of Poker and choose Short-Deck under Rules.',
-      about: "Play Short-Deck (Six-Plus) Hold'em free online: 36 cards, sixes and up, and a flush beats a full house. With friends or the computer, no download.",
+      about: "Play Short-Deck (Six-Plus) Hold’em free online: 36 cards, sixes and up, and a flush beats a full house. With friends or the computer, no download.",
       how: [
         'Short-Deck is Texas Hold’em with the twos to fives taken out, leaving 36 cards. Everyone has two cards of their own and five are shared, and your hand is the best five of the seven.',
         'With the small cards gone, big hands come more often, so a flush beats a full house. The Ace plays high, and low in the straight A-6-7-8-9.',

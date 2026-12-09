@@ -2,7 +2,7 @@
 // follows fixed rules. Each hand: place a bet, then hit, stand, double or split to get nearer to
 // 21 than the dealer without going over. Whoever is furthest ahead after the last hand wins.
 // Casino Blackjack, Pontoon (the British game: the banker wins ties, both banker's cards face down,
-// buying cards, a five card trick), Free Bet Blackjack and Spanish 21 (48-card decks, bonuses on 21) are
+// buying cards, a five-card trick), Free Bet Blackjack and Spanish 21 (48-card decks, bonuses on 21) are
 // rule sets over the same options.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
@@ -88,7 +88,7 @@
   const isPontoon = (s) => s.opts.style === 'pontoon';
   const dealerWord = (s) => (isPontoon(s) ? 'Banker' : 'Dealer');
   const naturalWord = (s) => (isPontoon(s) ? 'Pontoon' : 'Blackjack');
-  const charlieWord = (s) => (isPontoon(s) ? 'a Five Card Trick' : 'a Five-Card Charlie');
+  const charlieWord = (s) => (isPontoon(s) ? 'a Five-Card Trick' : 'a Five-Card Charlie');
 
   // A Spanish deck is a deck without its four 10s: 48 cards, the picture cards kept.
   const spanish = (s) => s.opts.deck === 'spanish';
@@ -494,7 +494,7 @@
     if (s.phase !== 'play' || seat !== s.turn) throw new Error('It is not your turn');
     const hand = liveHand(s), can = legal(s), name = s.names[seat], P = isPontoon(s);
     const which = s.table[seat].length > 1 ? ` on the ${ORDINAL[s.hi]} Hand` : '';
-    const trick = () => (hand.charlie ? `: ${P ? 'Five Card Trick' : 'Five-Card Charlie'}` : '');
+    const trick = () => (hand.charlie ? `: ${P ? 'Five-Card Trick' : 'Five-Card Charlie'}` : '');
     switch (a.type) {
       case 'hit': {
         if (!can.hit) throw new Error('This hand takes no more cards');
