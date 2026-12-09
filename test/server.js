@@ -63,7 +63,8 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 28, 'the style sheet, twenty-six scripts and the icon each carry a fingerprint');
+    assert.strictEqual(linked.length, 29, 'the style sheet, twenty-seven scripts and the icon each carry a fingerprint');
+    assert(/<script src="engine\/guidetext\.js\?v=\w+" defer><\/script>/.test(html), 'how to play each game arrives after the page is drawn');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
     res = await fetch(`${A}/${name}?v=${v}`);
@@ -200,6 +201,23 @@ async function main() {
       assert.deepStrictEqual(list.solo, {}, 'everybody stopped, and the table with nobody watching it is not counted: ' + JSON.stringify(list.solo));
     }
 
+    // An invitation: what the table is, for the page its link opens, and a link preview naming the host
+    // and the game, kept out of search engines. A code that is no table says nothing more.
+    let invited;
+    {
+      invited = (await (await post('/api/create', { gameId: 'hearts', options: { style: 'american', players: 4 } })).json()).code;
+      await post('/api/action', { room: invited, pid: 'hostplayer0009', action: { type: 'join', name: "Ann O'Brien" } });
+      const facts = await (await fetch(`${A}/api/table?code=${invited.toLowerCase()}`)).json();
+      assert.deepStrictEqual([facts.code, facts.gameId, facts.style, facts.host, facts.players, facts.seats, facts.started, facts.over], [invited, 'hearts', 'american', "Ann O'Brien", 1, 4, false, false]);
+      assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'That table no longer exists' });
+      const page = await (await fetch(`${A}/?t=${invited}`)).text();
+      assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer's Left</title>`), 'the preview names the host and the game');
+      assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
+      assert(page.includes('1 of 4 seated'), 'and how many are seated');
+      const none = await (await fetch(`${A}/?t=QQQQQQ`)).text();
+      assert(none.includes('<meta property="og:title" content="Join a Table at Dealer\'s Left">') && none.includes('noindex') && !none.includes('og/hearts.png'), 'a code that is no table');
+    }
+
     // Tables can only be created so fast from one address.
     const made = [];
     for (let i = 0; i < 36; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
@@ -212,7 +230,10 @@ async function main() {
     assert.strictEqual(guesses[0], 404);
     assert.strictEqual(guesses[25], 429, 'guessing table codes is cut off: ' + guesses);
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'x' } })).status, 429);
-    console.log('server   ok  home network: files, headers, table codes, name filter, players against the computer and at the daily games, limits');
+    // So is looking tables up for an invitation, and an invitation's preview no longer looks.
+    assert.strictEqual((await fetch(`${A}/api/table?code=${invited}`)).status, 429, 'looking up a table, once guessing is cut off');
+    assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer\'s Left"'), 'an invitation\'s preview, once guessing is cut off');
+    console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits');
   } finally { child.kill(); }
 
   // ---------- a public server behind a proxy ----------
@@ -220,7 +241,8 @@ async function main() {
   // A finished public game already on file, to be shared by its link.
   const dataB = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-'));
   require('fs').writeFileSync(path.join(dataB, 'results.jsonl'), JSON.stringify({ v: 1, id: 'abc123def456', game: 'tripoley', at: Date.now(), unit: 'Chips',
-    players: [{ name: 'Ada', score: 180, won: false }, { name: 'Tom & "Jo" <b>', score: 268, won: true }] }) + '\n');
+    players: [{ name: 'Ada', score: 180, won: false }, { name: 'Tom & "Jo" <b>', score: 268, won: true }] }) + '\n'
+    + JSON.stringify({ v: 1, id: 'pts111def456', game: 'hearts', at: Date.now(), unit: 'Pts', low: true, players: [{ name: 'Kit', score: 1, won: true }, { name: 'Lou', score: 26, won: false }] }) + '\n');
   // And a time on today's Daily Solitaire board, for that game's page.
   const today = new Date().toISOString().slice(0, 10);
   require('fs').writeFileSync(path.join(dataB, 'daily-solitaire.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k1', name: '<i>Ada</i>', ms: 185300, at: Date.now(), id: 'd1' }) + '\n');
@@ -389,7 +411,7 @@ async function main() {
     assert(!(await fetch(B + '/solitaire').then((r) => r.text())).includes('<h2>Today’s Daily Solitaire:'), 'and only there');
     assert(mapText.includes(`<loc>https://cards.example/daily-solitaire</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'the sitemap says the daily page changes daily');
     // Every page's title and description are its own.
-    const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path), ...GUIDE.HUBS.map((x) => x.path)].map((p) => fetch(B + '/' + p).then((r) => r.text())));
+    const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path), ...GUIDE.HUBS.map((x) => x.path), 'about'].map((p) => fetch(B + '/' + p).then((r) => r.text())));
     const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);
     assert.strictEqual(new Set(titles).size, pages.length, 'titles all different: ' + titles);
     assert.strictEqual(new Set(descs).size, pages.length, 'descriptions all different');
@@ -457,6 +479,19 @@ async function main() {
     assert(shared.includes('content="Tom &amp; &quot;Jo&quot; &lt;b&gt;: 268 Chips · Ada: 180 Chips"'), 'and everyone\'s score, the winner first');
     assert(shared.includes('property="og:url" content="https://cards.example/?r=abc123def456"') && shared.includes('<meta name="robots" content="noindex">'));
     assert(!(await (await fetch(B + '/?r=notkeptanymore')).text()).includes('noindex'), 'a result no longer kept is just the page');
+    assert((await (await fetch(B + '/?r=pts111def456')).text()).includes('content="Kit: 1 Pt · Lou: 26 Pts"'), 'one point is a Pt');
+    // About and Privacy: a plain page written by the server, in the sitemap, linked from the foot of
+    // the game list and of each game's page, saying what the server and the browser keep.
+    const about = await fetch(B + '/about'), aboutText = await about.text();
+    assert.strictEqual(about.status, 200);
+    assert(aboutText.includes("<title>About and Privacy · Dealer's Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
+    assert((aboutText.match(/<h1>/g) || []).length === 1 && !/<script src=/.test(aboutText), 'one heading, and no app');
+    for (const words of ['Daily Flutter', 'Daily Pyramid', 'Daily TriPeaks', 'Daily FreeCell', 'Daily Spider', 'A game in progress.', 'Your best times.', 'Your preferences at the table.']) assert(aboutText.includes(words), 'the about page says: ' + words);
+    assert(aboutText.includes('<a href="https://example.com/tip" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>'), 'and has the tip link');
+    assert(mapText.includes('<loc>https://cards.example/about</loc>'), 'the about page is in the sitemap');
+    assert.strictEqual((await fetch(B + '/About/', { redirect: 'manual' })).headers.get('location'), '/about');
+    for (const text of [html, tripText]) assert(/<footer class="foot"><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a> · <a href="https:\/\/example\.com\/tip"/.test(text), 'a foot with About and Privacy, Results and the tip link');
+    assert(html.includes('<meta property="og:title" content="Dealer\'s Left: Free Card Games Online, No Sign-Up">'), 'the game list\'s preview title');
     assert.strictEqual((await (await fetch(B + '/api/result?id=abc123def456')).json()).result.players[1].score, 268);
     assert.strictEqual((await fetch(B + '/api/result?id=nope')).status, 404);
     const info = await (await fetch(B + '/api/info')).json();
@@ -471,6 +506,24 @@ async function main() {
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
     console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy');
   } finally { child.kill(); }
+
+  // Each page's own date in the sitemap: what each page says is kept in DATA_DIR with the day it was
+  // first seen. A page that says the same keeps its day; one that says something new has today's.
+  {
+    const kept = JSON.parse(fs.readFileSync(path.join(dataB, 'page-dates.json'), 'utf8'));
+    assert(kept.v === 1 && kept.pages.tripoley && kept.pages.about && kept.pages[''] && !kept.pages['daily-solitaire'], 'a record for each page');
+    kept.pages.tripoley.day = '2020-01-02';
+    kept.pages.hearts = { mark: 'not what it says', day: '2020-01-03' };
+    fs.writeFileSync(path.join(dataB, 'page-dates.json'), JSON.stringify(kept));
+    child = await start(18382, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', DATA_DIR: dataB });
+    try {
+      const map = await (await fetch('http://127.0.0.1:18382/sitemap.xml')).text(), today = new Date().toISOString().slice(0, 10);
+      assert(map.includes('<loc>https://cards.example/tripoley</loc><lastmod>2020-01-02</lastmod>'), 'a page saying the same keeps its day');
+      assert(map.includes(`<loc>https://cards.example/hearts</loc><lastmod>${today}</lastmod>`), 'a page saying something new has today\'s');
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dataB, 'page-dates.json'), 'utf8')).pages.hearts.day, today, 'and that is kept');
+      console.log('server   ok  sitemap: each page\'s own date, kept');
+    } finally { child.kill(); }
+  }
 
   // A bad TIP_URL is ignored rather than shown.
   child = await start(18379, { TIP_URL: 'javascript:alert(1)' });

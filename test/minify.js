@@ -66,8 +66,8 @@ for (const name of scripts.concat('css/style.css')) {
   if (name.endsWith('.js')) new vm.Script(out, { filename: name }); // throws if it no longer parses
   assert.strictEqual(out.split('\n').length, src.split('\n').length, name + ': every line is where it was');
   if (name.endsWith('.css')) assert(!/^[ \t]|[ \t]$/m.test(out), name + ': no white space at either end of a line');
-  // (logo.js is nearly all drawing, and guide.js nearly all words: less to take out of either.)
-  assert(out.length < src.length * ({ 'js/logo.js': 1, 'engine/guide.js': 0.97 }[name] || 0.9), name + ' got smaller');
+  // (logo.js is nearly all drawing, and guidetext.js nearly all words: less to take out of either.)
+  assert(out.length < src.length * ({ 'js/logo.js': 1, 'engine/guide.js': 0.97, 'engine/guidetext.js': 0.97 }[name] || 0.9), name + ' got smaller');
   // What is left once every space and line break is gone must be the source's own characters, in
   // order, with some left out: nothing added, nothing moved.
   const squeezed = out.replace(/\s+/g, '');

@@ -17,7 +17,7 @@
 <!-- Link previews. The server fills in the full addresses when it serves this page. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Dealer's Left">
-<meta property="og:title" content="Dealer's Left: Poker, Hearts, Bridge, Rummy, Rummy 500, Gin Rummy, Contract Rummy, Kalooki, Tripoley, Shed, Blackjack, Solitaire and 52 Pickup">
+<meta property="og:title" content="Dealer's Left: Free Card Games Online, No Sign-Up">
 <meta property="og:description" content="Play the computer or share a table with friends, straight from the browser. No accounts, no nonsense.">
 <meta property="og:url" content="">
 <meta property="og:image" content="og.png">
@@ -65,5 +65,8 @@
 <script src="js/ui.js"></script>
 <script src="js/patience.js"></script>
 <script src="js/app.js"></script>
+<!-- How to play each game and the rest of the long words: not needed to draw the page (the server has
+     written them into a game's own page), so loaded after it, and the app draws again when they arrive. -->
+<script src="engine/guidetext.js" defer></script>
 </body>
 </html>

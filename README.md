@@ -6,10 +6,21 @@ with no dependencies.
 
 ## Playing
 
-The front page is the list of games. Choosing one opens that game's page, with two separate ways
-on: join a table (the open ones are listed, private ones take a code), or **Start a New Game**, which
-opens the rules on a page of their own. A name is only asked for when you host or join a shared table,
-and no two people at one table can have the same one.
+The front page is the list of games, with a row of links under the tagline (Join With a Code,
+Results, About and Privacy) and a foot with the same links and the tip link. Choosing a game opens
+its page, where **Play Against the Computer** deals at once with the rules last chosen (shown above
+it, with **Change Rules** to open them on a page of their own), **Host a Table for Friends** sets up
+a shared table with them, and the open tables are listed to join (private ones take a code). A name
+is only asked for when you host or join a shared table, and no two people at one table can have the
+same one.
+
+**Back and the address bar.** Sitting down at a table adds an entry to the browser's history (the
+table's link for a shared table, `#/hearts/play` for a game against the computer), so the browser's
+or phone's Back button at a table opens Leave This Game? instead of leaving the site; leaving steps
+back out of that entry. A reload at `#/hearts/play` opens Hearts' page; at a table's link, its
+invitation. The in-page back buttons step back through history when they go where the page came
+from, so Back afterwards leaves the site rather than returning to the page just left. After any
+change of page the focus goes to its heading.
 
 **On your own, against the computer:** open `index.html` in a browser. Nothing else is needed.
 
@@ -51,7 +62,7 @@ an update does not end anyone's game: the pages reconnect by themselves.
 
 **Results.** The Results page lists finished games. Games at public tables with two or more
 people are kept by the server (in `data/results.jsonl`, or wherever `DATA_DIR` points) and shown to
-everyone; they survive restarts and updates. So do the boards of the Daily Scatter, the Daily Solitaire, the Daily FreeCell and the Daily Spider (`data/daily.jsonl`, `data/daily-solitaire.jsonl`, `data/daily-freecell.jsonl`, `data/daily-spider.jsonl`). Every other game, against the computer or at a
+everyone; they survive restarts and updates. So do the boards of the Daily Scatter, Daily Flutter, Daily Solitaire, Daily Pyramid, Daily TriPeaks, Daily FreeCell and Daily Spider (`data/daily.jsonl`, `data/daily-flutter.jsonl`, `data/daily-solitaire.jsonl`, `data/daily-pyramid.jsonl`, `data/daily-tripeaks.jsonl`, `data/daily-freecell.jsonl`, `data/daily-spider.jsonl`). Every other game, against the computer or at a
 private table, is kept only in the browser of each person who played.
 
 The page puts each day's games under a heading (Today, Yesterday, then the date), one card to a
@@ -67,6 +78,21 @@ out. A game against the computer or at a private table is only in the players' b
 shared as words ("Bertie won a game of Tripoley with 268 chips at Dealer's Left.") with the
 game's link. A link to a public game stops working once the server no longer keeps it (the most
 recent 2,000 are kept), and the page then says so.
+
+**Invitations.** A table's link is the site's address with `?t=` and its code (`/?t=ABCDEF`; older
+`#ABCDEF` links still work). The server writes that page's link preview ("Join Paul's Hearts Table",
+how many are seated, the game's picture) and marks it `noindex`; the page opens the invitation, which
+says the game, whose table it is and how many are seated, and a line on what the site is, and says at
+once if the table has gone. A typed code that is no table is said at once too, before a name is
+asked for. `GET /api/table?code=` gives a table's game, host's name and seats; a code not found costs
+from the same per-address allowance as joining an unknown table, so codes cannot be guessed cheaply,
+and once it has run out an invitation's preview stops looking.
+
+**About and Privacy.** `/about` is written by the server as a plain page (no app), from `ABOUT` in
+`engine/guide.js`, which the app also draws at that address: what the server keeps (names at a table,
+public results, every daily board, tables in play, that somebody is playing the computer, network
+addresses briefly) and what the browser keeps (choices and rules, table preferences, results, a
+patience game in progress and the Vegas total, best times, the seat key). It is in the sitemap.
 
 **Search engines.** The server answers `robots.txt` with a `Sitemap:` line and `sitemap.xml`
 with the site's address (both use `PUBLIC_URL`, or the address the page was asked for). The page
@@ -98,7 +124,16 @@ chosen. Every game and way page also says how to play with friends (a private ta
 download or account) and which rules a host can set, links to its game's other ways and the other
 games, and carries `VideoGame` and breadcrumb structured data. Other spellings of an address
 (`/Tripoley`, `/tripoley/`, `/index.html`) are sent on to the one address with a 301, and every
-entry in `sitemap.xml` has a `lastmod`.
+entry in `sitemap.xml` has a `lastmod`: each page's own, the day its words last changed. A
+fingerprint of what each page says (title, description and the words written in, not its files'
+fingerprints) is kept in `DATA_DIR/page-dates.json` with the day it was first seen.
+
+**The long words load last.** How to Play, tips, questions, descriptions and the rules a host can
+set are in `engine/guidetext.js`, apart from the names and lines in `engine/guide.js`. The page
+loads it as a deferred script, after the app has drawn the page: until then a game's page shows the
+words the server wrote into it, read from the page before the app draws over them. The server and
+the tests get them through `engine/guide.js` at once. (The engines and `js/ui.js` still load on
+every page: the rules settings read every engine's defaults and rule sets as the page starts.)
 
 **Other names.** A game known by other names says so (`aka` in `engine/guide.js`): Shed is also
 Shithead, Palace and Karma; Tripoley is Tripoli and Michigan Rummy; Kalooki is Kaluki and Kalookie; Contract Rummy is Liverpool Rummy and Shanghai Rummy; Rummy 500 is 500 Rum and Pinochle Rummy;
