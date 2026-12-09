@@ -1186,18 +1186,35 @@ before it says so.
   one column that will take it. With more than one place to go, the places light up and the
   next tap chooses. A face-up run moves together. Cards can be dragged too, by mouse or finger:
   the places a card can go light up as it is lifted, anywhere under a column counts as that
-  column, and a card let go anywhere else goes back.
+  column, and a card let go anywhere else goes back. A card on a foundation is only picked up by a
+  tap (the columns that take it light up), never sent down by itself; a card that can go nowhere
+  shakes.
+- **The board fits the screen.** The cards are as large as the width and the height allow (up to
+  130 wide, the board up to 70% of a wide screen), so a phone on its side shows the whole board;
+  the face-up cards on the columns spread out where there is room and close up where there is
+  not, the same step for every column. FreeCell and Spider are laid out the same way.
 - **The stock** turns one card at a time or three, and can be gone through without limit, three
-  times, or once.
+  times, or once; with a limit, **Pass 2 of 3** shows under the stock and in the top bar.
+- **Cards Go Home** (a setting): by hand (the default, and always for the Daily Solitaire) or by
+  themselves, where a card no card still out could need goes home at once, as in FreeCell (an Ace
+  or a 2, or a card whose two cards of the other colour a rank below are home); an Ace showing at
+  the deal goes before the first move. Undo takes them back with the move that let them go.
+- **Hint** (playing alone, not on the Daily Solitaire): the computer player's next move from what
+  the player can see, lit up (or the stock, or Finish), counted on the button.
+- **Keys** in all five patience games: Z or Backspace for Undo, Space or D to draw (Spider: to
+  deal), H for a hint where there is one. The buttons and the stock say so when pointed at.
 - **No More Moves** (a setting, on by default, and always on for the Daily Solitaire): once the
   stock has been gone through with nothing played, and nothing on the columns can usefully move,
   the table says No More Moves and offers **Undo Last Move** and **Give Up**. The check errs
   towards "there is still a move": `test/sim.js` searches every position it calls stuck for a way
   on and has never found one.
-- **Undo** takes back one move at a time (the last 400). **Finish** appears when every card is
-  face up and the stock is used up, and plays out the rest.
+- **Undo** takes back one move at a time (the last 400). **Finish** appears when every card on the
+  columns is face up and the rest can be played home from there, stock and waste included (always
+  so in Draw One with no limit), and plays it out. The No More Moves notice sits low on the felt,
+  so the cards stay in sight.
 - **Solved.** When the last card goes home the four piles fly apart, kings first, each card
-  bouncing away across the felt, with a short flourish of sound. A tap stops it.
+  bouncing away across the felt, with a short flourish of sound. A tap stops it. The result waits
+  for the cards at most about five seconds (Spider's 104 leave faster).
 - **Scoring** (a setting for one player; races and the Daily Solitaire are always timed, since a
   race is decided by cards home and the daily board by time). **Time** (the default) as before.
   **Standard Points**, as in Windows Solitaire (Wikipedia's Klondike article): 5 for a card from the
@@ -1322,14 +1339,17 @@ and the flourish when it comes out.
 - **Safe Cards Go Home** (a setting): by themselves (the default, as in Windows FreeCell) or by
   hand. A card goes by itself after a move when no card still out could need it: an Ace or a 2,
   or a card whose two cards of the other colour a rank below are home. Undo takes them back with
-  the move.
+  the move. An Ace at the foot of a column as dealt goes home at once (a deal made before this
+  change, saved or raced, is kept as it was).
+- **Too long a run.** Tapped, or dragged and let go, a run that would fit but for its length
+  says how many cards the free cells and empty columns allow.
 - **No More Moves** (a setting, on by default, always on for the Daily FreeCell): the positions
   that can be reached a card at a time are looked through, up to a few thousand, for one where a
   card goes home; only when there are none is the player told. `test/sim.js` checks every
   position it calls stuck with a search of its own through the real rules.
-- **Hint** (playing alone): the computer works out a way through from where the player stands
-  and lights up its next move, or says it found none. A Daily FreeCell got out with a hint stays
-  off the board. **Finish** appears once every column is in order.
+- **Hint** (playing alone, not on the Daily FreeCell): the computer works out a way through from
+  where the player stands and lights up its next move, or says it found none. **Finish** appears
+  once every column is in order.
 - **The computer** solves a deal by a best-first search: safe cards home after every move, the
   position that looks nearest to solved tried next (cards not home, cards lying on the next card
   each suit needs, cards out of order, full free cells), tried again with different choices when
@@ -1360,6 +1380,8 @@ the game is won. Any card or run fills an empty column. Alone or as a race for t
 - **No More Moves** (a setting, on by default, always on for the Daily Spider): said once the
   stock is dealt and nothing on the columns would ever turn a card over or take a run off,
   checked as FreeCell's is.
+- **Hint** (playing alone, not on the Daily Spider): the computer player's next move, worked out
+  from what the player can see, lit up (or the stock, when it would deal), counted on the button.
 - **The computer** looks through the positions the columns can reach, a thousand or so, and heads
   for the best: runs off count most, then cards turned over, empty columns and cards in suit.
   When nothing looks better it fills every empty column and deals. It gets about four one-suit
