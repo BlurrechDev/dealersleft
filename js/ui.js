@@ -2611,7 +2611,8 @@
     document.documentElement.classList.remove('sdragging');
     if (solDrag === d) solDrag = null;
   }
-  // d: { from, count, card (the top card of what is lifted), places, send, redraw, forget }
+  // d: { from, count, card (the top card of what is lifted), places, send, redraw, forget, miss (let go
+  // where it cannot go: optional) }
   function solDragStart(e, d) {
     if (solDrag || e.button > 0 || e.isPrimary === false) return;
     if (!solQuietSet) { solQuietSet = true; window.addEventListener('click', (ev) => { if (performance.now() < solQuiet) { ev.stopPropagation(); ev.preventDefault(); } }, true); } // the click that ends a drag is not a tap
@@ -2685,7 +2686,8 @@
         d.kill = setTimeout(() => { solDragClear(d); d.redraw(); }, 1500);
         d.send({ type: 'move', from: d.from, to: el.classList.contains('fnd') ? 'f' : el.dataset.drop, count: d.count });
       } else {
-        // Nowhere to go: back where they came from.
+        // Nowhere to go: back where they came from (and the table may say why).
+        if (d.miss) d.miss();
         d.ghost.style.transition = 'transform .16s ease-out';
         d.ghost.style.transform = 'translate(0, 0)';
         d.kill = setTimeout(() => { solDragClear(d); d.redraw(); }, 170);
@@ -2700,7 +2702,9 @@
   // pile and bounces away across the felt, leaving a picture of itself behind at every step. It is
   // drawn on one canvas laid over the felt, which is handed from each drawing of the table to the
   // next for as long as it lasts. A tap puts a stop to it.
-  const SHOW = { every: 0.11, gravity: 2600, bounce: 0.8, step: 1 / 60 };
+  // every: seconds between cards leaving their piles, closer together where there are many (Spider's
+  // 104), so that the last has gone within `most` seconds and the result is never held long.
+  const SHOW = { every: 0.11, most: 4.4, gravity: 2600, bounce: 0.8, step: 1 / 60 };
   const SHOW_RANKS = 'KQJT98765432A';
   let solShow = null;
   const stillOnly = () => !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2764,7 +2768,7 @@
       for (; owed >= SHOW.step; owed -= SHOW.step) {
         clock += SHOW.step;
         const stamp = ++steps % 2 === 0; // a picture at every other step: close enough to read as movement, far enough apart to see each card
-        while (waiting.length && clock >= sent * SHOW.every) {
+        while (waiting.length && clock >= sent * s.every) {
           const card = waiting.shift(), side = Math.random() < 0.5 ? -1 : 1;
           // Sideways at a pace that crosses the felt in two to five seconds, with a hop or a drop to start.
           card.vx = side * W * (0.2 + Math.random() * 0.3); card.vy = -Math.random() * 520;
@@ -2796,15 +2800,16 @@
       return solShow.gone ? null : solShow.canvas;
     }
     if (!fresh) return null;
-    const times = SHOW_RANKS.split('').flatMap((_, r) => Array.from({ length: piles }, (x, p) => (r * piles + p) * SHOW.every));
+    const every = Math.min(SHOW.every, SHOW.most / (13 * piles));
+    const times = SHOW_RANKS.split('').flatMap((_, r) => Array.from({ length: piles }, (x, p) => (r * piles + p) * every));
     if (stillOnly()) { fanfare([]); return null; }
-    const s = solShow = { key, redraw, count: 13 * piles, w: sizes.w, h: sizes.h, at: Date.now(), over: false, gone: false, raf: 0, hush: fanfare(times) };
+    const s = solShow = { key, redraw, count: 13 * piles, every, w: sizes.w, h: sizes.h, at: Date.now(), over: false, gone: false, raf: 0, hush: fanfare(times) };
     s.canvas = h('canvas', { class: 'swin', 'aria-hidden': 'true', onclick: () => solShowStop(s, true) });
     requestAnimationFrame(() => solShowRun(s)); // once this drawing of the table is on the page
     return s.canvas;
   }
   // How long the result should still wait for the cards: until the last one has left its pile.
-  const solShowWait = () => (solShow && !solShow.over && !solShow.gone ? Math.max(0, solShow.at + ((solShow.count || 52) * SHOW.every + 0.4) * 1000 - Date.now()) : 0);
+  const solShowWait = () => (solShow && !solShow.over && !solShow.gone ? Math.max(0, solShow.at + ((solShow.count || 52) * (solShow.every || SHOW.every) + 0.4) * 1000 - Date.now()) : 0);
 
   // Solitaire's Vegas scoring with a running total (a setting): the total is kept on this device
   // across games. base: every game before this one; deal: this game's; now: its score as last
@@ -2832,9 +2837,11 @@
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
     const over = g.phase === 'gameOver', live = mine && !over && !g.out;
-    const out = { felt: [], plates: {}, info: [g.day ? 'Daily Solitaire' : g.draw === 3 ? 'Draw Three' : 'Draw One', mine ? `Stock: ${g.stock}` : null], prompt: '', controls: null, hand: null, panel: null };
+    // With the times through the stock limited, which time this is, in place of the stock's count (as in Pyramid).
+    const passText = mine && g.passLimit ? `Pass ${g.passes} of ${g.passLimit}` : null;
+    const out = { felt: [], plates: {}, info: [g.day ? 'Daily Solitaire' : g.draw === 3 ? 'Draw Three' : 'Draw One', passText || (mine ? `Stock: ${g.stock}` : null)], prompt: '', controls: null, hand: null, panel: null };
     // Nobody sits round this table: in a race the others are a row of progress bars above the cards.
-    for (let i = 0; i < n; i++) out.plates[i] = { sub: `${g.race[i].home} of 52 Home`, badges: [], cls: '', hidden: true };
+    for (let i = 0; i < n; i++) out.plates[i] = { sub: `${g.race[i].home} of 52 Cards Home`, badges: [], cls: '', hidden: true };
     const best = Math.max(...g.race.map((r) => r.home));
     const raceEl = () => h('div', { class: 'srace' + (n > 3 ? ' many' : ''), role: 'list', 'aria-label': 'The Race' }, g.race.map((r, i) => {
       const won = over && (g.winners || []).includes(i);
@@ -2886,6 +2893,11 @@
     let places = sel ? S.targets(ps, sel.from, sel.count) : drag ? drag.places : [];
     if (sel && !places.length) { sel = ui.sol = null; places = []; }
     const lifted = (from, count) => (drag && drag.from === from && count <= drag.count ? 'lifted ' : '');
+    // The computer's next move, while nothing is picked up: its cards ringed green, where they go lit.
+    const hint = live && g.hint && !sel && !drag ? g.hint : null, hintMove = hint && hint.from ? hint : null;
+    const hinted = (from, count) => (hintMove && hintMove.from === from && count <= hintMove.count ? 'chint ' : '');
+    const hintCard = !hintMove || hintMove.to !== 'f' ? null : hintMove.from === 'waste' ? g.waste[g.waste.length - 1] : (g.tab[Number(hintMove.from[1])] || { up: [] }).up.slice(-1)[0];
+    const hintSuit = hintCard ? hintCard[1] : null;
     // A card that can be picked up: pressing and moving drags it, with whatever lies on it.
     const grip = (ce, from, count, card) => {
       ce.dataset.from = from; ce.dataset.count = count;
@@ -2893,29 +2905,30 @@
     };
     // A tap sends a card where it can go: home if it can, or to the one column that takes it. With
     // more than one column to choose from the card is lifted and the columns light up; tapping one
-    // sends it there, and tapping the card again sends it to the first.
+    // sends it there, and tapping the card again sends it to the first. A card on a foundation is
+    // only ever picked up, its columns lit: brought back down it costs points, so it goes only where
+    // it is sent. A card that can go nowhere shakes.
     const tap = (from, count) => {
+      ui.solQuit = false; // a tap of any kind puts Give Up back as it was
       const dest = from[0] === 'f' ? 'f' : from;
       if (sel && sel.from !== from && places.includes(dest)) return send({ type: 'move', from: sel.from, to: dest, count: sel.count });
       const t = count ? S.targets(ps, from, count) : [];
+      if (count && !t.length) solNope(ui, from, count);
+      if (from[0] === 'f') { ui.sol = t.length && !(sel && sel.from === from) ? { from, count } : null; return ctx.rerender(); }
       if (sel && sel.from === from && sel.count === count && t.length) return send({ type: 'move', from, to: t[0], count });
       if (t.length && (t[0] === 'f' || t.length === 1)) return send({ type: 'move', from, to: t[0], count });
       ui.sol = t.length ? { from, count } : null;
       ctx.rerender();
     };
 
-    // Seven columns across, as large as the width allows; a long column closes up to stay on the felt.
-    const W = Math.min(sizes.w, 760), pad = sizes.narrow ? 6 : 12;
-    const gap = Math.max(4, Math.min(12, Math.round(W * 0.012)));
-    const cw = Math.floor(Math.min(96, (W - 2 * pad - 6 * gap) / 7)), ch = Math.round(cw * 1.4);
-    const room = sizes.h - 44 - 104 - (ch + 12) - 2 * pad - 4 - (racing ? 48 : 0); // under the bar, the race and the top row, above the dock
+    // Seven columns across, as large as the width and the height allow (the top row and a column of
+    // ten face-up cards, closed up); the columns spread out where there is room, and close up to stay on the felt.
+    const { cw, ch, gap, pad, room } = patienceSizes(7, racing, 3.6);
+    const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceSteps(ch, cols, room, 0.17);
     const colEl = (col, c) => {
-      const from = 't' + c, isPlace = (sel || drag) && places.includes(from);
-      let downStep = Math.round(ch * 0.14), upStep = Math.round(ch * 0.3);
-      const tall = () => ch + col.down * downStep + Math.max(0, col.up.length - 1) * upStep;
-      if (tall() > room && col.up.length > 1) upStep = Math.max(Math.round(ch * 0.17), Math.floor((room - ch - col.down * downStep) / (col.up.length - 1)));
-      if (tall() > room && col.down) downStep = Math.max(3, Math.floor((room - ch - Math.max(0, col.up.length - 1) * upStep) / col.down));
-      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: Math.max(ch, tall()) + 'px' } });
+      const from = 't' + c, isPlace = ((sel || drag) && places.includes(from)) || !!(hintMove && hintMove.to === from);
+      const downStep = st.downStep, upStep = st.upStep;
+      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: st.height(cols[c]) + 'px' } });
       if (!col.down && !col.up.length) {
         const slot = h('div', { class: 'card slot' });
         if (live) { slot.addEventListener('click', () => tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => tap(from, 0)); }
@@ -2926,7 +2939,7 @@
       for (let i = 0; i < col.down; i++) { const back = cardEl(null); back.style.top = y + 'px'; el.append(back); y += downStep; }
       col.up.forEach((card, j) => {
         const count = col.up.length - j, chosen = sel && sel.from === from && count <= sel.count;
-        const ce = cardEl(card, (chosen ? 'sel ' : '') + lifted(from, count) + (isPlace && count === 1 ? 'ok ' : '') + fresh(`sol${g.deal}${card}${from}`, card));
+        const ce = cardEl(card, (chosen ? 'sel ' : '') + hinted(from, count) + lifted(from, count) + (isPlace && count === 1 ? 'ok ' : '') + solShake(ui, from, count) + fresh(`sol${g.deal}${card}${from}`, card));
         ce.style.top = y + 'px';
         if (live) { ce.addEventListener('click', () => tap(from, count)); grip(ce, from, count, card); pressable(ce, `${cardName(card)}, Column ${c + 1}${count > 1 ? `, With ${count - 1} Below` : ''}`, () => tap(from, count), { pressed: !!chosen }); }
         el.append(ce);
@@ -2935,30 +2948,41 @@
       return el;
     };
 
-    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : ''), title: g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'Turn the Waste Over' },
-      g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot again' }, g.canDraw ? '↻' : ''));
+    // The stock, and under it which time through this is where the times are limited (as in Pyramid).
+    const stockTitle = g.stock ? plural(g.stock, 'Card') + ' in the Stock' : g.canDraw ? 'Turn the Waste Over' : 'The Stock Is Used Up';
+    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.draw ? ' chint' : ''), title: stockTitle + (live && g.canDraw ? ' (Space or D)' : '') },
+      g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot again' }, g.canDraw ? '↻' : ''),
+      passText ? h('span', { class: 'spass' }, passText) : null);
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, g.stock ? `Stock, ${plural(g.stock, 'Card')}: Draw ${g.draw === 3 ? 'Three' : 'One'}` : 'Turn the Waste Over', () => send({ type: 'draw' })); }
     const shown = g.draw === 3 ? g.waste : g.waste.slice(-1);
     const waste = h('div', { class: 'spot waste' }, shown.length ? shown.map((card, i) => {
       const topCard = i === shown.length - 1;
-      const ce = cardEl(card, (sel && sel.from === 'waste' && topCard ? 'sel ' : '') + (topCard ? lifted('waste', 1) : '') + fresh(`solw${g.deal}${card}`, card));
+      const ce = cardEl(card, (sel && sel.from === 'waste' && topCard ? 'sel ' : '') + (topCard ? hinted('waste', 1) + lifted('waste', 1) + solShake(ui, 'waste', 1) : '') + fresh(`solw${g.deal}${card}`, card));
       if (live && topCard) { ce.addEventListener('click', () => tap('waste', 1)); grip(ce, 'waste', 1, card); pressable(ce, `${cardName(card)}, Waste`, () => tap('waste', 1), { pressed: !!(sel && sel.from === 'waste') }); }
       return ce;
     }) : h('div', { class: 'card slot' }));
     const homes = g.found.map((f) => {
       const from = 'f' + f.suit;
-      const top = f.top ? cardEl(f.top, (sel && sel.from === from ? 'sel ' : '') + lifted(from, 1) + fresh(`solf${g.deal}${f.top}`, f.top)) : null;
-      const el = h('div', { class: 'spot fnd' + (drag && drag.count === 1 && drag.card[1] === f.suit && places.includes('f') ? ' place' : ''), 'data-suit': f.suit }, top || h('div', { class: 'card slot suit' }, SYM[f.suit]));
+      const top = f.top ? cardEl(f.top, (sel && sel.from === from ? 'sel ' : '') + lifted(from, 1) + solShake(ui, from, 1) + fresh(`solf${g.deal}${f.top}`, f.top)) : null;
+      const el = h('div', { class: 'spot fnd' + ((drag && drag.count === 1 && drag.card[1] === f.suit && places.includes('f')) || hintSuit === f.suit ? ' place' : ''), 'data-suit': f.suit }, top || h('div', { class: 'card slot suit' }, SYM[f.suit]));
       if (live) { el.addEventListener('click', () => tap(from, f.top ? 1 : 0)); pressable(el, f.top ? `${cardName(f.top)}, ${SUIT_NAME[f.suit]} Foundation` : `${SUIT_NAME[f.suit]} Foundation, Empty`, () => tap(from, f.top ? 1 : 0), { pressed: sel && sel.from === from ? true : null }); }
       if (live && top) grip(top, from, 1, f.top);
       return el;
     });
-    out.felt.push(h('div', { class: 'sol' + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } },
+    const boardEl = h('div', { class: 'sol' + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : '') + (st.over ? ' scroll' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } },
       racing ? raceEl() : null,
       h('div', { class: 'stop' }, stock, waste, h('div', { class: 'sgap' }), homes),
-      h('div', { class: 'scols' }, g.tab.map(colEl))));
+      h('div', { class: 'scols' }, g.tab.map(colEl)));
+    out.felt.push(boardEl);
+    // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
+    const hintOn = live && n === 1 && !g.day && !g.stuck;
+    patienceKeys(boardEl, !live ? {} : {
+      undo: g.stuck ? (g.canUndoMove ? () => send({ type: 'undo', back: 'move' }) : null) : g.canUndo ? () => send({ type: 'undo' }) : null,
+      draw: g.canDraw && !g.stuck ? () => send({ type: 'draw' }) : null,
+      hint: hintOn ? () => send({ type: 'hint' }) : null,
+    });
 
-    out.mine = `${g.home} of 52 Home`;
+    out.mine = `${g.home} of 52 Cards Home`;
     // Every card home, by this player's own hand: the piles fly apart.
     const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `solwin${g.deal}`;
     if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender));
@@ -2986,7 +3010,8 @@
         // A previous day's deal, played again: off the board, but shown beside it.
         const d = ctx.daily && ctx.daily('solitaire', g.day), listed = d && d.day === g.day && d.count ? d : null;
         board = [h('p', { class: 'dimtx' }, 'A Previous Day Played Again: It Stays Off the Board'), listed ? [h('h3', { class: 'bhead' }, 'That Day\u2019s Fastest'), boardEl(listed, null, 8, 'solitaire')] : null];
-      } else if (g.won && v.hosted) board = h('p', { class: 'dimtx' }, 'The Computer Played Part of This One: It Stays Off the Board');
+      } else if (g.won && g.hints) board = h('p', { class: 'dimtx' }, 'Played With a Hint: It Stays Off the Board');
+      else if (g.won && v.hosted) board = h('p', { class: 'dimtx' }, 'The Computer Played Part of This One: It Stays Off the Board');
       else if (g.won) board = h('p', { class: 'dimtx' }, 'Played on This Device Only: No Board to Join Here');
       out.prompt = g.won ? 'Solved' : 'Game Over';
       out.panel = h('div', { class: 'panel' }, h('h2', null, `Daily Solitaire, ${dayText(g.day)}`),
@@ -3015,21 +3040,24 @@
         h('p', null, g.won ? `All 52 Cards Home in ${plural(g.moves, 'Move')} and ${upText(g.ms)}` : `${g.home} of 52 Cards Home`), scoreLines);
       out.controls = endControls(T, null, g.won ? `I solved Solitaire in ${g.moves} moves and ${upText(g.ms)}${sc && sc.kind === 'standard' ? `, ${fmt(sc.total)} points` : ''}.` : null);
     } else {
-      out.prompt = [g.out ? 'You Gave Up: The Race Goes On' : plural(g.moves, 'Move'), g.t0 ? [' · ', sinceEl(g.t0)] : null, scoreText ? ' · ' + scoreText : null];
+      // What a hint said, where it is not a card to move (those are lit on the board).
+      const said = !hint || hintMove ? null : hint.finish ? 'Hint: Finish' : hint.draw ? (g.stock ? 'Hint: Turn the Stock' : 'Hint: Turn the Waste Over') : g.canUndo ? 'Nothing Found That Helps: Try Undo' : 'The Computer Found Nothing That Helps';
+      out.prompt = [g.out ? 'You Gave Up: The Race Goes On' : plural(g.moves, 'Move'), g.t0 ? [' · ', sinceEl(g.t0)] : null, scoreText ? ' · ' + scoreText : null, said ? ' · ' + said : null];
 
       if (live && g.stuck) {
         // Through the stock with nothing moved, and nothing anywhere that could help (see stuck in engine/solitaire.js).
         out.prompt = 'No More Moves';
-        out.panel = h('div', { class: 'panel' }, h('h2', null, 'No More Moves'),
+        out.panel = h('div', { class: 'panel low' }, h('h2', null, 'No More Moves'),
           h('p', null, `${g.home} of 52 Cards Home`, h('br'), h('span', { class: 'gold' }, 'Nothing in the Stock or on the Columns Can Be Played')),
           h('p', { class: 'dimtx' }, g.canUndoMove ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
         out.controls = [
-          g.canUndoMove ? button('Undo Last Move', () => send({ type: 'undo', back: 'move' })) : null,
+          g.canUndoMove ? keyTip(button('Undo Last Move', () => send({ type: 'undo', back: 'move' })), 'Undo Last Move (Z)') : null,
           button('Give Up', () => send({ type: 'giveUp' }), 'primary'),
         ];
       } else if (live) {
         out.controls = [
-          button('Undo', () => send({ type: 'undo' }), '', !g.canUndo),
+          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+          hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null,
           g.canFinish ? button('Finish', () => send({ type: 'finish' }), 'primary') : null,
           button(ui.solQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.solQuit) return send({ type: 'giveUp' }); ui.solQuit = true; ctx.rerender(); }, ui.solQuit ? 'danger' : ''),
         ];
@@ -3084,7 +3112,11 @@
       return out;
     }
     const send = (a) => { ui.sol = null; ui.solQuit = false; ui.solNote = null; ctx.act(a); };
-    out.felt.push(P.board(racing ? raceEl() : null, send, live));
+    // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
+    const hintOn = live && n === 1 && !g.day;
+    const keys = {}, board = P.board(racing ? raceEl() : null, send, live, keys);
+    out.felt.push(board);
+    patienceKeys(board, live ? { undo: g.canUndo ? () => send({ type: 'undo' }) : null, draw: g.stuck ? null : keys.draw, hint: hintOn && !g.stuck ? () => send({ type: 'hint' }) : null } : {});
     out.mine = homeText(g.home);
     const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `${g.game}win${g.deal}`;
     if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender, g.game === 'spider' ? 8 : 4));
@@ -3125,12 +3157,13 @@
       out.prompt = ui.solNote || [g.out ? 'You Gave Up: The Race Goes On' : plural(g.moves, 'Move'), g.t0 ? [' · ', sinceEl(g.t0)] : null, sc ? ' · ' + plural(sc.total, 'Point') : null, P.note || null];
       if (live && g.stuck) {
         out.prompt = 'No More Moves';
-        out.panel = h('div', { class: 'panel' }, h('h2', null, 'No More Moves'),
+        out.panel = h('div', { class: 'panel low' }, h('h2', null, 'No More Moves'),
           h('p', null, homeText(g.home), h('br'), h('span', { class: 'gold' }, P.stuckLine)),
           h('p', { class: 'dimtx' }, g.canUndo ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
-        out.controls = [g.canUndo ? button('Undo Last Move', () => send({ type: 'undo' })) : null, button('Give Up', () => send({ type: 'giveUp' }), 'primary')];
+        out.controls = [g.canUndo ? keyTip(button('Undo Last Move', () => send({ type: 'undo' })), 'Undo Last Move (Z)') : null, button('Give Up', () => send({ type: 'giveUp' }), 'primary')];
       } else if (live) {
-        out.controls = [button('Undo', () => send({ type: 'undo' }), '', !g.canUndo)].concat(P.extra(send),
+        out.controls = [keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+          hintOn ? keyTip(button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' }), 'hintb'), 'The Computer’s Next Move (H)') : null].concat(P.extra(send),
           button(ui.solQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.solQuit) return send({ type: 'giveUp' }); ui.solQuit = true; ctx.rerender(); }, ui.solQuit ? 'danger' : ''));
       }
     }
@@ -3142,7 +3175,9 @@
   // Tapping and dragging on a patience board, as in Solitaire. E: the engine; ps: the board as the
   // rules see it. A tap sends cards where E.sendTo says; with several places the cards are lifted
   // and the places light up, and a tap on one sends them there (on the cards again, to the first).
-  function patienceHands(T, E, ps, send, live) {
+  // Cards that can go nowhere shake; why(from, count), where given, says why in the prompt (a tap,
+  // or a drag let go where they will not go).
+  function patienceHands(T, E, ps, send, live, why) {
     const { g, ctx } = T, ui = ctx.ui;
     const landed = solDrag && solDrag.dropped ? solDrag.cards : [];
     if (solDrag && (solDrag.dropped || !live)) solDragClear(solDrag);
@@ -3150,7 +3185,8 @@
     let sel = live && ui.sol && !drag ? ui.sol : null;
     let places = sel ? E.targets(ps, sel.from, sel.count) : drag ? drag.places : [];
     if (sel && !places.length) { sel = ui.sol = null; places = []; }
-    const hint = live && g.hint && !g.hint.none && !sel && !drag ? g.hint : null;
+    const hint = live && g.hint && g.hint.from && !sel && !drag ? g.hint : null; // (a move: not a deal, nor none found)
+    const say = (from, count) => { ui.solNote = why ? why(from, count) : null; };
     return {
       sel, drag, places, hint,
       fresh: (key, card) => (T.isNew(key) && !landed.includes(card) ? 'enter' : ''),
@@ -3158,11 +3194,13 @@
       isPlace: (to) => !!((sel || drag) && places.includes(to)) || !!(hint && hint.to === to),
       chosen: (from, count) => !!(sel && sel.from === from && count <= sel.count),
       hinted: (from, count) => !!(hint && hint.from === from && count <= hint.count),
+      shake: (from, count) => solShake(ui, from, count),
       grip: (ce, from, count, card) => {
         ce.dataset.from = from; ce.dataset.count = count;
-        ce.addEventListener('pointerdown', (e) => solDragStart(e, { from, count, card, places: E.targets(ps, from, count), send, redraw: ctx.rerender, forget: () => { ui.sol = null; } }));
+        ce.addEventListener('pointerdown', (e) => solDragStart(e, { from, count, card, places: E.targets(ps, from, count), send, redraw: ctx.rerender, forget: () => { ui.sol = null; }, miss: () => say(from, count) }));
       },
       tap: (from, count) => {
+        ui.solQuit = false; // a tap of any kind puts Give Up back as it was
         const dest = from[0] === 'f' ? 'f' : from;
         if (sel && sel.from !== from && places.includes(dest)) return send({ type: 'move', from: sel.from, to: dest, count: sel.count });
         if (sel && sel.from === from && sel.count === count && places.length) return send({ type: 'move', from, to: places[0], count });
@@ -3170,28 +3208,68 @@
         if (t.length === 1) return send({ type: 'move', from, to: t[0], count });
         ui.sol = t.length ? { from, count } : null;
         ui.solNote = null;
+        if (count && !t.length) { solNope(ui, from, count); say(from, count); }
         ctx.rerender();
       },
     };
   }
 
-  // How wide the cards can be with `cols` columns across, and how far a column may reach down.
-  function patienceSizes(cols, racing) {
-    const W = Math.min(sizes.w, cols > 8 ? 900 : 820), pad = sizes.narrow ? (cols > 8 ? 3 : 4) : 12;
-    const gap = Math.max(cols > 8 ? 2 : 3, Math.min(12, Math.round(W * 0.012)));
-    const cw = Math.floor(Math.min(96, (W - 2 * pad - (cols - 1) * gap) / cols)), ch = Math.round(cw * 1.4);
-    const room = sizes.h - 44 - 104 - (ch + 12) - 2 * pad - 4 - (racing ? 48 : 0);
+  // How big the cards can be with `cols` columns across (Solitaire's 7, FreeCell's 8, Spider's 10),
+  // and how far a column may reach down. The width is one limit and the height another, as in
+  // Pyramid and TriPeaks: `tall` card heights (the top row, and a column as long as the game usually
+  // runs to, closed up) must fit between the bar and the dock, so a phone on its side shows the whole
+  // board. On a big screen the board may take 70% of the width (Spider 80%), with cards up to 130 wide.
+  function patienceSizes(cols, racing, tall) {
+    const W = Math.min(sizes.w, Math.max(cols > 8 ? 900 : cols > 7 ? 820 : 760, sizes.w * (cols > 8 ? 0.8 : 0.7))); // (Spider's ten across a little more)
+    const pad = sizes.narrow ? (cols > 8 ? 3 : cols > 7 ? 4 : 6) : 12;
+    const gap = Math.max(cols > 8 ? 2 : cols > 7 ? 3 : 4, Math.min(12, Math.round(W * 0.012)));
+    const felt = sizes.h - 44 - 104 - (racing ? 48 : 0); // under the bar (and the race), above the dock
+    const cw = Math.floor(Math.max(28, Math.min(130, (W - 2 * pad - (cols - 1) * gap) / cols, (felt - 2 * pad - 16) / tall / 1.4))), ch = Math.round(cw * 1.4);
+    const room = felt - (ch + 12) - 2 * pad - 4; // for the columns, under the top row
     return { pad, gap, cw, ch, room };
   }
-  // A column's steps: face-down cards close together, face-up ones further apart, closing up to
-  // stay on the felt as far as the cards can still be read.
-  function patienceSteps(ch, down, up, room) {
-    let downStep = Math.round(ch * 0.14), upStep = Math.round(ch * 0.3);
-    const tall = () => ch + down * downStep + Math.max(0, up - 1) * upStep;
-    if (tall() > room && up > 1) upStep = Math.max(Math.round(ch * 0.22), Math.floor((room - ch - down * downStep) / (up - 1)));
-    if (tall() > room && down) downStep = Math.max(3, Math.floor((room - ch - Math.max(0, up - 1) * upStep) / down));
-    return { downStep, upStep, height: Math.max(ch, tall()) };
+  // The steps down the columns, the same for every column so that their cards line up: face-up
+  // cards spread out to .45 of a card where the felt allows, and close up as far as `least` of a
+  // card (still readable) to keep the longest column on it; then face-down cards close up too.
+  // cols: [{ down, up }], counts of each. over: a column still runs past the felt, which scrolls.
+  function patienceSteps(ch, cols, room, least) {
+    const tall = (c, d, u) => ch + c.down * d + Math.max(0, c.up - 1) * u;
+    let down = Math.round(ch * 0.14), up = Math.round(ch * 0.45);
+    for (const c of cols) if (c.up > 1 && tall(c, down, up) > room) up = Math.min(up, Math.floor((room - ch - c.down * down) / (c.up - 1)));
+    up = Math.max(Math.round(ch * least), up);
+    for (const c of cols) if (c.down && tall(c, down, up) > room) down = Math.min(down, Math.floor((room - ch - Math.max(0, c.up - 1) * up) / c.down));
+    down = Math.max(3, down);
+    return { downStep: down, upStep: up, height: (c) => Math.max(ch, tall(c, down, up)), over: cols.some((c) => tall(c, down, up) > room) };
   }
+  // A tap on cards that can go nowhere: they shake (as in Pyramid and TriPeaks). Marked here and
+  // drawn by the next drawing of the table, for a moment.
+  const solNope = (ui, from, count) => { ui.solNo = { from, count, at: Date.now() }; };
+  const solShake = (ui, from, count) => (ui.solNo && ui.solNo.from === from && count <= ui.solNo.count && Date.now() - ui.solNo.at < 400 ? 'nope ' : '');
+
+  // Keys for the patience games: Z or Backspace takes a move back, Space or D draws from the stock
+  // (Spider: deals a row), H asks for a hint where there is one. Each drawing of a patience table
+  // says what they do there (keys: { undo, draw, hint }, each a function or nothing); they do
+  // nothing once that board has left the page, while typing in a field, or with Space on a button.
+  let patKeys = null, patKeysSet = false;
+  function patienceKeys(board, keys) {
+    patKeys = Object.assign({ board }, keys);
+    if (patKeysSet) return;
+    patKeysSet = true;
+    document.addEventListener('keydown', (e) => {
+      const k = patKeys, t = e.target;
+      if (!k || !k.board.isConnected || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      if (document.querySelector('.modal, .drawer.open')) return; // a box or the drawer open over the table has the keys
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const onButton = !!(t && t.closest && t.closest('button, a, [role="button"]'));
+      const fn = key === 'z' || key === 'Backspace' ? k.undo : key === 'd' || (key === ' ' && !onButton) ? k.draw : key === 'h' ? k.hint : null;
+      if (!fn) return;
+      e.preventDefault();
+      fn();
+    });
+  }
+  // The keys named on the buttons and the stock, for whoever looks.
+  const keyTip = (el, tip) => { if (el) el.title = tip; return el; };
 
   function freecellUI(T) {
     const { g, n } = T, E = CT.freecell, racing = n > 1;
@@ -3201,18 +3279,18 @@
       stuckLine: 'No Card Can Get Home From Here',
       note: T.g.hint && T.g.hint.none ? (T.g.canUndo ? ' · No Way Through Found From Here: Try Undo' : ' · The Computer Found No Way Through') : null,
       won: () => `I solved FreeCell ${g.number ? `deal #${g.number} ` : ''}in ${g.moves} moves and ${upText(g.ms)}.`,
-      extra: (send) => [
-        n === 1 ? button(g.hints ? `Hint (${g.hints})` : 'Hint', () => send({ type: 'hint' })) : null,
-        g.canFinish ? button('Finish', () => send({ type: 'finish' }), 'primary') : null,
-      ],
+      extra: (send) => [g.canFinish ? button('Finish', () => send({ type: 'finish' }), 'primary') : null],
       board: (race, send, live) => {
         const ps = { tab: g.tab, cells: g.cells, found: Object.fromEntries(g.found.map((f) => [f.suit, Array(f.n).fill(null)])) };
-        const H = patienceHands(T, E, ps, send, live);
-        const S = patienceSizes(8, racing);
-        const { cw, ch, gap, pad, room } = S;
+        // A run that would go but for its length: say how many cards the free cells and empty columns allow.
+        const why = (from, count) => { const most = E.tooMany(ps, from, count); return most ? `Not Enough Free Cells: ${plural(most, 'Card')} at Most` : null; };
+        const H = patienceHands(T, E, ps, send, live, why);
+        // The top row, and a column of nine cards closed up.
+        const { cw, ch, gap, pad, room } = patienceSizes(8, racing, 3.8);
+        const st = patienceSteps(ch, g.tab.map((col) => ({ down: 0, up: col.length })), room, 0.22);
         const colEl = (col, c) => {
-          const from = 't' + c, run = E.runLength(col), st = patienceSteps(ch, 0, col.length, room);
-          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height + 'px' } });
+          const from = 't' + c, run = E.runLength(col);
+          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height({ down: 0, up: col.length }) + 'px' } });
           if (!col.length) {
             const slot = h('div', { class: 'card slot' });
             if (live) { slot.addEventListener('click', () => H.tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => H.tap(from, 0)); }
@@ -3221,7 +3299,7 @@
           }
           col.forEach((card, j) => {
             const count = col.length - j, moves = count <= run;
-            const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + (H.hinted(from, count) ? 'hint ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.fresh(`fc${g.deal}${card}${from}`, card));
+            const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + (H.hinted(from, count) ? 'chint ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.shake(from, count) + H.fresh(`fc${g.deal}${card}${from}`, card));
             ce.style.top = j * st.upStep + 'px';
             if (live) {
               ce.addEventListener('click', () => H.tap(from, count));
@@ -3235,7 +3313,7 @@
         const cells = g.cells.map((card, c) => {
           const from = 'c' + c;
           const el = h('div', { class: 'spot cell' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from },
-            card ? cardEl(card, (H.chosen(from, 1) ? 'sel ' : '') + (H.hinted(from, 1) ? 'hint ' : '') + H.lifted(from, 1) + H.fresh(`fcc${g.deal}${card}${from}`, card)) : h('div', { class: 'card slot' }));
+            card ? cardEl(card, (H.chosen(from, 1) ? 'sel ' : '') + (H.hinted(from, 1) ? 'chint ' : '') + H.lifted(from, 1) + H.shake(from, 1) + H.fresh(`fcc${g.deal}${card}${from}`, card)) : h('div', { class: 'card slot' }));
           if (live) {
             el.addEventListener('click', () => H.tap(from, card ? 1 : 0));
             pressable(el, card ? `${cardName(card)}, Free Cell ${c + 1}` : `Free Cell ${c + 1}, Empty`, () => H.tap(from, card ? 1 : 0), { pressed: H.chosen(from, 1) ? true : null });
@@ -3251,7 +3329,7 @@
         });
         // The suit of what a place's selection or hint would carry (to light the right foundation).
         function cardOf(x) { const c = x.from[0] === 'c' ? g.cells[Number(x.from[1])] : g.tab[Number(x.from[1])][g.tab[Number(x.from[1])].length - 1]; return c ? c[1] : null; }
-        return h('div', { class: 'sol fc' + (racing ? ' racing' : '') + (g.out && g.phase !== 'gameOver' ? ' stopped' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', '--sn': 8, padding: pad + 'px' } },
+        return h('div', { class: 'sol fc' + (racing ? ' racing' : '') + (g.out && g.phase !== 'gameOver' ? ' stopped' : '') + (st.over ? ' scroll' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', '--sn': 8, padding: pad + 'px' } },
           race,
           h('div', { class: 'stop' }, cells, g.cells.length < 4 ? h('div', { class: 'sgap' }) : null, homes), // (four cells and four homes fill the row)
           h('div', { class: 'scols' }, g.tab.map(colEl)));
@@ -3269,15 +3347,18 @@
       name: 'Spider', total: 8, unit: 'Suits Off', none: 'Nobody Got a Suit Off', daily: 'spider', best: 'dailySpider', dailyName: 'Daily Spider',
       info: [g.day ? 'Daily Spider' : SUITS_TEXT[g.suits], g.tab ? (g.deals ? `${plural(g.deals, 'Deal')} Left` : 'No Deals Left') : null],
       stuckLine: 'Nothing Can Turn a Card Over or Complete a Suit',
+      note: !g.hint || g.hint.from ? null : g.hint.deal ? ' · Hint: Deal a Row' : g.canUndo ? ' · Nothing Found That Helps: Try Undo' : ' · The Computer Found Nothing That Helps',
       won: (sc) => `I solved Spider Solitaire (${SUITS_TEXT[g.suits]}) in ${g.moves} moves and ${upText(g.ms)}${sc ? `, ${fmt(sc.total)} points` : ''}.`,
       extra: () => [],
-      board: (race, send, live) => {
+      board: (race, send, live, keys) => {
         const ps = { tab: g.tab.map((c) => ({ down: Array(c.down).fill(null), up: c.up })) };
         const H = patienceHands(T, E, ps, send, live);
-        const { cw, ch, gap, pad, room } = patienceSizes(10, racing);
+        // The top row, and a column of five face-down cards and eleven face-up, closed up.
+        const { cw, ch, gap, pad, room } = patienceSizes(10, racing, 4.2);
+        const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceSteps(ch, cols, room, 0.22);
         const colEl = (col, c) => {
-          const from = 't' + c, run = E.runLength(ps.tab[c]), st = patienceSteps(ch, col.down, col.up.length, room);
-          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height + 'px' } });
+          const from = 't' + c, run = E.runLength(ps.tab[c]);
+          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height(cols[c]) + 'px' } });
           if (!col.down && !col.up.length) {
             const slot = h('div', { class: 'card slot' });
             if (live) { slot.addEventListener('click', () => H.tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => H.tap(from, 0)); }
@@ -3288,7 +3369,7 @@
           for (let i = 0; i < col.down; i++) { const back = cardEl(null); back.style.top = y + 'px'; el.append(back); y += st.downStep; }
           col.up.forEach((card, j) => {
             const count = col.up.length - j;
-            const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.fresh(`sp${g.deal}${card}${from}.${col.down + j}`, card));
+            const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + (H.hinted(from, count) ? 'chint ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.shake(from, count) + H.fresh(`sp${g.deal}${card}${from}.${col.down + j}`, card));
             ce.style.top = y + 'px';
             if (live) {
               ce.addEventListener('click', () => H.tap(from, count));
@@ -3302,16 +3383,17 @@
         };
         const deal = () => {
           if (g.canDeal) return send({ type: 'deal' });
-          ui.solNote = 'Fill Every Empty Column Before Dealing'; ui.sol = null; ctx.rerender();
+          ui.solNote = 'Fill Every Empty Column Before Dealing'; ui.sol = null; ui.solQuit = false; ctx.rerender();
         };
-        const stock = h('div', { class: 'spot stock' + (live && g.stock ? ' live' : ''), title: g.stock ? `${plural(g.deals, 'Deal')} Left` : 'No Deals Left' },
+        if (live && g.stock) keys.draw = deal;
+        const stock = h('div', { class: 'spot stock' + (live && g.stock ? ' live' : '') + (live && g.hint && g.hint.deal ? ' chint' : ''), title: g.stock ? `${plural(g.deals, 'Deal')} Left${live ? ': Deal a Row (Space or D)' : ''}` : 'No Deals Left' },
           g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.deals))] : h('div', { class: 'card slot' }));
         if (live && g.stock) { stock.addEventListener('click', deal); pressable(stock, `Stock: Deal a Row, ${plural(g.deals, 'Deal')} Left`, deal); }
         // The suits taken off, each as its King, in the order they came off.
         const offs = Array.from({ length: 8 }, (_, i) => (g.off[i]
           ? h('div', { class: 'spot fnd', 'data-suit': g.off[i] }, cardEl('K' + g.off[i], H.fresh(`spo${g.deal}${i}`, null)))
           : h('div', { class: 'spot' }, h('div', { class: 'card slot' }))));
-        return h('div', { class: 'sol spi' + (racing ? ' racing' : '') + (g.out && g.phase !== 'gameOver' ? ' stopped' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', '--sn': 10, padding: pad + 'px' } },
+        return h('div', { class: 'sol spi' + (racing ? ' racing' : '') + (g.out && g.phase !== 'gameOver' ? ' stopped' : '') + (st.over ? ' scroll' : ''), 'data-keys': '', style: { '--sw': cw + 'px', '--sg': gap + 'px', '--sn': 10, padding: pad + 'px' } },
           race,
           h('div', { class: 'stop' }, stock, h('div', { class: 'sgap' }), offs),
           h('div', { class: 'scols' }, g.tab.map(colEl)));
@@ -3868,5 +3950,5 @@
   window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
-    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money } };
+    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money, patienceKeys, keyTip } };
 })();
