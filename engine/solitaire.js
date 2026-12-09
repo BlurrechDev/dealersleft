@@ -19,13 +19,23 @@
 // always was; Windows-style standard points (see POINTS and score); Vegas, 52 to deal and 5 back
 // for each card home; or Vegas with a running total over games, which the page keeps on the
 // device. Races and the daily deal are always by time and cards home.
+//
+// Cards go home (a setting): by hand, as it always was; or by themselves, where a card no card
+// still out could need goes home at once (FreeCell's safe rule: an Ace or a 2, or a card whose two
+// cards of the other colour a rank below are home). The Daily Solitaire is always by hand.
+//
+// Finish: once every card on the columns is face up and the rest can be played home from there
+// (always so in Draw One with no limit on the stock, see playOut), the game plays itself out.
+//
+// Hint (playing alone): the computer's next move, from what the player can see. A daily deal
+// played with a hint stays off the day's board.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).solitaire = factory(root.CT.cards);
 })(typeof self !== 'undefined' ? self : this, function (C) {
   'use strict';
 
-  const defaults = { players: 1, draw: 1, passes: 0, stuck: true, daily: false, scoring: 'time', empty: 'king' };
+  const defaults = { players: 1, draw: 1, passes: 0, stuck: true, daily: false, scoring: 'time', empty: 'king', auto: false };
   // Standard points, as Windows Solitaire scored them: a card from the waste to a column 5, to a
   // foundation 10, from a column to a foundation 10, a face-down card turned over 5, a card brought
   // back down from a foundation -15, and the waste turned over in Draw One -100; never below 0.
@@ -47,7 +57,8 @@
     o.daily = o.daily === true; // the day's deal: one player, and the same rules for everyone
     o.scoring = ['standard', 'vegas', 'running'].includes(o.scoring) ? o.scoring : 'time';
     o.empty = o.empty === 'any' ? 'any' : 'king';
-    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; o.stuck = true; o.empty = 'king'; }
+    o.auto = o.auto === true; // safe cards go home by themselves (a table set up before: by hand)
+    if (o.daily) { o.players = 1; o.draw = 1; o.passes = 0; o.stuck = true; o.empty = 'king'; o.auto = false; }
     if (o.daily || o.players > 1) o.scoring = 'time'; // a race, and the day's deal, go by cards home and the clock
     if (!(o.daily && typeof o.day === 'string')) delete o.day; // the date where the player is (see dayFor in cards.js)
     if (!(o.daily && o.past === true)) delete o.past;           // a previous day's deal, played again: it stays off that day's board
@@ -82,13 +93,17 @@
     opts = normalise(opts);
     const n = opts.players, day = opts.daily ? C.dayFor(opts.day, null, DAILY_SINCE) : null;
     const deck = day ? dailyDeck(day) : C.shuffle(C.deck(), rng || Math.random);
-    return {
+    const s = {
       game: 'solitaire', opts, names: names.slice(0, n), n,
       boards: Array.from({ length: n }, () => board(deck, opts.empty === 'any')), // the same deal for everyone
       // Alone, the clock starts with the first move; a race starts with the deal.
       t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
       deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
     };
+    // Cards going home by themselves: an Ace dealt face up goes at once, as part of the deal. It is
+    // no move of the player's, cannot be taken back, scores nothing and does not start the clock.
+    if (opts.auto) for (const b of s.boards) { goHome(s, b); b.undo = []; b.points = 0; b.homeAt = 0; }
+    return s;
   }
 
   const pending = (s) => (s.phase === 'play' ? s.boards.map((b, i) => (b.out ? -1 : i)).filter((i) => i >= 0) : []);
@@ -143,6 +158,9 @@
   }
 
   const homeCount = (b) => SUITS.reduce((t, x) => t + b.found[x].length, 0);
+  // A card no card still out could need, so it can go home by itself: an Ace or a 2, or one whose two
+  // cards of the other colour a rank below are home already (FreeCell's rule).
+  const safe = (b, card) => rank(card) <= 1 || (red(card) ? ['S', 'C'] : ['H', 'D']).every((x) => b.found[x].length >= rank(card));
   const faceDown = (b) => b.tab.reduce((t, col) => t + col.down.length, 0);
 
   // Everywhere the cards from `from` could go: foundations first, then columns (an empty one last).
@@ -276,7 +294,38 @@
     && (b.idle >= tripTurns(s, b) || !(b.stock.length || (b.waste.length && !(s.opts.passes && b.passes >= s.opts.passes)))) && stuck(s, b);
 
   const allFaceUp = (b) => b.tab.every((col) => !col.down.length);
-  const canFinish = (b) => !b.out && allFaceUp(b) && !b.stock.length && !b.waste.length;
+  // The rest played home from where it stands, every card on the columns being face up: any card that
+  // can go home goes (the columns' first, then the waste's), else the stock is turned, and the waste
+  // turned over as the passes allow, until a whole time through sends nothing home. True if every
+  // card got home. step(kind) hears of each card home ('col' or 'waste') and each turn of the waste
+  // ('turn'). With no limit on the stock in Draw One it always gets there: the lowest card any suit
+  // still needs is either on top of its column (all above it there are lower still) or in the stock.
+  function playOut(s, b, step) {
+    let sent = true; // anything home since the waste was last turned over
+    for (let guard = 0; guard < 5000; guard++) {
+      if (homeCount(b) === 52) return true;
+      const c = b.tab.findIndex((col) => col.up.length && fitsFound(b, top(col.up)));
+      if (c >= 0 || (b.waste.length && fitsFound(b, top(b.waste)))) {
+        const card = c >= 0 ? b.tab[c].up.pop() : b.waste.pop();
+        b.found[card[1]].push(card);
+        sent = true;
+        step(c >= 0 ? 'col' : 'waste');
+      } else if (b.stock.length) {
+        for (let n = Math.min(s.opts.draw, b.stock.length); n > 0; n--) b.waste.push(b.stock.pop());
+      } else {
+        if (!b.waste.length || !sent || (s.opts.passes && b.passes >= s.opts.passes)) return false;
+        b.stock = b.waste.reverse(); b.waste = []; b.passes++;
+        sent = false;
+        step('turn');
+      }
+    }
+    return false;
+  }
+  const copyOf = (b) => ({ tab: b.tab.map((col) => ({ down: col.down.slice(), up: col.up.slice() })), found: Object.fromEntries(SUITS.map((x) => [x, b.found[x].slice()])), stock: b.stock.slice(), waste: b.waste.slice(), passes: b.passes });
+  // May the rest play itself out? Every card on the columns face up, and nothing left in the stock or
+  // the waste; or, told the table (s), the stock and the waste can be played out home too (see
+  // playOut). The computer player asks without the table, and plays the stock itself as it always did.
+  const canFinish = (b, s) => !b.out && allFaceUp(b) && ((!b.stock.length && !b.waste.length) || (!!s && playOut(s, copyOf(b), () => {})));
 
   const elapsed = (s) => (s.t0 == null ? 0 : Date.now() - s.t0);
 
@@ -299,7 +348,7 @@
     s.winners = winners;
     s.ms = elapsed(s);
     s.phase = 'gameOver';
-    for (const b of s.boards) b.undo = [];
+    for (const b of s.boards) { b.undo = []; b.hint = null; }
   }
 
   // After a move or a stop: is the game decided?
@@ -333,6 +382,7 @@
   function moved(s, seat) {
     const b = s.boards[seat];
     b.moves++;
+    b.hint = null;
     if (s.t0 == null) s.t0 = Date.now();
     if (SUITS.every((x) => b.found[x].length === 13)) {
       b.out = 'won';
@@ -341,6 +391,63 @@
       s.log.push(s.n > 1 ? `${s.names[seat]} Got Every Card Home in ${b.moves} Moves` : `Solved in ${b.moves} Moves`);
     }
     settle(s);
+  }
+
+  // Cards from one place to another, a face-down card left on top of a column turned over, the
+  // points earned, and all of it kept to be taken back. auto: a card that went home by itself, kept
+  // with the move before it.
+  function place(s, b, from, to, count, auto) {
+    const cards = lift(b, from, count);
+    if (!canMove(b, from, to, count)) throw new Error('That card cannot go there');
+    took(b, from, cards.length);
+    if (to === 'f') b.found[cards[0][1]].push(cards[0]);
+    else colOf(b, to).up.push(...cards);
+    if (to === 'f' || from[0] === 'f') b.homeAt = elapsed(s);
+    let flipped = false;
+    const src = colOf(b, from);
+    if (src && !src.up.length && src.down.length) { src.up.push(src.down.pop()); flipped = true; }
+    const pts = (from === 'waste' ? (to === 'f' ? POINTS.wasteHome : POINTS.wasteCol) : from[0] === 'f' ? POINTS.homeCol : to === 'f' ? POINTS.colHome : 0) + (flipped ? POINTS.flip : 0);
+    const entry = ['m', from, to === 'f' ? 'f' + cards[0][1] : to, cards.length, flipped ? 1 : 0, earn(b, pts)];
+    if (auto) entry.push(1);
+    remember(b, entry);
+  }
+  // Every safe card on show goes home by itself, the waste's first, again while any does. How many went.
+  function goHome(s, b) {
+    let n = 0;
+    for (let more = true; more;) {
+      more = false;
+      for (const from of ['waste'].concat(b.tab.map((_, c) => 't' + c))) {
+        const card = from === 'waste' ? top(b.waste) : top(b.tab[Number(from[1])].up);
+        if (card && fitsFound(b, card) && safe(b, card)) { place(s, b, from, 'f', 1, true); n++; more = true; break; }
+      }
+    }
+    return n;
+  }
+  // One thing on the list of what can be taken back, undone.
+  function takeBack(s, b, e) {
+    if (e[0] === 'd') for (let k = 0; k < e[1]; k++) b.stock.push(b.waste.pop());
+    else if (e[0] === 'r') { b.waste = b.stock.reverse(); b.stock = []; b.passes--; if (e[1] != null) b.points = e[1]; }
+    else {
+      const [, from, to, n, flipped, was] = e;
+      if (was != null) b.points = was; // (a move kept before points were: nothing to put back)
+      const src = colOf(b, from);
+      if (flipped) src.down.push(src.up.pop());
+      const pile = to[0] === 'f' ? b.found[to[1]] : colOf(b, to).up;
+      const cards = pile.splice(-n, n);
+      if (from === 'waste') b.waste.push(...cards);
+      else if (from[0] === 'f') b.found[from[1]].push(...cards);
+      else src.up.push(...cards);
+      if (to[0] === 'f' || from[0] === 'f') b.homeAt = elapsed(s);
+    }
+  }
+  // A hint: the computer player's next move from where this player stands (it looks only at what is
+  // on show), or Finish where the rest can play itself out. { from, to, count }, { draw }, { finish },
+  // or { none } where it sees nothing worth doing.
+  function hintFor(s, seat) {
+    const b = s.boards[seat];
+    if (canFinish(b, s)) return { finish: true };
+    const m = bot(s, seat);
+    return m.type === 'move' ? { from: m.from, to: m.to, count: m.count } : m.type === 'draw' ? { draw: true } : m.type === 'finish' ? { finish: true } : { none: true };
   }
 
   function act(s, seat, a) {
@@ -355,6 +462,7 @@
           const n = Math.min(s.opts.draw, b.stock.length);
           for (let k = 0; k < n; k++) b.waste.push(b.stock.pop());
           remember(b, ['d', n]);
+          if (s.opts.auto && goHome(s, b)) b.idle = -1; // the card turned up went home: as good as a move
         } else {
           if (!b.waste.length) throw new Error('There are no cards left to turn');
           if (s.opts.passes && b.passes >= s.opts.passes) throw new Error('That was the last time through the stock');
@@ -367,70 +475,51 @@
         return;
       }
       case 'move': {
-        const from = String(a.from), to = String(a.to);
-        const cards = lift(b, from, a.count);
-        if (!canMove(b, from, to, a.count)) throw new Error('That card cannot go there');
-        took(b, from, cards.length);
-        if (to === 'f') b.found[cards[0][1]].push(cards[0]);
-        else colOf(b, to).up.push(...cards);
-        if (to === 'f' || from[0] === 'f') b.homeAt = elapsed(s);
-        // A face-down card left on top of a column is turned over.
-        let flipped = false;
-        const src = colOf(b, from);
-        if (src && !src.up.length && src.down.length) { src.up.push(src.down.pop()); flipped = true; }
-        const pts = (from === 'waste' ? (to === 'f' ? POINTS.wasteHome : POINTS.wasteCol) : from[0] === 'f' ? POINTS.homeCol : to === 'f' ? POINTS.colHome : 0) + (flipped ? POINTS.flip : 0);
-        remember(b, ['m', from, to === 'f' ? 'f' + cards[0][1] : to, cards.length, flipped ? 1 : 0, earn(b, pts)]);
+        place(s, b, String(a.from), String(a.to), a.count);
+        if (s.opts.auto) goHome(s, b);
         b.idle = 0;
         moved(s, seat);
         return;
       }
-      case 'finish': { // every card is face up and off the stock: the rest plays itself
-        if (!canFinish(b)) throw new Error('There are still cards to turn over');
-        for (let guard = 0; guard < 60 && !b.out; guard++) {
-          const from = b.tab.findIndex((col) => col.up.length && fitsFound(b, top(col.up)));
-          if (from < 0) break;
-          const card = b.tab[from].up.pop();
-          b.found[card[1]].push(card);
+      case 'finish': { // every card on the columns is face up, and the rest can go home: it plays itself
+        if (!canFinish(b, s)) throw new Error('There are still cards to turn over');
+        playOut(s, b, (kind) => {
+          if (kind === 'turn') { earn(b, s.opts.draw === 1 ? POINTS.recycle : 0); return; } // (turning the stock is no move of its own)
           b.homeAt = elapsed(s);
-          earn(b, POINTS.colHome);
+          earn(b, kind === 'waste' ? POINTS.wasteHome : POINTS.colHome);
           moved(s, seat);
-        }
+        });
         b.undo = [];
         return;
       }
       case 'undo': {
         // back: 'move', everything since the last card moved, and that move too (turning the stock
-        // back as it was): what the No More Moves notice offers.
+        // back as it was): what the No More Moves notice offers. A card that went home by itself is
+        // taken back with whatever sent it, and is no move of the player's here.
         if (a.back === 'move') {
-          if (!b.undo.some((x) => x[0] === 'm')) throw new Error('There is no move to take back');
+          if (!b.undo.some((x) => x[0] === 'm' && !x[6])) throw new Error('There is no move to take back');
           let e;
-          do { e = b.undo[b.undo.length - 1]; act(s, seat, { type: 'undo' }); } while (e[0] !== 'm');
+          do { e = b.undo.filter((x) => !(x[0] === 'm' && x[6])).pop(); act(s, seat, { type: 'undo' }); } while (e[0] !== 'm');
           return;
         }
-        const e = b.undo.pop();
-        if (!e) throw new Error('There is nothing to take back');
+        if (!b.undo.length) throw new Error('There is nothing to take back');
         b.idle = 0; // a new line of play: the stock must be gone through again before it is called stuck
-        if (e[0] === 'd') for (let k = 0; k < e[1]; k++) b.stock.push(b.waste.pop());
-        else if (e[0] === 'r') { b.waste = b.stock.reverse(); b.stock = []; b.passes--; if (e[1] != null) b.points = e[1]; }
-        else {
-          const [, from, to, n, flipped, was] = e;
-          if (was != null) b.points = was; // (a move kept before points were: nothing to put back)
-          const src = colOf(b, from);
-          if (flipped) src.down.push(src.up.pop());
-          const pile = to[0] === 'f' ? b.found[to[1]] : colOf(b, to).up;
-          const cards = pile.splice(-n, n);
-          if (from === 'waste') b.waste.push(...cards);
-          else if (from[0] === 'f') b.found[from[1]].push(...cards);
-          else src.up.push(...cards);
-          if (to[0] === 'f' || from[0] === 'f') b.homeAt = elapsed(s);
-        }
+        for (let e = b.undo.pop(); e; e = e[0] === 'm' && e[6] ? b.undo.pop() : null) takeBack(s, b, e);
         b.undos = (b.undos || 0) + 1;
+        b.hint = null;
+        return;
+      }
+      case 'hint': { // the computer's next move, from what the player can see (playing alone only)
+        if (s.n > 1) throw new Error('There are no hints in a race');
+        b.hints = (b.hints || 0) + 1;
+        b.hint = hintFor(s, seat);
         return;
       }
       case 'giveUp':
         b.out = 'gaveUp';
         b.ms = elapsed(s);
         b.undo = [];
+        b.hint = null;
         s.log.push(s.n > 1 ? `${s.names[seat]} Gave Up With ${homeCount(b)} of 52 Cards Home` : `Given Up With ${homeCount(b)} of 52 Cards Home`);
         settle(s);
         return;
@@ -519,7 +608,7 @@
     return type === 'draw' ? 500 + Math.random() * 500 : type === 'finish' ? 600 : 1100 + Math.random() * 1300;
   }
 
-  const say = (s, seat, move) => ({ draw: 'Turned the Stock', move: 'Moved a Card', finish: 'Finished the Game', giveUp: 'Gave Up', undo: 'Took a Move Back' }[move.type]);
+  const say = (s, seat, move) => ({ draw: 'Turned the Stock', move: 'Moved a Card', finish: 'Finished the Game', giveUp: 'Gave Up', undo: 'Took a Move Back', hint: 'Asked for a Hint' }[move.type]);
 
   // A player sees their own cards (but for the face-down ones and the order of the stock) and how
   // far everyone has got: nothing of anyone else's layout, which would give away the deal.
@@ -538,9 +627,10 @@
       found: SUITS.map((x) => ({ suit: x, n: b.found[x].length, top: top(b.found[x]) || null })),
       tab: b.tab.map((col) => ({ down: col.down.length, up: col.up.slice() })),
       moves: b.moves, out: b.out, won: b.out === 'won', home: homeCount(b), doneMs: b.ms,
-      canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canFinish: s.phase === 'play' && canFinish(b),
+      canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canFinish: s.phase === 'play' && canFinish(b, s),
       canDraw: b.stock.length > 0 || (b.waste.length > 0 && !(s.opts.passes && b.passes >= s.opts.passes)),
-      stuck: noMoves(s, b), canUndoMove: s.phase === 'play' && !b.out && b.undo.some((x) => x[0] === 'm'),
+      stuck: noMoves(s, b), canUndoMove: s.phase === 'play' && !b.out && b.undo.some((x) => x[0] === 'm' && !x[6]),
+      hints: b.hints || 0, hint: b.hint || null,
       // The score where the table keeps one (Standard Points or Vegas), else null.
       score: score(s, b, b.out ? b.ms : s.phase === 'play' ? elapsed(s) : s.ms),
     });
@@ -548,7 +638,7 @@
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable, score, POINTS, VEGAS,
+    canMove, targets, canFinish, playOut, safe, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable, score, POINTS, VEGAS,
 
   };
 });

@@ -17,7 +17,8 @@
 // shuffled from the date and checked by the computer, so it can always be solved.
 //
 // Settings: Free Cells (4, 3 or 2); Safe Cards Go Home by themselves or by hand (a card no card
-// still out could need, as Microsoft's FreeCell sends them); No More Moves (say so, or not).
+// still out could need, as Microsoft's FreeCell sends them; by themselves, an Ace showing at the
+// deal goes home at once); No More Moves (say so, or not).
 //
 // The computer (a hint, a computer player, the check on the day's deal) solves the deal by a
 // best-first search (see solve); it gets nearly every deal out within its budget.
@@ -89,12 +90,18 @@
     const n = opts.players, day = opts.daily ? C.dayFor(opts.day, null, DAILY_SINCE) : null;
     const number = day ? null : opts.number || randomNumber(rng);
     const deck = day ? dailyDeck(day) : msDeck(number);
-    return {
+    const s = {
       game: 'freecell', opts, names: names.slice(0, n), n, number,
       boards: Array.from({ length: n }, () => board(deck, opts.cells)),
       t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
       deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
     };
+    // Safe cards going home by themselves: an Ace at the foot of a column as dealt goes at once, as
+    // part of the deal. It is no move of the player's, cannot be taken back and does not start the
+    // clock. (Only a board made from here on: one already saved, or a race already dealt, is kept as
+    // it was, and the deal itself, which the daily deal's pins check, is unchanged.)
+    if (opts.auto) for (const b of s.boards) autoHome(b, []);
+    return s;
   }
 
   const pending = (s) => (s.phase === 'play' ? s.boards.map((b, i) => (b.out ? -1 : i)).filter((i) => i >= 0) : []);
@@ -156,6 +163,17 @@
     const cells = [];
     for (let c = 0; c < b.cells.length; c++) if (canMove(b, from, 'c' + c, count)) cells.push('c' + c);
     return out.concat(full, empty, cells);
+  }
+  // A run that would go somewhere but for its length: the most cards that could move there (to a
+  // column with cards on if one would take it, else to an empty one), or 0 where length is not
+  // what stops it. For the table to say why a run will not go.
+  function tooMany(b, from, count) {
+    let cards;
+    try { cards = lift(b, from, count); } catch (e) { return 0; }
+    if (cards.length < 2 || targets(b, from, count).length) return 0;
+    const onto = b.tab.some((col, c) => 't' + c !== from && col.length && fitsOn(top(col), cards[0]));
+    if (onto) return capacity(b, false);
+    return b.tab.some((col, c) => 't' + c !== from && !col.length) ? capacity(b, true) : 0;
   }
   // Where a tap sends cards: home if they can go; to the one column with cards on that takes them
   // (more than one: every place lights up for a choice); else a single card to a free cell, and a
@@ -609,7 +627,7 @@
 
   return {
     id: 'freecell', name: 'FreeCell', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, sendTo, capacity, runLength, canFinish, homeCount, stuck, solve, msDeck, board, rank, red, SUITS, DEALS, UNSOLVABLE,
+    canMove, targets, sendTo, tooMany, capacity, runLength, canFinish, homeCount, stuck, solve, msDeck, board, autoHome, rank, red, SUITS, DEALS, UNSOLVABLE,
     today, since: DAILY_SINCE, dailyDeck,
   };
 });

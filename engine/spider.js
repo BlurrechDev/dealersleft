@@ -18,6 +18,9 @@
 //
 // No More Moves (a setting, on unless turned off): once the stock is used up and nothing that can
 // be done on the columns would ever turn a card over or take a run off, the player is told.
+//
+// Hint (playing alone): the computer's next move, from what the player can see. A daily deal
+// played with a hint stays off the day's board.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./cards.js'));
   else (root.CT = root.CT || {}).spider = factory(root.CT.cards);
@@ -213,7 +216,7 @@
     s.winners = winners;
     s.ms = elapsed(s);
     s.phase = 'gameOver';
-    for (const b of s.boards) b.undo = [];
+    for (const b of s.boards) { b.undo = []; b.hint = null; }
   }
   const runsText = (n) => `${n} of 8 Suits`;
   function settle(s) {
@@ -243,6 +246,7 @@
   function moved(s, seat, ops) {
     const b = s.boards[seat];
     b.moves++;
+    b.hint = null;
     if (s.t0 == null) s.t0 = Date.now();
     const runs = ops.filter((o) => o[0] === 'run').length;
     if (runs) b.homeAt = elapsed(s);
@@ -299,12 +303,21 @@
         if (e.ops.some((o) => o[0] === 'run')) b.homeAt = elapsed(s);
         b.points = e.points + POINTS.move; // the move is taken back, its point is not
         b.undos = (b.undos || 0) + 1;
+        b.hint = null;
+        return;
+      }
+      case 'hint': { // the computer's next move, from what the player can see (playing alone only)
+        if (s.n > 1) throw new Error('There are no hints in a race');
+        b.hints = (b.hints || 0) + 1;
+        const m = bot(s, seat);
+        b.hint = m.type === 'move' ? { from: m.from, to: m.to, count: m.count } : m.type === 'deal' && canDeal(b) ? { deal: true } : { none: true };
         return;
       }
       case 'giveUp':
         b.out = 'gaveUp';
         b.ms = elapsed(s);
         b.undo = [];
+        b.hint = null;
         s.log.push(s.n > 1 ? `${s.names[seat]} Gave Up With ${runsText(runsOff(b))} Off` : `Given Up With ${runsText(runsOff(b))} Off`);
         settle(s);
         return;
@@ -394,7 +407,7 @@
     return type === 'deal' ? 900 + Math.random() * 600 : 1300 + Math.random() * 1500;
   }
 
-  const say = (s, seat, move) => ({ move: 'Moved a Card', deal: 'Dealt a Row', giveUp: 'Gave Up', undo: 'Took a Move Back' }[move.type]);
+  const say = (s, seat, move) => ({ move: 'Moved a Card', deal: 'Dealt a Row', giveUp: 'Gave Up', undo: 'Took a Move Back', hint: 'Asked for a Hint' }[move.type]);
 
   // ---------- the day's deal ----------
   const today = () => C.dayFor();
@@ -442,7 +455,7 @@
       stock: b.stock.length, deals: Math.ceil(b.stock.length / COLS), off: b.off.slice(),
       moves: b.moves, out: b.out, won: b.out === 'won', home: runsOff(b), doneMs: b.ms,
       canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canDeal: s.phase === 'play' && !b.out && canDeal(b),
-      stuck: noMoves(s, b), score: score(s, b),
+      stuck: noMoves(s, b), score: score(s, b), hints: b.hints || 0, hint: b.hint || null,
     });
   }
 

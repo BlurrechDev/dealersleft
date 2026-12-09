@@ -5369,7 +5369,8 @@ function run(game, s, check) {
       assert.deepStrictEqual(S.targets(seen(st), 't1', 1)[0], 't0', 'drawn on the page as the rules play it');
       let anySaid = 0, anyWon = 0, anySearched = 0;
       for (let g = 0; g < 60; g++) {
-        const x = S.create({ draw: g % 2 ? 3 : 1, passes: [0, 3, 1][g % 3], empty: 'any' }, ['A'], C.seeded(900 + g));
+        // (The computer's choices seeded too: left to chance it solved none of the 60 now and then.)
+        const x = S.create({ draw: g % 2 ? 3 : 1, passes: [0, 3, 1][g % 3], empty: 'any' }, ['A'], C.seeded(900 + g)), chance = C.seeded(1900 + g);
         for (let k = 0; k < 3000 && x.phase === 'play'; k++) {
           const v = S.view(x, 0);
           if (v.stuck) {
@@ -5379,7 +5380,7 @@ function run(game, s, check) {
             if (found === false) anySearched++;
             break;
           }
-          S.act(x, 0, S.bot(x, 0));
+          S.act(x, 0, S.bot(x, 0, chance));
           whole(x);
         }
         if (x.boards[0].out === 'won') anyWon++;
@@ -6175,6 +6176,151 @@ function run(game, s, check) {
     }
   }
   console.log(`stud     ok  Five-Card Draw, Seven-Card Stud, Razz: ${games} games, ${hands} hands; bring-in (${bringChecks}) and first to act (${firstChecks}) checked, the open pair (${pairBets}), a shared seventh card, the discards reshuffled (${reshuffles} times), no card dealt down seen by another (${leaks} looks); Razz hands; the computer's draws and starting hands; Hold'em through the table unchanged`);
+}
+
+// ---------- the patience review (9 December 2026): hints, Finish, cards going home ----------
+{
+  const S = solitaire, F = freecell, P = spider;
+  const sol52 = (b) => [].concat(b.stock, b.waste, ...S.SUITS.map((x) => b.found[x]), ...b.tab.map((c) => c.down.concat(c.up)));
+  const lay = (opts, tab, extra) => {
+    const st = S.create(opts || {}, ['Ann', 'Bob'].slice(0, (opts && opts.players) || 1), C.seeded(1));
+    for (const x of st.boards) {
+      x.tab = tab.map(([down, up]) => ({ down: down.slice(), up: up.slice() }));
+      while (x.tab.length < 7) x.tab.push({ down: [], up: [] });
+      x.found = { S: [], H: [], D: [], C: [] }; x.stock = []; x.waste = [];
+      Object.assign(x, JSON.parse(JSON.stringify(extra || {})));
+    }
+    return st;
+  };
+  const upTo = (suit, n) => 'A23456789TJQK'.slice(0, n).split('').map((r) => r + suit);
+
+  // Solitaire: Finish as soon as every card on the columns is face up and the rest can be played home.
+  const rest = { S: upTo('S', 11), H: upTo('H', 13), D: upTo('D', 13), C: upTo('C', 13) };
+  let s = lay({}, [], { found: rest, stock: ['QS', 'KS'] }), b = s.boards[0];
+  assert(S.canFinish(b, s) && S.view(s, 0).canFinish && !S.canFinish(b), 'Draw One, no limit: Finish with cards still in the stock (the computer player still plays the stock itself)');
+  S.act(s, 0, { type: 'finish' });
+  assert.deepStrictEqual([s.phase, b.out, b.moves, S.homeCount(b), b.undo], ['gameOver', 'won', 2, 52, []], 'the stock played out home, a move for each card');
+  s = lay({ draw: 3 }, [], { found: rest, stock: ['KS', 'QS'] });
+  assert(!S.view(s, 0).canFinish && !S.canFinish(s.boards[0], s), 'Draw Three, the King turned up over the Queen: no Finish, however often round');
+  assert.throws(() => S.act(s, 0, { type: 'finish' }), /cards to turn over/);
+  s = lay({}, [[['2H'], ['3S']]], { found: { S: upTo('S', 2), H: upTo('H', 1), D: upTo('D', 13), C: upTo('C', 13) }, stock: ['4S', '5S', '6S', '7S', '8S', '9S', 'TS', 'JS', 'QS', 'KS', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH'] });
+  assert(!S.view(s, 0).canFinish, 'not while a card is face down');
+  // Round the stock with no limit, the waste turned over as it must be; standard points pay for each turn as by hand.
+  s = lay({ scoring: 'standard' }, [], { found: { S: upTo('S', 10), H: upTo('H', 13), D: upTo('D', 13), C: upTo('C', 13) }, stock: ['JS', 'KS', 'QS'], points: 200 }); b = s.boards[0];
+  assert(S.canFinish(b, s));
+  S.act(s, 0, { type: 'finish' });
+  assert.deepStrictEqual([b.out, b.passes > 1, b.points], ['won', true, 200 + 3 * S.POINTS.wasteHome + S.POINTS.recycle * (b.passes - 1)]);
+
+  // Hints: the computer's next move from where the player stands, counted; none in a race.
+  for (let k = 0; k < 30; k++) {
+    s = S.create({ draw: k % 2 ? 3 : 1 }, ['Ann'], C.seeded(500 + k)); b = s.boards[0];
+    for (let i = 0; i < 40 && s.phase === 'play'; i++) S.act(s, 0, S.bot(s, 0, C.seeded(k * 100 + i)));
+    if (s.phase !== 'play') continue;
+    const before = JSON.stringify([b.tab, b.stock, b.waste, b.found]);
+    S.act(s, 0, { type: 'hint' });
+    const h = b.hint, v = S.view(s, 0);
+    assert.strictEqual(JSON.stringify([b.tab, b.stock, b.waste, b.found]), before, 'a hint moves nothing');
+    assert(v.hints === 1 && v.hint && (h.from ? S.canMove(b, h.from, h.to, h.count) : h.draw ? v.canDraw : h.finish ? v.canFinish : h.none), 'a hint is a move that can be made: ' + JSON.stringify(h));
+    S.act(s, 0, h.from ? { type: 'move', from: h.from, to: h.to, count: h.count } : { type: 'draw' });
+    assert.deepStrictEqual([b.hint, S.view(s, 0).hints], [null, 1], 'it goes once a move is made; the count stays');
+  }
+  s = lay({}, [], { found: rest, stock: ['QS', 'KS'] });
+  S.act(s, 0, { type: 'hint' });
+  assert.deepStrictEqual(s.boards[0].hint, { finish: true }, 'where the rest can play itself out, the hint is Finish');
+  assert.throws(() => S.act(S.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+
+  // Cards Go Home: by hand unless chosen, always by hand on the day's deal.
+  assert.deepStrictEqual([S.normalise({}).auto, S.normalise({ auto: true }).auto, S.normalise({ auto: true, daily: true }).auto, S.normalise({ auto: 'yes' }).auto], [false, true, false, false]);
+  assert(S.safe({ found: { S: [], H: [], D: [], C: [] } }, 'AS') && S.safe({ found: { S: [], H: [], D: [], C: [] } }, '2H'), 'an Ace or a 2 is always safe');
+  assert(!S.safe({ found: { S: upTo('S', 2), H: [], D: [], C: upTo('C', 1) } }, '3H') && S.safe({ found: { S: upTo('S', 2), H: [], D: [], C: upTo('C', 2) } }, '3H'), 'a 3 of hearts once both black 2s are home');
+  // A move that turns up a safe card: it goes home with the move, and comes back with it.
+  s = lay({ auto: true, scoring: 'standard' }, [[['AH'], ['KS']], [[], []], [[], ['2H']], [['9C'], ['3S']]], { found: { S: upTo('S', 2), H: [], D: upTo('D', 2), C: upTo('C', 2) } }); b = s.boards[0];
+  const shape0 = JSON.stringify([b.tab, b.found, b.points]);
+  S.act(s, 0, { type: 'move', from: 't0', to: 't1', count: 1 });
+  assert.deepStrictEqual([b.found.H, b.found.S, b.tab[2].up, b.tab[3].up, b.moves], [['AH', '2H'], ['AS', '2S', '3S'], [], ['9C'], 1], 'the Ace turned up, the 2 it frees, and the 3 of spades (both red 2s home) go by themselves: one move');
+  assert.strictEqual(S.view(s, 0).canUndoMove, true);
+  S.act(s, 0, { type: 'undo' });
+  assert.strictEqual(JSON.stringify([b.tab, b.found, b.points]), shape0, 'one Undo takes back the move and all that went home with it, points and all');
+  S.act(s, 0, { type: 'move', from: 't0', to: 't1', count: 1 });
+  S.act(s, 0, { type: 'undo', back: 'move' });
+  assert.strictEqual(JSON.stringify([b.tab, b.found, b.points]), shape0, 'Undo Last Move too');
+  s = lay({}, [[['AH'], ['KS']], [[], []]]);
+  S.act(s, 0, { type: 'move', from: 't0', to: 't1', count: 1 });
+  assert.deepStrictEqual(s.boards[0].found.H, [], 'by hand, nothing goes by itself');
+  // A card turned from the stock goes too.
+  s = lay({ auto: true }, [], { stock: ['5D', 'AD'] }); b = s.boards[0];
+  S.act(s, 0, { type: 'draw' });
+  assert.deepStrictEqual([b.found.D, b.waste, b.idle], [['AD'], [], 0]);
+  S.act(s, 0, { type: 'undo' });
+  assert.deepStrictEqual([b.found.D, b.stock, b.waste], [[], ['5D', 'AD'], []]);
+  // At the deal: an Ace dealt face up is home before the first move, which is no move, cannot be taken back and starts no clock.
+  let seed = 0;
+  while (!S.create({}, ['A'], C.seeded(seed)).boards[0].tab.some((c) => c.up[0][0] === 'A')) seed++;
+  s = S.create({ auto: true, scoring: 'standard' }, ['A'], C.seeded(seed)); b = s.boards[0];
+  assert(S.homeCount(b) >= 1 && b.moves === 0 && !b.undo.length && b.points === 0 && s.t0 == null && !S.view(s, 0).canUndo, 'an Ace on show at the deal goes home as part of it');
+  assert.deepStrictEqual(sol52(b).slice().sort(), C.deck().sort());
+  s = S.create({ auto: true, players: 3 }, ['A', 'B', 'C'], C.seeded(seed));
+  assert.strictEqual(new Set(s.boards.map((x) => JSON.stringify([x.tab, x.found]))).size, 1, 'a race: the same for everyone');
+  for (let k = 0; k < 20; k++) {
+    s = S.create({ auto: true, draw: k % 2 ? 3 : 1 }, ['Ann'], C.seeded(900 + k));
+    run(S, s, (st) => { const all = sol52(st.boards[0]); assert.strictEqual(new Set(all).size, 52); });
+  }
+
+  // FreeCell: with safe cards going home by themselves, an Ace at the foot of a column as dealt goes at once.
+  let deal = 1;
+  while (!F.board(F.msDeck(deal), 4).tab.some((col) => col[col.length - 1][0] === 'A')) deal++;
+  const byHand = F.create({ number: deal, auto: false }, ['A']), byItself = F.create({ number: deal }, ['A']);
+  b = byItself.boards[0];
+  assert(F.homeCount(byHand.boards[0]) === 0 && F.homeCount(b) >= 1, `deal ${deal}: the Ace showing at the deal is home at once`);
+  assert.deepStrictEqual([b.moves, b.undo, byItself.t0, F.view(byItself, 0).canUndo], [0, [], null, false], 'no move, nothing to take back, the clock not started');
+  assert.throws(() => F.act(byItself, 0, { type: 'undo' }), /nothing to take back/);
+  const r3 = F.create({ number: deal, players: 3 }, ['A', 'B', 'C']);
+  assert.strictEqual(new Set(r3.boards.map((x) => JSON.stringify([x.tab, x.found]))).size, 1, 'a race: the same for everyone');
+  // A run that would fit but for its length says how many cards could go.
+  s = F.create({ auto: false, cells: 2 }, ['A'], C.seeded(1)); b = s.boards[0];
+  b.tab = [['KC', 'QH', 'JC', 'TD', '9S'], ['KS'], ['QD'], ['2H'], ['6S', '3H'], ['4H'], ['5H'], ['9C']];
+  b.found = { S: [], H: [], D: [], C: [] };
+  assert.deepStrictEqual([F.tooMany(b, 't0', 4), F.tooMany(b, 't0', 3), F.tooMany(b, 't0', 1), F.tooMany(b, 't6', 1)], [3, 0, 0, 0], 'four cards onto the King of spades: three at most with two free cells');
+
+  // Spider: a hint from what the player sees, counted; none in a race.
+  for (let k = 0; k < 10; k++) {
+    s = P.create({ suits: k % 3 ? 1 : 2 }, ['Ann'], C.seeded(600 + k)); b = s.boards[0];
+    for (let i = 0; i < 20 * k && s.phase === 'play'; i++) P.act(s, 0, P.bot(s, 0, C.seeded(k * 50 + i)));
+    if (s.phase !== 'play') continue;
+    const before = JSON.stringify([b.tab, b.stock]);
+    P.act(s, 0, { type: 'hint' });
+    const h = b.hint, v = P.view(s, 0);
+    assert.strictEqual(JSON.stringify([b.tab, b.stock]), before, 'a hint moves nothing');
+    assert(v.hints === 1 && (h.from ? P.canMove(b, h.from, h.to, h.count) : h.deal ? v.canDeal : h.none), 'a hint is a move that can be made: ' + JSON.stringify(h));
+    if (h.none) continue;
+    P.act(s, 0, h.from ? { type: 'move', from: h.from, to: h.to, count: h.count } : { type: 'deal' });
+    assert.deepStrictEqual([b.hint, P.view(s, 0).hints], [null, 1], 'it goes once a move is made; the count stays');
+  }
+  assert.throws(() => P.act(P.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+
+  // A daily deal played with a hint stays off the day's board, whichever of the three it is.
+  const nearly = {
+    solitaire: (x) => Object.assign(x, { tab: [{ down: [], up: ['KS', 'QS'] }].concat(Array.from({ length: 6 }, () => ({ down: [], up: [] }))), stock: [], waste: [], found: { S: upTo('S', 11), H: upTo('H', 13), D: upTo('D', 13), C: upTo('C', 13) } }),
+    freecell: (x) => Object.assign(x, { tab: [['KS', 'QS']].concat(Array.from({ length: 7 }, () => [])), cells: [null, null, null, null], found: { S: upTo('S', 11), H: upTo('H', 13), D: upTo('D', 13), C: upTo('C', 13) } }),
+    spider: (x) => Object.assign(x, { tab: [{ down: [], up: 'KQJT98765432'.split('').map((r) => r + 'S') }, { down: [], up: ['AS'] }].concat(Array.from({ length: 8 }, () => ({ down: [], up: [] }))), stock: [], off: Array(7).fill('S') }),
+  };
+  const last = { solitaire: { type: 'finish' }, freecell: { type: 'finish' }, spider: { type: 'move', from: 't1', to: 't0', count: 1 } };
+  for (const id of ['solitaire', 'freecell', 'spider']) {
+    for (const hinted of [false, true]) {
+      const got = [];
+      const r = new Room({ gameId: id, options: { players: 1, daily: true }, hosted: true, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) });
+      r.handle('p1', { type: 'join', name: 'Ann', key: 'k1' });
+      r.handle('p1', { type: 'start' });
+      if (hinted) r.handle('p1', { type: 'game', action: { type: 'hint' } });
+      nearly[id](r.state.boards[0]);
+      r.state.t0 = Date.now() - 120000; // two minutes' play
+      r.handle('p1', { type: 'game', action: last[id] });
+      r.close();
+      assert(got[0] && got[0].players[0].won, `${id}: solved`);
+      assert.strictEqual(!!got[0].daily, !hinted, `${id}: ${hinted ? 'a hint keeps it off the board' : 'without one it counts'}`);
+    }
+  }
+  console.log('patience ok  hints in Solitaire and Spider; Solitaire\'s Finish with the stock still out, and Cards Go Home; FreeCell\'s Aces home at the deal; how many cards a run may take');
 }
 
 // ---------- Advanced Rules (8 December 2026): Shed's effects on any ranks, Hearts' own points ----------

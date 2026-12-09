@@ -840,7 +840,7 @@
         // Solitaire, came out: only then is there a time). A previous day's game played again
         // does not: the board is for those who played on the day.
         const one = this.seats[0];
-        r.daily = !!(this.hosted && (['pickup', 'solitaire', 'freecell', 'spider'].includes(this.gameId) || this.game.dailyBoard) && s.opts.daily && s.n === 1 && s.day && !s.past && r.ms > 0 && one && one.kind === 'human' && !one.helped && !(s.boards && s.boards[0].hints)); // (a FreeCell hint is the computer's help too)
+        r.daily = !!(this.hosted && (['pickup', 'solitaire', 'freecell', 'spider'].includes(this.gameId) || this.game.dailyBoard) && s.opts.daily && s.n === 1 && s.day && !s.past && r.ms > 0 && one && one.kind === 'human' && !one.helped && !(s.boards && s.boards[0].hints)); // (a hint in Solitaire, FreeCell or Spider is the computer's help too)
         if (this.gameId === 'pickup' && s.opts.flutter) r.flutter = true; // the Daily Flutter, with a board of its own
         this.result = r;
         this.onResult(r, this);
