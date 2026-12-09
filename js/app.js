@@ -2498,11 +2498,11 @@
       for (const x of all) x.tabIndex = x === keep ? 0 : -1;
     }
     // Sitting down at a table (a game begun or joined) puts the focus in your hand, on the card the
-    // arrow keys start from, or on the table's name when there is no hand: not lost with the page before.
+    // arrow keys start from, or (in patience, with no hand) on the first card that can be pressed:
+    // not lost with the page before.
     if (where === 'table' && focusWhereWas !== 'table' && !box && !root.contains(document.activeElement)) {
-      const card = root.querySelector('.hand [data-press][tabindex="0"]'), head = root.querySelector('h1');
+      const card = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
       if (card) card.focus({ preventScroll: true });
-      else if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
     }
     if (scroll != null) window.scrollTo(0, scroll);
     const drawer = root.querySelector('.drawer');
