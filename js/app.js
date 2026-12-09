@@ -2631,9 +2631,11 @@
   // now says. A moment after the table settles, a few at most, in one breath: a quick run of plays is
   // not a flood, and a patience game's every move, or 52 Pickup's scramble, is not a word at all.
   const sayEl = document.getElementById('say');
-  const SAY_MOST = 4, SAY_QUIET = 500, SAY_LONGEST = 1500; // things heard at once; a pause, and the longest wait, in ms
+  const SAY_MOST = 6, SAY_QUIET = 500, SAY_LONGEST = 1500; // lines heard at once; a pause, and the longest wait, in ms
   const SUIT_WORD = { '♠': 'Spades', '♥': 'Hearts', '♦': 'Diamonds', '♣': 'Clubs' };
-  let heard = null, sayQueue = [], sayTimer = 0, sayFirst = 0, sayLast = '';
+  // (sayMoved: the line above the hand has changed since it was last heard, even if it has
+  // changed back, as Your Turn does when the others play round to you again.)
+  let heard = null, sayQueue = [], sayTimer = 0, sayFirst = 0, sayLast = '', sayMoved = false;
   // Words as they should be heard: a card by its name ("Queen of Spades", not "Q, black spade suit"),
   // a contract or a bid by its level and suit ("4 Spades"), and a suit on its own by its name.
   function spoken(text) {
@@ -2656,6 +2658,37 @@
       .filter((part) => part && !/^(Total )?[−-]?\$?[\d,]+( (Moves?|Points?))?$/.test(part))
       .join('. ');
   }
+  // What is heard at once, from what has happened since last time (plays, as { who, card }, and
+  // lines) and the line above the hand. A run of plays is one line, "West 7♥, North Q♥, East K♥", as
+  // are lines one after another about the same player, "East Takes the Trick, Takes 3 Points": a
+  // trick the computer plays quickly is heard whole, not cut down to its last few lines. A play the
+  // log tells of ("North Played 8♣", in Shed) runs on with the others. Only past `most` lines are
+  // the oldest left out. The line above the hand comes last, if it has changed since it was last
+  // heard (or changed and changed back), except a Waiting after a play: the next play says it.
+  // names: the players', the longest first. (On its own, with nothing from outside it: test/say.js.)
+  function sayPlan(queue, names, prompt, last, moved, most) {
+    const lines = [], who = (x) => names.find((n) => x.startsWith(n + ' ') && /^[A-Z]/.test(x.slice(n.length + 1)));
+    let run = null, about = null;
+    for (const item of queue) {
+      const told = typeof item === 'string' && /^(.+?) (?:Plays the|Played) ([^:,]+)$/.exec(item);
+      const play = typeof item !== 'string' ? { who: item.who, card: item.card, line: `${item.who} ${item.who === 'You' ? 'Play' : 'Plays'} the ${item.card}` }
+        : told && names.includes(told[1]) ? { who: told[1], card: told[2], line: item } : null;
+      if (play) {
+        if (run) { run.push(play); lines[lines.length - 1] = run.map((x) => `${x.who} ${x.card}`).join(', '); }
+        else { run = [play]; lines.push(play.line); }
+        about = null;
+        continue;
+      }
+      run = null;
+      const n = item.includes(':') ? null : who(item);
+      if (n && n === about) lines[lines.length - 1] += ', ' + item.slice(n.length + 1);
+      else lines.push(item);
+      about = n;
+    }
+    const out = lines.slice(-(most - 1));
+    if (prompt && (prompt !== last || moved) && !(out.length && /^Waiting\b/.test(prompt))) out.push(prompt);
+    return out;
+  }
   // What the table shows now, to set against what it showed when last looked at.
   function tableNow() {
     const log = Array.from(root.querySelectorAll('.drawer .log li'), (li) => li.textContent).reverse(); // (the drawer lists the newest first)
@@ -2677,18 +2710,19 @@
     if (!sayEl) return;
     const v = app.view, g = v && v.started && v.game;
     if (!g) {
-      if (heard) { heard = null; sayQueue = []; clearTimeout(sayTimer); sayTimer = 0; sayEl.textContent = ''; sayLast = ''; }
+      if (heard) { heard = null; sayQueue = []; clearTimeout(sayTimer); sayTimer = 0; sayEl.textContent = ''; sayLast = ''; sayMoved = false; }
       return;
     }
     const now = tableNow(), was = heard;
     heard = now;
     // Sitting down: the line above the hand is heard, but nothing that happened before.
     if (!was) return sayLater(true);
+    if (now.prompt !== was.prompt) sayMoved = true;
     if (g.game === 'pickup' && g.phase === 'play') return sayLater(); // (the scramble: only what the line says)
     const before = new Set(was.trick.map((t) => t.label));
     for (const t of now.trick) {
       const m = !before.has(t.label) && /^(.*), Played by (.*)$/.exec(t.label);
-      if (m && m[2] !== 'You') sayQueue.push(`${m[2]} Plays the ${m[1]}`);
+      if (m && m[2] !== 'You') sayQueue.push({ who: m[2], card: m[1] });
     }
     const won = now.trick.find((t) => t.won), wonBefore = was.trick.some((t) => t.won && t.label === (won && won.label));
     if (won && !wonBefore) { const who = won.label.replace(/^.*, Played by /, ''); sayQueue.push(`${who} ${who === 'You' ? 'Take' : 'Takes'} the Trick`); }
@@ -2700,7 +2734,7 @@
   // Said a moment after the last change, or at the latest a little after the first.
   function sayLater(sitting) {
     if (sitting) sayLast = '';
-    if (!sayQueue.length && (heard && heard.prompt) === sayLast) return;
+    if (!sayQueue.length && (heard && heard.prompt) === sayLast && !sayMoved) return;
     const at = performance.now();
     if (!sayTimer) sayFirst = at;
     clearTimeout(sayTimer);
@@ -2709,11 +2743,9 @@
   function sayNow() {
     sayTimer = 0;
     if (!heard) return;
-    const lines = sayQueue.slice(-(SAY_MOST - 1));
-    sayQueue = [];
-    // (Who is to play next is left unsaid after a play: the next play says it.)
-    if (heard.prompt && heard.prompt !== sayLast && !(lines.length && /^Waiting\b/.test(heard.prompt))) lines.push(heard.prompt);
-    sayLast = heard.prompt;
+    const v = app.view, names = ((v && v.seats) || []).map((x) => x && x.name).filter(Boolean).concat('You').sort((a, b) => b.length - a.length);
+    const lines = sayPlan(sayQueue, names, heard.prompt, sayLast, sayMoved, SAY_MOST);
+    sayQueue = []; sayLast = heard.prompt; sayMoved = false;
     const words = lines.map(spoken).filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
     if (!words.length) return;
     // (The same words twice running are changed by an unseen space, so that they are heard again.)
@@ -2764,7 +2796,67 @@
     if (note.text && el.setSelectionRange && note.text[0] != null) try { el.setSelectionRange(note.text[0], note.text[1]); } catch (e) { /* not a text box */ }
   }
 
+  // At a table, a redraw that leaves the focused control where it was leaves the focus on it too:
+  // the very one, not a copy of it. A copy, newly focused, is named again by a screen reader (the
+  // Queen of Spades, again, at every move the others make), which cuts off what #say was saying.
+  // So the control and the boxes it sits in are kept, and made over into the new ones: their
+  // attributes, the rest of what is in them, and what they do when pressed. (What they do is the
+  // new drawing's, so it acts on the table as it is now: the listeners each element is given while
+  // the page is drawn are noted, to be taken off the old one and put on it.) A control that has
+  // changed (its words, its row) or gone is focused afresh, as before, and a box opening or closing
+  // takes the focus as before. Not a text box, which keeps its own way (focusRestore, its caret).
+  // (A control whose own listeners hold on to it by name, and would act on the copy, is marked
+  // data-renew, and is always drawn afresh: 52 Pickup's cards.)
+  const heldOn = new WeakMap();
+  let drawing = 0;
+  const addListener = Element.prototype.addEventListener;
+  Element.prototype.addEventListener = function (type, fn, opts) {
+    if (drawing) { if (!heldOn.has(this)) heldOn.set(this, []); heldOn.get(this).push([type, fn, opts]); }
+    return addListener.call(this, type, fn, opts);
+  };
+  // Null if the focus is not on something to keep, or the new page has nothing in its place: the
+  // new page is then put in whole. Otherwise the page has been made over, and true if the focus is
+  // still where it was (false if the new control cannot have it: disabled, say).
+  function keepFocus(screen) {
+    const el = document.activeElement;
+    if (!el || !root.contains(el) || !el.matches(FOCUSABLE) || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return null;
+    // (Its counterpart: the same label in the same row, the same number of them, and the same one of them.)
+    const scope = (top) => { const boxes = top.querySelectorAll('.modal'); return boxes.length ? boxes[boxes.length - 1] : top; };
+    const sig = focusSig(el), alike = (top) => Array.from(scope(top).querySelectorAll(FOCUSABLE)).filter((x) => focusSig(x) === sig);
+    const was = alike(root), now = alike(screen), twin = was.length === now.length ? now[was.indexOf(el)] : null;
+    if (!twin || twin.tagName !== el.tagName || twin.hasAttribute('data-renew')) return null;
+    // (And the boxes round it, the same kinds as deep: else the whole page is new.)
+    const olds = [], news = [];
+    for (let x = el; x !== root; x = x.parentElement) olds.push(x);
+    for (let x = twin; x; x = x.parentElement) news.push(x);
+    if (olds.length !== news.length || olds.some((x, i) => x.tagName !== news[i].tagName)) return null;
+    // (Their classes are taken off for a moment and put back, below, so that what moves when drawn
+    // moves again, as it would on a new element: a card that cannot go there shakes at every press.)
+    for (const o of olds) o.removeAttribute('class');
+    void el.offsetWidth;
+    // From the outside in. The focused control is never taken off the page, or it would lose the
+    // focus: what is beside it is taken away, and what is beside its counterpart put round it.
+    for (let i = olds.length - 1; i >= 0; i--) {
+      const o = olds[i], n = news[i];
+      for (const a of Array.from(o.attributes)) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+      for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      for (const [type, fn, opts] of heldOn.get(o) || []) o.removeEventListener(type, fn, opts);
+      for (const [type, fn, opts] of heldOn.get(n) || []) addListener.call(o, type, fn, opts);
+      heldOn.set(o, heldOn.get(n) || []);
+      if (!i) { o.replaceChildren(...n.childNodes); break; }
+      const kids = Array.from(n.childNodes), at = kids.indexOf(news[i - 1]), keep = olds[i - 1];
+      for (const x of Array.from(o.childNodes)) if (x !== keep) x.remove();
+      keep.before(...kids.slice(0, at));
+      keep.after(...kids.slice(at + 1));
+    }
+    return document.activeElement === el;
+  }
+
   function render() {
+    drawing++;
+    try { drawPage(); } finally { drawing--; }
+  }
+  function drawPage() {
     let screen;
     if (app.view && app.view.started) {
       screen = UI.renderTable(app.view, {
@@ -2873,7 +2965,8 @@
     if (!foot) { if (footBefore) footBefore.remove(); } else if (!footBefore) root.after(foot);
     else if (footBefore.outerHTML !== foot.outerHTML) footBefore.replaceWith(foot);
     else foot.remove();
-    root.replaceChildren(screen);
+    const held = byKeyboard && focused && where === 'table' && focusWhere === 'table' && !!screen.querySelector('.modal') === boxBefore ? keepFocus(screen) : null;
+    if (held == null) root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
     announce();
     const box = root.querySelector('.modal');
@@ -2885,7 +2978,7 @@
     } else if (!box && boxBefore) {
       if (where === focusWhere) focusRestore(focusOpener);
       focusOpener = null;
-    } else if (where === focusWhere) focusRestore(focused);
+    } else if (where === focusWhere && !held) focusRestore(focused);
     focusWhere = where;
     // A new page (gone to, or stepped back or forward to) takes the focus to its heading, as a page
     // loaded afresh would start there: a screen reader says where it now is, and Tab goes on from the
