@@ -873,8 +873,12 @@
       };
     }
 
-    // The table as it was when snapshot() was taken (after a trip through JSON). Everyone starts
-    // out disconnected, with extra time to come back before the computer covers for them.
+    // The table as it was when snapshot() was taken (after a trip through JSON). At a shared table
+    // everyone starts out disconnected, with extra time to come back before the computer covers for
+    // them. A game against the computer (kept in the player's browser, see keepGame in js/app.js) is
+    // the player's page itself, so the player is simply there. hooks.away: how long the table was
+    // put away, in milliseconds; a clock that measures play (a race at Solitaire, a throw at 52
+    // Pickup) stood still meanwhile, and so does the game's own length.
     // Returns null for anything that is not a snapshot this version understands.
     static restore(data, hooks) {
       if (!data || data.v !== 1 || !isGame(data.gameId) || !Array.isArray(data.seats) || !Array.isArray(data.members)) return null;
@@ -897,8 +901,11 @@
       r.sheet = data.sheet && Array.isArray(data.sheet.rounds) && Array.isArray(data.sheet.totals) ? data.sheet : null;
       for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0 });
       if (r.state) { r.game.view(r.state, 0); r.game.pending(r.state); } // throws here, not later, if the state is unusable
+      const away = hooks && hooks.away > 0 ? hooks.away : 0;
+      if (away && r.state && typeof r.state.t0 === 'number') r.state.t0 += away;
+      if (away && r.startedAt) r.startedAt += away;
       const extra = (hooks && hooks.grace != null ? hooks.grace : RESTORE_GRACE) * r.scale;
-      for (const pid of [...r.members.keys()]) r.setConnected(pid, false, extra);
+      if (r.hosted) for (const pid of [...r.members.keys()]) r.setConnected(pid, false, extra);
       r.changed();
       return r;
     }

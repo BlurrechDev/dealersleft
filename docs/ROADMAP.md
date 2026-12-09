@@ -127,6 +127,14 @@ The rest, by game:
 
 - [ ] **The poker hands guide's icon**: a fan of four cards with a ? on the front one, chosen by
       the owner from a sheet of options "for now" (7 December 2026); worth another look later.
+- [x] **Every game against the computer kept to resume** (9 December 2026, on a branch, not yet
+      live): Hearts, Bridge, Tripoley, Rummy, Poker, a race at Solitaire and the rest are kept on the
+      device as the whole table (`Room.snapshot()` / `Room.restore()`), so a phone that drops a tab
+      in the background loses nothing; the game's page offers Resume Your Game. Daily deals are not
+      kept. Tested in Node (test/restart.js: every game kept mid-play, read back, played to the end);
+      still to try on a phone: a tab thrown away in the background, and the Resume sheet's line.
+- [ ] **Continue on the home page**: `gamesInProgress()` / `gameInProgress()` in js/app.js say what
+      is kept, for a strip on the front page (another branch).
 
 ### Search and Sharing
 

@@ -21,7 +21,18 @@ same one.
 table's link for a shared table, `#/hearts/play` for a game against the computer), so the browser's
 or phone's Back button at a table opens Leave This Game? instead of leaving the site; leaving steps
 back out of that entry. A reload at `#/hearts/play` opens Hearts' page; at a table's link, its
-invitation. The in-page back buttons step back through history when they go where the page came
+invitation.
+
+**A game against the computer is kept.** Every game played here against the computer (twelve deals
+of Tripoley, a Bridge rubber, Hearts to 100, a race at Solitaire) is kept on the device as it is
+played (`ct.hearts.save` and so on in the browser's storage), so a phone that throws a tab away in
+the background, a reload or Back loses nothing: the game's page offers **Resume Your Game**, with a
+line saying how far it had got ("Tripoley · 4 Players · Deal 5 of 12 · Left 2 Hours Ago"), and
+carries on with the cards, the computer players, the score sheet and any race's clock as they were
+(time away is not counted). It is written a few seconds apart at most, and at once as the page goes
+out of sight. Leaving such a game asks nothing and says Your Game Is Saved. A new game of the same
+game takes its place once a move is made in it; finishing it clears it. A daily deal is not kept
+(with a server it is the server's; without one it is played as before, and lost if left). The in-page back buttons step back through history when they go where the page came
 from, so Back afterwards leaves the site rather than returning to the page just left. After any
 change of page the focus goes to its heading.
 
@@ -1613,7 +1624,8 @@ test/rules.js   every choice of every rule setting on the new-game page (read fr
                 random mixes of them, played to the end by the computer: no game may throw or stall
 test/room.js    a shared table when players leave or go quiet: replacement, turn limits, host hand-over
 test/results.js recorded results: each game's record, what is listed, the file surviving restarts and damage
-test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed
+test/restart.js tables in play saved and restored, for every game, with the real server stopped and killed,
+                and every game against the computer kept in the browser and carried on
 test/server.js  the real server on a spare port: files, headers, limits, name filter, settings
 test/scope.js   every name the scripts use is defined where it is used (read with Node's own parser)
 test/layout.js  the table's layout without a browser (js/ui.js against a stand-in page): Tripoley's
@@ -1651,6 +1663,12 @@ limit), `say` with `handName` (a few words on a move, for the While You Were Awa
 `timed` with `timeUp` (a window the table times while players may still move, as Shed's challenge does). A game without turns sets `realtime` and supplies
 `botDelay`, as 52 Pickup and a Solitaire race do. `shared` adjusts the rules for a table other people can join (Solitaire is
 then at least two players), and `Room.resume(state)` carries on a game kept on the player's own device.
+A game against the computer that is not a patience game for one is kept whole: `Room.snapshot()`,
+written to the browser's storage by `js/app.js` (`keepGame`, `localConn`), and read back by
+`Room.restore(data, { away })`, which for a table that is not shared keeps its player present (nobody
+is waited for or covered) and moves a race's clock on by the time away. `gamesInProgress()` and
+`gameInProgress()` in `js/app.js` say what is kept, for anywhere that offers to carry one on, and
+`resumeGame(gameId)` opens it.
 
 Add `?speed=0.2` to the address to make computer players move five times faster while testing.
 
