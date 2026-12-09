@@ -1616,15 +1616,79 @@
     return map;
   }
   // The fastest so far on one day's game here, and, given a new time that beats it, that time kept.
-  function dailyBest(day, ms, key) {
+  // late: the day is a previous one, played again from its list. A day first played that way is noted
+  // as such, so that it does not count towards a run of days (see dailyStreak).
+  function dailyBest(day, ms, key, late) {
     const map = dailyTimes(key), old = map[day] > 0 ? map[day] : 0;
     if (ms && (!old || ms < old)) {
       map[day] = ms;
       const days = Object.keys(map).sort();
       for (const d of days.slice(0, Math.max(0, days.length - 400))) delete map[d];
       try { localStorage.setItem('ct.' + (key || 'daily') + 'Days', JSON.stringify(map)); } catch (e) { /* private mode */ }
+      if (late && !old) {
+        const was = lateDays(key), keep = { [day]: 1 };
+        for (const d of Object.keys(was)) if (map[d] > 0) keep[d] = 1; // (not a day no longer kept)
+        try { localStorage.setItem('ct.' + (key || 'daily') + 'Late', JSON.stringify(keep)); } catch (e) { /* private mode */ }
+      }
     }
     return old;
+  }
+  // The days whose first time here was a previous day played again: { '2026-12-01': 1 }.
+  function lateDays(key) {
+    try { const x = JSON.parse(localStorage.getItem('ct.' + (key || 'daily') + 'Late') || 'null'); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch (e) { return {}; }
+  }
+  // '2026-12-09' as '2026-12-08'.
+  const dayBefore = (day) => new Date(Date.parse(day + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  // How many days running a daily game has been played on the day, here: back from today, or, while
+  // today's is still to play, from yesterday, so that a run is not lost before the day is out; 0 if
+  // neither. A day played only later, from the list of previous days, is a gap.
+  function dailyStreak(key, today) {
+    const map = dailyTimes(key), late = lateDays(key), on = (d) => map[d] > 0 && !late[d];
+    let day = today || localDay(), n = 0;
+    if (!on(day)) day = dayBefore(day);
+    while (on(day) && n < 1000) { n++; day = dayBefore(day); }
+    return n;
+  }
+  // What a daily's share line says after the time, if anything: where the run left this player on
+  // today's board, and the days running. time: how the game's times read in a sentence.
+  //   ", 4th of 27 on today's board, on a 5-day streak"
+  function dailyBrag(res, g, key, time) {
+    if (g.past) return '';
+    const b = res && res.daily && res.board, n = dailyStreak(key, g.day);
+    return [b ? `${ordinal(b.rank)} of ${b.count} on today’s board${b.improved ? '' : ` with my best of ${time(b.best)}`}` : null,
+      n > 1 ? `on a ${n}-day streak` : null].filter(Boolean).map((x) => ', ' + x).join('');
+  }
+
+  // A player's record at one game, from the finished games this device keeps (see myResults in
+  // js/app.js): how many were played and won, and the best of them where a best means something. At
+  // a game played alone against the clock (the patience games, 52 Pickup) that is the fastest; at
+  // Blackjack the most ahead; where a game is scored, the lowest score where low wins and the highest
+  // where high does (a game played both ways, as Rummy can be, goes by the way of its newest game).
+  // Poker and Tripoley end with the winner holding every chip, and Shed is a place: no best but winning.
+  // list: newest first. Gives { played, won, best: null, { ms } or { score, unit } }.
+  const TIMED = ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks', 'pickup'], NO_BEST = ['poker', 'tripoley', 'shed'];
+  function gameRecord(list, game) {
+    let played = 0, won = 0, ms = 0, score = null, low = null, unit = null;
+    for (const r of list) {
+      const me = r && r.game === game && Array.isArray(r.players) ? r.players[r.you] : null;
+      if (!me) continue;
+      played++;
+      if (me.won) won++;
+      if (TIMED.includes(game)) { if (r.players.length === 1 && r.ms > 0 && (!ms || r.ms < ms)) ms = r.ms; continue; }
+      if (NO_BEST.includes(game) || (r.players.length === 1 && game !== 'blackjack') || typeof me.score !== 'number') continue;
+      if (low === null) { low = !!r.low; unit = r.unit || 'Pts'; }
+      if (!!r.low !== low) continue;
+      if (score === null || (low ? me.score < score : me.score > score)) score = me.score;
+    }
+    return { played, won, best: ms ? { ms } : score !== null ? { score, unit } : null };
+  }
+  // A record in a line: "12 Played · 5 Won · Best 23 Pts".
+  function recordText(game, rec) {
+    const b = rec.best, num = (n) => (n < 0 ? '−' + (-n).toLocaleString('en-GB') : n.toLocaleString('en-GB'));
+    const best = !b ? null : b.ms ? (game === 'pickup' ? `${(b.ms / 1000).toFixed(1)} Seconds` : dayTime(b.ms))
+      : game === 'blackjack' ? (b.score > 0 ? `${num(b.score)} Ahead` : b.score < 0 ? `${num(-b.score)} Behind` : 'Level')
+        : `${num(b.score)} ${b.unit === 'Pts' ? (Math.abs(b.score) === 1 ? 'Pt' : 'Pts') : b.unit}`;
+    return [`${rec.played} Played`, `${rec.won} Won`, best ? `Best ${best}` : null].filter(Boolean).join(' · ');
   }
   // A Daily Solitaire time, to the tenth of a second: 3:41.2.
   const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
@@ -1775,7 +1839,7 @@
         // Looked up once for each throw: the page is redrawn many times while the result shows.
         // A run the server would not put on the board is not kept as a best here either.
         const refused = over && g.day && v.hosted && v.result && v.result.daily && !v.result.board;
-        if (over && ui.pkBestFor !== g.deal) { ui.pkBestFor = g.deal; ui.pkBest = g.day ? dailyBest(g.day, refused ? 0 : g.ms, g.flutter ? 'dailyFlutter' : undefined) : bestTime(g.ms); }
+        if (over && ui.pkBestFor !== g.deal) { ui.pkBestFor = g.deal; ui.pkBest = g.day ? dailyBest(g.day, refused ? 0 : g.ms, g.flutter ? 'dailyFlutter' : undefined, g.past) : bestTime(g.ms); }
         const old = over ? ui.pkBest : 0;
         headline = g.day ? `${dname}, ${dayText(g.day)}` : 'All Picked Up';
         line = [`52 Cards in ${secs(g.ms)} Seconds`, h('br'),
@@ -1814,7 +1878,7 @@
       out.panel = h('div', { class: 'panel' }, h('h2', null, headline), h('p', null, line), board, solo ? null : standings(T, rows));
       out.prompt = over ? 'Game Over' : 'All Picked Up';
       const word = g.flutter ? 'Flutter' : 'scatter';
-      const tell = !over ? null : solo && g.day ? `${dname}, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds${g.flutter ? ', each suit in order from Ace to King' : ''}. ${g.past ? `Anyone can play that day\u2019s ${word} again.` : `It is the same ${word} for everyone today.`} Beat that.`
+      const tell = !over ? null : solo && g.day ? `${dname}, ${dayText(g.day)}: I picked up all 52 cards in ${secs(g.ms)} seconds${g.flutter ? ', each suit in order from Ace to King' : ''}${dailyBrag(res, g, g.flutter ? 'dailyFlutter' : 'daily', (ms) => `${secs(ms)} seconds`)}. ${g.past ? `Anyone can play that day\u2019s ${word} again.` : `It is the same ${word} for everyone today.`} Beat that.`
         : solo ? `I picked up all 52 cards in ${secs(g.ms)} seconds at 52 Pickup. Beat that.`
         : `I picked up ${g.counts[me]} of the 52 cards at 52 Pickup${g.winners.includes(me) ? ' and won' : ''}. Your turn.`;
       out.controls = endControls(T, 'Throw Them Again', tell);
@@ -3229,7 +3293,7 @@
       // Looked up once for each deal: the page is redrawn while the result shows. A run the server
       // would not put on the board is not kept as a best here either.
       const refused = counted && !res.board;
-      if (g.won && ui.solBestFor !== g.deal) { ui.solBestFor = g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, 'dailySol'); }
+      if (g.won && ui.solBestFor !== g.deal) { ui.solBestFor = g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, 'dailySol', g.past); }
       const old = g.won ? ui.solBest : 0;
       let board = null;
       if (g.won && counted) {
@@ -3253,7 +3317,7 @@
               : !old ? 'Your First Time on Today\u2019s Deal' : g.ms < old ? `Your Best Today! Was ${dayTime(old)}` : `Your Best Today Is ${dayTime(old)}`)]
           : [`${g.home} of 52 Cards Home`, h('br'), h('span', { class: 'gold' }, 'It Can Be Solved: Have Another Go')]),
         board);
-      out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day\u2019s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
+      out.controls = endControls(T, null, g.won ? `Daily Solitaire, ${dayText(g.day)}: I got every card home in ${dayTime(g.ms)} and ${g.moves} moves${dailyBrag(res, g, 'dailySol', dayTime)}. ${g.past ? 'Anyone can play that day\u2019s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
       // A table of one for the day's deal has no lobby worth going back to.
       if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
@@ -3361,7 +3425,7 @@
     } else if (over && g.day) {
       // The day's deal, as the Daily Solitaire's: solved at the server it goes on the day's board.
       const v = T.v, res = v.result, counted = v.hosted && res && res.daily, refused = counted && !res.board;
-      if (g.won && ui.solBestFor !== g.game + g.deal) { ui.solBestFor = g.game + g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, P.best); }
+      if (g.won && ui.solBestFor !== g.game + g.deal) { ui.solBestFor = g.game + g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, P.best, g.past); }
       const old = g.won ? ui.solBest : 0, d = ctx.daily && ctx.daily(P.daily, g.day), listed = d && d.day === g.day && d.count ? d : null;
       let board = null;
       if (g.won && counted) board = [h('p', { class: 'gold' }, res.board ? `${ordinal(res.board.rank)} of ${res.board.count} on Today’s Board${res.board.improved ? '' : ` With ${dayTime(res.board.best)}`}` : 'Too Fast to Count for the Board'), listed ? boardEl(listed, ctx.dailyMine(P.daily), 8, P.daily) : null];
@@ -3377,7 +3441,7 @@
               : !old ? 'Your First Time on Today’s Deal' : g.ms < old ? `Your Best Today! Was ${dayTime(old)}` : `Your Best Today Is ${dayTime(old)}`)]
           : [homeText(g.home), h('br'), h('span', { class: 'gold' }, 'It Can Be Solved: Have Another Go')]),
         board);
-      out.controls = endControls(T, null, g.won ? `${P.dailyName}, ${dayText(g.day)}: I solved it in ${dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
+      out.controls = endControls(T, null, g.won ? `${P.dailyName}, ${dayText(g.day)}: I solved it in ${dayTime(g.ms)} and ${g.moves} moves${dailyBrag(res, g, P.best, dayTime)}. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
       if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
       out.prompt = g.won ? 'Solved' : 'Game Over';
@@ -4246,8 +4310,8 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
-    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money, patienceKeys, keyTip } };
+    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip } };
 })();

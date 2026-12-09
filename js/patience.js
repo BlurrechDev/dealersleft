@@ -6,7 +6,7 @@
   'use strict';
   const CT = window.CT, UI = window.CTUI, K = UI.kit;
   const { h, button, plural, cardEl, sizes, fmt } = UI;
-  const { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, patienceKeys, keyTip } = K;
+  const { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, patienceKeys, keyTip } = K;
 
   // Each game's words: its name, the day's deal's, what a cleared card is, and the board's id.
   const WORDS = {
@@ -76,7 +76,7 @@
       // The day's deal. Cleared at the server, it goes on the day's board: where that leaves this player.
       const v = T.v, res = v.result, counted = v.hosted && res && res.daily, refused = counted && !res.board;
       const key = 'daily' + g.game; // this device's best times on each day's deal
-      if (g.won && ui.patBestFor !== g.deal) { ui.patBestFor = g.deal; ui.patBest = dailyBest(g.day, refused ? 0 : g.ms, key); }
+      if (g.won && ui.patBestFor !== g.deal) { ui.patBestFor = g.deal; ui.patBest = dailyBest(g.day, refused ? 0 : g.ms, key, g.past); }
       const old = g.won ? ui.patBest : 0;
       const listedOf = () => { const d = ctx.daily && ctx.daily(g.game, g.day); return d && d.day === g.day && d.count ? d : null; };
       let board = null;
@@ -97,7 +97,7 @@
               : !old ? 'Your First Time on Today’s Deal' : g.ms < old ? `Your Best Today! Was ${UI.dayTime(old)}` : `Your Best Today Is ${UI.dayTime(old)}`)]
           : [`${g.home} of ${total} Cleared`, h('br'), h('span', { class: 'gold' }, 'It Can Be Cleared: Have Another Go')]),
         board);
-      out.controls = endControls(T, null, g.won ? `${W.daily}, ${dayText(g.day)}: I cleared it in ${UI.dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
+      out.controls = endControls(T, null, g.won ? `${W.daily}, ${dayText(g.day)}: I cleared it in ${UI.dayTime(g.ms)} and ${g.moves} moves${dailyBrag(res, g, key, UI.dayTime)}. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
       if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
       out.prompt = g.won ? 'Cleared' : 'Game Over';

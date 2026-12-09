@@ -82,6 +82,24 @@ The page puts each day's games under a heading (Today, Yesterday, then the date)
 game: the players in the order they finished, each with their place and score. At the top are
 Public Games or Your Games, and under them a drop-down list to show one game or all of them (our
 own list, not the browser's: arrow keys move through it, Escape or a tap elsewhere shuts it).
+Your Games opens with **Your Record** at each game played here, the most played first: "12 Played ·
+5 Won · Best 23 Pts". Best is the fastest at the patience games and 52 Pickup alone, the most ahead
+at Blackjack, the lowest score where low wins and the highest where high does; Poker, Tripoley and
+Shed have none. The same line is on each game's page, under its facts. It counts the games this
+browser keeps (the latest 200), and says so once there are that many.
+
+**Continue and Today.** On the front page, under the row of links, someone who has played before
+sees a row of small tiles: a game in progress to resume (for now the patience games kept for one),
+**Play Again** with the last game played against the computer and its rules, and every daily game
+with today's best time (a tick) or Not Played Yet, and its streak. On a phone the row scrolls
+sideways; wider, the tiles sit five across, in line with the games. A first visit has no row.
+
+**Daily streaks.** Each daily game counts the days running it has been played on the day, on this
+device, to today or, while today's is still to play, to yesterday: "5-Day Streak" beside its name
+on the game's page and on its tile. A previous day caught up from its list keeps its time but is a
+gap in the run. The share line of a daily says the place on today's board and the streak:
+"Daily Solitaire, 9 Dec 2026: I got every card home in 3:41.2 and 120 moves, 4th of 27 on today's
+board, on a 5-day streak. It is the same deal for everyone today. Beat that."
 
 **Sharing a result.** Every result has a Share button, and so does the end of a game. A public
 game has a page of its own at `/?r=` and its id, which is the link that goes with it: the page
