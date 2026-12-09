@@ -6,7 +6,7 @@
   'use strict';
   const CT = window.CT, UI = window.CTUI, K = UI.kit;
   const { h, button, plural, cardEl, sizes, fmt } = UI;
-  const { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal } = K;
+  const { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, patienceKeys, keyTip } = K;
 
   // Each game's words: its name, the day's deal's, what a cleared card is, and the board's id.
   const WORDS = {
@@ -52,8 +52,17 @@
       return out;
     }
 
-    out.felt.push(h('div', { class: 'sol pat pat-' + g.game + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), 'data-keys': '', style: layout.style },
-      racing ? raceEl() : null, layout.el));
+    const board = h('div', { class: 'sol pat pat-' + g.game + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), 'data-keys': '', style: layout.style },
+      racing ? raceEl() : null, layout.el);
+    out.felt.push(board);
+    // The keys (see patienceKeys in js/ui.js): Z or Backspace, Undo; Space or D, the stock; H, a hint.
+    const playing = !over && !g.out && g.phase === 'play', hintOn = playing && !racing && !g.day && !g.stuck;
+    const hintNow = () => { ui.patQuit = false; ui.patHint = { at: `${g.deal}/${g.moves}/${g.home}`, move: extra.hint() }; ctx.rerender(); };
+    patienceKeys(board, !playing || !extra.send ? {} : {
+      undo: g.stuck ? (g.canUndoMove ? () => extra.send({ type: 'undo', back: 'move' }) : null) : g.canUndo ? () => extra.send({ type: 'undo' }) : null,
+      draw: g.canDraw && !g.stuck ? () => extra.send({ type: 'draw' }) : null,
+      hint: hintOn ? hintNow : null,
+    });
     out.mine = `${g.home} of ${total} Cleared`;
     const sc = g.score || null;
     // Cleared by this player's own hand: a flourish, once.
@@ -102,18 +111,18 @@
       const live = !g.out;
       if (live && g.stuck) {
         out.prompt = 'No More Moves';
-        out.panel = h('div', { class: 'panel' }, h('h2', null, 'No More Moves'),
+        out.panel = h('div', { class: 'panel low' }, h('h2', null, 'No More Moves'),
           h('p', null, `${g.home} of ${total} Cleared`, h('br'), h('span', { class: 'gold' }, extra.stuckLine)),
           h('p', { class: 'dimtx' }, g.canUndoMove ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
         out.controls = [
-          g.canUndoMove ? button('Undo Last Move', () => send({ type: 'undo', back: 'move' })) : null,
+          g.canUndoMove ? keyTip(button('Undo Last Move', () => send({ type: 'undo', back: 'move' })), 'Undo Last Move (Z)') : null,
           button('Give Up', () => send({ type: 'giveUp' }), 'primary'),
         ];
       } else if (live) {
         // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
         out.controls = [
-          button('Undo', () => send({ type: 'undo' }), '', !g.canUndo),
-          !racing && !g.day ? button('Hint', () => { ui.patHint = { at: `${g.deal}/${g.moves}/${g.home}`, move: extra.hint() }; ctx.rerender(); }) : null,
+          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+          hintOn ? keyTip(button('Hint', hintNow), 'The Computer’s Next Move (H)') : null,
           button(ui.patQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.patQuit) return send({ type: 'giveUp' }); ui.patQuit = true; ctx.rerender(); }, ui.patQuit ? 'danger' : ''),
         ];
       }
@@ -160,6 +169,7 @@
     const tap = (w) => {
       const c = cardOf(w);
       if (!c) return;
+      ui.patQuit = false; // a tap of any kind puts Give Up back as it was
       if (sel && sel !== w && ok.includes(w)) return send({ type: 'move', cards: [sel, w] });
       if (c[0] === 'K') return send({ type: 'move', cards: [w] });
       const p = partners(w);
@@ -189,7 +199,7 @@
     // The stock and the card turned from it in the top left corner, the waste in the top right:
     // the pyramid leaves those corners empty.
     const stockTitle = g.stock ? plural(g.stock, 'Card') + ' in the Stock' : g.canDraw ? 'Turn the Waste Over' : 'The Stock Is Used Up';
-    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' phint' : ''), title: stockTitle, style: { left: '0px', top: '0px' } },
+    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' phint' : ''), title: stockTitle + (live && g.canDraw ? ' (Space or D)' : ''), style: { left: '0px', top: '0px' } },
       g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot again' }, g.canDraw ? '↻' : ''));
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, g.stock ? `Stock, ${plural(g.stock, 'Card')}: Turn One` : 'Turn the Waste Over', () => send({ type: 'draw' })); }
     const turned = h('div', { class: 'spot turned', style: { left: unit + 'px', top: '0px' } },
@@ -232,7 +242,7 @@
       ce.style.left = (E.X[i] * unit) + 'px';
       ce.style.top = (E.ROW[i] * step) + 'px';
       if (live && isFree) {
-        ce.addEventListener('click', () => (can ? tap(i) : nope(ce)));
+        ce.addEventListener('click', () => { if (can) return tap(i); nope(ce); if (ui.patQuit) { ui.patQuit = false; ctx.rerender(); } });
         pressable(ce, `${cardName(c)}${can ? '' : ', Does Not Go on the Waste'}`, can ? () => tap(i) : null);
       }
       peaks.append(ce);
@@ -242,7 +252,7 @@
 
     // The stock and the waste below the peaks, larger, where a thumb reaches.
     const big = Math.round(Math.min(cw * 1.5, Math.max(cw, 76)));
-    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' phint' : ''), title: g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'The Stock Is Used Up' },
+    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' phint' : ''), title: (g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'The Stock Is Used Up') + (live && g.canDraw ? ' (Space or D)' : '') },
       g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot' }));
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, `Stock, ${plural(g.stock, 'Card')}: Turn One`, () => send({ type: 'draw' })); }
     const shown = g.waste.slice(-3);

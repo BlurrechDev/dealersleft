@@ -347,6 +347,8 @@
       { key: 'passes', label: 'Times Through the Stock', choices: [[0, 'No Limit'], [3, 'Three'], [1, 'Once']] },
       { key: 'empty', label: 'Empty Columns', choices: [['king', 'Kings Only'], ['any', 'Any Card']],
         hint: 'Kings only: an empty column takes only a King, or a run headed by one, as in Klondike. Any card: any card or run may fill it, which makes more deals come out. The Daily Solitaire is always Kings only.' },
+      { key: 'auto', label: 'Cards Go Home', choices: [[false, 'By Hand'], [true, 'By Themselves']],
+        hint: 'By hand: every card is played by you. By themselves: a card no card still out could need (an Ace or a 2, or a card whose two cards of the other colour a rank below are home) goes home at once, as in FreeCell. The Daily Solitaire is always by hand.' },
       { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['standard', 'Standard Points'], ['vegas', 'Vegas'], ['running', 'Vegas, Running Total']], when: (o) => o.players === 1, pairs: true,
         hint: 'Time: how long it takes. Standard points, as Windows scored them: 10 for a card home, 5 for a card from the waste to a column or a card turned over, 15 off for a card taken back from a foundation, 100 off each time through the stock in Draw One, 2 off for every 10 seconds, and a bonus for a game solved in 30 seconds or more. Vegas: the deal costs $52 and every card home wins $5 back; Vegas is usually played Once through the stock in Draw One, three times in Draw Three. Running total: the dollars add up from game to game on this device.' },
 

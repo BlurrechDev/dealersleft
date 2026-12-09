@@ -1369,6 +1369,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sol .card.enter { animation: solin .18s ease-out both; }
 /* Dragging: the cards in the hand follow the pointer, and where they came from waits for them. */
 .sol [data-from] { touch-action: none; -webkit-touch-callout: none; }
+.sol.scroll [data-from] { touch-action: pan-y; } /* a board too long for the felt: it scrolls, even from a card */
 .sol .spot { -webkit-user-select: none; user-select: none; } /* nor does tapping the stock fast pick out its count */
 .scol .card.lifted { visibility: hidden; }
 .spot .card.lifted { opacity: .25; }
@@ -1382,6 +1383,10 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .swin { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; cursor: pointer; }
 .swin.done { pointer-events: none; }
 .panel.late { animation: panellate .45s ease-out both; }
+/* A notice that leaves the cards in sight (No More Moves in the patience games): low on the felt. */
+.panel.low { top: auto; bottom: 8px; transform: translateX(-50%); max-height: 62%; padding: 12px 16px; }
+.panel.low h2 { font-size: 19px; margin-bottom: 4px; }
+.panel.low p { margin-bottom: 6px; }
 @keyframes panellate { from { opacity: 0; transform: translate(-50%, -46%); } }
 /* A race: one bar for each player, filling as their cards go home. Nothing of anyone's layout is shown. */
 .srace { display: flex; gap: 6px; width: calc(var(--sw) * var(--sn, 7) + var(--sg) * (var(--sn, 7) - 1)); max-width: 100%; margin: 0 auto; flex: none; }
@@ -1411,12 +1416,22 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 /* FreeCell's free cells, and a move the computer suggests (its cards ringed green, the place blue). */
 .cell.place .card.slot, .cell.place .card { box-shadow: 0 0 0 2px #7cc7ff, 0 0 14px rgba(124, 199, 255, .6); }
 .cell.over .card { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(228, 184, 92, .7); }
-.sol .card.hint { box-shadow: 0 0 0 3px #8fdc7a, 0 0 14px rgba(143, 220, 122, .65); }
+.sol .card.chint, .sol .spot.chint > .card { box-shadow: 0 0 0 3px #8fdc7a, 0 0 14px rgba(143, 220, 122, .65); }
+.btn.hintb { min-width: 6.4em; } /* "Hint (12)" no wider than "Hint": Give Up stays put */
+/* Cards that can go nowhere shake (as in Pyramid and TriPeaks). */
+.sol .card.nope { animation: patnope .3s ease-in-out; }
+/* Solitaire: which time through the stock, under it, where the times are limited. */
+.spass { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); font-size: 10px; line-height: 10px; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .sol.fc .stop .cell .card.slot { background: rgba(0, 0, 0, .22); }
-/* Spider's ten columns on a phone: narrow cards, so the corner is all that shows of most. */
+/* Spider's ten columns on a phone: narrow cards, so the corner is all that shows of most, and it is
+   drawn larger to be read. */
 .sol.spi .card .idx b { letter-spacing: -.08em; }
+@media (max-width: 639px) {
+  .sol.spi .card .idx b { font-size: calc(var(--w) * .36); }
+  .sol.spi .card .idx i { font-size: calc(var(--w) * .32); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .sol .card.enter, .bjcards .card.enter { animation: none; }
+  .sol .card.enter, .bjcards .card.enter, .sol .card.nope { animation: none; }
 }
 
 /* Pyramid and TriPeaks (js/patience.js): Solitaire's board (.sol), with a layout of their own in the
