@@ -136,6 +136,17 @@ function check(file) {
   if (found.length !== 1 || !/agoText$/.test(found[0])) { console.error('scope    the check missed a name used and never defined:', found); process.exit(1); }
 }
 
+// The server sends the page's scripts as one file, one after another (bundleFile in server.js). That
+// only runs as the separate files did if each script is nothing but expressions at its top, a function
+// that runs itself: a name one declared there would meet the next's, and a 'use strict' at the top of
+// the first would hold for all of them.
+const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const loose = Array.from(page.matchAll(/<script src="([^"]+\.js)"/g), (m) => m[1]).filter((file) => {
+  const tree = acorn.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'), { ecmaVersion: 'latest', sourceType: 'script' });
+  return !tree.body.every((n) => n.type === 'ExpressionStatement' && !n.directive);
+});
+if (loose.length) { console.error(`scope    declares something at its top, so cannot share one file with the others: ${loose.join(', ')}`); process.exit(1); }
+
 const missing = FILES.flatMap(check);
 if (missing.length) {
   console.error(`scope    ${missing.length} name${missing.length === 1 ? '' : 's'} used but defined nowhere in reach:\n  ${missing.join('\n  ')}`);

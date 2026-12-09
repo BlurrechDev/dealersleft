@@ -39,33 +39,35 @@
   FreeCell, Spider, Pyramid, TriPeaks and 52 Pickup. Play against the computer, or host a table and share its link with friends.</p>
   <p>Dealer's Left needs JavaScript to deal the cards.</p>
 </noscript>
-<!-- Plain scripts rather than modules, so the page also works when opened straight from disk. -->
-<script src="engine/cards.js"></script>
-<script src="engine/poker.js"></script>
-<script src="engine/stud.js"></script>
-<script src="engine/hearts.js"></script>
-<script src="engine/bridge.js"></script>
-<script src="engine/pickup.js"></script>
-<script src="engine/tripoley.js"></script>
-<script src="engine/shed.js"></script>
-<script src="engine/rummy.js"></script>
-<script src="engine/kalooki.js"></script>
-<script src="engine/contract.js"></script>
-<script src="engine/rummy500.js"></script>
-<script src="engine/gin.js"></script>
-<script src="engine/blackjack.js"></script>
-<script src="engine/solitaire.js"></script>
-<script src="engine/patience.js"></script>
-<script src="engine/pyramid.js"></script>
-<script src="engine/tripeaks.js"></script>
-<script src="engine/freecell.js"></script>
-<script src="engine/spider.js"></script>
-<script src="engine/room.js"></script>
-<script src="engine/guide.js"></script>
-<script src="js/logo.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/patience.js"></script>
-<script src="js/app.js"></script>
+<!-- Plain scripts rather than modules, so the page also works when opened straight from disk. Served,
+     the scripts in this run go out as one file (see bundleFile in server.js). Deferred: they run in this
+     order once the page has been read, so the words the server wrote into it can be drawn first. -->
+<script src="engine/cards.js" defer></script>
+<script src="engine/poker.js" defer></script>
+<script src="engine/stud.js" defer></script>
+<script src="engine/hearts.js" defer></script>
+<script src="engine/bridge.js" defer></script>
+<script src="engine/pickup.js" defer></script>
+<script src="engine/tripoley.js" defer></script>
+<script src="engine/shed.js" defer></script>
+<script src="engine/rummy.js" defer></script>
+<script src="engine/kalooki.js" defer></script>
+<script src="engine/contract.js" defer></script>
+<script src="engine/rummy500.js" defer></script>
+<script src="engine/gin.js" defer></script>
+<script src="engine/blackjack.js" defer></script>
+<script src="engine/solitaire.js" defer></script>
+<script src="engine/patience.js" defer></script>
+<script src="engine/pyramid.js" defer></script>
+<script src="engine/tripeaks.js" defer></script>
+<script src="engine/freecell.js" defer></script>
+<script src="engine/spider.js" defer></script>
+<script src="engine/room.js" defer></script>
+<script src="engine/guide.js" defer></script>
+<script src="js/logo.js" defer></script>
+<script src="js/ui.js" defer></script>
+<script src="js/patience.js" defer></script>
+<script src="js/app.js" defer></script>
 <!-- How to play each game and the rest of the long words: not needed to draw the page (the server has
      written them into a game's own page), so loaded after it, and the app draws again when they arrive. -->
 <script src="engine/guidetext.js" defer></script>

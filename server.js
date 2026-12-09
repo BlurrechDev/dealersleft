@@ -13,6 +13,7 @@
 //                   A table in play with its players connected takes about 30 KB of memory.
 //   RATE_LIMIT=off  switch the per-address limits off
 //   MINIFY=off      send the scripts and the style sheet exactly as written, comments and all
+//   BUNDLE=off      have the page load each script by itself, not all of them as js/all.js
 //   DATA_DIR        where finished public games and the daily boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
@@ -568,6 +569,7 @@ function keepFile(rel, stat, raw) {
 
 // The file as it is now, or null if there is no such file.
 function fileFor(rel) {
+  if (rel === BUNDLE) return bundleFile();
   const f = files.get(rel);
   if (f && Date.now() - f.at < CHECK_MS) return Promise.resolve(f);
   let job = checking.get(rel);
@@ -593,15 +595,64 @@ function warmFiles() {
     try { for (const name of fs.readdirSync(path.join(ROOT, dir))) names.push(`/${dir}/${name}`); } catch (e) { /* no such folder */ }
   }
   for (const rel of names) {
-    if (!STATIC.test(rel)) continue;
+    if (!STATIC.test(rel) || rel === BUNDLE) continue;
     try { const file = path.join(ROOT, rel), stat = fs.statSync(file); if (stat.isFile()) keepFile(rel, stat, fs.readFileSync(file)); } catch (e) { /* asked for later, answered then */ }
   }
+  bundleFile();
+}
+
+// The page's scripts as one file. index.html names each in turn, as plain scripts, which is how the
+// page works opened straight from disk. Served, the scripts it names in a row (all of them but the
+// long words in engine/guidetext.js, which come later on purpose) go out as one file, js/all.js: each
+// made smaller just as when it is sent alone, in the same order, with a line before each naming it.
+// One request instead of two dozen, and a sixth fewer bytes on the wire, since one file compresses
+// better than many. It runs as the separate files did: each is one function that runs itself and
+// leaves its work on window.CT (or CTUI), declaring nothing outside itself (test/scope.js holds them
+// to that), so nothing in one can meet another. Should the whole not parse, the page names the files
+// one by one instead: better slow than broken. BUNDLE=off does that too, for working on the scripts.
+// The files themselves are still served under their own names (a page from before a deployment may ask).
+// Deferred scripts are fetched at low priority, so the page asks for this one at high: it is what
+// the page waits for, and the long words, asked for at the same moment, are not.
+const BUNDLE = '/js/all.js';
+const BUNDLE_ON = process.env.BUNDLE !== 'off';
+const RUN = /(?:<script src="(?:js|engine)\/[\w.-]+\.js" defer><\/script>\n){2,}/;
+let bundled = { at: 0, key: '', f: null }, bundling = null;
+function bundleFile() {
+  if (!BUNDLE_ON) return Promise.resolve(null);
+  if (Date.now() - bundled.at < CHECK_MS) return Promise.resolve(bundled.f);
+  if (bundling) return bundling;
+  bundling = (async () => {
+    const page = await fileFor('/index.html');
+    const run = page && RUN.exec(page.body.raw.toString());
+    const names = run ? Array.from(run[0].matchAll(/src="([^"]+)"/g), (m) => m[1]) : [];
+    const parts = await Promise.all(names.map((name) => fileFor('/' + name)));
+    const key = run && parts.every(Boolean) ? parts.map((p) => p.body.tag).join('.') : '';
+    if (key !== bundled.key) {
+      let f = null;
+      if (key) {
+        // (The line break after each file ends a comment it might finish on; the semicolon, a
+        // statement the next file's opening bracket would otherwise carry on.)
+        const text = names.map((name, i) => `;// ${name}\n${parts[i].body.raw.toString()}\n`).join('');
+        try {
+          new vm.Script(text, { filename: BUNDLE.slice(1) }); // (only reads it: nothing is run)
+          const mtime = Math.max(...parts.map((p) => p.mtime));
+          f = { at: 0, mtime, size: text.length, squash: true, type: TYPES['.js'], shared: false, cache: 'no-cache', stamp: new Date(mtime).toUTCString(), body: pack(Buffer.from(text), true), pages: new Map() };
+        } catch (e) {
+          console.error(`the scripts are sent one by one, as together they do not parse: ${e.message}`);
+        }
+      }
+      bundled = { at: 0, key, f };
+    }
+    bundled.at = Date.now();
+    return bundled.f;
+  })().catch(() => null).finally(() => { bundling = null; });
+  return bundling;
 }
 
 // The page itself. Two things are written into it as it goes out. Link previews want the picture and
 // the page as full addresses, so there is one copy per address the site is reached at (one, on a
 // public site; a handful at most). And every file it loads is named with that file's fingerprint
-// (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
+// (js/all.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
 // without asking again: a changed file has a new name, and the page, which is always asked for, says so.
 const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg|apple-touch-icon\.png)"/g;
 // game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), a page of
@@ -623,7 +674,8 @@ async function pageFor(f, origin, game) {
 async function pageHtml(f, origin) {
   if (Date.now() - (f.linkedAt || 0) < CHECK_MS && f.texts && f.texts.has(origin)) return f.texts.get(origin);
   if (!f.texts) f.texts = new Map();
-  const text = f.body.raw.toString(), tags = new Map();
+  const all = await bundleFile(), tags = new Map();
+  const text = all ? f.body.raw.toString().replace(RUN, `<script src="${BUNDLE.slice(1)}" defer fetchpriority="high"></script>\n`) : f.body.raw.toString();
   for (const m of text.matchAll(LINKED)) {
     if (tags.has(m[2])) continue;
     const linked = await fileFor('/' + m[2]);
