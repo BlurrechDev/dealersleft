@@ -82,6 +82,45 @@ async function main() {
   }
   console.log('restart  ok  every game: saved mid-play, restored to the same view, played to the end, recorded once');
 
+  // ---------- a game against the computer, kept in the browser ----------
+  // js/app.js keeps a table of one person and the computer as it is played, and reads it back when
+  // the player comes back to it (after a phone threw the page away in the background, say). The
+  // player is the page itself: never waited for, never covered by the computer. Time away does not
+  // count on a race's clock.
+  const ME = 'local-player', AWAY = 60000;
+  const local = (gameId, options) => {
+    const r = new Room({ gameId, options, timeScale: 0.001, speed: 0.001, quick: false });
+    r.handle(ME, { type: 'join', name: 'You' });
+    if (gameId === 'poker') { r.handle(ME, { type: 'addBot' }); r.handle(ME, { type: 'addBot' }); }
+    r.handle(ME, { type: 'start' });
+    return r;
+  };
+  const noClock = (view) => JSON.stringify(view, (k, v) => (k === 't0' ? undefined : v)); // (moved on by the time away)
+  for (const [id, options, ticks] of [['hearts', {}, 60], ['hearts', { players: 3, style: 'black' }, 40], ['poker', { chips: 1000, sb: 25, blindsUp: 4 }, 3], ['poker', { style: 'stud', chips: 500, sb: 25, blindsUp: 8 }, 3], ['bridge', { deals: 4 }, 60], ['bridge', { style: 'singapore', deals: 4 }, 60], ['pickup', { players: 2, rounds: 3 }, 20], ['pickup', { players: 1, rounds: 2 }, 10], ['tripoley', { players: 4, deals: 4 }, 30], ['shed', { players: 4 }, 30], ['rummy', { players: 3, target: 250 }, 30], ['kalooki', { players: 3 }, 30], ['contract', { players: 4 }, 30], ['rummy500', { players: 3 }, 30], ['gin', {}, 30], ['blackjack', { players: 3, hands: 6 }, 10], ['solitaire', { players: 3 }, 6], ['freecell', { players: 2 }, 6], ['spider', { players: 2, suits: 1 }, 6], ['pyramid', { players: 3 }, 4], ['tripeaks', { players: 2 }, 4]]) {
+    const r = local(id, options);
+    let n = 0;
+    assert(await drive(r, [ME], () => ++n > ticks), id + ' got going');
+    assert(r.state && r.state.phase !== 'gameOver', id + ' is mid-game (' + (r.state && r.state.phase) + ')');
+    const before = noClock(r.viewFor(ME).game), t0 = r.state.t0, sheet = JSON.stringify(r.sheet);
+    const kept = viaJson(r.snapshot());
+    r.close();
+
+    const got = [];
+    const r2 = Room.restore(Object.assign({}, kept, { speed: 0.001, quick: false }), { timeScale: 0.001, away: AWAY, onResult: (x) => got.push(x) });
+    assert(r2 && !r2.hosted, id + ' is read back');
+    assert.strictEqual(noClock(r2.viewFor(ME).game), before, id + ': the player sees exactly what they saw');
+    assert.strictEqual(JSON.stringify(r2.sheet), sheet, id + ': with the score sheet so far');
+    if (typeof t0 === 'number') assert.strictEqual(r2.state.t0, t0 + AWAY, id + ': the clock stood still while the game was put away');
+    assert.strictEqual(r2.state.rng, Math.random);
+    await sleep(30); // longer than a player who drops out is waited for (12 "seconds")
+    assert(r2.isPresent(ME) && !r2.botControls(0), id + ': the player is here, not covered by the computer');
+    assert(await drive(r2, [ME], () => r2.state && r2.state.phase === 'gameOver', 30000), id + ' plays on to the end');
+    assert.strictEqual(got.length, 1, id + ': and its result is recorded once');
+    assert(!r2.seats[0].helped && !texts(r2).some((t) => /Computer Is Playing|Ran Out|Is Back/.test(t)), id + ': ' + texts(r2));
+    r2.close();
+  }
+  console.log('restart  ok  a game against the computer: kept mid-play, read back as it was with its clock stopped, played on by its player to the end');
+
   { // players get longer than usual to come back, then are covered as if they had dropped out
     const r = table('hearts', {});
     r.handle('p1', { type: 'start' });

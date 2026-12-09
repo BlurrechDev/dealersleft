@@ -4220,7 +4220,7 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money, patienceKeys, keyTip } };

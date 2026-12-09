@@ -1029,15 +1029,35 @@
   // A patience game for one (Solitaire, FreeCell, Spider, Pyramid, TriPeaks) is kept on this device
   // as it is played, one of each, so that it can be left and picked up again. The time away is not
   // counted: what is kept is how long it has been played. A daily deal is the server's, not kept here.
+  //
+  // Every other game against the computer (twelve deals of Tripoley, a Bridge rubber, Rummy to 500,
+  // a race at Solitaire) is kept too, under the same name, as the whole table: what Room.snapshot()
+  // gives, read back by Room.restore(), with the computer players, the hand being dealt and any
+  // race's clock just as they were. A phone that throws a page away in the background loses
+  // nothing. It is written a few seconds apart at most (and at once as the page goes out of sight),
+  // and a new game takes the kept one's place only once the player has made a move in it. A daily
+  // deal is not kept, here or anywhere it could be put away with its clock stopped.
   const saveKey = (id) => id + '.save';
+  const KEEP_EVERY = 3000;  // milliseconds between writes of a kept table, at most
+  const KEEP_MOST = 200000; // characters: a table bigger than this (none comes near) is not kept
   function savedGame(id) {
-    const E = GAMES[id], x = alonePatience(id) ? store.get(saveKey(id), null) : null, st = x && x.v === 1 && x.state;
+    const E = GAMES[id], x = E ? store.get(saveKey(id), null) : null;
+    if (x && x.v === 2) return savedTable(id, x);
+    const st = alonePatience(id) && x && x.v === 1 && x.state;
     if (!st || st.game !== id || st.phase !== 'play' || !Array.isArray(st.boards) || st.boards.length !== 1) return null;
     try {
       const v = E.view(st, 0);
       if (v.out || !E.pending(st).length) return null;
-      return { gameId: id, options: x.options || {}, state: st, elapsed: Math.max(0, Number(x.elapsed) || 0), at: Number(x.at) || 0, view: v };
+      return { kind: 'patience', gameId: id, options: x.options || {}, state: st, elapsed: Math.max(0, Number(x.elapsed) || 0), at: Number(x.at) || 0, view: v };
     } catch (e) { return null; } // not a game this version can read
+  }
+  function savedTable(id, x) {
+    const E = GAMES[id], t = x.table, s = t && t.state;
+    if (!t || t.v !== 1 || t.gameId !== id || t.hosted || !Array.isArray(t.seats) || !s || typeof s !== 'object' || s.phase === 'gameOver' || (s.opts && s.opts.daily)) return null;
+    const seat = t.seats.findIndex((st) => st && st.kind === 'human');
+    if (seat < 0) return null;
+    try { E.view(s, seat); E.pending(s); } catch (e) { return null; } // not a game this version can read
+    return { kind: 'table', gameId: id, options: t.options || {}, table: t, at: Number(x.at) || 0 };
   }
   function keepGame(room) {
     const s = room.state, key = saveKey(room.gameId);
@@ -1049,23 +1069,72 @@
   // What a kept game is, in a line: how far it has got, and the way it is played.
   function savedText(sv) {
     const v = sv.view, id = sv.gameId;
+    if (sv.kind === 'table') return tableText(sv);
     const far = id === 'spider' ? `${v.home} of 8 Suits Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`;
     const way = id === 'solitaire' ? (v.draw === 3 ? 'Draw Three' : 'Draw One') : id === 'freecell' && v.number ? `Deal #${v.number}`
       : id === 'spider' ? ({ 1: 'One Suit', 2: 'Two Suits', 4: 'Four Suits' })[v.suits] || null : null;
     return [far, `${v.moves} ${v.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, way, sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ');
   }
+  // A kept table: "Tripoley · 4 Players · Deal 5 of 12 · Left 2 Hours Ago". The hand it has got to is
+  // counted as the score sheet counts them (Contract Rummy by its contracts), out of the number to be
+  // played where the rules set one.
+  function tableText(sv) {
+    const id = sv.gameId, E = GAMES[id], s = sv.table.state;
+    const o = E.normalise ? E.normalise(Object.assign({}, sv.options)) : Object.assign({}, E.defaults, sv.options);
+    const no = s.stage != null ? s.stage + 1 : s.handNo || s.dealNo || s.roundNo || null;
+    const of = Number(id === 'bridge' || id === 'tripoley' ? o.deals : id === 'blackjack' ? o.hands : id === 'pickup' ? o.rounds : 0) || 0;
+    const word = id === 'poker' ? 'Hand' : UI.roundWord(id), far = no && (of ? of > 1 && no <= of : true) ? `${word} ${no}${of ? ` of ${of}` : ''}` : null;
+    return [variantName(id, o), plural(sv.table.seats.length, 'Player'), far, sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ');
+  }
+  // The games in progress kept on this device, newest first, for anywhere that offers to carry one
+  // on: [{ gameId, name, text, at }], text being the line the Resume sheet shows. resumeGame(gameId)
+  // opens one. gameInProgress() is the newest, or null.
+  function gamesInProgress() {
+    return Object.keys(GAMES).map(savedGame).filter(Boolean).sort((a, b) => b.at - a.at)
+      .map((sv) => ({ gameId: sv.gameId, name: GAMES[sv.gameId].name, text: savedText(sv), at: sv.at }));
+  }
+  const gameInProgress = () => gamesInProgress()[0] || null;
 
-  function localConn(gameId, options) {
+  // saved: a kept table (from savedGame) to carry on, in place of a new game.
+  function localConn(gameId, options, saved) {
     const pid = 'local-player';
     // ?speed=0.2 makes the computer players move five times faster (handy for testing).
     const speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
-    const room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate: (r) => { keepGame(r); onView(r.viewFor(pid)); } });
+    // Whether this table is the one kept for its game: from the player's first move in it (or from
+    // the start, when it is one carried on), until it ends.
+    let kept = !!saved, keptAt = 0, keepTimer = null, room = null;
+    const keepTable = (r, now) => {
+      const s = r.state;
+      if (!kept || !s || r.closed || (alonePatience(r.gameId) && s.n === 1) || (s.opts && s.opts.daily)) return;
+      if (s.phase === 'gameOver') { clearTimeout(keepTimer); keepTimer = null; kept = false; return store.del(saveKey(r.gameId)); }
+      const wait = KEEP_EVERY - (Date.now() - keptAt);
+      if (!now && wait > 0) { if (!keepTimer) keepTimer = setTimeout(() => { keepTimer = null; if (room.state) keepTable(room, true); }, wait); return; }
+      clearTimeout(keepTimer); keepTimer = null; keptAt = Date.now();
+      const text = JSON.stringify({ v: 2, at: keptAt, table: r.snapshot() });
+      if (text.length <= KEEP_MOST) try { localStorage.setItem('ct.' + saveKey(r.gameId), text); } catch (e) { /* full, or private mode */ }
+    };
+    const flush = () => { if (keepTimer && room.state) keepTable(room, true); };
+    // (Not shown while a kept table is being read back: the page is not at it until open().)
+    const onUpdate = (r) => { keepGame(r); keepTable(r); if (room) onView(r.viewFor(pid)); };
+    if (saved) {
+      // At the player's own pace and speed, as now; and the clock of a race stood still while it was put away.
+      const data = Object.assign({}, saved.table, { speed, quick: app.quick });
+      room = CT.room.Room.restore(data, { onUpdate, away: saved.at ? Date.now() - saved.at : 0 });
+      if (!room) throw new Error('That game could not be read');
+    } else room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate });
     return {
       local: true,
-      send(action) { try { room.handle(pid, action); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
+      send(action) {
+        if (action && (action.type === 'game' || action.type === 'next')) kept = true;
+        try { room.handle(pid, action); return Promise.resolve(); } catch (e) { return Promise.reject(e); }
+      },
       // Put a kept game in place of the one just dealt, its clock carrying on from where it stopped.
       resume(saved) { saved.state.t0 = saved.state.t0 ? Date.now() - saved.elapsed : null; return room.resume(saved.state); },
-      close() { keepGame(room); clearTimeout(room.timer); for (const t of Object.values(room.hands || {})) clearTimeout(t); room.onUpdate = function () {}; room.state = null; },
+      // Is the game kept for the player to come back to? And write it now, as the page goes out of sight.
+      kept: () => kept,
+      flush,
+      open() { onView(room.viewFor(pid)); }, // a table carried on, now that the page is at it
+      close() { flush(); keepGame(room); clearTimeout(keepTimer); clearTimeout(room.timer); clearTimeout(room.windowTimer); for (const t of Object.values(room.hands || {})) clearTimeout(t); room.onUpdate = function () {}; room.state = null; },
     };
   }
 
@@ -1254,7 +1323,7 @@
 
   // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '/?t=ABCDEF' (or, from older links,
   // '#ABCDEF') an invitation to a table. '#/hearts/play' is a game against the computer: opened again
-  // (the page reloaded), it is that game's page, since the game itself went with the page.
+  // (the page reloaded), it is that game's page, which offers the game kept on this device (see keepGame).
   function route() {
     const hash = location.hash.slice(1), q = new URLSearchParams(location.search);
     const game = /^\/(\w+)(\/new|\/play)?$/.exec(hash), at = !hash && pathGame();
@@ -1424,7 +1493,10 @@
   const dailyMine = (id) => { const m = store.get(DAILY[id].mine, null); return m && typeof m.id === 'string' ? m : null; };
   const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
 
-  function resumeGame() {
+  // The game in progress kept on this device for the game whose page this is, or for another game
+  // named (from anywhere that lists gamesInProgress()).
+  function resumeGame(id) {
+    if (typeof id === 'string' && GAMES[id] && id !== app.gameId) { app.gameId = id; saveSetup(); }
     const saved = savedGame(app.gameId);
     if (!saved) return render();
     return startLocal(saved.options, saved);
@@ -1445,7 +1517,21 @@
   const tableUrl = (code) => siteDir() + '?t=' + code;
   const localUrl = (gameId) => homePath() + plainSearch() + '#/' + gameId + '/play';
 
+  // saved: a game kept on this device (savedGame) to carry on. A patience game for one is dealt
+  // afresh and its cards put in place; any other is the whole table read back.
   async function startLocal(opts, saved) {
+    if (saved && saved.kind === 'table') {
+      let conn = null;
+      try {
+        conn = localConn(app.gameId, opts, saved);
+        app.conn = conn;
+        sitDown(localUrl(app.gameId));
+        return conn.open();
+      } catch (e) {
+        if (conn) conn.close();
+        store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: Here Is a New Deal'); saved = null;
+      }
+    }
     app.conn = localConn(app.gameId, opts);
     sitDown(localUrl(app.gameId));
     try {
@@ -1558,8 +1644,11 @@
   function confirmLeave() {
     const g = app.view && app.view.game;
     if (!g || g.phase === 'gameOver') return leave();
-    // A patience game for one is kept as it is played: nothing is lost by leaving, so nothing is asked.
-    if (app.conn.local && alonePatience(g.game) && g.n === 1 && !(g.opts && g.opts.daily)) { if (g.moves) toast('Your Game Is Saved'); return leave(); }
+    // A game against the computer is kept as it is played (see keepGame): nothing is lost by leaving,
+    // so nothing is asked. (Until the player has made a move there is nothing to keep, nor to lose.)
+    // A daily deal is not kept.
+    const id = app.view.gameId, daily = (app.view.options && app.view.options.daily) || (g.opts && g.opts.daily);
+    if (app.conn.local && !daily) { if (alonePatience(id) && g.n === 1 ? g.moves : app.conn.kept()) toast('Your Game Is Saved'); return leave(); }
     app.ui.leaving = true; render();
   }
 
@@ -1855,7 +1944,7 @@
     const game = GAME_LIST.find((g) => g.id === app.gameId), way = pathWay(game.id), shown = way || game;
     // Opened from disk there are no tables to join, so go straight to setting up a game.
     if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
-    const kept = resumeSheet(); // a patience game for one left unfinished on this device
+    const kept = resumeSheet(); // a game against the computer left unfinished on this device
     // On a way of playing's own page (/british-hearts), its rules; on the game's, the rules last chosen.
     const opts = way && way.options ? Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]) : app.opts[game.id];
     const take = () => { app.opts[game.id] = opts; saveSetup(); };
@@ -1943,7 +2032,7 @@
     route(); window.scrollTo(0, 0); app.newPage = true; render();
   }
 
-  // Solitaire for one, left unfinished on this device.
+  // A game against the computer, left unfinished on this device.
   // How long ago a game was left, for the game in progress: "Left 2 Hours Ago", or the date after a week.
   function agoText(at) {
     const mins = Math.floor((Date.now() - at) / 60000);
@@ -1960,7 +2049,7 @@
       h('h2', null, 'Your Game in Progress'),
       h('p', { class: 'leadlabel' }, savedText(sv)),
       h('div', { class: 'cta' }, button('Resume Your Game', resumeGame, 'primary big')),
-      h('p', { class: 'hint' }, 'Kept on this device only. A new game for one player takes its place once you make a move in it.'));
+      h('p', { class: 'hint' }, 'Kept on this device only. A new game takes its place once you make a move in it.'));
   }
 
   const dayText = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -2204,7 +2293,7 @@
     const maxBots = GAMES.poker.seats(app.opts.poker) - 1;
     const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
     const solo = alonePatience(app.gameId) && opts.players === 1; // one player and nobody else: no table to host
-    const kept = solo ? resumeSheet() : null;
+    const kept = resumeSheet(); // (opened from disk this is the game's page)
     const playLabel = playText(app.gameId, opts);
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
@@ -2666,6 +2755,11 @@
       for (const sign of ['pointerdown', 'keydown']) window.addEventListener(sign, () => { soloTouch = Date.now(); if (!soloGame) soloBeat(); }, { passive: true });
       window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; try { navigator.sendBeacon('api/solo', new Blob([JSON.stringify({ id: soloMark, game: null })], { type: 'application/json' })); } catch (e) { /* it is forgotten in a minute anyway */ } } });
     };
+    // A game against the computer is kept at once as the page goes out of sight: a phone may throw
+    // a page in the background away without another word.
+    const keepNow = () => { if (app.conn && app.conn.flush) app.conn.flush(); };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
+    window.addEventListener('pagehide', keepNow);
     const sure = await findServer();
     app.booted = true;
     route(); // an invitation link only makes sense once we know there is a server
