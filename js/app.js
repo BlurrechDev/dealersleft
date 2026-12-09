@@ -857,7 +857,8 @@
         h('div', { class: 'ptstep' }, step(-1), h('b', { 'aria-live': 'polite', class: v > 0 ? 'ptpen' : v < 0 ? 'ptbonus' : '' }, signed(v)), step(1)),
         h('div', { class: 'pills quick', role: 'group', 'aria-label': 'Quick Values' }, [-50, -10, -5, 0, 1, 2, 5, 7, 10, 13, 25, 50].map((x) =>
           h('button', { type: 'button', class: x === v ? 'on' : '', disabled, 'aria-pressed': String(x === v), onclick: () => (x === v ? null : setCard(c, x)) }, signed(x)))),
-        h('p', { class: 'hint' }, v < 0 ? 'Less than nothing is a bonus: it comes off the score of whoever takes it, and plays no part in shooting the moon.' : 'More than nothing is a penalty for whoever takes it; less than nothing is a bonus.'));
+        // (The same words whatever the card is worth, so that nothing below moves as it changes.)
+        h('p', { class: 'hint' }, 'More than nothing is a penalty for whoever takes it. Less than nothing is a bonus: it comes off their score, and plays no part in shooting the moon.'));
     };
     const moonStep = (d) => {
       const to = Math.max(H.MOON_PTS[0], Math.min(H.MOON_PTS[1], o.moonPts + d));
@@ -877,7 +878,7 @@
         })),
         h('div', { class: 'ptsuits' }, ['H', 'S', 'D', 'C'].map((su) => h('div', { class: 'ptsuit' + (su === suit ? ' cur' : '') }, R.map((r) => tile(r + su, pick))))),
         pick ? editor(pick) : h('p', { class: 'hint fxprompt' }, 'Choose a card to set what it is worth.'),
-        h('p', { class: 'hint' }, `A hand holds ${pen} penalty point${pen === 1 ? '' : 's'}${bonus ? `, and ${bonus} off in bonuses` : ''}.`),
+        h('p', { class: 'hint' }, `A hand holds ${pen} penalty point${pen === 1 ? '' : 's'} and ${bonus} off in bonuses.`),
         o.moon ? pills('A Moon Is Worth', [[false, `Every Penalty Point (${pen})`], [true, 'A Set Amount']], moonSet, (v) => onChange(applyOption('hearts', opts, 'moonPts', v ? pen : undefined)), disabled) : null,
         o.moon && moonSet ? h('div', { class: 'ptstep moon' }, h('span', { class: 'plabel' }, 'Moon'), moonStep(-10), moonStep(-1), h('b', { 'aria-live': 'polite' }, `${o.moonPts} Points`), moonStep(1), moonStep(10)) : null,
         o.moon && moonSet ? h('div', { class: 'pills quick', role: 'group', 'aria-label': 'Quick Values for the Moon' }, [26, 50, 100, 200].map((x) =>
