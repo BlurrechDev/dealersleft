@@ -219,6 +219,23 @@ table writes it as each hand ends from the same totals the result uses, so it al
 (`Room.tally` in `engine/room.js`). Poker has none: its hands run to dozens and a stack of chips
 is not a score. Games finished before this was added have no sheet.
 
+**At the table (table review, 9 December 2026, not yet live).** The controls under the felt keep
+their height through a phase, so the table does not jump: on a touch screen the Play button stays
+greyed with "Waiting for Ada" in Hearts and Bridge, Bridge's bid box stays greyed on the others'
+calls, and Tripoley's rummy keeps its row of buttons, with an Auto-Pass switch for Anyone Can Jump
+In. Poker and Stud show each seat's last action, the total pot with the main and side pots, a
+banner for who won each pot with what, and the cards that played lit; Stud says what each player's
+up cards show. Rummy lays off several cards at once, outlines the cards in the hand that lay off,
+can show the hand as its melds, captions each meld with whose it is, and says what has happened
+since your last turn. Blackjack says why each hand won or lost, has Rebet and larger Hit and Stand
+buttons; Gin shows the deadwood after the best discard. Bridge reads "Bertie's 3♦ Doubled" (it read
+as if Bertie had doubled), lists how a deal's score was made, can show all four hands once a deal is
+over, and lays dummy out in suit columns on a phone; Minibridge's picker says what each target
+comes to. Hearts says what each player took, outlines the cards passed to you, and shows the
+target in the top bar. Shed names the right cards on an Ace, puts the power word on the face-up
+cards, explains the swap and shows the Shed's face-down cards in the result. 52 Pickup's shouts sit
+on a dark pill, and a big haul on a phone is a squared-up stack with its count.
+
 ## The games
 
 Each game has presets, and every rule behind a preset can be changed on its own.

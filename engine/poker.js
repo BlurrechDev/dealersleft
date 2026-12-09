@@ -263,7 +263,7 @@
       if (!s.rebuys) s.rebuys = s.players.map(() => 0);
       s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = s.opts.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
     }
-    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; p.faced = null; p.toss = false; }
+    for (const p of s.players) { p.hole = []; p.folded = false; p.allIn = false; p.bet = 0; p.total = 0; p.acted = false; p.capped = false; p.faced = null; p.toss = false; p.did = null; }
     const alive = (p) => !p.out;
     const count = s.players.filter(alive).length;
     s.button = nextSeat(s, s.button, alive);
@@ -400,12 +400,15 @@
     if (a.type === 'call' && toCall === 0) a = { type: 'check' };
     if (a.type === 'fold') {
       p.folded = true; log(s, `${name} Folds`);
+      p.did = 'Fold';
     } else if (a.type === 'check') {
       if (toCall > 0) throw new Error('You cannot check, there is a bet to call');
       log(s, `${name} Checks`);
+      p.did = 'Check';
     } else if (a.type === 'call') {
       const paid = put(s, seat, toCall);
       log(s, `${name} Calls ${paid}${p.allIn ? ' and Is All-In' : ''}`);
+      p.did = p.allIn ? 'All-In' : `Call ${paid}`;
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You cannot raise here');
@@ -426,7 +429,9 @@
       s.currentBet = to;
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       counted(s, to, base, full, betSize(s));
-      log(s, `${name} ${L.complete && to === base + betSize(s) ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      const how = L.complete && to === base + betSize(s) ? ['Completes to', 'Complete to'] : opening ? ['Bets', 'Bet'] : ['Raises to', 'Raise to'];
+      log(s, `${name} ${how[0]} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
     } else {
       throw new Error('Unknown action');
     }
@@ -440,7 +445,7 @@
     if (s.phase === 'discard') return; // (waiting on the players)
     if (discardDue(s)) return startDiscard(s, s.phase);
     if (s.phase === 'river') return finish(s, true);
-    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
+    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; p.did = null; }
     s.currentBet = 0; s.minRaise = s.bb; s.raises = 0; s.fullTo = null; s.noCap = false;
     // Run it twice: once nobody can bet any more before the river, the rest of the board is dealt
     // twice, without burning (so that it always fits in the deck), and each pot is split between them.
@@ -502,6 +507,48 @@
     if (s.turn != null || (s.phase === 'discard' && s.discardFrom === 'deal' && !s.bomb)) return potTotal(s);
     const pots = sidePots(s);
     return pots.reduce((t, p) => t + p.amount, 0) - unmatched(s, pots);
+  }
+
+  // The pots while someone is all-in, main pot first, for the table to show beside the total: null
+  // with only one pot. (A bet above everyone else's that nobody has matched is no pot of its own.)
+  function potsShown(s) {
+    if (!s.players.some((p) => p.allIn && !p.folded && !p.out)) return null;
+    const pots = sidePots(s);
+    while (pots.length > 1 && pots[pots.length - 1].eligible.length === 1) pots.pop();
+    return pots.length > 1 ? pots.map((p) => p.amount) : null;
+  }
+
+  // The five cards that make a hand worth `sc`, from `cards` (the first five found), for the table to
+  // light at a showdown. value: how five cards are worth; hole: Omaha-style, how many of the cards are
+  // the player's own, of which exactly two must play.
+  function fiveOf(cards, sc, value, hole) {
+    const pick = [];
+    let found = null;
+    const walk = (start) => {
+      if (found) return;
+      if (pick.length === 5) {
+        if ((!hole || pick.filter((i) => i < hole).length === 2) && cmp(value(pick.map((i) => cards[i])), sc) === 0) found = pick.map((i) => cards[i]);
+        return;
+      }
+      for (let i = start; i < cards.length; i++) { pick.push(i); walk(i + 1); pick.pop(); }
+    };
+    if (cards.length >= 5) walk(0);
+    return found;
+  }
+  // At a showdown with one board and no low half: the cards that play for each player who won a pot.
+  function litCards(s) {
+    const r = s.result;
+    if (!r || !r.showdown || r.hands2 || r.lows || s.board.length < 5) return null;
+    const out = {};
+    for (const p of r.pots) {
+      if (p.returned) continue;
+      for (const i of p.winners) {
+        if (out[i]) continue;
+        const hole = s.players[i].hole, o = s.opts;
+        out[i] = fiveOf(hole.concat(s.board), best(o, hole, s.board), (five) => evaluate(five, s.short), o.exactlyTwo ? hole.length : 0) || [];
+      }
+    }
+    return out;
   }
 
   // What a player has come to: their chips, less what they were staked again when buying back in.
@@ -619,7 +666,7 @@
       turn: s.turn, currentBet: s.currentBet,
       players: s.players.map((p, i) => Object.assign({
         chips: p.chips, bet: p.bet, folded: p.folded, allIn: p.allIn, out: p.out, cards: p.hole.length,
-        hole: i === seat || shown.includes(i) ? p.hole : null,
+        hole: i === seat || shown.includes(i) ? p.hole : null, did: p.did || null, // (did: what they did last this betting round)
       }, p.toss ? { toss: true } : null)), // (toss: still to choose a card to throw away)
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
       myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
@@ -628,6 +675,8 @@
       myLow: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? lowText(s.opts, me.hole, s.board) : null,
       myLow2: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? lowText(s.opts, me.hole, s.board2) : null,
       result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
+      // The main and side pots while someone is all-in; at a showdown, the cards that play for each winner.
+      pots: s.result ? null : potsShown(s), lit: litCards(s),
     };
   }
 
@@ -766,7 +815,7 @@
 
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
-    limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, // (the betting, for Stud and Draw: stud.js)
+    limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, potsShown, fiveOf, // (the betting, for Stud and Draw: stud.js)
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
     evaluate, best, cmp, describe, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };

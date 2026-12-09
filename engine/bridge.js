@@ -195,6 +195,9 @@
     const c = s.contract;
     return c.level + C.SYM[c.strain] + (c.doubled === 2 ? ' Redoubled' : c.doubled === 1 ? ' Doubled' : '');
   }
+  // The contract as declarer's: "Bertie's 3♦ Doubled". (Put "3♦ Doubled by Bertie", it read as if
+  // Bertie had doubled.)
+  const declared = (s) => `${s.names[s.declarer]}'s ${contractText(s)}`;
 
   function act(s, seat, a) {
     const name = s.names[seat];
@@ -232,6 +235,7 @@
       if (a.take) { // the old hand becomes the face-down one, and nobody else may swap
         const old = s.hands[seat];
         s.hands[seat] = s.spare; s.spare = old; s.swapped = seat; s.offers = [];
+        if (s.dealt) s.dealt[seat] = s.hands[seat].slice(); // (the hand they play, shown with the others once the deal is over)
         log(s, `${name} Swaps Hands With the Face-Down Hand`);
       }
       if (s.offers.length) s.turn = s.offers.shift();
@@ -287,7 +291,7 @@
       s.trump = strain === 'N' ? null : strain;
       s.leader = s.turn = (s.declarer + 1) % 4;
       s.phase = 'play';
-      log(s, `Contract: ${contractText(s)} by ${name}`);
+      log(s, `Contract: ${declared(s)}`);
       return;
     }
     if (a.type === 'claim') {
@@ -332,7 +336,7 @@
       s.turn = s.declarer;
       s.phase = 'partner';
     }
-    log(s, `Contract: ${contractText(s)} by ${s.names[s.declarer]}`);
+    log(s, `Contract: ${declared(s)}`);
   }
 
   // Timed step after a trick is complete.
@@ -474,7 +478,7 @@
     s.scores[0] += got[0]; s.scores[1] += got[1];
     const diff = p.diff, side = p.made ? team : 1 - team;
     const r = rubberScore(c.level, c.strain, c.doubled, s.vul[team], tricks);
-    const text = `${contractText(s)} by ${s.names[s.declarer]}: ${outcomeText(diff)}`;
+    const text = `${declared(s)}: ${outcomeText(diff)}`;
     s.result = {
       declarer: s.declarer, tricks, diff, score: p.made ? r.above + r.below : -r.above, team: side, points: r.above + r.below, text,
       got, below: r.below, above: r.above, honours: hon, game, rubberWon, bonus, partBonus,
@@ -500,7 +504,7 @@
     const diff = tricks - (6 + c.level);
     const score = contractScore(c.level, c.strain, c.doubled, s.vul[team], tricks);
     if (score > 0) s.scores[team] += score; else s.scores[1 - team] -= score;
-    const text = `${contractText(s)} by ${s.names[s.declarer]}: ${outcomeText(diff)}`;
+    const text = `${declared(s)}: ${outcomeText(diff)}`;
     s.result = { declarer: s.declarer, tricks, diff, score, team: score > 0 ? team : 1 - team, points: Math.abs(score), text };
     remember(s, { score: score > 0 ? (team ? [0, score] : [score, 0]) : (team ? [-score, 0] : [0, -score]) });
     log(s, `${text} (${score > 0 ? '+' : ''}${score})`);
@@ -512,7 +516,7 @@
     const side = made ? bidders : s.names.map((_, i) => i).filter((i) => !bidders.includes(i));
     for (const i of side) s.scores[i]++;
     const alone = s.partner == null;
-    const text = `${contractText(s)} by ${s.names[s.declarer]}${alone ? ' Alone' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
+    const text = `${declared(s)}${alone ? ' Alone' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
     s.result = { declarer: s.declarer, partner: s.partner, alone, made, winners: side, text, self: !!s.selfCall };
     s.partnerRevealed = true;
     if (alone) log(s, s.selfCall ? `The ${C.label(s.partnerCard)} Was ${s.names[s.declarer]}'s Own Card` : `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
@@ -575,6 +579,8 @@
       partnerCard: s.partnerCard, calling: !!s.calling, swapShow: !!s.swapShow, // swapShow: a swap (or that nobody swapped) is being shown before the bidding
       // calling: the card has just been called and is being shown
       spare: s.spare ? s.spare.length : 0, spareHand: over && s.spare ? s.spare : null,
+      // Once the deal is over every hand is public: each as it was dealt (after any swap), for the table to show.
+      dealt: over && s.dealt ? s.dealt : null,
       swapped: s.swapped == null ? null : s.swapped, maySwap: mine && s.phase === 'swap' && s.turn === seat,
       partner: s.partnerRevealed || over || (mine && seat === s.partner) ? s.partner : null,
       // The bidder called their own card and plays alone: known to them at once, to the rest when it is played.

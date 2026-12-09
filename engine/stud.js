@@ -131,7 +131,7 @@
     if (o.rebuy === 'buy') {
       s.players.forEach((p, i) => { if (!p.out && p.chips === 0) { p.chips = o.chips; s.rebuys[i]++; log(s, `${s.names[i]} Ran Out of Chips and Bought Back In`); } });
     }
-    for (const p of s.players) Object.assign(p, { cards: [], up: [], folded: false, allIn: false, bet: 0, total: 0, acted: false, capped: false, drew: null, threw: [] });
+    for (const p of s.players) Object.assign(p, { cards: [], up: [], folded: false, allIn: false, bet: 0, total: 0, acted: false, capped: false, drew: null, threw: [], did: null });
     const alive = (p) => !p.out;
     s.button = P.nextSeat(s, s.button, alive);
     s.deck = C.shuffle(C.deck(), s.rng);
@@ -238,6 +238,7 @@
         // (Short of the bring-in and all-in, the others still come in for the whole bring-in.)
         s.currentBet = Math.max(p.bet, s.bringIn); s.bringing = false; p.acted = true; p.faced = s.currentBet;
         log(s, `${name} Brings It In for ${paid}${p.allIn ? ' and Is All-In' : ''}`);
+        p.did = p.allIn ? 'All-In' : `Bring-In ${paid}`;
         return moveOn(s);
       }
     }
@@ -246,12 +247,15 @@
     if (a.type === 'fold') {
       p.folded = true; s.dead.push(...upCards(p)); s.muck.push(...p.cards);
       log(s, `${name} Folds`);
+      p.did = 'Fold';
     } else if (a.type === 'check') {
       if (toCall > 0) throw new Error('You cannot check, there is a bet to call');
       log(s, `${name} Checks`);
+      p.did = 'Check';
     } else if (a.type === 'call') {
       const paid = P.put(s, seat, toCall);
       log(s, `${name} Calls ${paid}${p.allIn ? ' and Is All-In' : ''}`);
+      p.did = p.allIn ? 'All-In' : `Call ${paid}`;
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You cannot raise here');
@@ -276,7 +280,9 @@
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       P.counted(s, to, base, full, unit);
       if (s.opener == null) s.opener = seat;
-      log(s, `${name} ${L.complete && to === base + unit ? 'Completes to' : opening || nothingIn ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      const how = L.complete && to === base + unit ? ['Completes to', 'Complete to'] : opening || nothingIn ? ['Bets', 'Bet'] : ['Raises to', 'Raise to'];
+      log(s, `${name} ${how[0]} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
       s.bringing = false;
     } else {
       throw new Error('Unknown action');
@@ -325,7 +331,7 @@
 
   // A betting round after the first: bets back to nothing, and who starts it.
   function startRound(s, phase) {
-    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
+    for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; p.did = null; }
     s.phase = phase; s.currentBet = 0; s.raises = 0; s.minRaise = s.bb; s.fullTo = null; s.noCap = false;
     s.betUnit = ['fifth', 'sixth', 'seventh', 'after'].includes(phase) ? s.big : s.small;
     s.openPair = false;
@@ -350,7 +356,7 @@
     s.auto = 0;
     if (s.phase === 'seventh' || s.phase === 'after') return finish(s, true);
     if (s.phase === 'before') {
-      for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; }
+      for (const p of s.players) { p.bet = 0; p.acted = false; p.capped = false; p.faced = null; p.did = null; }
       s.currentBet = 0;
       s.phase = 'draw';
       s.turn = fromLeft(s, inHand(s))[0];
@@ -446,10 +452,13 @@
       rebuys: s.opts.rebuy === 'buy' ? s.rebuys : null, hands: s.opts.rebuy === 'buy' ? s.opts.hands : null,
       turn: s.turn, currentBet: s.currentBet, betUnit: s.betUnit,
       players: s.players.map((p, i) => {
-        const open = i === seat || shown.includes(i), gone = p.folded && i !== seat;
+        const open = i === seat || shown.includes(i), gone = p.folded && i !== seat, ups = upCards(p);
         return {
           chips: p.chips, bet: p.bet, folded: p.folded, allIn: p.allIn, out: p.out, drew: p.drew, count: gone ? 0 : p.cards.length,
           cards: gone ? [] : p.cards.map((c, k) => (open || p.up[k] ? c : null)), up: gone ? [] : p.up.slice(),
+          did: p.did || null, // what they did last this betting round
+          // Stud and Razz from fourth street: what the up cards make, which everyone can see.
+          showing: !p.folded && !p.out && !s.result && ups.length >= 2 ? nameOf(s, valueOf(s, ups)) : null,
         };
       }),
       actions: myTurn && s.phase !== 'draw' ? limits(s, seat) : null,
@@ -457,7 +466,20 @@
       drawing: myTurn && s.phase === 'draw' ? { max: drawLimit(s.opts, []), ace: s.opts.drawMax === 'ace' } : null,
       myHand: told ? nameOf(s, valueOf(s, handOf(s, seat))) : null,
       result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
+      // The main and side pots while someone is all-in; at a showdown, the cards that play for each winner.
+      pots: s.result ? null : P.potsShown(s), lit: litCards(s),
     };
+  }
+  // At a showdown: the five cards that play for each player who won a pot (with the shared card, if one was dealt).
+  function litCards(s) {
+    const r = s.result;
+    if (!r || !r.showdown) return null;
+    const out = {};
+    for (const p of r.pots) {
+      if (p.returned) continue;
+      for (const i of p.winners) if (!out[i]) out[i] = P.fiveOf(handOf(s, i), valueOf(s, handOf(s, i)), (five) => valueOf(s, five), 0) || [];
+    }
+    return out;
   }
 
   // ---------- the computer ----------
