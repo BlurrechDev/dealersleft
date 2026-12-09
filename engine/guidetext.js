@@ -254,7 +254,7 @@
         'Tap any uncovered card that is one higher or one lower than the waste’s top card, of any suit, and it goes onto the waste, to be built on in turn: 7, 8, 9, 8, 7, 6. A King and an Ace count as next to each other unless the game is set up otherwise.',
         'A face-down card turns up once nothing lies over it.',
         'When no card on show will go, tap the stock to turn its next card onto the waste. The stock is gone through once only.',
-        'Clear all three peaks to win. Undo takes back a move, and the table says No More Moves as soon as no card on show will go on the waste, or on any card left in the stock.',
+        'Clear all three peaks to win. Undo takes back a move, but not a card turned from the stock (a table can allow that), and the table says No More Moves as soon as no card on show will go on the waste, or on any card left in the stock.',
         'Scoring by streaks (a setting for one player): each card in a run scores one more than the last, a card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last one 30.',
         'With two to four players it is a race on the same deal. The first to clear all three peaks wins; if nobody does, the most cleared wins, and level, whoever got there first.',
       ],

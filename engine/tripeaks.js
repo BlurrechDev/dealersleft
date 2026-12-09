@@ -12,6 +12,11 @@
 // more than the last (1, 2, 3...), a card turned from the stock costs 5 and starts the run again,
 // and clearing a peak scores 15, the last of the three 30.
 //
+// Undo a Stock Turn (a setting, not allowed unless turned on, never on the day's deal): not allowed,
+// a card turned from the stock stays turned, and the moves before it can no longer be taken back
+// either, so the next stock card cannot be looked at for free and the move before taken back with it
+// (as some computer TriPeaks have it); allowed, Undo takes the turn back, its points and streak too.
+//
 // No more moves (a setting, on unless turned off, always on for the day's deal): said as soon as no
 // card on show goes on the waste, nor on any card the stock still holds. That is certain, so it is
 // said at once, with cards still in the stock if none of them would help.
@@ -37,7 +42,8 @@
   const fit = (o) => {
     o.wrap = o.wrap !== false;
     o.scoring = o.scoring === 'streaks' ? 'streaks' : 'none';
-    if (o.daily) { o.wrap = true; o.scoring = 'none'; }
+    o.undoTurn = o.undoTurn === true;
+    if (o.daily) { o.wrap = true; o.scoring = 'none'; o.undoTurn = false; }
     if (o.daily || o.players > 1) o.scoring = 'none'; // a race, and the day's deal, go by cards cleared and the clock
   };
 
@@ -60,6 +66,7 @@
       b.waste.push(b.stock.pop());
       b.streak = 0;
       if (scored) b.points = (b.points || 0) + POINTS.draw;
+      if (!s.opts.undoTurn) { b.undo = []; return null; } // turned for good, and what went before with it
       return e;
     }
     if (a.type === 'move') {
@@ -128,7 +135,7 @@
   const words = { cleared: 'Cleared' };
 
   return P.make({
-    id: 'tripeaks', name: 'TriPeaks', since: '2026-12-08', defaults: { wrap: true, scoring: 'none' }, fit, deal, act, undo, canDraw, stuck, seen, choose, score, words,
+    id: 'tripeaks', name: 'TriPeaks', since: '2026-12-08', defaults: { wrap: true, scoring: 'none', undoTurn: false }, fit, deal, act, undo, canDraw, stuck, seen, choose, score, words,
     extra: { ROW, X, OVER, PEAKS, POINTS, fits, faceUp, say: (s, seat, move) => (move.type === 'move' ? 'Played a Card' : move.type === 'draw' ? 'Turned the Stock' : move.type === 'giveUp' ? 'Gave Up' : 'Took a Move Back') },
   });
 });

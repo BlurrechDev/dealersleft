@@ -137,7 +137,7 @@ function playOut(G, opts, names, seed) {
     x.lay = rest.slice(0, 18).concat(row); x.stock = rest.slice(18); x.waste = ['4H'];
     return st;
   };
-  s = fix({ scoring: 'streaks' }); b = s.boards[0];
+  s = fix({ scoring: 'streaks', undoTurn: true }); b = s.boards[0];
   assert.throws(() => G.act(s, 0, { type: 'move', at: 20 }), /one higher or one lower/);
   assert.throws(() => G.act(s, 0, { type: 'move', at: 5 }), /covered/);
   G.act(s, 0, { type: 'move', at: 18 }); G.act(s, 0, { type: 'move', at: 19 }); G.act(s, 0, { type: 'move', at: 20 });
@@ -148,6 +148,15 @@ function playOut(G, opts, names, seed) {
   assert.deepStrictEqual([b.streak, b.points], [0, 1], 'a card from the stock costs 5 and ends the run');
   G.act(s, 0, { type: 'undo' });
   assert.deepStrictEqual([b.streak, b.points, b.waste.length], [3, 6, 4], 'Undo puts the score back too');
+  // Undo a Stock Turn: not allowed unless the table allows it, and never on the day's deal. The turn
+  // stays, and the moves before it can no longer be taken back either.
+  assert.deepStrictEqual([G.normalise({}).undoTurn, G.normalise({ undoTurn: true }).undoTurn, G.normalise({ undoTurn: true, daily: true }).undoTurn], [false, true, false]);
+  const nt = fix({ scoring: 'streaks' }), nb = nt.boards[0];
+  G.act(nt, 0, { type: 'move', at: 18 }); G.act(nt, 0, { type: 'move', at: 19 });
+  assert.strictEqual(G.view(nt, 0).canUndo, true);
+  G.act(nt, 0, { type: 'draw' });
+  assert.deepStrictEqual([G.view(nt, 0).canUndo, G.view(nt, 0).canUndoMove, nb.points, nb.streak], [false, false, 3 - 5, 0], 'the turn stays, its cost too');
+  assert.throws(() => G.act(nt, 0, { type: 'undo' }), /nothing to take back/);
   // A King on an Ace and on round the corner, where the table allows it.
   const k = fix({ scoring: 'streaks' }); k.boards[0].waste = ['QH'];
   G.act(k, 0, { type: 'move', at: 26 }); G.act(k, 0, { type: 'move', at: 27 });
@@ -169,7 +178,7 @@ function playOut(G, opts, names, seed) {
   assert.strictEqual(G.view(s, 0).canDraw, false);
   // Random games taken back move by move.
   for (let seed = 1; seed <= 40; seed++) {
-    const x = G.create({ scoring: seed % 2 ? 'streaks' : 'none', wrap: seed % 3 > 0 }, ['A'], C.seeded(seed)), z = x.boards[0], chance = C.seeded(seed + 3), seen = [];
+    const x = G.create({ scoring: seed % 2 ? 'streaks' : 'none', wrap: seed % 3 > 0, undoTurn: true }, ['A'], C.seeded(seed)), z = x.boards[0], chance = C.seeded(seed + 3), seen = [];
     for (let n = 0; n < 50 && x.phase === 'play'; n++) { const m = G.bot(x, 0, chance); if (m.type === 'giveUp') break; seen.push(shape(z)); G.act(x, 0, m); whole(z); }
     while (seen.length && x.phase === 'play') { G.act(x, 0, { type: 'undo' }); assert.strictEqual(shape(z), seen.pop()); }
   }

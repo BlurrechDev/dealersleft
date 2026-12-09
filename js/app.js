@@ -384,6 +384,8 @@
         hint: 'Next to each other: a King or a 2 goes on an Ace, and an Ace or a Queen on a King, as most TriPeaks games play. Ace low only: only a 2 goes on an Ace, and only a Queen on a King. The Daily TriPeaks always wraps.' },
       { key: 'scoring', label: 'Scoring', choices: [['none', 'Time'], ['streaks', 'Streaks']], when: (o) => o.players === 1,
         hint: 'Streaks: each card in a run from the peaks scores one more than the last (1, 2, 3 and on), each card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last of the three 30.' },
+      { key: 'undoTurn', label: 'Undo a Stock Turn', choices: [[false, 'Not Allowed'], [true, 'Allowed']],
+        hint: 'Not allowed: a card turned from the stock stays turned, and the moves before it can no longer be taken back either, so nobody can turn the stock to see what is coming and then undo it for free. Allowed: Undo takes the turn back, with its points and streak. Always not allowed on the Daily TriPeaks.' },
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: as soon as no card on show goes on the waste, or on any card left in the stock, you are told, and can take back your last move or give up. Always on for the Daily TriPeaks.' },
     ],

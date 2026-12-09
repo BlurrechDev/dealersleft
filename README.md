@@ -1426,7 +1426,10 @@ helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
   Next to Each Other (the default, as BVS and most computer TriPeaks play: a King or a 2 on an Ace),
   or Ace Low Only. **Scoring** (one player): Time, or Streaks as BVS scores them: each card in a run
   one more than the last, 5 off for each stock card (it ends the run), 15 for each of the first two
-  peaks and 30 for the last. On a phone the ten across are about 35 pixels wide; the stock and the
+  peaks and 30 for the last. **Undo a Stock Turn**: Not Allowed (the default, and always on the
+  Daily TriPeaks: a card turned from the stock stays turned, and the moves before it can no longer
+  be taken back either, so the stock cannot be peeked at and undone for free) or Allowed (Undo takes
+  the turn back with its points and streak, as it did before 9 December 2026). On a phone the ten across are about 35 pixels wide; the stock and the
   waste sit under the peaks, larger.
 - **Tapping.** Pyramid: a King goes at a tap; a card with only one partner on show goes with it;
   with more than one the partners light up and the next tap chooses. TriPeaks: a card that will go
