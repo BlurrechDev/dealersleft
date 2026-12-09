@@ -700,8 +700,8 @@
     const extras = {
       cards: gameId === 'shed' ? () => h('div', { class: 'cardsdo' }, h('p', { class: 'hint first' }, SHED_CARDS_HINT), shedEffects(opts, onChange, disabled)) : null,
       // (Hearts' everyday points give way to Advanced Rules' points: said where they were.)
-      pointsNote: gameId === 'hearts' && opts.points !== undefined ? () => h('p', { class: 'hint note' }, 'Heart values, spade penalties and the J♦ are set card by card under Advanced Rules: Card Points, below.') : null,
-      moonNote: gameId === 'hearts' && opts.points !== undefined && G.normalise(opts).moon ? () => h('p', { class: 'hint note' }, 'With card points of the table’s own, a moon always goes to everyone else.') : null,
+      pointsNote: gameId === 'hearts' && opts.points !== undefined ? () => h('p', { class: 'hint aside' }, 'Heart values, spade penalties and the J♦ are set card by card under Advanced Rules: Card Points, below.') : null,
+      moonNote: gameId === 'hearts' && opts.points !== undefined && G.normalise(opts).moon ? () => h('p', { class: 'hint aside' }, 'With card points of the table’s own, a moon always goes to everyone else.') : null,
     };
     const opened = (app.ui.rulesOpen || {})[gameId], advOpened = (app.ui.advOpen || {})[gameId];
     const remember = (which) => (e) => { app.ui[which] = Object.assign({}, app.ui[which], { [gameId]: e.target.open }); };

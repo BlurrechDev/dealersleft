@@ -406,7 +406,7 @@ h3.group { font-size: 15px; margin: 22px 0 10px; padding-top: 12px; border-top: 
 .ptstep.other { margin-top: 8px; gap: 6px; }
 .ptstep.other b { font-size: 15px; min-width: 0; flex: 1; white-space: nowrap; }
 .ptstep.other .btn.small { min-width: 42px; padding-left: 4px; padding-right: 4px; }
-.hint.note { margin: 4px 0 12px; font-style: italic; }
+.hint.aside { margin: 4px 0 12px; font-style: italic; } /* (not .note, the table's centred notice) */
 .cardsdo { margin: 4px 0 8px; }
 /* (The More in a hint runs on in the sentence: not the button rows of the Results page's .more.) */
 .hint .more { display: inline; margin: 0; background: none; border: 0; padding: 0; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
