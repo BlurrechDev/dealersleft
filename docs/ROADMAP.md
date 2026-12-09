@@ -166,6 +166,15 @@ The rest, by game:
       source in place of Ubuntu's 2.6.2 of 2022, with its updates taken automatically
       (`install.sh` does the same on a new machine). IPv6: the instance is dual-stack, the three
       web ports are open over IPv6 (SSH is not), and both names have AAAA records.
+- [ ] **Security review, 9 December 2026** (no high-severity issues; built and tested, not yet
+      live). One address may hold 20 open tables (its own deserted one makes way), 40 event
+      streams and 4 for one player at a table, where 200 streams and any number of tables had let
+      a couple of dozen addresses fill the server. Posts must be JSON and, by `Origin` too, from
+      the site. A fault in the server (a TypeError from a request body of `null`, say) is logged
+      and answered "Something Went Wrong: Try Again"; the engines' own words still reach players.
+      `/api/status` says only `{"ok":true}` without `STATUS_TOKEN`. The service and the watchdog
+      are walled in further by systemd: going live needs the unit files copied and
+      `systemctl daemon-reload` before the restart, then the journal and `deploy/check.sh` looked at.
 - [ ] **DNSSEC.** Written in `terraform/main.tf` behind two switches, `dnssec` and
       `dnssec_publish`, both off: [terraform/README.md](../deploy/terraform/README.md) says what
       each does and how to back out. Not turned on: it needs a KMS key at about a dollar a month,

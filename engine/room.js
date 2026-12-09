@@ -29,6 +29,8 @@
   const MISSED = 16;             // how many of the moves played for an absent player are kept to show them
 
   const MAX_MEMBERS = 40; // players and watchers at one table
+  // A game by its id, from what a request says: only the games themselves ("constructor" is not one).
+  const isGame = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(GAMES, id);
   // How long a computer player takes over a move. `quick` on a table is false (Normal), 'fast'
   // (Fast: the pace Normal used to be) or true (Instant).
   const NORMAL_PACE = 1.2;
@@ -240,7 +242,7 @@
       this.code = code || 'LOCAL';
       this.hosted = !!hosted;   // a shared table on a server, as opposed to one player against the computer
       this.public = !!isPublic; // public tables are listed for anyone to join; private ones need the link
-      this.gameId = GAMES[gameId] ? gameId : 'hearts';
+      this.gameId = isGame(gameId) ? gameId : 'hearts';
       this.options = this.fit(cleanOptions(options));
       this.onUpdate = onUpdate || function () {};
       this.onResult = onResult || function () {}; // called once with the record of each finished game
@@ -438,7 +440,7 @@
         }
         case 'configure':
           hostOnly(); lobbyOnly();
-          if (GAMES[a.gameId] && a.gameId !== this.gameId) {
+          if (isGame(a.gameId) && a.gameId !== this.gameId) {
             // At a public table whoever has sat down chose this game from the list, and may be a stranger:
             // once anybody but the host has a seat the game stays. Its rules may still change, and so may
             // the game at a private table, among friends; either way their pages show them what changed.
@@ -875,7 +877,7 @@
     // out disconnected, with extra time to come back before the computer covers for them.
     // Returns null for anything that is not a snapshot this version understands.
     static restore(data, hooks) {
-      if (!data || data.v !== 1 || !GAMES[data.gameId] || !Array.isArray(data.seats) || !Array.isArray(data.members)) return null;
+      if (!data || data.v !== 1 || !isGame(data.gameId) || !Array.isArray(data.seats) || !Array.isArray(data.members)) return null;
       const r = new Room(Object.assign({}, hooks, {
         code: data.code, gameId: data.gameId, options: data.options, isPublic: data.public, quick: data.quick,
         hosted: data.hosted, speed: data.speed,

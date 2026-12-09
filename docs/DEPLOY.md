@@ -68,6 +68,7 @@ does steps 2 to 6 with Terraform instead of by hand: see its README. This is how
    | `TIP_URL=` | the Buy Me a Coffee link (footer, About page, Game Over); hidden everywhere while this is empty |
    | `CODE_LENGTH`, `MAX_ROOMS`, `RATE_LIMIT=off` | optional: table code length (6), tables at once (5000, about 30 KB of memory each in play), limits off |
    | `DATA_DIR` | optional: where finished public games are kept. Leave it unset: the service file provides `/var/lib/dealersleft` |
+   | `STATUS_TOKEN` | optional, 16 characters or more: `/api/status` with `Authorization: Bearer` and this gives the tables, connections, memory and uptime; without it, only `{"ok":true}`, which is all the uptime check reads |
 
    After changing it: `sudo systemctl restart dealersleft`.
 
@@ -158,8 +159,9 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   limited hardest, and once that allowance is spent every lookup from the address is refused for a
   while, so table codes cannot be guessed by brute force. The allowances are sized for a crowd
   behind one address (an office, a campus, a phone network): 30 new tables at once and one more
-  every three seconds, 200 event streams. A table holds at most 40 people, and one nobody connects
-  to is dropped after a minute.
+  every three seconds, 20 tables open at once (the address's own table deserted longest makes way
+  for a new one), 40 event streams, 4 of them for one player at one table. A table holds at most
+  40 people, and one nobody connects to is dropped after a minute.
 - **Files kept by browsers.** The page is asked for on every visit and names each of its files
   by fingerprint (`css/style.css?v=...`). A file asked for by its fingerprint is sent with a
   year's `immutable` lifetime, so a returning visitor downloads nothing and asks about nothing
@@ -178,6 +180,15 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
 - **Wording.** The lobby says "anyone with the link can join" when the site is not on a home network.
 - **Headers.** A content security policy that allows only the site's own files, no framing by other
   sites, no content-type sniffing.
+- **Posts.** JSON only (said in `Content-Type`), and refused when the browser says they come from
+  another site (`Sec-Fetch-Site`, or `Origin` in older browsers). A fault in the server is logged
+  and answered "Something Went Wrong: Try Again", never with the error itself.
+- **The service, walled in.** `dealersleft.service` takes away everything the server does not use:
+  privileges, devices, kernel settings, other processes, sockets other than the network's, system
+  calls outside an ordinary service's. The watchdog (`dealersleft-watch.service`, root) gets the
+  same minus the privilege and system-call limits. A change to either file reaches the machine
+  only by copying it: `sudo cp /home/dealersleft/app/deploy/dealersleft*.service /etc/systemd/system/`,
+  `sudo systemctl daemon-reload`, `sudo systemctl restart dealersleft` (`install.sh` does the same).
 - **Link previews.** Open Graph tags and `og.png`, drawn from `deploy/og.svg`: rendered at
   1200 x 630 with headless Chrome (`--screenshot`), then reduced to 256 colours (`pngquant` does
   it), which takes it from about 450 KB to about 100 KB with no visible change.

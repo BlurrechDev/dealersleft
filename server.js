@@ -12,6 +12,8 @@
 //   MAX_ROOMS       tables open at once (5000); when full, a table everyone has left makes way for a new one.
 //                   A table in play with its players connected takes about 30 KB of memory.
 //   RATE_LIMIT=off  switch the per-address limits off
+//   STATUS_TOKEN    a secret for /api/status: asked with "Authorization: Bearer <it>", the answer has the server's
+//                   numbers (tables, connections, memory, uptime); without it, only whether the server is up
 //   MINIFY=off      send the scripts and the style sheet exactly as written, comments and all
 //   DATA_DIR        where finished public games and the daily boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart.
@@ -42,6 +44,9 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const TIP_URL = /^https:\/\/[^\s"'<>]+$/.test(process.env.TIP_URL || '') ? process.env.TIP_URL : '';
 const LIMITS_ON = process.env.RATE_LIMIT !== 'off';
 const MINIFY = process.env.MINIFY !== 'off';
+// Kept only as a fingerprint. A request's token is compared by its own fingerprint, which takes the same
+// time however much of it is right, so the token cannot be found a letter at a time.
+const STATUS_KEY = (process.env.STATUS_TOKEN || '').length >= 16 ? crypto.createHash('sha256').update(process.env.STATUS_TOKEN).digest() : null;
 // STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
@@ -95,7 +100,12 @@ const LIMITS = {
   beat: [200, 8],       // "still playing the computer", one from each such player every half minute
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
 };
-const MAX_STREAMS = 200; // event streams held open by one address
+// What one address may hold at once. A table with somebody connected to it is never made to give way
+// (see makeRoom), so without these a couple of dozen addresses could keep every table the server has.
+// An office or a family behind one address still has plenty: a player holds one stream, at one table.
+const MAX_STREAMS = 40;     // event streams held open by one address
+const PID_STREAMS = 4;      // and by one player at one table (the same page open in a few tabs)
+const MAX_TABLES = 20;      // tables made from one address that are still open
 const buckets = new Map(); // "kind address" -> { tokens, at }
 const streamCount = new Map();
 
@@ -131,7 +141,7 @@ function allow(kind, addr) {
   return true;
 }
 const empty = (kind, addr) => LIMITS_ON && bucket(kind, addr).tokens < 1;
-const slowDown = (res) => { res.setHeader('Retry-After', '5'); send(res, 429, { error: 'Too many requests: wait a moment and try again' }); };
+const slowDown = (res, error) => { res.setHeader('Retry-After', '5'); send(res, 429, { error: error || 'Too Many Requests: Wait a Moment and Try Again' }); };
 
 // This machine's addresses on the local network, real network cards before virtual ones
 // (VM bridges, VPN tunnels and the like would give other players a link that goes nowhere).
@@ -166,7 +176,8 @@ const TABLES_FILE = path.join(DATA_DIR, 'tables.json');
 const TABLES_MAX_AGE = 15 * 60 * 1000; // a saved file older than this is from an outage, not a restart: its players have gone
 let tablesDirty = false;
 
-const newEntry = (used) => ({ streams: new Map(), open: 0, quiet: Date.now(), created: Date.now(), used: !!used });
+// by: the address the table was made from (a restored table has none, and counts against nobody).
+const newEntry = (used, by) => ({ streams: new Map(), open: 0, quiet: Date.now(), created: Date.now(), used: !!used, by: by || null });
 function addRoom(room, entry) {
   entry.room = room;
   rooms.set(room.code, entry);
@@ -247,6 +258,9 @@ function forget(entry) {
   drop(entry);
 }
 
+// A table nobody is connected to, for long enough to make way for a new one. (A table nobody ever
+// sat down at is given far less time than one somebody may come back to.)
+const deserted = (entry, now) => !entry.open && now - entry.quiet > (entry.used ? EVICT_MS : Math.min(EVICT_MS, 10000));
 // Is there room for one more table? When the server is full, the table that has stood deserted
 // longest goes: a crowd of new players is never turned away to keep seats for people who left.
 // Only when every table has someone connected to it is the answer no.
@@ -254,10 +268,24 @@ function makeRoom() {
   if (rooms.size < MAX_ROOMS) return true;
   const now = Date.now();
   let oldest = null;
+  for (const entry of rooms.values()) if (deserted(entry, now) && (!oldest || entry.quiet < oldest.quiet)) oldest = entry;
+  if (!oldest) return false;
+  forget(oldest);
+  return true;
+}
+// May this address make one more table? The same again for each address's own tables: when it has
+// MAX_TABLES open, its own table deserted longest makes way, and only when all of them are in use
+// is the answer no.
+function roomFor(addr) {
+  if (!LIMITS_ON) return true;
+  const now = Date.now();
+  let mine = 0, oldest = null;
   for (const entry of rooms.values()) {
-    // (A table nobody ever sat down at is given far less time than one somebody may come back to.)
-    if (!entry.open && now - entry.quiet > (entry.used ? EVICT_MS : Math.min(EVICT_MS, 10000)) && (!oldest || entry.quiet < oldest.quiet)) oldest = entry;
+    if (entry.by !== addr) continue;
+    mine++;
+    if (deserted(entry, now) && (!oldest || entry.quiet < oldest.quiet)) oldest = entry;
   }
+  if (mine < MAX_TABLES) return true;
   if (!oldest) return false;
   forget(oldest);
   return true;
@@ -364,9 +392,39 @@ function readJson(req) {
       size += c.length;
       if (size > 32768) { reject(new Error('Request too large')); req.destroy(); } else chunks.push(c);
     });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch (e) { reject(new Error('Bad JSON')); } });
+    req.on('end', () => {
+      let body;
+      try { body = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch (e) { return reject(new Error('Bad JSON')); }
+      // Every request is one object: anything else (null, a list, a number) is not one of ours.
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new Error('Bad request'));
+      resolve(body);
+    });
     req.on('error', reject);
   });
+}
+
+// What went wrong, for whoever asked. The engines say why a move is refused with a plain Error ("It is
+// not your turn", "Wait for Go"), and so does this file ("Bad JSON"): those are meant for players and
+// go to them as they are. Anything else (a TypeError, an error from Node with a code) is a fault here:
+// it goes in the log, and the player is told only that something went wrong.
+function failed(res, e) {
+  const meant = e instanceof Error && Object.getPrototypeOf(e) === Error.prototype && !e.code;
+  if (!meant) console.error(e && e.stack ? e.stack : e);
+  if (!res.headersSent) send(res, meant ? 400 : 500, { error: meant ? e.message : 'Something Went Wrong: Try Again' });
+}
+
+// Does a request's Origin name this site? Its public address, or (on a home network, or wherever
+// PUBLIC_URL is not set) the address the request itself was sent to.
+function ownOrigin(req) {
+  const origin = String(req.headers.origin);
+  if (PUBLIC_URL && origin === PUBLIC_URL) return true;
+  try { return new URL(origin).host === String(req.headers.host || '').toLowerCase(); } catch (e) { return false; } // ("null", from a sandboxed frame or a file, is no site's)
+}
+
+// Whoever asks for /api/status with STATUS_TOKEN sees the server's numbers.
+function statusAllowed(req) {
+  const m = /^Bearer (\S+)$/.exec(String(req.headers.authorization || ''));
+  return !!(STATUS_KEY && m && crypto.timingSafeEqual(STATUS_KEY, crypto.createHash('sha256').update(m[1]).digest()));
 }
 
 const validPid = (pid) => typeof pid === 'string' && /^[\w-]{8,40}$/.test(pid);
@@ -402,7 +460,14 @@ async function api(req, res, url) {
   // A page on another site must not be able to make a visitor's browser post here. Browsers say where a
   // request came from; one that says nothing (an old browser, a script, a test) is taken as before.
   const from = req.headers['sec-fetch-site'];
-  if (req.method === 'POST' && from && from !== 'same-origin' && from !== 'none') return send(res, 403, { error: 'Not from this site' });
+  if (req.method === 'POST') {
+    if (from && from !== 'same-origin' && from !== 'none') return send(res, 403, { error: 'Not from this site' });
+    // Older browsers say it in Origin instead (and send that with every post): it must be this site.
+    if (req.headers.origin && !ownOrigin(req)) return send(res, 403, { error: 'Not from this site' });
+    // And every post is JSON, said so. A form on another site can post here without asking anyone,
+    // but only as a form; JSON from another site needs a browser's permission first, which is never given.
+    if (!/^application\/json\s*(?:;|$)/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'Send JSON' });
+  }
   if (url.pathname === '/api/info') {
     if (!allow('page', addr)) return slowDown(res);
     // On a public site the machine's own network addresses are nobody's business.
@@ -414,8 +479,11 @@ async function api(req, res, url) {
     return sendText(res, 200, roomList());
   }
 
-  if (url.pathname === '/api/status') { // how busy the server is: a few numbers, nothing about anyone
+  // Whether the server is up, for the check from outside (deploy/terraform/uptime.js, deploy/check.sh),
+  // which needs only "ok". How busy it is (a few numbers, nothing about anyone) is for STATUS_TOKEN.
+  if (url.pathname === '/api/status') {
     if (!allow('page', addr)) return slowDown(res);
+    if (!statusAllowed(req)) return send(res, 200, { ok: true });
     return send(res, 200, { ok: true, tables: rooms.size, room: MAX_ROOMS, connected: streamsOpen, memory: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()) });
   }
 
@@ -457,8 +525,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/create' && req.method === 'POST') {
     if (!allow('create', addr)) return slowDown(res);
     const body = await readJson(req);
-    if (!makeRoom()) return send(res, 503, { error: 'Too many tables are open right now' });
-    const entry = newEntry(false);
+    if (!roomFor(addr)) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
+    if (!makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: Try Again in a Few Minutes' });
+    const entry = newEntry(false, addr);
     addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick, hosted: true }, hooksFor(entry))), entry);
     return send(res, 200, { code: entry.room.code });
   }
@@ -473,17 +542,19 @@ async function api(req, res, url) {
       entry.room.handle(body.pid, body.action);
       return send(res, 200, { ok: true });
     } catch (e) {
-      return send(res, 400, { error: e.message });
+      return failed(res, e);
     }
   }
 
   if (url.pathname === '/api/events') {
-    if (!allow('stream', addr) || (LIMITS_ON && (streamCount.get(addr) || 0) >= MAX_STREAMS)) return slowDown(res);
+    if (!allow('stream', addr)) return slowDown(res);
+    if (LIMITS_ON && (streamCount.get(addr) || 0) >= MAX_STREAMS) return slowDown(res, 'Too Many Tables Are Open From Your Network: Leave One and Try Again');
     const entry = findRoom(res, addr, url.searchParams.get('room'));
     if (!entry) return;
     const pid = url.searchParams.get('pid');
     // Only someone who has joined the table (a seat, or watching) gets its updates.
     if (!validPid(pid) || !entry.room.members.has(pid)) return send(res, 403, { error: 'Join the table first' });
+    if (LIMITS_ON && entry.streams.has(pid) && entry.streams.get(pid).size >= PID_STREAMS) return slowDown(res, 'This Table Is Open in Too Many Tabs: Close One and Try Again');
     res.writeHead(200, Object.assign({
       'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
@@ -1033,7 +1104,7 @@ const server = http.createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400, SECURE); return res.end(); }
   if (url.pathname.startsWith('/api/')) {
-    api(req, res, url).catch((e) => { if (!res.headersSent) send(res, 400, { error: e.message }); });
+    api(req, res, url).catch((e) => failed(res, e));
     return;
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);

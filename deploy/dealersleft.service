@@ -17,6 +17,33 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=true
+# The rest of the walls. The server reads its code, writes in its own folder (below), listens on a
+# port Caddy passes visitors to (above 1024, so it needs no privilege) and writes to the log: nothing
+# else. Each line takes away something it never uses, so that a fault in it could not use it either.
+# Not MemoryDenyWriteExecute: Node compiles JavaScript into memory it then runs, which that forbids.
+CapabilityBoundingSet=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+# Network sockets and the log's. (A server with no PUBLIC_URL lists the machine's network addresses,
+# which needs AF_NETLINK as well; this one has a public address and never does.)
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# A system call outside that list fails with "not permitted" rather than killing the server: Node
+# tries a few newer calls and carries on without them when they are refused.
+SystemCallErrorNumber=EPERM
+# What it writes (the results, the tables in play) is for this user and its group, nobody else.
+UMask=0027
 # Finished public games are kept in /var/lib/dealersleft: outside the code folder, so updating the
 # code never touches them. systemd creates the folder, and it is the only place the service can write.
 StateDirectory=dealersleft

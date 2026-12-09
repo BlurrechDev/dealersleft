@@ -10,7 +10,9 @@ function start(port, env) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { PORT: String(port), HOST: '127.0.0.1', DATA_DIR: require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-')) }, env) });
     child.stdout.on('data', (d) => { if (String(d).includes('is running')) resolve(child); });
-    child.stderr.on('data', (d) => process.stderr.write(d));
+    // (What the server logs is kept, for the checks that it logged something; quiet: kept and not shown.)
+    child.log = '';
+    child.stderr.on('data', (d) => { child.log += d; if (!child.quiet) process.stderr.write(d); });
     child.on('exit', (code) => reject(new Error('server exited ' + code)));
   });
 }
@@ -102,8 +104,9 @@ async function main() {
     assert.strictEqual((await fetch(A + '/', { headers: { 'Accept-Encoding': 'br', 'If-None-Match': res.headers.get('etag') } })).status, 304, 'the page itself too');
     res = await fetch(A + '/css/style.css', { method: 'HEAD' });
     assert(res.status === 200 && Number(res.headers.get('content-length')) > 1000 && (await res.text()) === '', 'HEAD gives the headers alone');
-    const status = await (await fetch(A + '/api/status')).json();
-    assert(status.ok && status.tables === 0 && status.connected === 0 && status.memory > 0);
+    // Whether the server is up, and nothing more: how busy it is, is for whoever holds STATUS_TOKEN (see the full server below).
+    assert.deepStrictEqual(await (await fetch(A + '/api/status')).json(), { ok: true });
+    assert.deepStrictEqual(await (await fetch(A + '/api/status', { headers: { Authorization: 'Bearer some-guess-at-a-token' } })).json(), { ok: true }, 'none is set here');
     for (const p of ['/server.js', '/package.json', '/test/sim.js', '/css/../server.js', '/.git/config']) assert.strictEqual((await fetch(A + p)).status, 404, p + ' is not served');
 
     const info = await (await fetch(A + '/api/info')).json();
@@ -113,11 +116,32 @@ async function main() {
     // A page on another site cannot post here through a visitor's browser.
     for (const from of ['cross-site', 'same-site']) assert.strictEqual((await post('/api/create', { gameId: 'pickup' }, { 'Sec-Fetch-Site': from })).status, 403, from);
     assert.strictEqual((await post('/api/action', { room: 'ZZZZZZ', pid: 'x', action: { type: 'here' } }, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    // Nor through an older browser, which says where a post came from only in Origin.
+    for (const origin of ['https://elsewhere.example', 'http://127.0.0.1:9999', 'null']) assert.strictEqual((await post('/api/create', { gameId: 'pickup' }, { Origin: origin })).status, 403, origin);
+    assert.strictEqual((await post('/api/solo', { id: 'mark-aaaaaaaa-0009', game: null }, { Origin: A })).status, 200, 'its own address is this site');
+    // Nor with a form: every post is JSON, and says so.
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'application/jsonp', null]) {
+      const r = await fetch(A + '/api/solo', { method: 'POST', headers: type ? { 'Content-Type': type } : {}, body: type ? JSON.stringify({ id: 'mark-aaaaaaaa-0009', game: null }) : undefined });
+      assert.strictEqual(r.status, 415, 'refused as ' + type);
+    }
+    assert.strictEqual((await post('/api/solo', { id: 'mark-aaaaaaaa-0009', game: null }, { 'Content-Type': 'application/json; charset=utf-8' })).status, 200, 'JSON with its character set');
+    // A request that is not one object is refused in so many words; a game that is no game is the default game.
+    for (const body of [null, [], 5, 'room']) assert.deepStrictEqual(await (await post('/api/action', body)).json(), { error: 'Bad request' }, JSON.stringify(body));
+    const odd = (await (await post('/api/create', { gameId: 'constructor' })).json()).code;
+    assert.strictEqual((await (await fetch(`${A}/api/table?code=${odd}`)).json()).gameId, 'hearts');
     const { code } = await (await post('/api/create', { gameId: 'pickup', options: { players: 2 } }, { 'Sec-Fetch-Site': 'same-origin' })).json();
     assert(/^[A-Z]{6}$/.test(code), 'six-letter table code: ' + code);
     const pid = 'testplayer0001';
     assert.strictEqual((await fetch(`${A}/api/events?room=${code}&pid=${pid}`)).status, 403, 'no updates before joining');
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'sh1t <b>' } })).status, 200);
+    // A move refused is told to the player as the game says it; a fault here (a name no string can be made of) is
+    // logged, and the player told only that something went wrong.
+    assert.deepStrictEqual(await (await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab' } } })).json(), { error: 'You are not playing at this table' });
+    child.quiet = true;
+    res = await post('/api/action', { room: code, pid: 'testplayer0009', action: { type: 'join', name: { toString: 1 } } });
+    assert.deepStrictEqual([res.status, await res.json()], [500, { error: 'Something Went Wrong: Try Again' }]);
+    child.quiet = false;
+    assert(/TypeError: Cannot convert object to primitive value\n\s+at /.test(child.log), 'and the fault is in the log, where it happened');
     const stream = await fetch(`${A}/api/events?room=${code}&pid=${pid}`);
     assert.strictEqual(stream.status, 200);
     const reader = stream.body.getReader();
@@ -219,8 +243,13 @@ async function main() {
     }
 
     // Tables can only be created so fast from one address.
+    // (Each is left at once, which closes it: this is about how fast, not how many. That is the public server's, below.)
     const made = [];
-    for (let i = 0; i < 36; i++) made.push((await post('/api/create', { gameId: 'hearts' })).status);
+    for (let i = 0; i < 36; i++) {
+      const r = await post('/api/create', { gameId: 'hearts' }), made1 = r.status === 200 && (await r.json()).code;
+      made.push(r.status);
+      if (made1) for (const type of ['join', 'leave']) await post('/api/action', { room: made1, pid: 'ratetest00001', action: { type, name: 'Rae' } });
+    }
     assert(made.includes(429) && made.filter((s) => s === 200).length <= 30, 'creating tables is limited: ' + made);
     assert(made.slice(0, 20).every((s) => s === 200), 'but a crowd behind one address is let in: ' + made);
 
@@ -233,7 +262,7 @@ async function main() {
     // So is looking tables up for an invitation, and an invitation's preview no longer looks.
     assert.strictEqual((await fetch(`${A}/api/table?code=${invited}`)).status, 429, 'looking up a table, once guessing is cut off');
     assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer\'s Left"'), 'an invitation\'s preview, once guessing is cut off');
-    console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits');
+    console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits, JSON and Origin only, faults not shown');
   } finally { child.kill(); }
 
   // ---------- a public server behind a proxy ----------
@@ -247,7 +276,7 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   require('fs').writeFileSync(path.join(dataB, 'daily-solitaire.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k1', name: '<i>Ada</i>', ms: 185300, at: Date.now(), id: 'd1' }) + '\n');
   require('fs').writeFileSync(path.join(dataB, 'daily-freecell.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k2', name: 'Bea', ms: 241000, at: Date.now(), id: 'd2' }) + '\n');
-  child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1', DATA_DIR: dataB });
+  child = await start(18378, { TIP_URL: 'https://example.com/tip', PUBLIC_URL: 'https://cards.example', TRUST_PROXY: '1', DATA_DIR: dataB, EVICT_MS: '1500' });
   try {
     const html = await (await fetch(B + '/')).text();
     assert(html.includes('property="og:image" content="https://cards.example/og.png"'));
@@ -509,13 +538,42 @@ async function main() {
     assert.strictEqual(info.tip, 'https://example.com/tip');
     assert.deepStrictEqual(info.addresses, [], 'a public site does not reveal the machine\'s own addresses');
     // Each visitor behind the proxy has their own allowance.
-    const create = (from) => fetch(B + '/api/create', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from }, body: JSON.stringify({ gameId: 'hearts' }) }).then((r) => r.status);
+    const postB = (p, body, from, headers) => fetch(B + p, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', 'X-Forwarded-For': from }, headers), body: JSON.stringify(body) });
+    const create = async (from) => { const r = await postB('/api/create', { gameId: 'hearts' }, from); return Object.assign({ status: r.status }, await r.json()); };
     const one = [], two = [];
     for (let i = 0; i < 34; i++) one.push(await create('203.0.113.7'));
-    for (let i = 0; i < 3; i++) two.push(await create('spoofed, 203.0.113.8'));
-    assert(one.includes(429), 'one visitor is limited: ' + one);
+    for (let i = 0; i < 3; i++) two.push((await create('spoofed, 203.0.113.8')).status);
+    // Twenty tables open from one address at most, and then only so many tries a minute.
+    assert(one.slice(0, 20).every((r) => r.status === 200), 'one visitor may open twenty tables: ' + one.map((r) => r.status));
+    assert.deepStrictEqual(one[20], { status: 429, error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
+    assert.deepStrictEqual(one[33], { status: 429, error: 'Too Many Requests: Wait a Moment and Try Again' });
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
-    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy');
+    // When all twenty are open, the visitor's own table everybody has left makes way, as on a full server (EVICT_MS here is a second and a half).
+    const three = [];
+    for (let i = 0; i < 21; i++) three.push((await create('203.0.113.9')).status);
+    assert.strictEqual(three.lastIndexOf(200), 19, 'twenty: ' + three);
+    await new Promise((r) => setTimeout(r, 1600));
+    assert.strictEqual((await create('203.0.113.9')).status, 200, 'a deserted one of their own makes way');
+    // Event streams: four for one player at one table (a page open in a few tabs), forty for one address.
+    {
+      const from = '203.0.113.10', table = (await create(from)).code, open = [];
+      const listen = async (pid) => { const r = await fetch(`${B}/api/events?room=${table}&pid=${pid}`, { headers: { 'X-Forwarded-For': from } }); if (r.status === 200) open.push(r); else await r.text(); return r.status; };
+      const pids = Array.from({ length: 11 }, (_, i) => 'streamtest' + String(i).padStart(4, '0'));
+      for (const pid of pids) assert.strictEqual((await postB('/api/action', { room: table, pid, action: { type: 'join', name: 'S' + pid.slice(-2) } }, from)).status, 200);
+      const tabs = [];
+      for (let i = 0; i < 5; i++) tabs.push(await listen(pids[0]));
+      assert.deepStrictEqual(tabs, [200, 200, 200, 200, 429], 'four tabs for one player');
+      for (const pid of pids.slice(1, 10)) for (let i = 0; i < 4; i++) assert.strictEqual(await listen(pid), 200);
+      assert.strictEqual(open.length, 40);
+      const r = await fetch(`${B}/api/events?room=${table}&pid=${pids[10]}`, { headers: { 'X-Forwarded-For': from } });
+      assert.deepStrictEqual([r.status, await r.json()], [429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' }], 'forty for one address');
+      assert.strictEqual((await fetch(`${B}/api/events?room=${table}&pid=${pids[10]}`, { headers: { 'X-Forwarded-For': '203.0.113.11' } }).then((x) => { open.push(x); return x.status; })), 200, 'but not for the next address');
+      for (const x of open) await x.body.cancel();
+    }
+    // A post naming this site's public address as where it came from is this site's; any other is not.
+    assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://cards.example' })).status, 200);
+    assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://elsewhere.example' })).status, 403);
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy (tables, streams), Origin');
   } finally { child.kill(); }
 
   // Each page's own date in the sitemap: what each page says is kept in DATA_DIR with the day it was
@@ -546,7 +604,7 @@ async function main() {
   // Room for three tables. A new one is refused only while every table has somebody at it (or was
   // only just left): otherwise the one deserted longest makes way.
   const C = 'http://127.0.0.1:18380';
-  child = await start(18380, { MAX_ROOMS: '3', EVICT_MS: '300', RATE_LIMIT: 'off' });
+  child = await start(18380, { MAX_ROOMS: '3', EVICT_MS: '300', RATE_LIMIT: 'off', STATUS_TOKEN: 'status-token-for-the-tests' });
   try {
     const post = (p, body) => fetch(C + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const make = async () => { const r = await post('/api/create', { gameId: 'hearts', options: { players: 4, junk: 'x'.repeat(5000), deep: { a: 1 } } }); return { status: r.status, code: (await r.json()).code }; };
@@ -565,12 +623,15 @@ async function main() {
     await new Promise((r) => setTimeout(r, 400));
     const fourth = await make();
     assert.strictEqual(fourth.status, 200, 'a deserted table makes way');
-    assert.strictEqual((await (await fetch(C + '/api/status')).json()).tables, 3);
+    // (How many tables are open is in the status, for whoever has STATUS_TOKEN.)
+    const status = await (await fetch(C + '/api/status', { headers: { Authorization: 'Bearer status-token-for-the-tests' } })).json();
+    assert(status.ok && status.tables === 3 && status.room === 3 && status.connected === 1 && status.memory > 0 && status.up >= 0, JSON.stringify(status));
+    assert.deepStrictEqual(await (await fetch(C + '/api/status', { headers: { Authorization: 'Bearer status-token-for-the-test' } })).json(), { ok: true }, 'not for a wrong one');
     assert(await there(first.code), 'the table with somebody at it is kept');
     assert(!(await there(second.code)), 'the one deserted longest went');
     assert(await there(third.code));
     await reader.cancel();
-    console.log('server   ok  full: a deserted table makes way, a table in use is kept, options trimmed');
+    console.log('server   ok  full: a deserted table makes way, a table in use is kept, options trimmed, the status for its token');
   } finally { child.kill(); }
   // A table left with nothing done is not somebody playing (ten minutes; a second and a half here).
   const D = 'http://127.0.0.1:18381';
