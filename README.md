@@ -25,6 +25,16 @@ invitation. The in-page back buttons step back through history when they go wher
 from, so Back afterwards leaves the site rather than returning to the page just left. After any
 change of page the focus goes to its heading.
 
+**Screen readers, contrast and touch.** At a table, a screen reader is told what changes: the cards
+the others play and who takes the trick, new lines of the log, a notice that goes up, and the line
+above your hand, a few at a time a moment after the table settles, with cards read as words ("West
+Plays the Queen of Spades"). It comes from one live region outside the app (`#say`), as the screen
+is drawn afresh on every change; a patience game's moves and 52 Pickup's scramble say nothing.
+Words on the bare felt are lighter than on the page (`--muted-felt`, `--gold-felt`), at least 4.5
+to 1; under a finger everything to press is at least 44 pixels tall; and with reduced motion
+nothing pulses or glows. The game's name in the table's bar is its heading, and the foot of the
+page sits after `main`, not in it.
+
 **On your own, against the computer:** open `index.html` in a browser. Nothing else is needed.
 
 **With other people:**

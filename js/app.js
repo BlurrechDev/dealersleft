@@ -1767,7 +1767,7 @@
     // Under the tagline, the ways in that are not a game, which on a phone are otherwise screens of
     // tiles away: joining a friend's table by its code (the box further down), the Results page, and
     // About and Privacy.
-    const toCode = () => { const box = root.querySelector('.codejoin input'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
+    const toCode = () => { const box = root.querySelector('.codejoin input'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center', behavior: UI.stillOnly() ? 'auto' : 'smooth' }); } };
     return h('div', { class: 'screen home wide' },
       brand(),
       h('nav', { class: 'quick', 'aria-label': 'More' },
@@ -2382,6 +2382,105 @@
       panel ? h('div', { class: 'lpanel', id: 'lobbypanel' }, panel) : null);
   }
 
+  // What a screen reader is told at a table. Every redraw replaces the whole screen, and a live region
+  // in it with everything else, so what it said was heard or not as the screen reader pleased, and the
+  // computer's plays not at all. The page has one region of its own instead, outside the app and never
+  // redrawn (#say, in index.html), and after each drawing of a table it is given what has changed: the
+  // cards the others have just played and who took the trick, the new lines of the game's log, a
+  // notice that has just gone up (a hand swapped, a partner called), and what the line above the hand
+  // now says. A moment after the table settles, a few at most, in one breath: a quick run of plays is
+  // not a flood, and a patience game's every move, or 52 Pickup's scramble, is not a word at all.
+  const sayEl = document.getElementById('say');
+  const SAY_MOST = 4, SAY_QUIET = 500, SAY_LONGEST = 1500; // things heard at once; a pause, and the longest wait, in ms
+  const SUIT_WORD = { '♠': 'Spades', '♥': 'Hearts', '♦': 'Diamonds', '♣': 'Clubs' };
+  let heard = null, sayQueue = [], sayTimer = 0, sayFirst = 0, sayLast = '';
+  // Words as they should be heard: a card by its name ("Queen of Spades", not "Q, black spade suit"),
+  // a contract or a bid by its level and suit ("4 Spades"), and a suit on its own by its name.
+  function spoken(text) {
+    let t = String(text).replace(/[︎️⁣]/g, '');
+    if (/\b(Contract|Bids?)\b/.test(t)) t = t.replace(/\b([1-7])(?:([♠♥♦♣])|NT\b)/g, (all, n, su) => `${n} ${su ? SUIT_WORD[su] : 'No Trumps'}`);
+    t = t.replace(/(^|[^\w])(10|[2-9AKQJT])([♠♥♦♣])/g, (all, before, r, su) => before + UI.cardName((r === '10' ? 'T' : r) + 'SHDC'['♠♥♦♣'.indexOf(su)]));
+    t = t.replace(/(of (?:Spades|Hearts|Diamonds|Clubs)) (?=(?:Ace|King|Queen|Jack|10|[2-9]) of )/g, '$1, '); // (a run of cards, a meld say, a card at a time)
+    return t.replace(/[♠♥♦♣]/g, (su) => SUIT_WORD[su]).replace(/\s+/g, ' ').trim();
+  }
+  // The line above the hand as it should be heard: without its clocks, which tick between drawings
+  // (a phrase that leads up to one, "Next Hand in", goes with it), and without a count that changes
+  // with every move (a patience game's Moves, Points and dollars), which would be heard move after move.
+  function promptWords(el) {
+    if (!el) return '';
+    const copy = el.cloneNode(true);
+    for (const clock of copy.querySelectorAll('.tclock, .stimer')) clock.replaceWith('⁣');
+    return copy.textContent.split(' · ')
+      .filter((part) => !/\bin\s*⁣\s*$/.test(part))
+      .map((part) => part.replace(/⁣/g, '').trim())
+      .filter((part) => part && !/^(Total )?[−-]?\$?[\d,]+( (Moves?|Points?))?$/.test(part))
+      .join('. ');
+  }
+  // What the table shows now, to set against what it showed when last looked at.
+  function tableNow() {
+    const log = Array.from(root.querySelectorAll('.drawer .log li'), (li) => li.textContent).reverse(); // (the drawer lists the newest first)
+    const trick = Array.from(root.querySelectorAll('.felt .tcard[aria-label]'), (el) => ({ label: el.getAttribute('aria-label'), won: el.classList.contains('winner') }));
+    const notes = Array.from(root.querySelectorAll('.felt [data-say]'), (el) => el.dataset.say);
+    return { log, trick, notes, prompt: promptWords(root.querySelector('.dock .prompt')) };
+  }
+  // The lines at the end of a log that were not there before. The log a table sends is its last forty
+  // lines, so the old one may have lost lines from its start as well as the new one gained them at its end.
+  function newLines(was, now) {
+    for (let k = Math.min(was.length, now.length); k > 0; k--) {
+      let same = true;
+      for (let i = 0; i < k && same; i++) same = was[was.length - k + i] === now[i];
+      if (same) return now.slice(k);
+    }
+    return now.slice(-SAY_MOST); // (a log begun, or begun again for a new game)
+  }
+  function announce() {
+    if (!sayEl) return;
+    const v = app.view, g = v && v.started && v.game;
+    if (!g) {
+      if (heard) { heard = null; sayQueue = []; clearTimeout(sayTimer); sayTimer = 0; sayEl.textContent = ''; sayLast = ''; }
+      return;
+    }
+    const now = tableNow(), was = heard;
+    heard = now;
+    // Sitting down: the line above the hand is heard, but nothing that happened before.
+    if (!was) return sayLater(true);
+    if (g.game === 'pickup' && g.phase === 'play') return sayLater(); // (the scramble: only what the line says)
+    const before = new Set(was.trick.map((t) => t.label));
+    for (const t of now.trick) {
+      const m = !before.has(t.label) && /^(.*), Played by (.*)$/.exec(t.label);
+      if (m && m[2] !== 'You') sayQueue.push(`${m[2]} Plays the ${m[1]}`);
+    }
+    const won = now.trick.find((t) => t.won), wonBefore = was.trick.some((t) => t.won && t.label === (won && won.label));
+    if (won && !wonBefore) { const who = won.label.replace(/^.*, Played by /, ''); sayQueue.push(`${who} ${who === 'You' ? 'Take' : 'Takes'} the Trick`); }
+    sayQueue.push(...newLines(was.log, now.log));
+    const shown = new Set(was.notes);
+    sayQueue.push(...now.notes.filter((x) => !shown.has(x)));
+    sayLater();
+  }
+  // Said a moment after the last change, or at the latest a little after the first.
+  function sayLater(sitting) {
+    if (sitting) sayLast = '';
+    if (!sayQueue.length && (heard && heard.prompt) === sayLast) return;
+    const at = performance.now();
+    if (!sayTimer) sayFirst = at;
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(sayNow, Math.max(0, Math.min(SAY_QUIET, sayFirst + SAY_LONGEST - at)));
+  }
+  function sayNow() {
+    sayTimer = 0;
+    if (!heard) return;
+    const lines = sayQueue.slice(-(SAY_MOST - 1));
+    sayQueue = [];
+    // (Who is to play next is left unsaid after a play: the next play says it.)
+    if (heard.prompt && heard.prompt !== sayLast && !(lines.length && /^Waiting\b/.test(heard.prompt))) lines.push(heard.prompt);
+    sayLast = heard.prompt;
+    const words = lines.map(spoken).filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
+    if (!words.length) return;
+    // (The same words twice running are changed by an unseen space, so that they are heard again.)
+    const text = words.map((x) => (/[.!?…:]$/.test(x) ? x : x + '.')).join(' ');
+    sayEl.textContent = sayEl.textContent === text ? text + ' ' : text;
+  }
+
   // Keyboard focus survives a redraw. Every redraw builds the page afresh, which would drop the
   // focus back to the top of the page each time a button was pressed with Enter or Space (or the
   // game list refreshed, or somebody moved at the table), leaving a keyboard or screen-reader user
@@ -2525,8 +2624,16 @@
           alike: focusables().filter((x) => focusSig(x) === focusSig(pressed)).length, ...sectionOf(pressed) } : null;
     })(), freshPage = app.newPage, sameScreen = scroll != null && !freshPage;
     if (sameScreen) holdHeight(); else root.style.minHeight = '';
+    // The foot of the page (About and Privacy, Results) sits after main, not in it: it is taken out of
+    // the screen and put in place of the one there before, the server's at first. (One the same as
+    // before is left where it is, and keeps the focus if it has it.)
+    const foot = screen.querySelector(':scope > footer.foot'), footBefore = document.querySelector('body > footer.foot');
+    if (!foot) { if (footBefore) footBefore.remove(); } else if (!footBefore) root.after(foot);
+    else if (footBefore.outerHTML !== foot.outerHTML) footBefore.replaceWith(foot);
+    else foot.remove();
     root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
+    announce();
     const box = root.querySelector('.modal');
     if (!byKeyboard) focusOpener = null;
     else if (box && !boxBefore) {

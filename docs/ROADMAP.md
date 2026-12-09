@@ -9,6 +9,15 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
+### Built, Not Yet Live (9 December 2026)
+
+- [x] **Accessibility, from the site audit:** what happens at a table is told to a screen reader
+      through one live region outside the app (plays, trick winners, the log, the prompt); text on
+      the felt at least 4.5 to 1; reduced motion stops the turn clock's pulse and the called card's
+      glow, and the smooth scroll to Join With a Code; the table's title an `h1`, the drawer's an
+      `h2`, Rules and Log with `aria-expanded`, the foot outside `main`; 44-pixel touch targets.
+      Checked in a browser with the screen reader's text, not with a real screen reader.
+
 ### Built and Live (8 December 2026, in 7064ad5)
 
 - [x] **Rummy 500**; **Five-Card Draw, Seven-Card Stud and Razz**; **Omaha Hi-Lo, Pineapple and
