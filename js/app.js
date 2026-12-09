@@ -1186,7 +1186,7 @@
     const sheet = hasSheet();
     const out = (label, href) => h('a', { class: 'btn small', href, target: '_blank', rel: 'noopener noreferrer' }, label);
     return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); } },
-      h('div', { class: 'box', role: 'dialog', 'aria-label': item.heading },
+      h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': item.heading },
         h('h2', null, item.heading),
         h('p', { class: 'quote' }, full),
         h('div', { class: 'cta' },
@@ -1464,8 +1464,13 @@
     const facts = await tableFacts(code);
     if (!app.invite || app.invite.code !== code) return;
     app.invite.facts = facts; app.invite.asked = true;
+    // This tab's own seat at a table still going (the page reloaded, or the link opened again in the
+    // tab that sat down): straight back to it, before the computer takes it over, not to the invitation.
+    if (app.joinCode === code && !app.view && facts && !facts.over && seatedHere() === code) return enterTable(code);
     if (app.joinCode === code && !app.view) render();
   }
+  // The table this tab has a seat at, kept for the tab alone (sessionStorage), until it leaves.
+  const seatedHere = (code) => { try { if (code === undefined) return sessionStorage.getItem('ct.seated'); if (code) sessionStorage.setItem('ct.seated', code); else sessionStorage.removeItem('ct.seated'); } catch (e) { /* storage refused: always the invitation */ } return null; };
   // How a table reads in a line: "Hearts, American · Paul's Table · 2 of 4 Seated · In Play".
   const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}'s Table`, `${t.players} of ${t.seats} Seated`,
     t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
@@ -1487,6 +1492,7 @@
     try {
       await conn.send({ type: 'join', name: myName(), key: seatKey() });
       app.conn = conn; app.joinCode = null; app.invite = null;
+      seatedHere(code);
       sitDown(tableUrl(code));
       conn.open();
     } catch (e) {
@@ -1501,6 +1507,7 @@
   // entry in the browser's history with it.
   function leave(stay) {
     stay = stay === true; // (not an event, when leave is a button's own handler)
+    seatedHere(null);
     // Tell the table we are going, so the seat is dealt with now instead of after a wait.
     if (app.conn && !app.conn.local && app.view) app.conn.send({ type: 'leave' }).catch(() => {});
     if (app.conn) app.conn.close();
@@ -2237,7 +2244,7 @@
       then();
     };
     return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ask = null; render(); } } },
-      h('form', { class: 'box', role: 'dialog', 'aria-label': app.ask.title, onsubmit: done },
+      h('form', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': app.ask.title, onsubmit: done },
         h('h2', null, app.ask.title),
         app.ask.line ? h('p', { class: 'leadlabel' }, app.ask.line) : null,
         nameField(),
@@ -2408,7 +2415,7 @@
     document.title = pageTitle();
     if (app.ui.leaving && app.view) {
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
-        h('div', { class: 'box', role: 'dialog', 'aria-label': 'Leave This Game?' },
+        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Leave This Game?' },
           h('h2', null, 'Leave This Game?'),
           h('p', null, app.conn.local ? 'The game in progress will be lost.'
             : app.view.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
@@ -2423,7 +2430,7 @@
       const g = app.view.game, me = g && g.players && g.players[app.view.you];
       const chipsNow = app.view.gameId === 'poker' && me ? me.chips : null;
       screen.append(h('div', { class: 'modal' },
-        h('div', { class: 'box', role: 'dialog', 'aria-label': 'While You Were Away' },
+        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'While You Were Away' },
           h('h2', null, 'While You Were Away'),
           h('p', null, m.count === 1 ? 'The computer made one move for you.'
             : `The computer made ${m.count} moves for you.${m.count > m.lines.filter((t) => !t.endsWith(':')).length ? ' The most recent are shown.' : ''}`),
@@ -2438,7 +2445,7 @@
       // read, follows the host's further changes as they are made, and goes if they are all undone.
       const v = app.view;
       screen.append(h('div', { class: 'modal' },
-        h('div', { class: 'box', role: 'alertdialog', 'aria-label': 'The Rules Have Changed' },
+        h('div', { class: 'box', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'The Rules Have Changed' },
           h('h2', null, changed.some((c) => c.label === 'Game') ? 'The Game Has Changed' : 'The Rules Have Changed'),
           h('p', null, `${v.hostName || 'The host'} changed ${changed.length === 1 ? 'this' : 'these'}${v.started ? ' before the game started' : ''}:`),
           h('dl', { class: 'rules changed' }, changed.map((c) => [h('dt', null, c.label), h('dd', null, rich(c.now), c.was == null ? null : h('small', null, 'Was: ', rich(c.was)))])),
@@ -2447,7 +2454,7 @@
     if (app.ui.clearing && !app.view) {
       const close = () => { app.ui.clearing = false; render(); };
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); } },
-        h('div', { class: 'box', role: 'dialog', 'aria-label': 'Clear Your Results?' },
+        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Clear Your Results?' },
           h('h2', null, 'Clear Your Results?'),
           h('p', null, 'This removes the results kept in this browser. It cannot be undone. Public results are not affected.'),
           h('div', { class: 'cta' },

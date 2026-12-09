@@ -1135,7 +1135,7 @@
     if (short) { const f = list.findIndex((x) => x.key === 'flush'); [list[f - 1], list[f]] = [list[f], list[f - 1]]; }
     const yours = now ? list.find((x) => x.test.test(now)) : null;
     const modal = h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); }, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } } },
-      h('div', { class: 'box ranks', role: 'dialog', 'aria-label': 'Poker Hands, Best to Worst' },
+      h('div', { class: 'box ranks', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Poker Hands, Best to Worst' },
         h('h2', null, 'Poker Hands, Best to Worst'),
         h('p', null, short ? 'Short-Deck: Sixes to Aces only, and a flush beats a full house. An Ace can also count low, below the 6.'
           : 'Your best five cards count. An Ace can count high or low in a straight (A, 2, 3, 4, 5). Between two hands of the same kind, the higher cards win.'),
@@ -1282,7 +1282,7 @@
     if (!ui.ranks) return { btn, modal: null };
     const yours = now ? RAZZ_HANDS.find((x) => x.test.test(now)) : null;
     const modal = h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) close(); }, onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } } },
-      h('div', { class: 'box ranks', role: 'dialog', 'aria-label': 'Razz Hands, Best to Worst' },
+      h('div', { class: 'box ranks', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Razz Hands, Best to Worst' },
         h('h2', null, 'Razz Hands, Best to Worst'),
         h('p', null, 'The lowest five of your seven cards win. Aces are low, and straights and flushes do not count. Between two hands, compare the highest cards first: 7-6-4-3-2 beats 7-6-5-2-A.'),
         h('ol', { class: 'rankings' }, RAZZ_HANDS.map((x, i) => h('li', { class: x === yours ? 'yours' : null },
