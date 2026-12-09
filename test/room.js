@@ -694,7 +694,9 @@ async function main() {
     assert.deepStrictEqual(hearts.r.viewFor('p1').rounds, null, 'a new game starts a new sheet');
 
     const trip = await play('tripoley', { deals: 4 }, 3);
-    assert.strictEqual(trip.result.rounds.length, 4);
+    // (Four deals, or fewer when everyone else's chips run out first: a line for each deal played.)
+    assert.strictEqual(trip.result.rounds.length, trip.r.state.dealNo, 'a line for each deal of Tripoley');
+    assert(trip.r.state.dealNo === 4 || (trip.r.state.out || trip.r.state.names.map(() => false)).filter((x) => !x).length <= 1, 'Tripoley ends early only with one player left with chips');
     adds(trip.result, trip.r.state.opts.chips); // chips won and lost, from the stake everyone started with
     const bridge = await play('bridge', { deals: 4 }, 3);
     assert.strictEqual(bridge.result.rounds.length, 4);
