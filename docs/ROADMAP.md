@@ -434,7 +434,7 @@ The rest, by game:
       eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
-- [x] **Advanced Rules as cards, 9 December 2026** (asked for by the owner; tested, not yet live).
+- [x] **Advanced Rules as cards, 9 December 2026** (asked for by the owner; live from 9 December 2026).
       Shed: every rank shown as a card with its power under it, each power in a colour of its own;
       choosing a card opens a list of what it can do instead, with a line on each, and any power
       may now go on several ranks or none (`ranks` is thirteen letters, one a rank; the earlier
@@ -1104,7 +1104,7 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
 
-## Fixed After Review (9 December 2026), tested, not yet live
+## Fixed After Review (9 December 2026), tested, live from 9 December 2026
 
 - Settings review: the More in a long hint runs on in its sentence; each rule set says what it is, and Bridge no longer describes Minibridge for all three; Custom is a state, not a button; the changes box lists only what changed in Shed's cards and Hearts' points, and a gold dot marks each changed setting; Hearts says where its everyday points went; a 2 not dealt for three or five players counts for nothing in the editor's totals; quick taps on a stepper in the lobby all count, and the players see the result, not each step; Shed's What the Cards Do is the card grid (with which other cards have each power, and Move Here for the only card that goes on anything or burns); Hearts' editor sits under the deck, a suit at a time on a phone, with more quick values and moon steps; Play To has Other in place of a slider; ordinary cards no longer look disabled; games without rule sets show the players and decks and put the rest under Customise the Rules; Rummy's settings have headings; a chosen choice is cream, not gold; Shed's settings that follow the card that skips, reverses or copies read the new thirteen-letter cards correctly (they had read the old seven-character places since 9 December).
 - Site audit: names people search for (/klondike, /texas-holdem, /black-maria, /contract-bridge, /minibridge, /shithead and some forty more) go to the page that is here under its own name, /privacy to About and Privacy and /results to the Results; a favicon.ico for browsers and crawlers that ask for one, and an icon for Add to Home Screen, drawn from favicon.svg by deploy/icons.js; every face-up card on the felt is named to a screen reader, a card played to a trick with who played it; sitting down at a table puts the keyboard focus in your hand; Contract Rummy's and the groups page's titles fit in a search result.
