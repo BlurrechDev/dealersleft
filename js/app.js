@@ -449,7 +449,7 @@
     res: { tab: null, game: 'all', list: null, failed: false, open: {}, menu: false, shared: null, sharedId: null }, // the Results page (open: results whose score sheet is showing)
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
-    past: { open: null, shown: 14, day: null }, // the list of previous days on a daily game's page: whose is open, how many days of it, and the day opened up
+    past: {}, // the lists of previous days on a daily game's page, each daily's own: how many days of it are shown (none: shut), and the day opened up
     conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
@@ -819,6 +819,11 @@
   // The page is held at its height while it is drawn again, so that it never gets shorter under
   // the finger (a browser would scroll it up to fit, at once or, on an iPhone, a moment later), and
   // then given room enough at its foot to stay where it is, scrolled to `y`, and no more.
+  // Which section of the page a control is in (its place among them), and where that is on the screen.
+  function sectionOf(el) {
+    const sheet = el.closest('.sheet');
+    return sheet ? { section: Array.from(root.querySelectorAll('.sheet')).indexOf(sheet), sectionTop: sheet.getBoundingClientRect().top } : { section: -1 };
+  }
   function holdHeight() { root.style.minHeight = `${root.offsetHeight}px`; }
   function roomFor(y) {
     const top = root.getBoundingClientRect().top + window.scrollY, below = Math.max(0, document.documentElement.scrollHeight - top - root.offsetHeight);
@@ -1967,7 +1972,8 @@
     // The days before today, back to the first one, newest first: any can be played again.
     const before = [], since = D.since, back = (n) => new Date(Date.parse(day + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
     for (let n = 1; n <= 3660 && back(n) >= since; n++) before.push(back(n));
-    const open = app.past.open === id, shown = before.slice(0, open ? app.past.shown : 0);
+    // (Each daily's list its own: the Flutter's opened leaves the Scatter's as it was.)
+    const P = app.past[id] || {}, open = P.shown > 0, shown = before.slice(0, open ? P.shown : 0);
     // The board in hand may be another day's (a previous day just played again, or midnight has
     // passed with the page open): today's is asked for, once.
     if (app.server && app.boards[id] && app.boards[id].day !== day && app.boardAsked !== id + day) { app.boardAsked = id + day; loadDaily(id); }
@@ -1983,13 +1989,13 @@
       ],
       !before.length ? null : [
         h('h3', { class: 'bhead' }, 'Previous Days', h('small', null, plural(before.length, 'Day'))),
-        open ? null : h('div', { class: 'more' }, button('Show Previous Days', () => { app.past = { open: id, shown: 14, day: null }; render(); }, 'small')),
+        open ? null : h('div', { class: 'more' }, button('Show Previous Days', () => { app.past[id] = { shown: 14, day: null }; render(); }, 'small')),
         open ? h('p', { class: 'hint' }, 'Any earlier day can be played again. Open one to see that day\u2019s fastest. Your best time on each is kept on this device; it does not go on that day\u2019s board.') : null,
         open ? h('ul', { class: 'pdays' }, shown.map((past) => {
           // A day opened up: that day's board, and a button to play it.
-          const opened = app.past.day === past, pd = app.dayBoards[`${id}/${past}`];
+          const opened = P.day === past, pd = app.dayBoards[`${id}/${past}`];
           return h('li', { class: opened ? 'open' : '' },
-            h('button', { type: 'button', class: 'pday', 'aria-expanded': String(opened), onclick: () => { app.past.day = opened ? null : past; if (!opened && !pd) loadDaily(id, past); render(); } },
+            h('button', { type: 'button', class: 'pday', 'aria-expanded': String(opened), onclick: () => { P.day = opened ? null : past; if (!opened && !pd) loadDaily(id, past); render(); } },
               h('span', { class: 'pdate' }, weekdayText(past)),
               times[past] > 0 ? h('span', { class: 'ptime' }, D.short(times[past])) : h('span', { class: 'pnone' }, 'Not Played')),
             opened ? h('div', { class: 'pdetail' },
@@ -1997,7 +2003,7 @@
                 : h('p', { class: 'hint' }, pd ? 'Nobody went on the board that day.' : 'Loading the board\u2026'),
               h('div', { class: 'cta' }, button(`Play ${D.that}`, () => playDaily(id, past), 'primary'))) : null);
         })) : null,
-        open && shown.length < before.length ? h('div', { class: 'more' }, button('Show Earlier Days', () => { app.past.shown += 28; render(); }, 'small')) : null,
+        open && shown.length < before.length ? h('div', { class: 'more' }, button('Show Earlier Days', () => { P.shown += 28; render(); }, 'small')) : null,
       ]);
   }
 
@@ -2513,7 +2519,10 @@
       const g = pressed.parentElement && pressed.parentElement.closest('[role=group][aria-label]');
       const at = g ? Array.from(g.children).findIndex((x) => x.contains(pressed)) : -1;
       return r.height && r.bottom > 0 && r.top < window.innerHeight
-        ? { note: focusNote(pressed), top: r.top, group: g && g.getAttribute('aria-label'), at, lineTop: at >= 0 ? g.children[at].getBoundingClientRect().top : 0 } : null;
+        ? { note: focusNote(pressed), top: r.top, group: g && g.getAttribute('aria-label'), at, lineTop: at >= 0 ? g.children[at].getBoundingClientRect().top : 0,
+          // (How many buttons like it there were, and the section it is in, the Daily Scatter's
+          // say: a button that goes when pressed is not mistaken for one like it in another.)
+          alike: focusables().filter((x) => focusSig(x) === focusSig(pressed)).length, ...sectionOf(pressed) } : null;
     })(), freshPage = app.newPage, sameScreen = scroll != null && !freshPage;
     if (sameScreen) holdHeight(); else root.style.minHeight = '';
     root.replaceChildren(screen);
@@ -2573,9 +2582,12 @@
       const line = group ? group.children[Math.min(anchor.at, group.children.length - 1)] : null;
       const inLine = line ? (line.matches(FOCUSABLE) ? [line] : Array.from(line.querySelectorAll(FOCUSABLE))) : [];
       const own = group ? inLine.find((x) => focusSig(x) === anchor.note.sig) : null;
-      const again = group ? own || inLine[0] || line : anchor.group ? null : same[anchor.note.nth] || (same.length === 1 ? same[0] : null);
-      // (Its line stays where it was, when the button itself is not there to keep still.)
-      const moved = group && !own && line ? line.getBoundingClientRect().top - anchor.lineTop : again ? again.getBoundingClientRect().top - anchor.top : 0;
+      const again = group ? own || inLine[0] || line : anchor.group || same.length !== anchor.alike ? null : same[anchor.note.nth];
+      // (Its line stays where it was, when the button itself is not there to keep still; with no
+      // line, its section.)
+      const section = !again && anchor.section >= 0 ? root.querySelectorAll('.sheet')[anchor.section] : null;
+      const moved = group && !own && line ? line.getBoundingClientRect().top - anchor.lineTop : again ? again.getBoundingClientRect().top - anchor.top
+        : section ? section.getBoundingClientRect().top - anchor.sectionTop : 0;
       // (A redraw that follows on its own, a moment later, keeps the same button still.)
       if (again && !byKeyboard) tapped = again;
       if (Math.abs(moved) >= 1) {
