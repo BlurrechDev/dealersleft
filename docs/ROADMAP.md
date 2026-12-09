@@ -435,7 +435,7 @@ The rest, by game:
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
 - [x] **Customising the rules, and Advanced Rules, 8 December 2026** (asked for by the owner;
-      tested, not yet live). Everyday: Rules and Players on the page, the rest under Customise the
+      tested, live from 9 December 2026). Everyday: Rules and Players on the page, the rest under Customise the
       Rules, which counts and lists what differs from the rule set (or the nearest one, for Custom)
       with a Back to (rule set) button; a game without rule sets says how many settings differ from
       its usual rules, with Back to the Usual Rules; headings for the long lists; long hints cut to
@@ -1094,7 +1094,7 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
 
-## Fixed After Review (8 December 2026), tested, not yet live
+## Fixed After Review (8 December 2026), tested, live from 9 December 2026
 
 - Second review, Hearts: no moon with fewer than two cards that cost points; with points of a table's own a moon always goes to everyone else, and a set moon outweighs the bonus cards (each had let games go on for ever); the computer no longer throws the J♦ under a winning card or onto a would-be shooter's trick; rules saved as Custom only for Penalty Cards Taken match their rule set again.
 - Second review, Shed with Advanced Rules: a card copying the value only, on a moved card that goes on anything, is just that card; the burning card follows a goes-on-anything picture card where tens never go on picture cards; the settings' wording no longer names the 8, 3 or 10 once effects move; the rules summary says when copying is of the card only and how low the lowering card sends.

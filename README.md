@@ -1150,7 +1150,7 @@ first bets with the dealer hitting a soft 17 and 99.6% standing (house edges the
 0.76% and 0.40% with the super bonus). It never insures and never makes a side bet. A game
 saved before the rule sets existed has none of the new settings and plays on exactly as before.
 
-Changed on 8 December 2026 (tested, not yet live): a shoe that runs out in the middle of a hand is
+Changed on 8 December 2026 (live from 9 December 2026): a shoe that runs out in the middle of a hand is
 made again from the discards, leaving out every card on the table (a one-deck table could deal a
 card that was already showing). The computer's basic strategy follows the standard charts' changes
 for the rules: with no doubling after a split it splits 2s and 3s only against a 4 to 7, 6s against a
