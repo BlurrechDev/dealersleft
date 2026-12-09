@@ -93,8 +93,8 @@
     const s = {
       game: 'freecell', opts, names: names.slice(0, n), n, number,
       boards: Array.from({ length: n }, () => board(deck, opts.cells)),
-      t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
-      deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
+      t0: n > 1 && !day ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
+      deal: Math.floor(Math.random() * 1e9), phase: day ? 'count' : 'play', winners: null, auto: day ? C.COUNT_MS : 0, log: [], // a daily counts down first
     };
     // Safe cards going home by themselves: an Ace at the foot of a column as dealt goes at once, as
     // part of the deal. It is no move of the player's, cannot be taken back and does not start the
@@ -472,10 +472,16 @@
     settle(s);
   }
 
+  // A daily's count down is over: Go, and the clock starts.
+  function advance(s) {
+    if (s.phase !== 'count') return;
+    s.phase = 'play'; s.auto = 0; s.t0 = Date.now();
+  }
+
   function act(s, seat, a) {
     a = a || {};
     const b = s.boards[seat];
-    if (s.phase !== 'play') throw new Error('The game is over');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
     if (!b) throw new Error('You are not playing in this game');
     if (b.out) throw new Error('You have stopped playing');
     switch (a.type) {
@@ -626,7 +632,7 @@
   }
 
   return {
-    id: 'freecell', name: 'FreeCell', realtime: true, defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
+    id: 'freecell', name: 'FreeCell', realtime: true, defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
     canMove, targets, sendTo, tooMany, capacity, runLength, canFinish, homeCount, stuck, solve, msDeck, board, autoHome, rank, red, SUITS, DEALS, UNSOLVABLE,
     today, since: DAILY_SINCE, dailyDeck,
   };

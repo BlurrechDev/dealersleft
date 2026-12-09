@@ -48,6 +48,9 @@
     o.bet = draw && (opts.bet === 'pot' || opts.bet === 'no') ? opts.bet : 'fixed';
     o.forced = draw && opts.forced === 'ante' ? 'ante' : 'blinds';
     o.drawMax = !draw ? 0 : Number(opts.drawMax) === 3 ? 3 : Number(opts.drawMax) === 5 ? 5 : 'ace';
+    // Stud's open pair on fourth street: 'either' (each bet or raise small or big until a big one is
+    // made), 'first' (the first bet chooses, and the raises go by the same) or 'off' (small bets only).
+    o.openPair = opts.openPair === 'first' || opts.openPair === 'off' ? opts.openPair : 'either';
     return o;
   }
 
@@ -215,8 +218,9 @@
     const base = P.fullBase(s);
     if (completing(s)) {
       L.minTo = L.maxTo = Math.min(stack, s.small); L.complete = true;
-    } else if (s.openPair && s.phase === 'fourth' && s.betUnit !== s.big) {
-      // The open pair: until somebody bets or raises by the big bet, each bet or raise may be small or big.
+    } else if (s.openPair && s.phase === 'fourth' && s.betUnit !== s.big && !(s.opts.openPair === 'first' && s.currentBet > 0)) {
+      // The open pair: until somebody bets or raises by the big bet, each bet or raise may be small or big
+      // (with The First Bet Sets the Size, only the first; a small one keeps the raises small).
       L.minTo = Math.min(stack, base + s.small); L.maxTo = Math.min(stack, base + s.big); L.complete = false;
       L.sizes = L.minTo === L.maxTo ? [L.minTo] : [L.minTo, L.maxTo];
     }
@@ -345,7 +349,7 @@
       // Stud and Razz: the best hand showing (in Razz the lowest); a tie, the first from the dealer's left.
       const show = (i) => (isRazz(s) ? lowRank(upCards(s.players[i])) : P.evaluate(upCards(s.players[i])));
       first = fromLeft(s, live).reduce((a, b) => (better(s, show(b), show(a)) > 0 ? b : a));
-      if (phase === 'fourth' && !isRazz(s)) s.openPair = live.some((i) => { const u = upCards(s.players[i]); return u.length === 2 && u[0][0] === u[1][0]; });
+      if (phase === 'fourth' && !isRazz(s) && s.opts.openPair !== 'off') s.openPair = live.some((i) => { const u = upCards(s.players[i]); return u.length === 2 && u[0][0] === u[1][0]; });
     }
     // (Starting from someone all-in, the next player who can still bet begins.)
     s.turn = canAct(s.players[first]) ? first : P.nextSeat(s, first, canAct);

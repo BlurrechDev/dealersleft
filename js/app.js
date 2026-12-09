@@ -43,6 +43,8 @@
         hint: 'The small bet and the big bet. In Draw the blinds are half a small bet and a small bet. In Stud and Razz everyone antes a tenth of a small bet, and the bring-in is a quarter of one.' },
       { key: 'blindsUp', label: 'Stakes Double', stud: true, when: (o) => /^(draw|stud|razz)$/.test(o.style), choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']],
         hint: 'With Buy Back In, the stakes stop doubling once the small bet is a quarter of the starting chips.' },
+      { key: 'openPair', label: 'Open Pair on Fourth Street', stud: true, when: (o) => o.style === 'stud', choices: [['either', 'Small or Big Bets'], ['first', 'The First Bet Sets the Size'], ['off', 'Small Bets Only']],
+        hint: 'When anyone shows a pair on fourth street. Small or Big Bets, as in Robert’s Rules: every bet and raise may be the small or the big bet until a big one is made, and then the raises go by the big bet. The First Bet Sets the Size, as in some card rooms: whoever bets first chooses, and the raises go by the same. Small Bets Only: a pair changes nothing.' },
       { key: 'hole', label: 'Hole Cards', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']] },
       { key: 'discard', label: 'Throw One Card Away', choices: [['none', 'No'], ['deal', 'Before Any Betting'], ['preflop', 'Before the Flop'], ['flop', 'Before the Turn']], pairs: true, when: (o) => o.hole >= 3,
         hint: 'Each player still in throws away one of their hole cards, unseen, all at once. Before any betting is Pineapple. Before the flop comes after the first round of betting, as some tables play Pineapple. Before the turn comes after the betting on the flop: Crazy Pineapple.' },
@@ -530,7 +532,7 @@
   // rules, what happens to a player who goes, and who sees the result. Kept as it stood when the
   // player last saw it (app.rulesSeen), so that a host changing any of it can be shown up.
   const tableRules = (v) => [['Game', GAMES[v.gameId].name]].concat(rulesSummary(v.gameId, v.options), tableSummary(v),
-    v.hosted ? [['Who Can Join', v.public ? 'Public: Results Are Shown to Everyone' : 'Private']] : []);
+    v.hosted ? [['Who Can Join', v.public ? 'Public: Listed for Everyone' : 'Private: Link or Code Only']] : []);
   function rulesChanged(seen, now) {
     const before = new Map(seen.map(([k, val]) => [k, String(val)]));
     return now.filter(([k, val]) => before.get(k) !== String(val)).map(([k, val]) => ({ label: k, now: val, was: before.has(k) ? before.get(k) : null }));
@@ -542,7 +544,7 @@
   // 10s gives way to one that says where each effect is listed.
   function shedHow(v, how) {
     if (!how || v.gameId !== 'shed' || !v.options || !GAMES.shed.bespoke || !GAMES.shed.bespoke(v.options)) return how;
-    return how.map((line) => (typeof line === 'string' && line.startsWith('A 2 goes on anything') ? 'Four of a kind burns the pile. What each card does at this table is under Card Effects in the Rules below.' : line));
+    return how.map((line) => (typeof line === 'string' && line.startsWith('A 2 goes on anything') ? 'Four of a kind burns the pile. What each card does at this table is under What the Cards Do in the Rules below.' : line));
   }
   function variantName(gameId, opts) {
     const f = SCHEMA[gameId][0];
@@ -603,7 +605,7 @@
   // The longer lists of rules under headings, in this order. A setting not named here comes
   // first, under none.
   const GROUPS = {
-    poker: [['The Cards', ['hole', 'discard', 'exactlyTwo', 'deck', 'split', 'drawMax']], ['Betting', ['bet', 'limit', 'forced', 'ante', 'straddle', 'sb', 'blindsUp', 'bomb', 'runout']],
+    poker: [['The Cards', ['hole', 'discard', 'exactlyTwo', 'deck', 'split', 'drawMax']], ['Betting', ['bet', 'limit', 'forced', 'ante', 'straddle', 'sb', 'blindsUp', 'openPair', 'bomb', 'runout']],
       ['Chips', ['chips', 'rebuy', 'hands']], ['Help at the Table', ['guide', 'tellHand']]],
     hearts: [['Play', ['firstLead', 'heartsLead', 'safeFirstTrick']], ['Passing', ['passMode', 'passCount']], ['Points', ['@pointsNote', 'spot', 'spades', 'jack', 'ten']],
       ['The Moon', ['moon', 'moonEnds', 'moonScore', '@moonNote', 'sun']], ['The Game', ['target', 'exact', 'tie']], ['Help at the Table', ['showTaken']]],
@@ -933,7 +935,7 @@
         const names = andList(f[k].map(G.ranksName));
         return `${names} ${EFFECT_TEXT[k][2]}${k === 'copy' && !f.copyAll ? ' the Card Only' : ''}`;
       };
-      return [['Card Effects', G.POWERS.filter((k) => f[k].length).map(one).join(', ')]];
+      return [['What the Cards Do', G.POWERS.filter((k) => f[k].length).map(one).join(', ')]];
     }
     if (gameId === 'hearts') {
       const o = G.normalise(opts), rows = [];
@@ -2189,7 +2191,7 @@
         app.server ? pick('Show', 'rtabs', [['public', 'Public Games'], ['mine', 'Your Games']], tab, (v) => { R.tab = v; render(); }) : null,
         dropdown('Game', games, R.game, R.menu, (open) => { R.menu = open; render(); }, (v) => { R.menu = false; R.game = v; R.list = null; loadResults(); render(); }),
         h('p', { class: 'hint' }, mine ? 'Your games against the computer and at private tables. Kept in this browser only: nobody else can see them.'
-          : 'Finished games at public tables with two or more players. Games at private tables are never listed.')),
+          : 'Finished games at public tables with two or more people. Games at private tables are never listed.')),
       !shown ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…'))
         : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`))
           : days.map((d) => [
@@ -2309,7 +2311,7 @@
           button('Share Link', () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer's Left (code ${v.code}):`), 'small')),
         h('p', { class: 'hint' }, `Or share the code ${v.code}. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
-        h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more players finishes, the names and scores are shown to everyone on the Results page.'
+        h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more people finishes, the names and scores are shown to everyone on the Results page.'
           : 'Private: results are kept only in the browsers of the people who played.')),
       h('div', { class: 'sheet' },
         h('h2', null, 'Seats'),

@@ -132,7 +132,7 @@
         'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three (four, where four each are dealt) while the stock lasts. If you cannot play, you pick up the whole pile.',
         'A 2 goes on anything and anything follows it. A 10 goes on anything (at some tables, not on a picture card) and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s, 10s, Jacks and any Jokers do at this table.',
         'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
-        'Six to eight players play with two decks shuffled together, and a smaller table may choose two for a longer game. Then there are eight of every rank, and two of the same card can be played together; any four of a rank in a row still burn the pile.',
+        'Six or more players play with two decks shuffled together (five or more with 4 cards each), and a smaller table may choose two for a longer game. Then there are eight of every rank, and two of the same card can be played together; any four of a rank in a row still burn the pile.',
       ],
       faq: [
         ['Is Shed the Same as Shithead?', 'Yes. Shed, Shithead, Palace and Karma are the same game under different names, and every group of friends plays it with house rules of its own. Here you can choose House Rules, the Standard game, or set each rule yourself.'],
@@ -141,7 +141,7 @@
         ['What Do 7s and 8s Do in Shed?', 'With House Rules a 7 makes the next player go 7 or lower, and an 8 makes them miss a go, which they have ten seconds to challenge with an 8 of their own. In the Standard game both are ordinary cards.'],
         ['Can You Play Shed With Jokers, or Jump In?', 'Yes, as settings. Two Jokers to a deck either change the direction of play or make the next player take the pile. With jumping in on, anyone holding the same rank as the card just played has four seconds to play it out of turn, and play carries on from them.'],
         ['Who Loses at Shithead?', 'The last player left holding cards, who is called the Shed here. The first player out of cards wins.'],
-        ['How Many Can Play Shed?', 'Two to eight here. One deck deals nine cards each to five players at most, so six or more play with two decks shuffled together, and the Decks setting turns to Two by itself.'],
+        ['How Many Can Play Shed?', 'Two to eight here. One deck deals nine cards each to five players at most (with 4 cards each, to four), so more play with two decks shuffled together, and the Decks setting turns to Two by itself.'],
       ],
       tips: [
         'When swapping is on, put your strongest cards face up: 10s, 2s and Aces. You play those late, when you can no longer draw, and that is when you need them.',
@@ -679,7 +679,7 @@
       how: [
         'Every day there is one new Klondike deal, the same cards for everyone, picked so that it can be won. The new deal arrives at midnight where you are.',
         'Build the four foundations up by suit from Ace to King, and the seven columns down in alternating colours. The daily deal is always played the same way: draw one, a card at a time from the stock, going through it as often as you like.',
-        'Your time is how long you take to get every card home. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
+        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to get every card home. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
         'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
       ],
       faq: [
@@ -836,7 +836,7 @@
         'There are no shared cards. Everyone antes, then is dealt two cards face down and one face up: third street. Your hand is the best five of the seven cards you will end with.',
         'The lowest card showing must bring it in, a small forced bet, or may complete it to a full small bet. On a tie of rank, the lowest suit brings it in: clubs, then diamonds, hearts and spades. The betting goes round to the left from there.',
         'Three more cards are dealt face up, on fourth, fifth and sixth street, and the last face down, on seventh street, with a round of betting after each. From fourth street the best hand showing bets first; on a tie, the player nearest the dealer’s left.',
-        'The bets are fixed: a small bet on third and fourth street, and a big bet, twice as much, from fifth street on. When anyone shows a pair on fourth street, a player may bet or raise by the big bet there.',
+        'The bets are fixed: a small bet on third and fourth street, and a big bet, twice as much, from fifth street on. When anyone shows a pair on fourth street, a player may bet or raise by the big bet there (a table may choose to have the first bet set the size, or keep to small bets).',
         'The best hand at the showdown takes the pot. When eight start and too few cards are left to go round on seventh street, one card is dealt face up in the middle for everyone to use.',
       ],
       faq: [

@@ -110,6 +110,8 @@
     return since && asked >= since && realDay(asked) ? asked : dayAt(now, 0);
   }
   // Is this day over everywhere? A game of such a day is one played again, after the day.
+  // Every daily deal counts down, 3, 2, 1, and Go, before its clock starts and a card may move.
+  const COUNT_MS = 3000;
   const pastDay = (day, now) => typeof day === 'string' && day < dayAt(now, -12);
 
   // A player who has not given a name plays as "You", and a log line written for a name then reads
@@ -139,5 +141,5 @@
   // The same through a whole log, in place; a line already put right stays as it is.
   function youLog(log) { if (Array.isArray(log)) for (let i = 0; i < log.length; i++) if (typeof log[i] === 'string') log[i] = youLine(log[i]); }
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, youLine, youLog };
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, COUNT_MS, youLine, youLog };
 });

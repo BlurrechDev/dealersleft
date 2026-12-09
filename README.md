@@ -274,7 +274,7 @@ the Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
 - **Seven across.** Choices of one or two characters (Players 2 to 8) fit seven to a row at 375
   pixels wide.
 - **At the table.** The rules in the lobby and the table's menu begin with what differs from the
-  rule set ("Changed From House Rules: Sevens, Card Effects"). A table with anything set in
+  rule set ("Changed From House Rules: Sevens, What the Cards Do"). A table with anything set in
   Advanced Rules is always Custom, so its name, the open-tables list and its result never claim a
   rule set it is not playing: the room makes it so whatever it is sent (`fit` and `styleOf` in
   `engine/room.js`), as the engine does (`normalise`).
@@ -487,7 +487,9 @@ Two to eight players; of Poker's other settings they keep the starting chips, ru
   to raise. Fourth, fifth and sixth street come face up and seventh down, a round of betting after
   each, fixed-limit only: small bets on third and fourth street, big bets from fifth, and on fourth
   street anyone showing a pair lets a player bet the big bet (as Robert's Rules and PokerStars
-  have it). From fourth street the best hand showing bets first; a tie goes to the player nearest
+  have it). **Open Pair on Fourth Street** changes that: Small or Big Bets (the default, as just
+  said), The First Bet Sets the Size (as in some card rooms: a small first bet keeps the raises
+  small, a big one makes them big) or Small Bets Only (a pair changes nothing). From fourth street the best hand showing bets first; a tie goes to the player nearest
   the dealer's left, and the deal moves round each hand. No cards are burnt, so when eight start
   and fewer cards are left than players still in on seventh street (four left for eight), one card is dealt face up in the middle
   for everyone to use (Wikipedia, "Seven-card stud").
@@ -519,7 +521,8 @@ less than the bring-in still makes the others come in for the whole bring-in; a 
 all-in from the ante passes it to the next player who can bet, who must bring it in or complete
 ("Ann Is All-In From the Ante: Bob Brings It In"). With an open pair on fourth street, until a big
 bet or raise is made every bet and raise may be the small or the big bet (one button where a
-short stack makes both the same); after it, raises go by the big bet. Fixed-limit short all-ins,
+short stack makes both the same); after it, raises go by the big bet (with The First Bet Sets the
+Size only the first bet has the choice). Fixed-limit short all-ins,
 the half-bet rule, and no raise cap once only two can act, as in Poker above. A split pot's odd
 chip goes, in Stud, to the player with the highest card by suit, in Razz the lowest (in Draw still
 to the first winner left of the dealer). Stakes Double with Buy Back In stops once the small bet is
@@ -1513,6 +1516,11 @@ decides who got there first.
   each day is kept on the device (shown in the list), but a day played again does not go on
   that day's board: the board is for those who played on the day. A day to come is never dealt.
   A day opens to show that day's fastest and a button to play it.
+- **The count down:** every daily deal, today's or a day before, starts as 52 Pickup's scramble
+  does: the table counts 3, 2, 1, and Go, with the cards covered by the felt, and the clock
+  starts on Go (`COUNT_MS` in engine/cards.js; the patience engines' `count` phase, ended by
+  `advance`). Before, a patience daily's clock waited for the first move, so a player could
+  study the deal first. Practice games still start the clock at the first move.
 - **The days' games are pinned.** They are made from the date by the code, so a restart or a new
   version changes nothing, unless the version changes the code that makes them (the shuffle,
   the numbers drawn from a date, the computer's Solitaire, the scatter's layout). `test/sim.js`

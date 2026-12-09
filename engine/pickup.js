@@ -15,7 +15,7 @@
 
   const defaults = { scoring: 'one', players: 4, rounds: 1, pace: 'normal', mystery: false, daily: false, flutter: false };
   const THROW_MS = 2400; // how long the cards take to land
-  const COUNT_MS = 3000; // then 3, 2, 1, and Go: nobody may grab until it is over
+  const COUNT_MS = C.COUNT_MS; // then 3, 2, 1, and Go: nobody may grab until it is over
   // How long a computer player takes over each card, in milliseconds.
   const PACE = { slow: [1500, 2600], normal: [850, 1500], fast: [420, 800] };
   const RANKS = 'A23456789TJQK';

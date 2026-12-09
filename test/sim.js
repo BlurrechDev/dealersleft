@@ -5491,7 +5491,7 @@ function run(game, s, check) {
         const x = on(day, () => S.create({ daily: true }, ['A']));
         assert.strictEqual(x.day, day);
         const chance = C.seeded(go);
-        for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
+        S.advance(x); for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
         if (x.boards[0].out === 'won') return { deck, go };
       }
       assert.fail(`the deal for ${day} did not come out`);
@@ -5499,7 +5499,7 @@ function run(game, s, check) {
     const days = ['2026-12-06', '2026-12-07', '2026-12-31', '2027-01-01', '2027-02-28', '2028-02-29'].map(out);
     assert.strictEqual(new Set(days.map((d) => d.deck.join(''))).size, days.length, 'a different deal each day');
     // The computer's game is the same game twice when its choices are made from the same seed.
-    const line = (seed) => { const x = S.create({ daily: true }, ['A']), chance = C.seeded(seed), moves = []; for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); } return JSON.stringify(moves); };
+    const line = (seed) => { const x = S.create({ daily: true }, ['A']), chance = C.seeded(seed), moves = []; S.advance(x); for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); } return JSON.stringify(moves); };
     assert.strictEqual(line(7), line(7));
     // The days' games are pinned. They are made from the date by this code, so a change to the
     // shuffle, the numbers drawn from a date, the computer's Solitaire or the way a scatter is
@@ -5947,7 +5947,7 @@ function run(game, s, check) {
         const x = S.create({ daily: true, day }, ['A']);
         x.boards[0] = S.board(deck);
         const chance = C.seeded(go);
-        for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
+        S.advance(x); for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) S.act(x, 0, S.bot(x, 0, chance));
         if (x.boards[0].out === 'won') return go;
       }
       assert.fail(`the Daily Spider for ${day} did not come out`);
@@ -6145,6 +6145,22 @@ function run(game, s, check) {
       toFourth(t);
       t.players[t.turn].chips = 7;
       assert.deepStrictEqual(stud.limits(t, t.turn).sizes, [7]);
+      // The First Bet Sets the Size: a small bet keeps the raises small; a big one makes them big.
+      const f = T.create({ style: 'stud', chips: 1000, sb: 10, openPair: 'first' }, names(3), C.seeded(seed));
+      toFourth(f);
+      assert.deepStrictEqual(stud.limits(f, f.turn).sizes, [f.small, f.big], 'the first bet: small or big');
+      T.act(f, f.turn, { type: 'raise', amount: f.small });
+      const F = stud.limits(f, f.turn);
+      assert(!F.sizes && F.minTo === 2 * f.small && F.maxTo === 2 * f.small, 'after a small bet, raises by the small bet');
+      const g = T.create({ style: 'stud', chips: 1000, sb: 10, openPair: 'first' }, names(3), C.seeded(seed));
+      toFourth(g);
+      T.act(g, g.turn, { type: 'raise', amount: g.big });
+      const G = stud.limits(g, g.turn);
+      assert(!G.sizes && G.minTo === 2 * g.big, 'after a big bet, raises by the big bet');
+      // Small Bets Only: a pair changes nothing.
+      const o = T.create({ style: 'stud', chips: 1000, sb: 10, openPair: 'off' }, names(3), C.seeded(seed));
+      toFourth(o);
+      assert(!o.openPair && !stud.limits(o, o.turn).sizes && stud.limits(o, o.turn).maxTo === o.small, 'small bets only');
     }
     assert.strictEqual(pairs, 2);
     // The odd chip: in Stud to the highest card by suit, in Razz the lowest (not the seat nearest the dealer's left).

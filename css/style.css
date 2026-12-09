@@ -789,6 +789,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .shout.count b { font-size: clamp(56px, 18vw, 110px); font-variant-numeric: tabular-nums; }
 .shout.go { animation: shoutgo .7s ease-out both; }
 .shout.go b { font-size: clamp(56px, 18vw, 110px); }
+/* A daily deal's 3, 2, 1: the cards covered by the felt itself, the controls and cards below held back until Go */
+.cdcover { position: absolute; inset: 0; z-index: 7; background: inherit; }
+.counting .dock .controls, .counting .dock > :last-child:not(.dockbar) { visibility: hidden; }
 @keyframes shoutgo {
   0% { transform: translate(-50%, -50%) scale(.6); opacity: 0; }
   20% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }

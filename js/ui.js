@@ -1556,6 +1556,29 @@
       for (const el of document.querySelectorAll('.pcount[data-until]')) el.textContent = String(Math.max(1, Math.ceil((Number(el.dataset.until) - now) / 1000)));
     }, 100);
   }
+  // A daily deal counts down, 3, 2, 1, and Go, before its clock starts, as 52 Pickup's scramble
+  // does: the cards stay covered and the controls wait until Go, so nobody can plan on the clock's
+  // time. Go bursts and is gone.
+  function countDown(T, out) {
+    const { g, ctx } = T, ui = ctx.ui, now = performance.now();
+    if (ui.cdDeal !== g.deal) { ui.cdDeal = g.deal; ui.cdCount = null; ui.cdGo = null; }
+    if (g.phase === 'count') {
+      if (ui.cdCount == null) ui.cdCount = now;
+      const until = ui.cdCount + ((CT.cards && CT.cards.COUNT_MS) || 3000);
+      out.felt.push(h('div', { class: 'cdcover' }),
+        h('div', { class: 'shout count' }, h('b', { class: 'pcount', 'data-until': until }, String(Math.max(1, Math.ceil((until - now) / 1000)))), h('span', null, 'Get Ready')));
+      out.prompt = 'Get Ready…';
+      out.counting = true;
+      runClock();
+    } else if (ui.cdCount != null && g.phase === 'play') {
+      if (ui.cdGo == null) ui.cdGo = now;
+      if (now - ui.cdGo < 700) {
+        const go = h('div', { class: 'shout go' }, h('b', null, 'Go!'));
+        go.style.animationDelay = -Math.round(now - ui.cdGo) + 'ms';
+        out.felt.push(go);
+      }
+    }
+  }
   // A countdown to a moment (in performance.now() time). Other players' clocks only show near the end.
   function clockEl(until, cls) {
     runClock();
@@ -4119,6 +4142,7 @@
     };
     if (ctx.ui.sel.length && !(g.hand || []).concat(g.dummyHand || [], (g.game === 'shed' && seated && g.up[me]) || []).some((c) => ctx.ui.sel.includes(c))) ctx.ui.sel = [];
     const out = GAME_UI[g.game](T);
+    if (g.game !== 'pickup') countDown(T, out); // (52 Pickup draws its own, between the throw and the scramble)
     ctx.seen = keys;
     // The score sheet joins the result of a hand, or of the game, once there are two hands to compare.
     // Contract Bridge has a sheet of its own, from the first deal.
@@ -4171,7 +4195,7 @@
       out.controls ? h('div', { class: 'controls' }, out.controls) : null,
       out.hand);
 
-    return h('div', { class: 'screen table game-' + g.game },
+    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') },
       h('header', { class: 'bar' },
         backButton('Leave Table', ctx.leave),
         h('div', { class: 'title' }, ctx.title(v)),

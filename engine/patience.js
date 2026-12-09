@@ -71,8 +71,8 @@
         game: G.id, opts, names: names.slice(0, n), n,
         boards: Array.from({ length: n }, () => board(deck, opts)), // the same deal for everyone
         // Alone, the clock starts with the first move; a race starts with the deal.
-        t0: n > 1 ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
-        deal: Math.floor(Math.random() * 1e9), phase: 'play', winners: null, auto: 0, log: [],
+        t0: n > 1 && !day ? Date.now() : null, ms: null, day, past: !!day && (opts.past === true || C.pastDay(day)),
+        deal: Math.floor(Math.random() * 1e9), phase: day ? 'count' : 'play', winners: null, auto: day ? C.COUNT_MS : 0, log: [], // a daily counts down first
       };
     }
 
@@ -119,10 +119,16 @@
       if (b.undo.length > UNDO) b.undo.shift();
     }
 
+    // A daily's count down is over: Go, and the clock starts.
+    function advance(s) {
+      if (s.phase !== 'count') return;
+      s.phase = 'play'; s.auto = 0; s.t0 = Date.now();
+    }
+
     function act(s, seat, a) {
       a = a || {};
       const b = s.boards[seat];
-      if (s.phase !== 'play') throw new Error('The game is over');
+      if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
       if (!b) throw new Error('You are not playing in this game');
       if (b.out) throw new Error('You have stopped playing');
       if (a.type === 'giveUp') {
@@ -235,7 +241,7 @@
 
     return Object.assign({
       id: G.id, name: G.name, realtime: true, patience: true, dailyBoard: true, lone: true, total: TOTAL,
-      defaults, normalise, seats, shared, create, act, advance: () => {}, next: () => {}, pending, view, bot, botDelay, say,
+      defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
       cleared, homeCount: cleared, today: () => C.dayFor(), since: G.since, dailyDeck, choose: G.choose, stuck: G.stuck, score: G.score,
     }, G.extra || {});
   }

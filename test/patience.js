@@ -308,13 +308,13 @@ function playOut(G, opts, names, seed) {
       for (let go = 0; go < 8; go++) {
         const x = on(day, () => G.create({ daily: true, day }, ['A'])), chance = C.seeded(P.hash(`${day}/${G.id}/0/${go}`));
         if (JSON.stringify(x.boards[0].lay) !== JSON.stringify(deck.slice(0, 28))) break;
-        for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) G.act(x, 0, G.bot(x, 0, chance));
+        G.advance(x); for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) G.act(x, 0, G.bot(x, 0, chance));
         if (x.boards[0].out === 'won') return deck;
       }
       // (It may have been a later shuffle of the day's that came out; any go of the computer's then.)
       for (let go = 1; go <= 400; go++) {
         const x = on(day, () => G.create({ daily: true, day }, ['A'])), chance = C.seeded(go);
-        for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) G.act(x, 0, G.bot(x, 0, chance));
+        G.advance(x); for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) G.act(x, 0, G.bot(x, 0, chance));
         if (x.boards[0].out === 'won') return deck;
       }
       return assert.fail(`${G.id}: the deal for ${day} did not come out`);

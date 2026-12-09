@@ -42,8 +42,8 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
 - [x] **Omaha Hi-Lo** (M): the pot split between the best and the lowest hand (eight or better).
       Built 8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **FreeCell** (L): the cheapest new patience game, all cards face up; reuses Solitaire's
-      tapping, undo, races and daily deal. Built 8 December 2026 with **Spider**, tested, not yet
-      live (entry below).
+      tapping, undo, races and daily deal. Built 8 December 2026 with **Spider**, tested, live by
+      7064ad5 (entry below).
 - [x] **Pyramid and TriPeaks** (L): two patience games on one shared engine, with Solitaire's
       tapping, undo, races and a daily deal each. Built 8 December 2026, tested, live by 7064ad5
       (entry below).
@@ -114,7 +114,7 @@ The rest, by game:
 - [ ] Run a few pages through Google's Rich Results Test (the fourth pass is live).
 - [ ] After a few weeks, see which "card games for N players" searches bring visitors, and add
       pages like them only where they do.
-- [ ] Pages for new rule sets as they are built: `/omaha-hi-lo`. (`/rummy-500` built 8 December 2026; `/spot-hearts`, `/pontoon`,
+- [x] Pages for new rule sets as they are built: `/omaha-hi-lo` (live, with its preview picture). (`/rummy-500` built 8 December 2026; `/spot-hearts`, `/pontoon`,
       `/rummoli`, and Contract Rummy's `/contract-rummy`, `/liverpool-rummy` and `/shanghai-rummy`
       built 7 December 2026, with their preview pictures; `/spanish-21` 8 December 2026, with its own.)
 
@@ -1110,6 +1110,8 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 - Site audit: names people search for (/klondike, /texas-holdem, /black-maria, /contract-bridge, /minibridge, /shithead and some forty more) go to the page that is here under its own name, /privacy to About and Privacy and /results to the Results; a favicon.ico for browsers and crawlers that ask for one, and an icon for Add to Home Screen, drawn from favicon.svg by deploy/icons.js; every face-up card on the felt is named to a screen reader, a card played to a trick with who played it; sitting down at a table puts the keyboard focus in your hand; Contract Rummy's and the groups page's titles fit in a search result.
 - Rules on a game's page: its rule sets and players are shown above the Play button, to choose from there, with custom rules saying what they changed ("House Rules, with 1 change: Cards Dealt"), and Customise the Rules for the rest. A tapped choice stays where it is on the screen when the page is drawn again: the list of what changed, growing above it or appearing with the first change, had moved the page under the finger as if it scrolled (on the New Game page and in the lobby).
 - Taps that keep still, after the owner's iPhone: a tapped setting is found again in its own group and line (rows of the same buttons, one for each suit; words that change when chosen; Move Here), the page is held at its height while it is drawn again and then keeps only the room at its foot it needs (Chrome on an iPhone, on WebKit, scrolled a page that got shorter a moment later, after the correction), and so do Hearts' card points and Shed's card powers when a card is chosen or put back; a game's page shows the rules as the New Game page does, Customise the Rules shut beneath the rule sets and players and opening where it is, not a gold link to another page with a second Customise the Rules to open (Change Rules on a way of playing's page opens them on the New Game page, brought up the screen). Hearts' card points say the same words whatever a card is worth (a penalty, and a bonus that comes off and plays no part in the moon), and the hand's total always gives both its penalty points and its bonuses, so that nothing below moves as a value crosses nothing. Show Previous Days on the Daily Scatter keeps its own section still instead of jumping to the Daily Flutter's button of the same name, and each daily's list of previous days opens and stays open on its own. The score sheet test allows a Tripoley game that ends early, with one player left with chips.
+- **Seven-Card Stud: Open Pair on Fourth Street, 9 December 2026** (asked for by the owner, from the review's open question): Small or Big Bets (the default, Robert's Rules: every bet and raise small or big until a big one is made), The First Bet Sets the Size (some card rooms: a small first bet keeps the raises small) or Small Bets Only. Tested in `test/sim.js`.
+- **Every daily counts down, 9 December 2026** (asked for by the owner: "a common theme across the dailies"): Daily Solitaire, FreeCell, Spider, Pyramid and TriPeaks count 3, 2, 1, Go with the cards covered, as 52 Pickup's scramble does, and the clock starts on Go instead of at the first move, so nobody studies the deal off the clock. One `COUNT_MS` in engine/cards.js for all of them.
 - Fifth review, Bridge: the computer opener answers partner's negative double of an overcall up to the two level (it passed, leaving it in for penalties); a takeout doubler's 1NT now shows 18 or more (a 14-point doubler with a 4-4 major fit had bid 1NT and been raised to 3NT); a long suit of the responder's own is no fit with an opener who has shown none of it.
 - Fifth review, Blackjack: a 6 to 5 blackjack pays in whole chips (50 paid 60.000000000000014).
 - Fifth review, Hearts: with one card costing points, Reaching the Target Exactly is off, as a game could never end.
