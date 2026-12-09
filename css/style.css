@@ -5,6 +5,10 @@
   --felt-deep: #0c3b2c;
   --ink: #f4f0e3;
   --muted: rgba(244, 240, 227, .66);
+  /* The same two for words on the bare felt, which is lighter than the page: at least 4.5 to 1 against
+     its lightest green (#1c6e55, the middle of the table), where the plain ones give 3.3. */
+  --muted-felt: rgba(244, 240, 227, .9);
+  --gold-felt: #f8e09e;
   --line: rgba(255, 255, 255, .14);
   --gold: #e4b85c;
   --red: #ff8a80;
@@ -92,6 +96,13 @@ input[type=text] {
 .seg button.on span { color: inherit; }
 .seg button:disabled { cursor: default; }
 .seg button.off { opacity: .4; } /* not on offer just now: One deck for more players than one deck deals to */
+/* Under a finger, everything to press is at least 44 pixels tall (Apple's measure), the small buttons,
+   the rows of choices and the icons in the bar too. Only taller: a row that fits across a phone still does. */
+@media (pointer: coarse) {
+  .btn.small, .pills button, .seg button { min-height: 44px; }
+  .icon, .icon.back { height: 44px; }
+  .icon { width: 44px; }
+}
 
 /* ---------- home and lobby ---------- */
 
@@ -429,7 +440,10 @@ h3.group { font-size: 15px; margin: 22px 0 10px; padding-top: 12px; border-top: 
 .sitefoot { margin-top: 22px; font-size: 13px; }
 .sitefoot p { margin: 0; }
 .sitefoot a { color: var(--gold); }
-.guide .foot { margin-top: 32px; }
+/* The foot sits after the page's main part, not in it (see footer in server.js and render in js/app.js),
+   as far below it as it was inside. */
+body > .foot { max-width: 720px; margin: 0 auto; padding: 0 18px calc(40px + env(safe-area-inset-bottom)); }
+body > .sitefoot { max-width: 680px; margin: -6px auto 0; padding: 0 14px calc(28px + env(safe-area-inset-bottom)); }
 .tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .tip:hover, .tip:active { border-color: var(--gold); } }
 a.tip { color: var(--gold); font-weight: 600; }
@@ -522,6 +536,10 @@ a.tip { color: var(--gold); font-weight: 600; }
   position: relative; flex: 1; min-height: 0; overflow: hidden;
   background: radial-gradient(ellipse at 50% 42%, #1c6e55 0%, var(--felt) 45%, var(--felt-deep) 100%);
 }
+/* Words on the bare felt are lighter (see --muted-felt); those in a dark box on it, a seat or a
+   notice, keep the page's own. */
+.felt { --muted: var(--muted-felt); }
+.felt .pbox, .felt .panel, .felt .callbox, .felt .swapnote { --muted: rgba(244, 240, 227, .66); }
 .ring { position: absolute; inset: 7% 5%; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .055); pointer-events: none; }
 
 .plate { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 3; }
@@ -587,14 +605,14 @@ a.tip { color: var(--gold); font-weight: 600; }
 .holes .card + .card { margin-left: calc(var(--mw) * -.42); }
 /* Five or six poker hole cards fan closer, to take no more room than four. */
 .holes.many .card + .card { margin-left: calc(var(--mw) * -.62); }
-.made { font-size: 11px; color: var(--gold); max-width: 120px; text-align: center; line-height: 1.2; }
+.made { font-size: 11px; color: var(--gold-felt); max-width: 120px; text-align: center; line-height: 1.2; }
 /* Under a poker seat: the bet in front of it and what the player did last this round. */
 .betrow { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .did { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .35); color: var(--ink); }
 .did.allin { color: var(--gold); }
-.made.showing { color: var(--ink); opacity: .85; }
+.made.showing { color: var(--muted-felt); }
 .pill { font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: 10px; background: var(--gold); color: #1d1608; font-variant-numeric: tabular-nums; }
-.allin { color: var(--gold); font-weight: 700; }
+.allin { color: var(--gold-felt); font-weight: 700; }
 
 .note, .chipbox {
   position: absolute; z-index: 2; background: rgba(5, 22, 16, .6); border: 1px solid var(--line);
@@ -816,7 +834,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 
 .board { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); text-align: center; z-index: 2; }
 .pot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
-.pot b { color: var(--gold); font-size: 18px; font-variant-numeric: tabular-nums; }
+.pot b { color: var(--gold-felt); font-size: 18px; font-variant-numeric: tabular-nums; }
 /* Poker: the main and side pots under the total while someone is all-in, and the last thing done. */
 .pots { margin: -6px 0 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .slast.plast { margin: -4px auto 6px; max-width: min(320px, calc(100vw - 210px)); min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -967,14 +985,14 @@ a.tip { color: var(--gold); font-weight: 600; }
 }
 .drawer.open { transform: none; visibility: visible; }
 .dhead { display: flex; align-items: center; justify-content: space-between; }
-.dhead h3 { font-size: 20px; }
+.dhead h2 { font-size: 20px; }
 .drawer section { margin-top: 14px; }
 .drawer .pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
 .drawer .pref .seg { flex-wrap: nowrap; }
 .drawer .pref .seg button { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
 .tag.crack { display: inline-block; color: var(--red); border-color: var(--red); animation: crack .9s ease-out both; }
 @keyframes crack { 0% { transform: scale(1.6) rotate(-6deg); } 20% { transform: scale(1.25) rotate(5deg); } 40% { transform: scale(1.15) rotate(-3deg); } 100% { transform: none; } }
-.drawer h4 { font-size: 13px; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+.drawer h3 { font-size: 13px; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
 .lasttrick { display: flex; gap: 10px; }
 .lt { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .lt.win { color: var(--gold); }
@@ -990,7 +1008,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .modal ul.missed li { padding: 3px 0; overflow-wrap: anywhere; }
 /* Poker hands, best to worst: opened from the button above a poker hand */
 /* The poker hands guide: a fan of cards with a question mark, in the top bar beside the menu. */
-.icon.ranksbtn { display: inline-flex; align-items: center; justify-content: center; width: 40px; padding: 0; color: var(--gold); }
+.icon.ranksbtn { display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--gold); }
 .ranksicon { flex: none; width: 36px; height: 31px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .ranksicon .back { fill: rgba(5, 22, 16, .85); opacity: .75; }
 .ranksicon .front { fill: rgba(5, 22, 16, .95); }
@@ -1185,6 +1203,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .tcard.enter, .bcard.flip, .pulse, .pcard.toss, .pcard.ghost, .shout, .psub .choosing, .rby.fresh { animation: none; }
   .sheap.ablaze .card, .sneed.hot, .stable.me.live, .handnote.turn i, .tsteps .now.enter, .tcorner.pick, .tag.crack, .pen.enter { animation: none; }
+  .tclock.soon, .hand .card.called { animation: none; }
   .sheap.taken .card { animation: none; opacity: .45; }
   .sflame { display: none; }
   .pcard.ghost { display: none; }
@@ -1291,7 +1310,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rrow { display: flex; align-items: flex-end; justify-content: center; gap: 16px; }
 .rstock, .rtop { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rstock .card, .rtop .card { --w: var(--tw); }
-.rstock.ok, .rtop.ok { cursor: pointer; color: var(--gold); }
+.rstock.ok, .rtop.ok { cursor: pointer; color: var(--gold-felt); }
 .rstock.ok .card, .rtop.ok .card { box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0, 0, 0, .5); }
 .rtop .card.enter { animation: trin .22s ease-out both; }
 /* The melds in a grid of equal places, in the order they were laid, so that a card laid off on one
@@ -1300,8 +1319,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rmeld { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 5px 2px; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .24); font: inherit; color: inherit; }
 .rchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; row-gap: 3px; }
 .rby { font-size: 10.5px; line-height: 1.2; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rby.fresh { color: var(--gold); font-weight: 700; animation: rbyfresh 2.4s ease-out both; }
-@keyframes rbyfresh { 0%, 60% { color: var(--gold); } 100% { color: var(--muted); } }
+.rby.fresh { color: var(--gold-felt); font-weight: 700; animation: rbyfresh 2.4s ease-out both; }
+@keyframes rbyfresh { 0%, 60% { color: var(--gold-felt); } 100% { color: var(--muted); } }
 /* Rummy: what has happened since your last turn, a line for each player. */
 .slog { display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .rmeld .pen { margin-left: 0; }
@@ -1395,7 +1414,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bjt { font-size: 12.5px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: rgba(0, 0, 0, .3); color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bjt.bad { background: var(--red); color: #2a0b08; }
 /* The house rules, written on the felt as they are on a real table. */
-.bjrule { font-size: 11px; line-height: 1.5; letter-spacing: .05em; color: rgba(255, 255, 255, .34); text-align: center; white-space: nowrap; }
+.bjrule { font-size: 11px; line-height: 1.5; letter-spacing: .05em; color: var(--muted-felt); text-align: center; white-space: nowrap; }
 .bjhands { display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 640px) { .bjhands { flex-direction: column; align-items: center; gap: 5px; } } /* a split hand goes under the first, not off the side */
 .bjhand { display: flex; flex-direction: column; align-items: center; gap: 3px; }
@@ -1481,11 +1500,11 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .srb { height: 6px; margin: 4px 0 3px; border-radius: 3px; background: rgba(255, 255, 255, .13); overflow: hidden; }
 .srb i { display: block; height: 100%; border-radius: 3px; background: #cfd8d2; transition: width .3s ease-out; }
 .sr.lead .srb i, .sr.won .srb i { background: var(--gold); }
-.sr.lead .srt span, .sr.won .srt span { color: var(--gold); }
+.sr.lead .srt span, .sr.won .srt span { color: var(--gold-felt); }
 .sr.won { border-color: var(--gold); }
 .sr.quit { opacity: .62; }
 .srs { margin-top: 1px; font-size: 10px; line-height: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-.sr.won .srs { color: var(--gold); }
+.sr.won .srs { color: var(--gold-felt); }
 .sol.watching .srs { font-size: 12px; line-height: 16px; }
 .srace.many .sr { padding: 5px 6px 6px; }
 .srace.many .srt { font-size: 11.5px; }
@@ -1543,7 +1562,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .tbase .waste .card + .card { margin-left: calc(var(--bw) * -.7); }
 .tbase .waste .card.under { transform: none; }
 .tside { min-width: 84px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 17px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tstreak.hot { color: var(--gold); font-weight: 600; }
+.tstreak.hot { color: var(--gold-felt); font-weight: 600; }
 .tpts { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .pat .card.phint, .pat .spot.phint > .card, .pat .card.nope, .pat .card.turnup { animation: none; }

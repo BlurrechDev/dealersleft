@@ -959,7 +959,7 @@
   // hands being played are the ones dealt. seat is null when nobody swapped.
   function swapNote(T, seat, title, sub) {
     const kept = seat == null;
-    return h('div', { class: 'swapnote' + (kept ? ' kept' : '') + (T.isNew('swap' + T.g.dealNo + '/' + seat) ? ' enter' : ''), role: 'status' },
+    return h('div', { class: 'swapnote' + (kept ? ' kept' : '') + (T.isNew('swap' + T.g.dealNo + '/' + seat) ? ' enter' : ''), 'data-say': `${title}. ${sub}` },
       h('span', { class: 'swapicon', 'aria-hidden': 'true' }, cardEl(null, 'tiny'), kept ? '\u2713' : '\u21c4', kept ? null : cardEl(null, 'tiny')),
       h('b', null, title), h('small', null, sub));
   }
@@ -1088,10 +1088,12 @@
       out.felt.push(...trickEls(T, g.trick, g.trickWinner));
       // The card has just been called: it is shown to the whole table, large, before anybody leads.
       if (g.calling && called) {
-        out.felt.push(h('div', { class: 'callbox' + (iHold ? ' mine' : '') + (T.isNew('call' + g.dealNo + called) ? ' enter' : ''), role: 'status' },
-          h('div', { class: 'calltop' }, iBid ? 'You Call the' : `${bidder} Calls the`),
+        const top = iBid ? 'You Call the' : `${bidder} Calls the`;
+        const sub = iBid && alone ? 'Your Own Card: You Play Alone' : iHold ? `You Are ${bidder}’s Partner` : iBid ? 'Whoever Holds It Is Your Partner' : `Whoever Holds It Is ${bidder}’s Partner`;
+        out.felt.push(h('div', { class: 'callbox' + (iHold ? ' mine' : '') + (T.isNew('call' + g.dealNo + called) ? ' enter' : ''), 'data-say': `${top} ${cardName(called)}. ${sub}` },
+          h('div', { class: 'calltop' }, top),
           cardEl(called, 'called'),
-          h('div', { class: 'callsub' }, iBid && alone ? 'Your Own Card: You Play Alone' : iHold ? `You Are ${bidder}’s Partner` : iBid ? 'Whoever Holds It Is Your Partner' : `Whoever Holds It Is ${bidder}’s Partner`),
+          h('div', { class: 'callsub' }, sub),
           h('div', { class: 'callhint' }, iBid && alone ? 'Nobody else knows until you play it.' : iHold ? 'You hold it. Nobody else knows until you play it.'
             : iBid ? (g.spare ? 'You will not know who until it is played. If it lies in the face-down hand, you are alone.' : 'You will not know who until it is played.')
               : seated ? 'You do not hold it: you are defending.' : 'A secret until the card is played.')));
@@ -4108,19 +4110,19 @@
     const { g, v, ctx } = T;
     const last = g.lastTrick;
     return h('aside', { class: 'drawer' + (ctx.ui.drawer ? ' open' : '') },
-      h('div', { class: 'dhead' }, h('h3', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
-      last ? h('section', null, h('h4', null, 'Last Trick'),
+      h('div', { class: 'dhead' }, h('h2', null, 'Table'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
+      last ? h('section', null, h('h3', null, 'Last Trick'),
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
-      bridgeSheetShown(g) ? h('section', null, h('h4', null, 'Score Sheet'), bridgeSheet(T))
-        : v.rounds && v.rounds.length ? h('section', null, h('h4', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
-      ctx.howTo && ctx.howTo(v) ? h('section', null, h('h4', null, 'How to Play'), ctx.howTo(v).map((line) => h('p', { class: 'howto' }, rich(line)))) : null,
-      h('section', null, h('h4', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
-      ctx.prefs ? h('section', null, h('h4', null, 'Your Settings'),
+      bridgeSheetShown(g) ? h('section', null, h('h3', null, 'Score Sheet'), bridgeSheet(T))
+        : v.rounds && v.rounds.length ? h('section', null, h('h3', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
+      ctx.howTo && ctx.howTo(v) ? h('section', null, h('h3', null, 'How to Play'), ctx.howTo(v).map((line) => h('p', { class: 'howto' }, rich(line)))) : null,
+      h('section', null, h('h3', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
+      ctx.prefs ? h('section', null, h('h3', null, 'Your Settings'),
         [['Cards in Your Hand', 'highFirst', [[false, 'Low to High'], [true, 'High to Low']]], ['Sound', 'sound', [[true, 'On'], [false, 'Off']]]].map(([label, key, choices]) =>
           h('div', { class: 'pref' }, h('span', null, label),
             h('div', { class: 'seg', role: 'group', 'aria-label': label }, choices.map(([val, text]) =>
               h('button', { type: 'button', class: (key === 'sound' ? ctx.prefs.sound !== false : !!ctx.prefs[key]) === val ? 'on' : '', 'aria-pressed': String((key === 'sound' ? ctx.prefs.sound !== false : !!ctx.prefs[key]) === val), onclick: () => ctx.setPref(key, val) }, text)))))) : null,
-      h('section', null, h('h4', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(logLine(T, line)))))));
+      h('section', null, h('h3', null, 'Log'), h('ol', { class: 'log' }, g.log.slice().reverse().map((line) => h('li', null, rich(logLine(T, line)))))));
   }
 
   function renderTable(v, ctx) {
@@ -4191,18 +4193,18 @@
           h('b', null, v.seats[me].name), ' ',
           h('span', { class: 'psub' }, out.mine || mine.sub),
           (mine.badges || []).map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : h('div', { class: 'meplate' }, 'Watching'),
-        h('div', { class: 'prompt', role: 'status' }, out.prompt, myClock, nextClock)),
+        h('div', { class: 'prompt' }, out.prompt, myClock, nextClock)),
       out.controls ? h('div', { class: 'controls' }, out.controls) : null,
       out.hand);
 
     return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') },
       h('header', { class: 'bar' },
         backButton('Leave Table', ctx.leave),
-        h('div', { class: 'title' }, ctx.title(v)),
+        h('h1', { class: 'title' }, ctx.title(v)),
         h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
         ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
         out.ranks || null,
-        h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
+        h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', 'aria-expanded': String(!!ctx.ui.drawer), onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
       felt, dock, drawerEl(T), out.modal || null);
   }
 
@@ -4244,7 +4246,7 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money, patienceKeys, keyTip } };

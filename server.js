@@ -806,6 +806,9 @@ function retitle(html, origin, title, about, url) {
 // at: "/" for a page that can be at any depth, so that its style sheet and icon are found from there.
 const MISSING = { path: ':404' };
 const LOGO = require('./js/logo.js').CT.logo.svg;
+// The foot of a page goes after main, not in it (it is not the page's own content), and after the
+// words for a browser without JavaScript where there are any.
+const AFTER_MAIN = /<\/main>\n(?:<noscript>[\s\S]*?<\/noscript>\n)?/;
 function plainPage(html, at, body, here) {
   return html
     .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- How to play[^>]*-->\n/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
@@ -813,8 +816,8 @@ function plainPage(html, at, body, here) {
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
 <div class="brand"><a href="${at || './'}">${LOGO}</a></div>
 ${body}
-${footer(at, here)}
-</article></main>`);
+</article></main>`)
+    .replace(AFTER_MAIN, (all) => all + footer(at, here) + '\n');
 }
 // The foot of every page the server writes, as the app draws it on the game list and each game's page:
 // About and Privacy (but on that page itself), the Results page, and the tip link once there is one.
@@ -908,8 +911,8 @@ function guidePage(html, origin, g) {
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x)).join('')}</ul>
 ${HUB_LIST('')}<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
-${footer('')}
-</article></main>`);
+</article></main>`)
+      .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
   }
   const game = GUIDE.byId(g.id), variant = game !== g, alone = g.players[1] === 1;
   const title = GUIDE.title(g), url = `${origin}/${g.path}`;
@@ -941,8 +944,8 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-${HUB_LIST('', null, game)}${footer('')}
-</article></main>`);
+${HUB_LIST('', null, game)}</article></main>`)
+    .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
 }
 
 // The questions on a game's page, as structured data.
