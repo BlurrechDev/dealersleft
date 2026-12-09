@@ -9,6 +9,18 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
+### Built (9 December 2026), not yet live
+
+- [x] **Continue and Today** on the front page: a game in progress, Play Again with the last game
+      and rules, and every daily with today's time and streak, a tap each; none for a first visit.
+      The game in progress is the patience games' kept game for now (`todayStrip` in js/app.js
+      marks where any other game kept to resume goes).
+- [x] **Daily streaks**: days running on the day per daily (a previous day caught up later is a
+      gap), on the game's page, the front page and in the share line with today's place on the board.
+- [x] **Your Record** per game (played, won, best) on each game's page and at the top of Your Games.
+      Counted from the latest 200 games the browser keeps; a running total kept apart from the list
+      would count past that.
+
 ### Built and Live (8 December 2026, in 7064ad5)
 
 - [x] **Rummy 500**; **Five-Card Draw, Seven-Card Stud and Razz**; **Omaha Hi-Lo, Pineapple and

@@ -1046,10 +1046,11 @@
     if (s.phase !== 'play') return store.del(key);
     store.set(key, { v: 1, at: Date.now(), options: room.options, elapsed: s.t0 ? Date.now() - s.t0 : 0, state: s });
   }
-  // What a kept game is, in a line: how far it has got, and the way it is played.
+  // How far a kept game has got (on the front page, with when it was left), and the same in a line
+  // with the way it is played (on its game's page).
+  const savedFar = (sv) => { const v = sv.view, id = sv.gameId; return id === 'spider' ? `${v.home} of 8 Suits Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`; };
   function savedText(sv) {
-    const v = sv.view, id = sv.gameId;
-    const far = id === 'spider' ? `${v.home} of 8 Suits Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`;
+    const v = sv.view, id = sv.gameId, far = savedFar(sv);
     const way = id === 'solitaire' ? (v.draw === 3 ? 'Draw Three' : 'Draw One') : id === 'freecell' && v.number ? `Deal #${v.number}`
       : id === 'spider' ? ({ 1: 'One Suit', 2: 'Two Suits', 4: 'Four Suits' })[v.suits] || null : null;
     return [far, `${v.moves} ${v.moves === 1 ? 'Move' : 'Moves'}`, `${clockText(sv.elapsed)} Played`, way, sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ');
@@ -1422,7 +1423,17 @@
   }
   // Which line of a board is this browser's: the run that set its best time today.
   const dailyMine = (id) => { const m = store.get(DAILY[id].mine, null); return m && typeof m.id === 'string' ? m : null; };
-  const playLocal = () => { saveSetup(); return startLocal(app.opts[app.gameId]); };
+  // A game against the computer, with the rules on its page; noted as the last one played, for Play
+  // Again on the front page.
+  const playLocal = () => { saveSetup(); store.set('last', app.gameId); return startLocal(app.opts[app.gameId]); };
+  // The last game played against the computer: as noted, or else (for games played before it was
+  // noted) the newest kept here that was not a daily one.
+  function lastPlayed() {
+    const id = store.get('last', null);
+    if (GAMES[id]) return id;
+    const r = myResults().find((x) => !x.day && x.where === 'solo');
+    return r ? r.game : null;
+  }
 
   function resumeGame() {
     const saved = savedGame(app.gameId);
@@ -1774,6 +1785,7 @@
         app.server ? h('button', { type: 'button', onclick: toCode }, 'Join With a Code') : null,
         pageLink('Results', resultsUrl(), toResults),
         pageLink('About and Privacy', aboutUrl(), () => nav('about'))),
+      todayStrip(),
       h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${cols * 2}, 1fr)` } }, GAME_LIST.map((g, i) => {
         const open = app.rooms.filter((r) => r.gameId === g.id).length, alone = Math.max(0, Math.floor(Number(app.solo[g.id]) || 0));
         // A link (a click with a key held, or the middle button, opens it the browser's way).
@@ -1794,6 +1806,35 @@
         h('h2', null, 'Play With Friends'),
         h('p', { class: 'howto' }, GUIDE.FRIENDS)),
       siteFoot());
+  }
+
+  // Under the links, for someone who has played here before, what they would come back for, a tap
+  // each: a game in progress, the last game played against the computer again with the same rules,
+  // and every daily game with today's time (or that it is still to play) and its run of days. A first
+  // visit, with none of it to show, has none of it. On a phone it is one row that scrolls sideways.
+  function todayStrip() {
+    const day = UI.localDay();
+    // A game in progress, the latest first. For now that is the patience games for one, kept on this
+    // device as they are played (see savedGame); any other game kept to resume belongs here too.
+    const going = GAME_LIST.filter((g) => alonePatience(g.id)).map((g) => savedGame(g.id)).filter(Boolean).sort((a, b) => b.at - a.at)
+      .map((sv) => ({ id: sv.gameId, title: `Resume ${GAMES[sv.gameId].name}`, lines: [savedFar(sv), sv.at ? `Left ${agoText(sv.at)}` : null], go: () => { app.gameId = sv.gameId; resumeGame(); } }));
+    // (A game already there to resume is not offered again as a new one.)
+    const last = lastPlayed(), again = last && !going.some((x) => x.id === last) ? last : null;
+    const dailies = Object.keys(DAILY).map((id) => {
+      const D = DAILY[id], times = UI.dailyTimes(D.best);
+      return { id, D, best: times[day] > 0 ? times[day] : 0, streak: UI.dailyStreak(D.best, day), ever: Object.keys(times).some((d) => times[d] > 0) };
+    });
+    if (!going.length && !again && !dailies.some((x) => x.ever)) return null;
+    const tile = (cls, title, lines, go) => h('li', null,
+      h('button', { type: 'button', class: 'ttile' + (cls ? ' ' + cls : ''), onclick: go }, h('b', null, title), lines));
+    return h('section', { class: 'today', 'aria-label': 'Continue and Today' },
+      h('ul', { class: 'tstrip' },
+        going.map((x) => tile('go', x.title, x.lines.filter(Boolean).map((t) => h('small', null, t)), x.go)),
+        again ? tile('go', 'Play Again', rulesLine(again, app.opts[again]).split(' · ').map((t) => h('small', null, t)), () => { app.gameId = again; playLocal(); }) : null,
+        dailies.map(({ id, D, best, streak }) => tile(best ? 'done' : '', D.name, [
+          best ? h('small', { class: 'tdone' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓ '), h('span', { class: 'vh' }, 'Played Today: '), D.short(best)) : h('small', null, 'Not Played Yet'),
+          streak > 1 ? h('small', { class: 'tstreak' }, `${streak}-Day Streak`) : null,
+        ], () => playDaily(id)))));
   }
 
   // What the site is, and exactly what it does and does not keep, in the words of engine/guide.js (the
@@ -1867,6 +1908,7 @@
         h('h1', { class: 'title', tabindex: '-1' }, shown.name),
         h('div', { class: 'info' }), shareButton()),
       h('p', { class: 'facts' }, `${GUIDE.players(shown)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account`),
+      recordLine(game.id),
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
@@ -1978,8 +2020,9 @@
     // passed with the page open): today's is asked for, once.
     if (app.server && app.boards[id] && app.boards[id].day !== day && app.boardAsked !== id + day) { app.boardAsked = id + day; loadDaily(id); }
     const d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null, mine = dailyMine(id);
+    const streak = UI.dailyStreak(D.best, day); // (days running, to today or, until today's is played, yesterday)
     return h('div', { class: 'sheet' },
-      h('h2', null, D.name),
+      h('h2', { class: 'dhead' }, D.name, streak > 1 ? [' ', h('small', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
       h('p', { class: 'hint lead' }, D.lead),
       best ? h('p', { class: 'hint' }, `Your best today is ${D.time(best)}.`) : null,
       h('div', { class: 'cta' }, button(`Play ${D.today}${best ? ' Again' : ''}`, () => playDaily(id), 'primary big')),
@@ -2008,6 +2051,24 @@
   }
 
   // ---------- the Results page ----------
+
+  // A player's record at a game, from the games kept in this browser, in a line under the facts on
+  // its page: nothing until one has been finished here.
+  function recordLine(id) {
+    const rec = UI.gameRecord(myResults(), id);
+    return rec.played ? h('p', { class: 'record' }, h('b', null, 'Your Record'), ' ', UI.recordText(id, rec)) : null;
+  }
+  // At the top of Your Games, the record at each game played here, the most played first (or, with
+  // one game chosen, at that one). Only so many games are kept, the latest: past that, it says so.
+  function recordSheet(all, game) {
+    const rows = GAME_LIST.filter((g) => game === 'all' || g.id === game).map((g) => ({ g, rec: UI.gameRecord(all, g.id) }))
+      .filter((x) => x.rec.played).sort((a, b) => b.rec.played - a.rec.played);
+    if (!rows.length) return null;
+    return h('div', { class: 'sheet' },
+      h('h2', null, 'Your Record'),
+      h('ul', { class: 'records' }, rows.map(({ g, rec }) => h('li', null, h('b', null, g.name), ' ', h('span', null, UI.recordText(g.id, rec))))),
+      all.length >= MY_RESULTS ? h('p', { class: 'hint' }, `Counted from the latest ${MY_RESULTS} games kept in this browser.`) : null);
+  }
 
   // When a game finished, for its card: how long ago within the hour, then the time of day (the
   // day is the heading the card sits under).
@@ -2190,6 +2251,7 @@
         dropdown('Game', games, R.game, R.menu, (open) => { R.menu = open; render(); }, (v) => { R.menu = false; R.game = v; R.list = null; loadResults(); render(); }),
         h('p', { class: 'hint' }, mine ? 'Your games against the computer and at private tables. Kept in this browser only: nobody else can see them.'
           : 'Finished games at public tables with two or more players. Games at private tables are never listed.')),
+      mine && all.length ? recordSheet(all, R.game) : null,
       !shown ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…'))
         : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`))
           : days.map((d) => [
@@ -2210,6 +2272,7 @@
       h('header', { class: 'bar' },
         UI.backButton(app.server ? `Back to ${game.name}` : 'All Games', () => nav(app.server ? 'game' : 'home')),
         h('h1', { class: 'title', tabindex: '-1' }, `New ${game.name} Game`)),
+      app.server ? null : recordLine(app.gameId), // (opened from disk, this is the game's page)
       kept,
       h('div', { class: 'sheet' },
         optionsPanel(app.gameId, opts, setOpts, false),
@@ -2505,6 +2568,7 @@
     if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
     const scroll = root.firstChild && !app.view ? window.scrollY : null;
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
+    const stripScroll = root.querySelector('.tstrip') ? root.querySelector('.tstrip').scrollLeft : 0; // (the front page's row, scrolled sideways on a phone)
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
     const headHeld = !!document.activeElement && document.activeElement.tagName === 'H1' && root.contains(document.activeElement), focusWhereWas = focusWhere;
@@ -2601,6 +2665,8 @@
     if (sameScreen) roomFor(window.scrollY);
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
+    const strip = root.querySelector('.tstrip');
+    if (strip && stripScroll) strip.scrollLeft = stripScroll;
     if (asking) { const box = root.querySelector('.modal input'); box.focus(); box.select(); }
   }
 
