@@ -377,6 +377,7 @@ async function main() {
     const S = GAMES.solitaire;
     for (let go = 1; go <= 400; go++) {
       const x = S.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      S.advance(x); // Go: the day's deal counts down first
       for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); }
       if (x.boards[0].out === 'won') return moves;
     }
@@ -388,6 +389,7 @@ async function main() {
     const G = GAMES[id];
     for (let go = 1; go <= 400; go++) {
       const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      G.advance(x); // Go: the day's deal counts down first
       for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
       if (x.boards[0].out === 'won') return [id, moves];
     }
@@ -490,6 +492,7 @@ async function main() {
       const G = GAMES[id], ways = [];
       for (let go = 1; go <= 40 && !ways.length; go++) {
         const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+        G.advance(x); // Go: the day's deal counts down first
         for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
         if (x.boards[0].out === 'won') ways.push(moves);
       }
