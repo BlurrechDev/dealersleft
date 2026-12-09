@@ -280,6 +280,8 @@ async function main() {
   try {
     const html = await (await fetch(B + '/')).text();
     assert(html.includes('property="og:image" content="https://cards.example/og.png"'));
+    // A game, in a page's structured data, is a VideoGame and a WebApplication at once.
+    const isGame = (x) => [].concat(x['@type']).includes('VideoGame');
     // For search engines: a sitemap named in robots.txt, and what the site is, with its address.
     const robots = await (await fetch(B + '/robots.txt')).text();
     assert(/Disallow: \/api\//.test(robots) && robots.includes('Sitemap: https://cards.example/sitemap.xml'), robots);
@@ -299,7 +301,7 @@ async function main() {
     const shedText = await fetch(B + '/shed').then((r) => r.text());
     assert(shedText.includes('Also Known As Shithead, Palace and Karma'));
     const shedLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(shedText)[1]);
-    assert.deepStrictEqual(shedLd['@graph'].find((x) => x['@type'] === 'VideoGame').alternateName, ['Shithead', 'Palace', 'Karma']);
+    assert.deepStrictEqual(shedLd['@graph'].find(isGame).alternateName, ['Shithead', 'Palace', 'Karma']);
     // Omnibus Hearts: a way of playing Hearts with a page of its own.
     const omni = await fetch(B + '/omnibus-hearts'), omniText = await omni.text();
     assert.strictEqual(omni.status, 200);
@@ -328,12 +330,21 @@ async function main() {
     const lds = (text) => Array.from(text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g), (m) => JSON.parse(m[1]));
     const homeLd = lds(html);
     assert(homeLd.some((d) => d['@graph'] && d['@graph'].some((x) => x['@type'] === 'WebApplication')), 'the site, as a web application');
+    // The site by its other names, and who makes it, with its logo as a full address.
+    const homeGraph = homeLd.find((d) => d['@graph'])['@graph'];
+    const siteNode = homeGraph.find((x) => x['@type'] === 'WebSite'), org = homeGraph.find((x) => x['@type'] === 'Organization');
+    assert.deepStrictEqual([siteNode.alternateName, siteNode.publisher], [['Dealers Left', 'dealersleft.com'], { '@id': 'https://cards.example/#org' }], 'the site\'s other names, and its publisher');
+    assert.deepStrictEqual([org['@id'], org.url, org.logo], ['https://cards.example/#org', 'https://cards.example/', 'https://cards.example/apple-touch-icon.png'], 'who makes it, with the logo');
+    assert.strictEqual((await fetch(B + '/apple-touch-icon.png')).status, 200, 'and the logo is there');
     const gameList = homeLd.find((d) => d['@type'] === 'ItemList');
     assert(gameList && gameList.itemListElement.some((x) => x.url === 'https://cards.example/52-pickup') && gameList.itemListElement.some((x) => x.url === 'https://cards.example/british-hearts'), 'and its games');
     const tripLd = lds(tripText);
     assert.deepStrictEqual(tripLd.map((d) => d['@type'] || 'graph'), ['graph', 'FAQPage'], 'the game, then its questions, as structured data on its page');
-    const tripGame = tripLd[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const tripGame = tripLd[0]['@graph'].find(isGame);
     assert(tripGame && tripGame.name === 'Tripoley' && tripGame.url === 'https://cards.example/tripoley' && tripGame.isAccessibleForFree === true);
+    assert.deepStrictEqual(tripGame['@type'], ['VideoGame', 'WebApplication'], 'a game played in the browser');
+    assert(tripGame.applicationCategory === 'GameApplication' && tripGame.operatingSystem && tripGame.offers.price === '0' && !tripGame.aggregateRating, 'what a web application needs, and no ratings made up');
+    assert.deepStrictEqual(tripLd[0]['@graph'].find((x) => x['@type'] === 'WebSite').alternateName, ['Dealers Left', 'dealersleft.com'], 'the site by its other names on every page');
     assert.deepStrictEqual([tripGame.numberOfPlayers.minValue, tripGame.numberOfPlayers.maxValue], [3, 7]);
     assert.deepStrictEqual(tripLd[0]['@graph'].find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => x.item), ['https://cards.example/', 'https://cards.example/tripoley']);
     // A page for each way of playing a game that people look for by name, with its own words, and a
@@ -350,7 +361,7 @@ async function main() {
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>Play ${v.name} Online</h1>`), 'one heading: ' + v.path);
       assert(text.includes('<meta name="description" content="' + v.about.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'), 'its own description: ' + v.path);
       assert(text.includes(`<a href="${game.path}">${game.name}</a>`), 'a link to its game: ' + v.path);
-      const g = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      const g = lds(text)[0]['@graph'].find(isGame);
       assert(g.name === v.name && g.url === 'https://cards.example/' + v.path && g.numberOfPlayers.maxValue === v.players[1], 'its structured data: ' + v.path);
       assert(/src="js\/app\.js\?v=\w+"/.test(text), 'and the app, to play: ' + v.path);
     }
@@ -366,13 +377,13 @@ async function main() {
     }
     // Gin Rummy, for two, with its other name, its own picture and the sitemap entry.
     const ginText = await fetch(B + '/gin-rummy').then((r) => r.text());
-    const ginGame = lds(ginText)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const ginGame = lds(ginText)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([ginGame.name, ginGame.alternateName, ginGame.numberOfPlayers.minValue, ginGame.numberOfPlayers.maxValue, ginGame.image],
       ['Gin Rummy', ['Gin'], 2, 2, 'https://cards.example/og/gin-rummy.png'], 'gin rummy\'s structured data');
     assert(mapText.includes('<loc>https://cards.example/gin-rummy</loc>') && ginText.includes('<a href="oklahoma-gin">Oklahoma Gin</a>'), 'gin rummy in the sitemap, with Oklahoma Gin linked');
     // Contract Rummy, for three to eight, with its other names, its picture, and its two ways of playing.
     const conText = await fetch(B + '/contract-rummy').then((r) => r.text());
-    const conGame = lds(conText)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const conGame = lds(conText)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([conGame.name, conGame.alternateName, conGame.numberOfPlayers.minValue, conGame.numberOfPlayers.maxValue, conGame.image],
       ['Contract Rummy', ['Liverpool Rummy', 'Shanghai Rummy'], 3, 8, 'https://cards.example/og/contract-rummy.png'], 'contract rummy\'s structured data');
     assert(['contract-rummy', 'liverpool-rummy', 'shanghai-rummy'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'contract rummy and its two ways of playing in the sitemap');
@@ -381,14 +392,14 @@ async function main() {
     const pokerText = await fetch(B + '/poker').then((r) => r.text());
     for (const [p, name] of [['omaha-hi-lo', 'Omaha Hi-Lo'], ['pineapple-poker', 'Pineapple Poker'], ['crazy-pineapple', 'Crazy Pineapple']]) {
       const text = await fetch(B + '/' + p).then((r) => r.text());
-      const vg = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      const vg = lds(text)[0]['@graph'].find(isGame);
       assert.deepStrictEqual([vg.name, vg.image], [name, `https://cards.example/og/${p}.png`], name + "'s structured data");
       assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && pokerText.includes(`<a href="${p}">${name}</a>`), name + ' in the sitemap and linked from Poker');
       assert(fs.existsSync(path.join(__dirname, '..', 'og', p + '.png')), name + "'s picture");
     }
     // Spanish 21, a way of playing Blackjack, with its other name, its picture, the sitemap entry and a link from Blackjack's page.
     const s21Text = await fetch(B + '/spanish-21').then((r) => r.text());
-    const s21Game = lds(s21Text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const s21Game = lds(s21Text)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([s21Game.name, s21Game.numberOfPlayers.minValue, s21Game.numberOfPlayers.maxValue, s21Game.image],
       ['Spanish 21', 1, 5, 'https://cards.example/og/spanish-21.png'], 'spanish 21\'s structured data');
     assert(s21Text.includes('Spanish Blackjack') && s21Text.includes('<a href="blackjack">Blackjack</a>'), 'its other name, and its game');
@@ -398,7 +409,7 @@ async function main() {
     const oneText = await fetch(B + '/card-games-for-one').then((r) => r.text());
     for (const [path, name, alt] of [['pyramid-solitaire', 'Pyramid', ['Pyramid Solitaire']], ['tripeaks', 'TriPeaks', ['Tri Peaks', 'Three Peaks']]]) {
       const text = await fetch(B + '/' + path).then((r) => r.text());
-      const game = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      const game = lds(text)[0]['@graph'].find(isGame);
       assert.deepStrictEqual([game.name, game.alternateName, game.numberOfPlayers.minValue, game.numberOfPlayers.maxValue, game.image],
         [name, alt, 1, 4, `https://cards.example/og/${path}.png`], name + '\'s structured data');
       assert(mapText.includes(`<loc>https://cards.example/${path}</loc>`) && oneText.includes(`<a href="${path}">${name}</a>`), name + ' in the sitemap and on the page of games for one');
@@ -406,7 +417,7 @@ async function main() {
     }
     // Rummy 500, for two to eight, with its other names, its picture, and on the pages for two, three, four and groups.
     const r5Text = await fetch(B + '/rummy-500').then((r) => r.text());
-    const r5Game = lds(r5Text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const r5Game = lds(r5Text)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([r5Game.name, r5Game.alternateName, r5Game.numberOfPlayers.minValue, r5Game.numberOfPlayers.maxValue, r5Game.image],
       ['Rummy 500', ['500 Rum', 'Pinochle Rummy'], 2, 8, 'https://cards.example/og/rummy-500.png'], 'rummy 500\'s structured data');
     assert(mapText.includes('<loc>https://cards.example/rummy-500</loc>') && r5Text.includes('<title>Play Rummy 500 (500 Rum) Online, Free · Dealer\'s Left</title>'), 'rummy 500 in the sitemap, with its own title');
@@ -414,7 +425,7 @@ async function main() {
     // FreeCell and Spider, for one to four, each with its picture, in the sitemap; Spider by its other name.
     for (const [p, name, aka] of [['freecell', 'FreeCell', undefined], ['spider-solitaire', 'Spider', ['Spider Solitaire']]]) {
       const text = await fetch(B + '/' + p).then((r) => r.text());
-      const g = lds(text)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+      const g = lds(text)[0]['@graph'].find(isGame);
       assert.deepStrictEqual([g.name, g.alternateName, g.numberOfPlayers.minValue, g.numberOfPlayers.maxValue, g.image], [name, aka, 1, 4, `https://cards.example/og/${p}.png`], `${name}'s structured data`);
       assert(mapText.includes(`<loc>https://cards.example/${p}</loc>`) && html.includes(`<li><a href="${p}">`), `${name} in the sitemap and the game list`);
       assert.strictEqual((await fetch(B + `/og/${p}.png`)).status, 200, `${name}'s picture`);
@@ -426,7 +437,7 @@ async function main() {
     assert.deepStrictEqual([spBoard.game, spBoard.count], ['spider', 0], 'the Daily Spider\'s, empty');
     // Five-Card Draw, Seven-Card Stud and Razz: ways of playing Poker, each with its page and picture.
     const studText = await fetch(B + '/seven-card-stud').then((r) => r.text());
-    const studGame = lds(studText)[0]['@graph'].find((x) => x['@type'] === 'VideoGame');
+    const studGame = lds(studText)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([studGame.name, studGame.alternateName, studGame.numberOfPlayers.minValue, studGame.numberOfPlayers.maxValue, studGame.image],
       ['Seven-Card Stud', ['7-Card Stud'], 2, 8, 'https://cards.example/og/seven-card-stud.png'], 'seven-card stud\'s structured data');
     assert(['five-card-draw', 'seven-card-stud', 'razz'].every((p) => mapText.includes(`<loc>https://cards.example/${p}</loc>`)), 'draw, stud and razz in the sitemap');
@@ -439,6 +450,26 @@ async function main() {
     assert(dayText.includes('One player has solved today’s deal.') && dayText.includes('<li>&lt;i&gt;Ada&lt;/i&gt; <span>3:05.3</span></li>'), 'today\'s times on the daily page');
     assert(!(await fetch(B + '/solitaire').then((r) => r.text())).includes('<h2>Today’s Daily Solitaire:'), 'and only there');
     assert(mapText.includes(`<loc>https://cards.example/daily-solitaire</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'the sitemap says the daily page changes daily');
+    // And so has every other daily game's page (/daily-freecell): its own words with the countdown,
+    // its questions, a Play button that opens the day's game, its picture, in the sitemap as changing
+    // daily, and linked from its game's page.
+    const dailies = GUIDE.VARIANTS.filter((v) => v.daily);
+    assert.deepStrictEqual(dailies.map((v) => [v.path, v.daily]), [['daily-solitaire', 'solitaire'], ['daily-pyramid', 'pyramid'], ['daily-tripeaks', 'tripeaks'],
+      ['daily-freecell', 'freecell'], ['daily-spider', 'spider'], ['daily-scatter', 'pickup'], ['daily-flutter', 'flutter']], 'a page for each daily game');
+    for (const v of dailies) {
+      const text = await fetch(B + '/' + v.path).then((r) => r.text()), game = GUIDE.byId(v.id);
+      assert(text.includes(`<h2>Today’s ${v.name}: ${dateText}</h2>`), 'today\'s date: ' + v.path);
+      assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play ${v.name}</a>`), 'a Play button for the day\'s game: ' + v.path);
+      assert(text.includes('3, 2, 1, Go') && text.includes('<h2>Questions About ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
+      assert(lds(text).find((x) => x['@type'] === 'FAQPage') && lds(text)[0]['@graph'].find(isGame).playMode === 'https://schema.org/SinglePlayer', 'its structured data: ' + v.path);
+      assert(mapText.includes(`<loc>https://cards.example/${v.path}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'in the sitemap, changing daily: ' + v.path);
+      assert(fs.existsSync(path.join(__dirname, '..', 'og', v.path + '.png')) && text.includes(`property="og:image" content="https://cards.example/og/${v.path}.png"`), 'its own picture: ' + v.path);
+      assert((await fetch(B + '/' + game.path).then((r) => r.text())).includes(`<li><a href="${v.path}">${v.name}</a>`), 'linked from its game\'s page: ' + v.path);
+    }
+    const fcDayText = await fetch(B + '/daily-freecell').then((r) => r.text());
+    assert(fcDayText.includes('One player has solved today’s deal.') && fcDayText.includes('<li>Bea <span>4:01.0</span></li>'), 'the Daily FreeCell\'s board on its page');
+    assert((await fetch(B + '/daily-flutter').then((r) => r.text())).includes('<p class="facts">Nobody has cleared today’s Flutter yet. Be the first.</p>'), 'and the Flutter\'s, in its own words');
+    assert(!(await fetch(B + '/freecell').then((r) => r.text())).includes('<h2>Today’s Daily FreeCell:'), 'the board on the daily\'s page only');
     // Every page's title and description are its own.
     const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path), ...GUIDE.HUBS.map((x) => x.path), 'about'].map((p) => fetch(B + '/' + p).then((r) => r.text())));
     const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);
@@ -474,6 +505,16 @@ async function main() {
       assert(html.includes(`<li><a href="${hub.path}">${hub.name}</a>`), 'linked from the game list: ' + hub.path);
     }
     assert(tripText.includes('<li><a href="card-games-for-three">') && !tripText.includes('<li><a href="card-games-for-two">'), 'a game links to the pages it is on, and only those');
+    // Under each game on those pages, the ways of playing it that suit that many: every way of playing
+    // a game is on one of them at least. Rummoli, for three to seven, has a section on the page for groups.
+    const hubTexts = await Promise.all(GUIDE.HUBS.map((x) => fetch(B + '/' + x.path).then((r) => r.text())));
+    const hubText = (count) => hubTexts[GUIDE.HUBS.findIndex((x) => x.count === count)];
+    for (const v of GUIDE.VARIANTS) assert(hubTexts.some((t) => t.includes(`<a href="${v.path}">${v.name}</a>`)), 'on a page for a number of players: ' + v.path);
+    assert(hubText(5).includes('<h2><a href="rummoli">Rummoli</a></h2>'), 'Rummoli on the page for groups');
+    assert(/<h2><a href="blackjack">Blackjack<\/a><\/h2>[^]*?<h3>More Ways to Play Blackjack<\/h3>\n<ul class="glist"><li><a href="pontoon">Pontoon<\/a>[^]*?<a href="spanish-21">Spanish 21<\/a>/.test(hubText(1)), 'Pontoon and Spanish 21 under Blackjack, on the page for one');
+    assert(hubText(1).includes('<li><a href="daily-freecell">Daily FreeCell</a>') && !hubText(2).includes('<a href="daily-freecell">'), 'a daily game on the page for one only');
+    assert(hubText(2).includes('<a href="oklahoma-gin">Oklahoma Gin</a>') && !hubText(3).includes('<a href="oklahoma-gin">'), 'Oklahoma Gin, for two, on the page for two only');
+    assert(hubText(4).includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && !hubText(2).includes('<a href="liverpool-rummy">'), 'Liverpool Rummy, for three to eight, not on the page for two');
     assert.strictEqual((await fetch(B + '/Card-Games-For-Two/', { redirect: 'manual' })).headers.get('location'), '/card-games-for-two', 'one address for these too');
     // A page that is not there: a page saying so, with that status, kept out of search engines, and with
     // a way to every game, its links and style sheet found from any depth. A missing file is two words.
@@ -590,6 +631,13 @@ async function main() {
       assert(map.includes('<loc>https://cards.example/tripoley</loc><lastmod>2020-01-02</lastmod>'), 'a page saying the same keeps its day');
       assert(map.includes(`<loc>https://cards.example/hearts</loc><lastmod>${today}</lastmod>`), 'a page saying something new has today\'s');
       assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dataB, 'page-dates.json'), 'utf8')).pages.hearts.day, today, 'and that is kept');
+      // What a page says is its own words: not the list of every other game, which changes on every
+      // page when a game is added.
+      const trip = await (await fetch('http://127.0.0.1:18382/tripoley')).text();
+      assert(trip.includes('<h2>More Card Games</h2>'));
+      const own = [/<title>[^<]*<\/title>/, /<meta name="description" content="[^"]*"/, /<main id="app">[\s\S]*<\/main>/].map((re) => re.exec(trip)[0]).join('\n')
+        .replace(/<h2>More Card Games<\/h2>\n<ul class="glist">.*?<\/ul>\n/, '');
+      assert.strictEqual(kept.pages.tripoley.mark, require('crypto').createHash('sha256').update(own).digest('hex').slice(0, 16), 'a page\'s mark is its own words alone');
       console.log('server   ok  sitemap: each page\'s own date, kept');
     } finally { child.kill(); }
   }

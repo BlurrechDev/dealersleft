@@ -126,6 +126,15 @@ The rest, by game:
 - [x] Pages for new rule sets as they are built: `/omaha-hi-lo` (live, with its preview picture). (`/rummy-500` built 8 December 2026; `/spot-hearts`, `/pontoon`,
       `/rummoli`, and Contract Rummy's `/contract-rummy`, `/liverpool-rummy` and `/shanghai-rummy`
       built 7 December 2026, with their preview pictures; `/spanish-21` 8 December 2026, with its own.)
+- [x] **Search, from the site audit of 9 December 2026** (built 9 December 2026, tested): a page for
+      every daily game, `/daily-pyramid`, `/daily-tripeaks`, `/daily-freecell`, `/daily-spider`,
+      `/daily-scatter` and `/daily-flutter` beside `/daily-solitaire`, each with its words, questions,
+      today's board, preview picture and a Play button that opens the day's game (`#/daily/freecell`);
+      game pages typed `VideoGame` and `WebApplication`; the site's other names and an
+      `Organization` with the logo; every way of playing listed under its game on the
+      number-of-players pages it suits, and Rummoli on the page for groups; sitemap dates from each
+      page's own words, not the shared lists of games; `http://www` to the bare name in one redirect;
+      a new `og.png` naming every game, drawn by `deploy/og.js` like the others.
 
 ## Before launch
 

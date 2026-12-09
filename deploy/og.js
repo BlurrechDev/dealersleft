@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// The link-preview pictures for each game's page and each way of playing one: og/<path>.png, 1200 x 630,
-// one for /tripoley, /british-hearts and the rest, drawn like deploy/og.svg (the home page's) with the
-// game's name, its line and its cards.
+// The link-preview pictures, 1200 x 630: for each game's page and each way of playing one, og/<path>.png,
+// one for /tripoley, /british-hearts and the rest, with the game's name, its line and its cards; and the
+// site's own, og.png, for the game list and every other page, with the logo and every game's name.
 //
 // Run it from anywhere with `node deploy/og.js` after changing a game's name, blurb or cards in
 // engine/guide.js (or adding a game or a way of playing one), and commit what it writes:
-// deploy/og/<path>.svg (the drawing) and og/<path>.png (the picture). It needs no npm packages, only
+// deploy/og/<path>.svg (the drawing) and og/<path>.png (the picture), and deploy/og.svg and og.png.
+// `node deploy/og.js gin-rummy` draws only that page's; `node deploy/og.js og` only the site's. It needs no npm packages, only
 // Node 22 or later and Google Chrome, which it runs headless with a throwaway profile to draw each SVG
 // with the machine's own fonts (Georgia, as og.svg uses), then reduces each picture to 144 colours
 // itself, as pngquant did for og.png. CHROME=/path/to/chrome overrides where Chrome is looked for.
@@ -31,6 +32,12 @@ const VARIANT_CARDS = {
   'singapore-bridge': ['AC', 'AD', 'AH', 'AS'], // the four suits, lowest to highest bid
   'solitaire-race': ['KH', 'QS', 'JD', 'TC'],
   'daily-solitaire': ['KD', 'QC', 'JH', 'TS'],
+  'daily-pyramid': ['6S', '7H', 'KC'], // a pair making 13, and a King on its own
+  'daily-tripeaks': ['5C', '6D', '7S', '6H'], // a run up and back down
+  'daily-freecell': ['KH', 'QC', 'JD', 'TS'],
+  'daily-spider': ['KH', 'QH', 'JH', 'TH'], // a run in one suit
+  'daily-scatter': ['QH', '2S', '8D', '5C', 'KD', 'AS', '9C'],
+  'daily-flutter': ['AS', 'AH', 'AC', 'AD'], // the four Aces, the first cards of every suit, landed on top
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards
   '5-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD'], // five hole cards
   '6-card-omaha': ['AS', 'AH', 'KS', 'KH', 'QD', 'JD'], // six
@@ -47,12 +54,13 @@ const VARIANT_CARDS = {
   'shanghai-rummy': ['XX', 'QS', 'KS', 'AS'], // the ace high only, and one Joker to a meld (here for the Jack)
 };
 // The pages whose cards are thrown about rather than fanned.
-const SCATTER = new Set(['52-pickup']);
+const SCATTER = new Set(['52-pickup', 'daily-scatter']);
 
 // Pages named on the command line (`node deploy/og.js gin-rummy`) are drawn alone; with none, every page.
 const only = process.argv.slice(2);
+const site = !only.length || only.includes('og');
 const pages = [...guide.GAMES, ...guide.VARIANTS].filter((g) => !only.length || only.includes(g.path)).map((g) => ({
-  path: g.path, name: g.name, blurb: g.blurb,
+  path: g.path, name: g.name, blurb: g.blurb, alone: g.players[1] === 1, // alone: a daily game, for one against the clock
   cards: g.cards || VARIANT_CARDS[g.path] || guide.byId(g.id).cards,
 }));
 
@@ -103,33 +111,60 @@ function spread(p) {
   }).join('');
 }
 
-// The brand, from deploy/og.svg: the nested <svg> holding the logo, placed top left as there but smaller.
-const LOGO = (() => {
-  const src = fs.readFileSync(path.join(__dirname, 'og.svg'), 'utf8');
-  const m = src.match(/<svg x="[^"]*" y="[^"]*" width="[^"]*" height="[^"]*" (viewBox="[^"]*">[\s\S]*?<\/svg>)/);
-  if (!m) throw new Error('deploy/og.svg: the logo was not found');
-  const w = 330, h = Math.round(w * 166 / 640);
-  return `<svg x="44" y="30" width="${w}" height="${h}" ${m[1]}`;
-})();
+// The logo, as js/logo.js draws it on the page (the letters are outlines, so no font is needed), placed
+// at x, y and w wide.
+const LOGO_SVG = require(path.join(ROOT, 'js', 'logo.js')).CT.logo;
+const logo = (x, y, w) => LOGO_SVG.svg.replace(/^<svg [^>]*?(viewBox="[^"]*")[^>]*>/, (all, box) => `<svg x="${x}" y="${y}" width="${w}" height="${Math.round(w * LOGO_SVG.height / LOGO_SVG.width)}" ${box}>`);
 
-// size: { name, blurb } font sizes, fitted to the width beforehand.
-function svg(p, size) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <!-- Written by deploy/og.js from engine/guide.js: run it again rather than editing this. -->
-  <defs>
+// The felt, the cards' faces and the shadows, the same in every picture.
+const DEFS = `<defs>
     <radialGradient id="felt" cx="50%" cy="42%" r="75%">
       <stop offset="0" stop-color="#1c6e55"/><stop offset=".55" stop-color="#0f4a36"/><stop offset="1" stop-color="#072419"/>
     </radialGradient>
     <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset="1" stop-color="#f1ead8"/></linearGradient>
     <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity=".45"/></filter>
     <filter id="tsh" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".35"/></filter>
-  </defs>
+  </defs>`;
+
+// size: { name, blurb } font sizes, fitted to the width beforehand.
+function svg(p, size) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <!-- Written by deploy/og.js from engine/guide.js: run it again rather than editing this. -->
+  ${DEFS}
   <rect width="${W}" height="${H}" fill="url(#felt)"/>
-  ${LOGO}
+  ${logo(44, 30, 330)}
   <g font-family="${SERIF}" font-weight="700" filter="url(#sh)">${spread(p)}</g>
   <text x="${W / 2}" y="462" text-anchor="middle" font-family="${SERIF}" font-weight="700" font-size="${size.name}" fill="#f4f0e3" filter="url(#tsh)">${esc(p.name)}</text>
   <text x="${W / 2}" y="528" text-anchor="middle" font-family="${SERIF}" font-size="${size.blurb}" fill="#e4b85c">${esc(p.blurb)}</text>
-  <text x="${W / 2}" y="584" text-anchor="middle" font-family="${SANS}" font-size="25" fill="#cfe0d6">Free in the browser, against the computer or with friends</text>
+  <text x="${W / 2}" y="584" text-anchor="middle" font-family="${SANS}" font-size="25" fill="#cfe0d6">Free in the browser, ${p.alone ? 'against the clock, new every day' : 'against the computer or with friends'}</text>
+</svg>
+`;
+}
+
+// The site's own picture (og.png): the logo large at the top left, every game's name beneath it in
+// gold (SITE_NAMES, with the daily deals last), what the site is in a few words, and cards thrown down
+// the right-hand side. The names run from SITE_LEFT for at most SITE_ROOM, clear of the cards; main
+// breaks them into lines that fit.
+const SITE_CARDS = [['7D', 1050, 135, 24], ['3C', 1105, 345, -63], ['JS', 885, 485, -142], ['QH', 1065, 535, 38], ['AS', 840, 215, -14], ['KH', 930, 245, 9]];
+const SITE_LEFT = 72, SITE_ROOM = 660, SITE_LINES = 4;
+const SITE_NAMES = guide.GAMES.map((g) => g.name).concat('Daily Deals');
+// lines: the games' names, a line at a time; size: their font size.
+function siteSvg(lines, size) {
+  const step = Math.round(size * 1.4);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <!-- Written by deploy/og.js from engine/guide.js: run it again rather than editing this. -->
+  ${DEFS}
+  <rect width="${W}" height="${H}" fill="url(#felt)"/>
+  <g font-family="${SERIF}" font-weight="700" filter="url(#sh)">${SITE_CARDS.map(([c, x, y, rot]) => card(c, x, y, rot, 140)).join('')}</g>
+  ${logo(60, 50, 560)}
+  <g font-family="${SERIF}" font-size="${size}" fill="#e4b85c">
+    ${lines.map((line, i) => `<text x="${SITE_LEFT}" y="${262 + i * step}">${esc(line)}</text>`).join('\n    ')}
+  </g>
+  <g font-family="${SANS}" font-size="28" fill="#cfe0d6">
+    <text x="${SITE_LEFT}" y="466">Play the computer, or share a table</text>
+    <text x="${SITE_LEFT}" y="504">with friends, straight from the browser.</text>
+    <text x="${SITE_LEFT}" y="542">No accounts, no nonsense.</text>
+  </g>
 </svg>
 `;
 }
@@ -368,16 +403,43 @@ async function main() {
       return ${JSON.stringify(pages.map((p) => [p.name, p.blurb]))}.map(([n, b]) =>
         [m(${JSON.stringify('bold 100px ' + SERIF)}, n), m(${JSON.stringify('34px ' + SERIF)}, b)]);
     })()`);
-    for (const [i, p] of pages.entries()) {
-      const room = W - 160;
-      const size = { name: Math.min(100, Math.floor(100 * room / widths[i][0])), blurb: Math.min(34, Math.floor(34 * room / widths[i][1] * 10) / 10) };
-      const svgFile = path.join(svgDir, p.path + '.svg'), pngFile = path.join(pngDir, p.path + '.png');
-      fs.writeFileSync(svgFile, svg(p, size));
+    // And the names on the site's picture, at each size from 32 down to 20: [size, a gap's width, each name's].
+    // (Measured now, on the blank page: once a drawing has been shot the page is an SVG, with no canvas.)
+    const siteWidths = await evaluate(`(() => {
+      const c = document.createElement('canvas').getContext('2d'), out = [];
+      for (let size = 32; size >= 20; size--) {
+        c.font = size + 'px ' + ${JSON.stringify(SERIF)};
+        out.push([size, c.measureText(' · ').width, ${JSON.stringify(SITE_NAMES)}.map((s) => c.measureText(s).width)]);
+      }
+      return out;
+    })()`);
+    // A drawing to its picture: shot by Chrome, smoothed and reduced to COLOURS.
+    const draw = async (svgFile, pngFile, drawing) => {
+      fs.writeFileSync(svgFile, drawing);
       const { width, height, px } = readPng(await shoot(svgFile));
       smooth(px, width, height, 3);
       const { pal, out } = quantize(px, COLOURS);
       fs.writeFileSync(pngFile, writePng(width, height, pal, out));
-      console.log(`og/${p.path}.png  ${Math.round(fs.statSync(pngFile).size / 1024)} KB`);
+      console.log(`${path.relative(ROOT, pngFile)}  ${Math.round(fs.statSync(pngFile).size / 1024)} KB`);
+    };
+    for (const [i, p] of pages.entries()) {
+      const room = W - 160;
+      const size = { name: Math.min(100, Math.floor(100 * room / widths[i][0])), blurb: Math.min(34, Math.floor(34 * room / widths[i][1] * 10) / 10) };
+      await draw(path.join(svgDir, p.path + '.svg'), path.join(pngDir, p.path + '.png'), svg(p, size));
+    }
+    if (!site) return;
+    // The site's: SITE_NAMES in order, a line filled before the next is begun, as large as lets them
+    // all fit in SITE_LINES lines.
+    for (const [size, gap, each] of siteWidths) {
+      const lines = [];
+      let line = [], wide = 0;
+      SITE_NAMES.forEach((name, i) => {
+        if (line.length && wide + gap + each[i] > SITE_ROOM) { lines.push(line.join(' · ')); line = []; wide = 0; }
+        wide += (line.length ? gap : 0) + each[i];
+        line.push(name);
+      });
+      lines.push(line.join(' · '));
+      if (lines.length <= SITE_LINES || size === 20) { await draw(path.join(__dirname, 'og.svg'), path.join(ROOT, 'og.png'), siteSvg(lines, size)); break; }
     }
   });
 }
