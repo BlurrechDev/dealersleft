@@ -585,7 +585,7 @@ async function main() {
     await reader.read();
     await post('/api/action', { room: code, pid: me, action: { type: 'start' } });
     assert.deepStrictEqual(await counts(), { solitaire: 1 }, 'playing');
-    await wait(1500);
+    await wait(3000); // (past the day's count down, so the move below is allowed)
     // (Somebody else's game starting and stopping: the list is worked out afresh.)
     await post('/api/solo', { id: 'abcdefabcdef000000000009', game: 'hearts' });
     assert.deepStrictEqual(await counts(), { hearts: 1 }, 'a table with its page still open but nothing done is not counted');

@@ -347,6 +347,7 @@ function playOut(G, opts, names, seed) {
       const r = new Room({ gameId: id, options: { players: 1, daily: true }, hosted: true, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) });
       r.handle('p1', { type: 'join', name: 'Ann', key: 'k1' });
       r.handle('p1', { type: 'start' });
+      r.game.advance(r.state); // Go: the day's deal counts down first
       assert.deepStrictEqual([r.seats.length, r.state.n, r.state.day], [1, 1, GAMES[id].today()]);
       assert.strictEqual(r.grace(), 5 * 60000 * 0.001, 'a lone player is waited for as long as at Solitaire');
       const chance = C.seeded(seed);

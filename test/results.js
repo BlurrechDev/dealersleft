@@ -467,7 +467,7 @@ async function main() {
 
     // Which Solitaire runs count: the day's deal, got out by one person at a table on the server.
     assert.strictEqual(solve.length > 40, true);
-    const deal = (hosted) => { const t = new Room({ gameId: 'solitaire', options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.handle('p1', { type: 'start' }); return t; };
+    const deal = (hosted) => { const t = new Room({ gameId: 'solitaire', options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.handle('p1', { type: 'start' }); t.game.advance(t.state); return t; }; // (Go at once: the count down is the table's)
     const play = async (t, moves, helped) => {
       for (let i = 0; i < moves.length; i++) {
         if (i === 1) await sleep(5); // the clock starts with the first move
@@ -495,7 +495,7 @@ async function main() {
       }
       assert(ways.length, `today's Daily ${G.name} did not come out`);
       const at = got.length;
-      const table = (hosted) => { const t = new Room({ gameId: id, options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.setConnected('p1', true); t.handle('p1', { type: 'start' }); return t; };
+      const table = (hosted) => { const t = new Room({ gameId: id, options: { players: 1, daily: true }, hosted, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) }); t.handle('p1', { type: 'join', name: 'Ann', key: 'key-ann-1' }); t.setConnected('p1', true); t.handle('p1', { type: 'start' }); t.game.advance(t.state); return t; }; // (Go at once: the count down is the table's)
       const go = async (t, moves, hint) => {
         for (let i = 0; i < moves.length; i++) {
           if (i === 1) await sleep(5);
@@ -618,6 +618,7 @@ async function main() {
       await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'join', name: 'Cy', key: 'key-cy-daily' } });
       const cy = watch(made.code, 'pid-daily-sol');
       await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'start' } });
+      for (let i = 0; !(cy.view && cy.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
       for (const m of solve) await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'game', action: m } });
       for (let i = 0; !(cy.view && cy.view.result && cy.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no Solitaire result arrived'); await sleep(20); }
       assert.deepStrictEqual([cy.view.seats.length, cy.view.game.day, cy.view.game.won], [1, b.today, true], 'a table of one on the server, dealt the day\'s deal');
@@ -633,6 +634,7 @@ async function main() {
         await post('/api/action', { room: t.code, pid, action: { type: 'join', name: 'Eve', key: 'key-eve-' + id } });
         const eve = watch(t.code, pid);
         await post('/api/action', { room: t.code, pid, action: { type: 'start' } });
+        for (let i = 0; !(eve.view && eve.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
         for (const m of clears[id]) await post('/api/action', { room: t.code, pid, action: { type: 'game', action: m } });
         for (let i = 0; !(eve.view && eve.view.result && eve.view.game.phase === 'gameOver'); i++) { assert(i < 200, `no ${id} result arrived`); await sleep(20); }
         assert.deepStrictEqual([eve.view.seats.length, eve.view.game.day, eve.view.game.won], [1, b.today, true], id + ': a table of one, the day\'s deal, cleared');

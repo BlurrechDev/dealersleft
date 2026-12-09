@@ -6327,6 +6327,7 @@ function run(game, s, check) {
       const r = new Room({ gameId: id, options: { players: 1, daily: true }, hosted: true, speed: 0.001, timeScale: 0.001, onResult: (x) => got.push(x) });
       r.handle('p1', { type: 'join', name: 'Ann', key: 'k1' });
       r.handle('p1', { type: 'start' });
+      r.game.advance(r.state); // Go: the day's deal counts down first
       if (hinted) r.handle('p1', { type: 'game', action: { type: 'hint' } });
       nearly[id](r.state.boards[0]);
       r.state.t0 = Date.now() - 120000; // two minutes' play
