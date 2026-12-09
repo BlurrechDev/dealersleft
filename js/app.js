@@ -1854,9 +1854,14 @@
     return box;
   }
 
+  // Is there a server behind this page? Until it has answered (see boot), served over the web there
+  // almost always is: so the first drawing is the one with a server, and is not drawn again when it
+  // answers. Static hosting, without one, loses what it cannot do a moment later.
+  const serverLikely = () => !!app.server || (!app.booted && location.protocol.startsWith('http'));
+
   // Joining a private table by its code: offered on the game list and on every game's page.
   function codeJoin() {
-    if (!app.server) return null;
+    if (!serverLikely()) return null;
     return h('form', { class: 'codejoin', onsubmit: (e) => { e.preventDefault(); joinTable(e.target.elements.code.value); } },
       h('span', { class: 'flabel' }, 'Have a Table Code?'),
       h('div', { class: 'row' },
@@ -1899,7 +1904,7 @@
     return h('div', { class: 'screen home wide' },
       brand(),
       h('nav', { class: 'quick', 'aria-label': 'More' },
-        app.server ? h('button', { type: 'button', onclick: toCode }, 'Join With a Code') : null,
+        serverLikely() ? h('button', { type: 'button', onclick: toCode }, 'Join With a Code') : null,
         pageLink('Daily Deals', dailyUrl(), () => nav('daily')),
         pageLink('Results', resultsUrl(), toResults),
         pageLink('About and Privacy', aboutUrl(), () => nav('about'))),
@@ -1915,7 +1920,7 @@
             open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null,
             alone ? h('span', { class: 'solocount' }, `${alone.toLocaleString()} Playing Solo`) : null) : null);
       })),
-      app.server ? h('div', { class: 'sheet' }, codeJoin()) : null,
+      serverLikely() ? h('div', { class: 'sheet' }, codeJoin()) : null,
       // As the server writes the game list's page, for search engines (see guidePage in server.js).
       h('div', { class: 'sheet' },
         h('h2', null, 'More Ways to Play'),
@@ -1983,7 +1988,7 @@
             best ? [h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713 '), `Played Today: ${D.short(best)}`] : 'Not Played Yet',
             streak > 1 ? [' \u00b7 ', h('span', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
           h('p', { class: 'hint' }, D.lead),
-          app.server ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
           h('div', { class: 'dbtns' },
             h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${D.today}${best ? ' Again' : ''}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
             page ? h('a', { class: 'btn', href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
@@ -2009,7 +2014,8 @@
 
   // The words the server wrote into this game's own page, read before the app draws over them: how to
   // play, tips, questions and the rules a host can set. They stand in for engine/guidetext.js, which
-  // arrives after the page is drawn (see said), so the page drawn first already says them.
+  // arrives after the page is drawn (see said), so the page drawn first already says them, and is not
+  // drawn again when the file arrives.
   const written = (() => {
     const art = root.querySelector('article.guide'), g = pathGame();
     if (!art || !g) return null;
@@ -2028,10 +2034,40 @@
   })();
   // One of a page's long words (engine/guidetext.js): how, tips, faq or settings. A way of playing
   // without tips or questions of its own has its game's, and the rules a host can set are the game's.
-  // Until the file has arrived, what the server wrote into this page, if it is this page; else nothing.
+  // Until the file has arrived, what the server wrote into this page, if it is this page; else nothing
+  // for now, and the file is asked for.
   function said(shown, game, key) {
     if (GUIDE.text) return key === 'settings' ? game.settings : key === 'how' ? shown.how : shown[key] || game[key];
-    return written && written.path === shown.path && (written[key] && written[key].length) ? written[key] : null;
+    if (written && written.path === shown.path) return written[key] && written[key].length ? written[key] : null;
+    wantWords();
+    return null;
+  }
+
+  // The long words come in a file of their own, engine/guidetext.js, a sixth the size of the rest of the
+  // scripts sent together, and not needed to draw the page: the server has written a game's own words into its page,
+  // and no other first screen says them. So the page does not load it with the rest. It is asked for
+  // once the page is drawn and the browser has nothing else to do, or at once by a screen drawn without
+  // words it needs (another game's page, the rules at a table), which is drawn again when they arrive.
+  // Where the file is, with its fingerprint, the server writes into the page (data-words on the body).
+  // A script's address goes through a policy of its own where the browser has Trusted Types, as the
+  // logo's markup does (see logoMarkup), and that policy passes this address and no other.
+  let wordsAsked = false, wordsWanted = false, wordsPolicy = null;
+  function loadWords() {
+    const at = document.body.dataset.words;
+    if (GUIDE.text || wordsAsked || !at || !/^engine\/guidetext\.js(\?v=\w+)?$/.test(at)) return;
+    wordsAsked = true;
+    let src = at;
+    if (window.trustedTypes && window.trustedTypes.createPolicy) {
+      wordsPolicy = wordsPolicy || window.trustedTypes.createPolicy('words', { createScriptURL: (url) => (url === document.body.dataset.words ? url : 'about:blank') });
+      src = wordsPolicy.createScriptURL(at);
+    }
+    // (Should it not arrive, it is asked for again the next time it is needed.)
+    document.head.append(h('script', { src, onerror: (e) => { wordsAsked = false; e.target.remove(); } }));
+  }
+  function wantWords() {
+    if (GUIDE.text) return;
+    wordsWanted = true;
+    loadWords();
   }
 
   // What the Play button on a game's page says, and on the New Game page.
@@ -2058,11 +2094,15 @@
     // On a daily game's own page (/daily-freecell), the day's game comes first, its Play button the one
     // to press; the game's other daily, if it has one, stays where every daily is.
     const day = way && DAILY[way.daily] ? way.daily : null;
+    // Its heading and the line under it as the server writes them into this page (see guidePage in
+    // server.js), in the same places, so that the page does not move when the app takes it over.
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         homeLink(),
-        h('h1', { class: 'title', tabindex: '-1' }, shown.name),
         h('div', { class: 'info' }), shareButton()),
+      h('div', { class: 'gtop' },
+        h('h1', { tabindex: '-1' }, `Play ${shown.name} Online`),
+        h('p', { class: 'lead' }, shown.blurb)),
       h('p', { class: 'facts' }, `${GUIDE.players(shown)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account`),
       recordLine(game.id),
       kept,
@@ -2183,7 +2223,7 @@
       h('p', { class: 'hint lead' }, D.lead),
       best ? h('p', { class: 'hint' }, `Your best today is ${D.time(best)}.`) : null,
       h('div', { class: 'cta' }, button(`Play ${D.today}${best ? ' Again' : ''}`, () => playDaily(id), 'primary big')),
-      !app.server ? null : [
+      !serverLikely() ? null : [
         h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', d && d.count ? h('small', null, `${d.count} Player${d.count === 1 ? '' : 's'}`) : null),
         d && d.count ? UI.boardEl(d, mine && mine.id, 10, id) : h('p', { class: 'hint' }, d ? D.none : 'Loading the board\u2026'),
       ],
@@ -2771,7 +2811,24 @@
     if (note.text && el.setSelectionRange && note.text[0] != null) try { el.setSelectionRange(note.text[0], note.text[1]); } catch (e) { /* not a text box */ }
   }
 
+  // A screen drawn again that would come out the same as the one shown (the markup, word for word, and
+  // the foot of the page) need not replace it. Only asked for where that is likely and the screen was
+  // only just drawn, so that nothing typed or chosen since is lost (see boot): quietDraw, for the
+  // next drawing only.
+  let quietDraw = false;
+  function sameAsShown(screen) {
+    const foot = screen.querySelector(':scope > footer.foot'), footBefore = document.querySelector('body > footer.foot');
+    if (root.childNodes.length !== 1 || !root.firstElementChild || !foot !== !footBefore || (foot && foot.outerHTML !== footBefore.outerHTML)) return false;
+    const next = foot && foot.nextSibling;
+    if (foot) foot.remove();
+    const same = root.firstElementChild.outerHTML === screen.outerHTML;
+    if (foot) screen.insertBefore(foot, next);
+    return same;
+  }
+
   function render() {
+    const quiet = quietDraw;
+    quietDraw = false;
     let screen;
     if (app.view && app.view.started) {
       screen = UI.renderTable(app.view, {
@@ -2782,7 +2839,7 @@
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
         rules: (v) => rulesShown(v.gameId, v.options).concat(tableSummary(v)),
-        howTo: (v) => shedHow(v, ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) // a Pontoon or Spanish 21 table tells its own rules
+        howTo: (v) => shedHow(v, !GUIDE.text ? (wantWords(), null) : ((v.gameId === 'blackjack' && v.options && OWN_PAGE[v.options.style] ? GUIDE.byPath(OWN_PAGE[v.options.style]) // a Pontoon or Spanish 21 table tells its own rules
           : v.gameId === 'blackjack' && v.options && v.options.style === 'freebet' ? { how: GUIDE.byId('blackjack').freebet } // a Free Bet table too, from Blackjack's page (it has none of its own)
           : v.gameId === 'poker' && GAMES.poker.boardless(v.options) ? GUIDE.VARIANTS.find((x) => x.id === 'poker' && x.options && x.options.style === v.options.style) // and Draw, Stud and Razz theirs
             : GUIDE.byId(v.gameId)) || {}).how || null),
@@ -2850,6 +2907,7 @@
     const asking = app.ask && !app.view;
     if (asking) screen.append(nameModal());
     if (app.down && app.view) screen.append(h('div', { class: 'banner', role: 'status' }, 'Connection Lost. Reconnecting…'));
+    if (quiet && !asking && sameAsShown(screen)) return;
     const scroll = root.firstChild && !app.view ? window.scrollY : null;
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
     const stripScroll = root.querySelector('.tstrip') ? root.querySelector('.tstrip').scrollLeft : 0; // (the front page's row, scrolled sideways on a phone)
@@ -2979,8 +3037,13 @@
     window.addEventListener('pointerdown', stir);
     window.addEventListener('keydown', stir);
     // How to play each game, and the rest of the long words, arrive after the page is drawn (see
-    // engine/guidetext.js): the page is drawn again with them, unless a box is being typed in.
-    GUIDE.onText = () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render(); };
+    // loadWords): the page is drawn again with them if it was drawn without some it needed, unless a
+    // box is being typed in.
+    GUIDE.onText = () => {
+      if (!wordsWanted || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
+      wordsWanted = false;
+      render();
+    };
     // Back and forward move between the game list, a game's page and an invitation. At a table they do
     // not leave it unasked: the table's entry is put back (see sitDown) and the player is asked, in the
     // page, whether to leave. Leaving steps back out of that entry (see leave), and the page stepped
@@ -3032,8 +3095,14 @@
     const sure = await findServer();
     app.booted = true;
     route(); // an invitation link only makes sense once we know there is a server
+    // (Drawn again only if knowing there is a server, or not, changes what the screen shows: most
+    // screens are the same either way, and the first drawing is moments old.)
+    quietDraw = true;
     render();
     startRooms();
+    // The long words, now the page is drawn and the browser has a moment (see loadWords).
+    if (window.requestIdleCallback) window.requestIdleCallback(loadWords, { timeout: 4000 });
+    else setTimeout(loadWords, 1000);
     for (const wait of sure ? [] : [2000, 5000, 10000]) {
       await new Promise((done) => setTimeout(done, wait));
       if (!(await findServer())) continue;

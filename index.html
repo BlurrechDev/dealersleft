@@ -33,7 +33,10 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<!-- data-words: how to play each game and the rest of the long words (engine/guidetext.js). They are
+     not needed to draw the page (the server has written a game's own into its page), so the app loads
+     them itself once the page is drawn and the browser is idle, or as soon as a screen needs them. -->
+<body data-words="engine/guidetext.js">
 <div id="say" class="vh" aria-live="polite" aria-atomic="true"></div>
 <main id="app"></main>
 <noscript>
@@ -72,8 +75,5 @@
 <script src="js/ui.js" defer></script>
 <script src="js/patience.js" defer></script>
 <script src="js/app.js" defer></script>
-<!-- How to play each game and the rest of the long words: not needed to draw the page (the server has
-     written them into a game's own page), so loaded after it, and the app draws again when they arrive. -->
-<script src="engine/guidetext.js" defer></script>
 </body>
 </html>

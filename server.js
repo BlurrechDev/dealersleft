@@ -54,11 +54,12 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const STATIC = /^\/(?:index\.html|favicon\.svg|favicon\.ico|apple-touch-icon\.png|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
 // What the page may do, sent with every answer. Everything it loads is its own: no third-party scripts,
 // styles, fonts or frames, nothing inline, and nothing not named here. Trusted Types: the page may only
-// write markup as text through its one named policy (the logo, in js/app.js).
+// write markup as text through its named policies, in js/app.js: the logo, and the address of the long
+// words (engine/guidetext.js), the one script the app loads itself.
 const CSP = [
   "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "connect-src 'self'",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
-  "require-trusted-types-for 'script'", 'trusted-types logo',
+  "require-trusted-types-for 'script'", 'trusted-types logo words',
 ].join('; ');
 const SECURE = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
@@ -673,9 +674,10 @@ function warmFiles() {
 }
 
 // The page's scripts as one file. index.html names each in turn, as plain scripts, which is how the
-// page works opened straight from disk. Served, the scripts it names in a row (all of them but the
-// long words in engine/guidetext.js, which come later on purpose) go out as one file, js/all.js: each
-// made smaller just as when it is sent alone, in the same order, with a line before each naming it.
+// page works opened straight from disk. Served, the scripts it names in a row (all of them: the long
+// words in engine/guidetext.js are not among them, as the app loads those itself) go out as one file,
+// js/all.js: each made smaller just as when it is sent alone, in the same order, with a line before
+// each naming it.
 // One request instead of two dozen, and a sixth fewer bytes on the wire, since one file compresses
 // better than many. It runs as the separate files did: each is one function that runs itself and
 // leaves its work on window.CT (or CTUI), declaring nothing outside itself (test/scope.js holds them
@@ -683,7 +685,7 @@ function warmFiles() {
 // one by one instead: better slow than broken. BUNDLE=off does that too, for working on the scripts.
 // The files themselves are still served under their own names (a page from before a deployment may ask).
 // Deferred scripts are fetched at low priority, so the page asks for this one at high: it is what
-// the page waits for, and the long words, asked for at the same moment, are not.
+// the page waits for.
 const BUNDLE = '/js/all.js';
 const BUNDLE_ON = process.env.BUNDLE !== 'off';
 const RUN = /(?:<script src="(?:js|engine)\/[\w.-]+\.js" defer><\/script>\n){2,}/;
@@ -723,9 +725,10 @@ function bundleFile() {
 // The page itself. Two things are written into it as it goes out. Link previews want the picture and
 // the page as full addresses, so there is one copy per address the site is reached at (one, on a
 // public site; a handful at most). And every file it loads is named with that file's fingerprint
-// (js/all.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
-// without asking again: a changed file has a new name, and the page, which is always asked for, says so.
-const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg|apple-touch-icon\.png)"/g;
+// (js/all.js?v=3f2a..., and the long words the app loads itself, in data-words), which is what lets
+// sendFile tell browsers to keep those files for a year without asking again: a changed file has a
+// new name, and the page, which is always asked for, says so.
+const LINKED = /\b(src|href|data-words)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg|apple-touch-icon\.png)"/g;
 // game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), a page of
 // games for a number of players (/card-games-for-two), MISSING for the page that says there is no such
 // page, or null for the game list.
@@ -779,6 +782,19 @@ const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span clas
 // links are relative like the rest of the page's, and "/" on the page that says there is no such page,
 // which can be at any depth (/a/b/c).
 const item = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`;
+// The top of the game list and of a game's page, written as the app draws it, so that the page does not
+// move when the app takes over: the logo, as a heading (the game list) or with the way back to the
+// game list (a game's page), and on the game list each game as a tile, with its cards. (The drawing
+// is beside its name in words, so it is hidden from screen readers, as in the app.) The style sheet
+// sets the tiles out as the app would at each width (.gamegrid.pre); Join With a Code, a button in the
+// app, is a link to the words on playing with friends until then.
+const LOGO = require('./js/logo.js').CT.logo.svg;
+const LOGO_SHOWN = LOGO.replace('<svg ', '<svg aria-hidden="true" ');
+const HOME_BAR = `<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer's Left" title="All Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"></path></svg><span class="barlogo">${LOGO_SHOWN}</span></a></header>`;
+const SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const cardTile = (c, i) => (c === 'XX' ? `<div class="card joker l${i + 1}" data-card="XX"><span class="idx"><b>★</b></span><span class="jname">Joker</span><span class="pip">★</span></div>`
+  : `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : 'black'} l${i + 1}" data-card="${c}"><span class="idx"><b>${c[0] === 'T' ? '10' : c[0]}</b><i>${SYM[c[1]]}</i></span><span class="pip">${SYM[c[1]]}</span></div>`);
+const gameTile = (g) => `<a class="gamecard g-${g.id}" href="${g.path}"><span class="logo" aria-hidden="true">${g.cards.map(cardTile).join('')}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></a>`;
 const hubItem = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.lead)}</span></li>`;
 // The pages of games for a number of players: all of them, but one (the page they are listed on), or
 // those a game is on (on that game's page).
@@ -865,13 +881,12 @@ function retitle(html, origin, title, about, url) {
 // wait for, and the app would draw the game list over it. The logo at the top leads to the game list.
 // at: "/" for a page that can be at any depth, so that its style sheet and icon are found from there.
 const MISSING = { path: ':404' };
-const LOGO = require('./js/logo.js').CT.logo.svg;
 // The foot of a page goes after main, not in it (it is not the page's own content), and after the
 // words for a browser without JavaScript where there are any.
 const AFTER_MAIN = /<\/main>\n(?:<noscript>[\s\S]*?<\/noscript>\n)?/;
 function plainPage(html, at, body, here) {
   return html
-    .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- How to play[^>]*-->\n/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
+    .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- data-words:[^>]*-->\n/, '').replace(/ data-words="[^"]*"/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
     .replace(/(href=")((?:css|js)\/|favicon\.svg|apple-touch-icon\.png)/g, (all, attr, name) => attr + at + name)
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
 <div class="brand"><a href="${at || './'}">${LOGO}</a></div>
@@ -1005,19 +1020,21 @@ function guidePage(html, origin, g, own) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
     return html
       .replace(LD, (all) => `${all}\n${ldBlock(list)}`)
-      .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
-<h1>Dealer's Left</h1>
-<p class="lead">Free Card Games Online, No Sign-Up</p>
-<p>Play against the computer, or host a table and share its link with friends. Choose a game:</p>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>
+      .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home wide">
+<div class="brand"><h1>${LOGO_SHOWN}<span class="vh">Dealer's Left</span></h1>
+<p class="tagline">Free Card Games Online, No Sign-Up</p>
+<p class="tagline">Play against the computer, or host a table and share its link with friends.</p></div>
+<nav class="quick" aria-label="More"><a href="#friends">Join With a Code</a><a href="daily">Daily Deals</a><a href="#/results">Results</a><a href="about">About and Privacy</a></nav>
+<div class="gamegrid pre">${GUIDE.GAMES.map(gameTile).join('')}</div>
+<article class="guide">
 <h2>More Ways to Play</h2>
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x)).join('')}</ul>
-${HUB_LIST('')}<h2>Play With Friends</h2>
+${HUB_LIST('')}<h2 id="friends">Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
-</article></main>`)
+</article></div></main>`)
       .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
   }
-  const game = GUIDE.byId(g.id), variant = game !== g, alone = g.players[1] === 1;
+  const game = GUIDE.byId(g.id), alone = g.players[1] === 1;
   const title = GUIDE.title(g), url = `${origin}/${g.path}`;
   const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
   const others = GUIDE.GAMES.filter((x) => x !== game);
@@ -1026,12 +1043,13 @@ ${HUB_LIST('')}<h2>Play With Friends</h2>
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
     .replace(LD, () => ldBlock(gameData(origin, g)) + (faq.length ? '\n' + ldBlock(faqData(faq)) : ''))
-    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
-<p class="crumb"><a href="./">Dealer's Left</a>${variant ? ` › <a href="${game.path}">${esc(game.name)}</a>` : ''}</p>
-<h1>Play ${esc(g.name)} Online</h1>
-<p class="lead">${esc(g.blurb)}</p>
-${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
+    .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby">
+${HOME_BAR}
+<div class="gtop"><h1>Play ${esc(g.name)} Online</h1>
+<p class="lead">${esc(g.blurb)}</p></div>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
+<article class="guide">
+${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
 <p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">Play ${esc(g.name)}</a></p>
 ${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
@@ -1047,7 +1065,7 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}${own ? '' : `<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-`}${HUB_LIST('', null, game)}</article></main>`)
+`}${HUB_LIST('', null, game)}</article></div></main>`)
     .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
 }
 
