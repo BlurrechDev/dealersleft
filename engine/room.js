@@ -37,8 +37,8 @@
 
   // A game's options are a handful of switches, numbers and short words. Anything else a request
   // carries is dropped, so a table cannot be made to hold (and save, and send out) a pile of data.
-  // (A word may be up to 80 characters: Hearts' own card points, set in Advanced Rules, are
-  // seventeen numbers in one.)
+  // (A word may be up to 80 characters, and Hearts' own card points, set in Advanced Rules, up to
+  // 400: every card in the deck may have some.)
   function cleanOptions(options) {
     const out = {};
     if (!options || typeof options !== 'object' || Array.isArray(options)) return out;
@@ -46,7 +46,7 @@
     for (const key of Object.keys(options)) {
       const v = options[key];
       if (!/^[A-Za-z]\w{0,23}$/.test(key)) continue;
-      if (!(typeof v === 'boolean' || (typeof v === 'number' && isFinite(v)) || (typeof v === 'string' && v.length <= 80))) continue;
+      if (!(typeof v === 'boolean' || (typeof v === 'number' && isFinite(v)) || (typeof v === 'string' && v.length <= (key === 'points' ? 400 : 80)))) continue;
       out[key] = v;
       if (++kept >= 32) break;
     }
@@ -198,7 +198,7 @@
   // (Contract Rummy counts its deals by contract: a void deal is dealt again as the same row.)
   const roundOf = (s) => (s.stage != null ? s.stage + 1 : s.handNo != null ? s.handNo : s.dealNo != null ? s.dealNo : s.roundNo != null ? s.roundNo : null);
   // The way of playing a result or an open table is listed under: Contract Rummy's contracts, the Rummoli board.
-  const styleOf = (gameId, o) => (!o ? null : GAMES[gameId] && GAMES[gameId].bespoke && GAMES[gameId].bespoke(o) ? 'custom' : gameId === 'contract' ? o.contracts || null : gameId === 'tripoley' && o.layout === 'rummoli' ? 'rummoli'
+  const styleOf = (gameId, o) => (!o ? null : GAMES[gameId] && GAMES[gameId].bespoke && GAMES[gameId].bespoke(o) ? 'custom' : gameId === 'contract' ? (GAMES.contract.CONTRACTS && Object.prototype.hasOwnProperty.call(GAMES.contract.CONTRACTS, o.contracts) ? o.contracts : null) : gameId === 'tripoley' && o.layout === 'rummoli' ? 'rummoli'
     : gameId === 'solitaire' && o.scoring && o.scoring !== 'time' ? o.scoring : o.style || null);
 
   // Decks, where a game offers a choice of one or two (Shed, Rummy), as the rules for a new table

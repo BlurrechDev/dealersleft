@@ -86,17 +86,18 @@
         hint: 'Takes 10 Off: whoever wins the J♦ in a trick takes 10 off their points for the hand. It is not a penalty card, so it plays no part in shooting the moon.' },
       { key: 'ten', label: 'Ten of Clubs', choices: [[false, 'Ordinary'], [true, 'Doubles the Taker\u2019s Points']],
         hint: 'Doubles: whoever wins the 10♣ in a trick scores double for the hand, whatever they scored. It is not a penalty card, so it plays no part in shooting the moon.' },
-      { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']], when: (o) => (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2) }, // (points of a table's own with fewer than two cards costing points: no moon, as Hearts plays it)
-      { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2),
+      { key: 'moon', label: 'Shooting the Moon', choices: [[true, 'On'], [false, 'Off']], when: (o) => (o.points === undefined || String(o.points).split(',').filter((x) => Number(x.replace(/^[2-9TJQKA][SHDC]/, '')) > 0).length >= 2) }, // (points of a table's own with fewer than two cards costing points: no moon, as Hearts plays it)
+      { key: 'moonEnds', label: 'When the Moon Is Shot', choices: [[true, 'The Hand Ends at Once'], [false, 'The Hand Is Played Out']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x.replace(/^[2-9TJQKA][SHDC]/, '')) > 0).length >= 2),
         hint: 'The Hand Ends at Once: as soon as one player has taken every penalty card the hand stops and is scored. It is played on while the tricks left could still change the score: while the sun counts and that player has taken every trick so far, or while a card that changes the score (the J♦ that takes 10 off, the 10♣ that doubles) is still in someone\u2019s hand.' },
       { key: 'moonScore', label: 'Moon Scoring', choices: [['others', 'Everyone Else Takes the Points'], ['self', 'The Shooter Takes Them Off'], ['best', 'Whichever Is Better for the Shooter']], when: (o) => o.moon && o.points === undefined, // with points of the table's own, always everyone else
         hint: 'Either the others each take all the penalty points (26, 43 with the spade penalties, 129 at face value, or 146 at face value with the spade penalties), or the shooter takes that many off their own score. Whichever is better: the others take them, unless that would make one of them the winner, and then the shooter takes them off instead.' },
-      { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x) > 0).length >= 2),
+      { key: 'sun', label: 'Shooting the Sun (Every Trick)', choices: [[false, 'Off'], [true, 'Counts Double']], when: (o) => o.moon && (o.points === undefined || String(o.points).split(',').filter((x) => Number(x.replace(/^[2-9TJQKA][SHDC]/, '')) > 0).length >= 2),
         hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
       { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
         hint: 'Cards Shown: the hearts and other penalty cards each player has taken this hand lie face up beside them, for everyone to see.' },
       { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points'], [250, '250 Points'], [500, '500 Points']], odd: (v) => `${v} Points` },
       { key: 'exact', label: 'Reaching the Target Exactly', choices: [['none', 'No Effect'], ['half', 'Score Halved'], ['zero', 'Score Back to Zero']],
+        when: (o) => o.points === undefined || String(o.points).split(',').filter((x) => Number(x.replace(/^[2-9TJQKA][SHDC]/, '')) > 0).length >= 2, // (with one card costing points, a game could never end)
         hint: 'A player whose score lands exactly on the target at the end of a hand goes back to half of it (50 when playing to 100), or to nothing, and play goes on unless someone else has reached it.' },
       { key: 'tie', label: 'A Tie for Lowest', choices: [['share', 'Shared Win'], ['play', 'Play Another Hand']],
         hint: 'When the game ends with two or more players on the lowest score, they share the win, or another hand is played, and more if need be, until one player is lowest on their own.' },
@@ -517,7 +518,10 @@
 
     if (gameId === 'hearts') return opts.style === 'custom' ? 'Hearts (Custom Rules)' : `Hearts, ${choiceText(f, opts.style)}`;
     if (gameId === 'poker') return opts.style === 'custom' ? 'Poker (Custom Rules)' : choiceText(f, opts.style);
-    if (gameId === 'contract') return { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }[opts.contracts || opts.style] || 'Contract Rummy';
+    if (gameId === 'contract') {
+      const names = { liverpool: 'Liverpool Rummy', shanghai: 'Shanghai Rummy', jamaica: 'Jamaican Kalooki' }, key = opts.contracts || opts.style;
+      return Object.prototype.hasOwnProperty.call(names, key) ? names[key] : 'Contract Rummy';
+    }
     if (gameId === 'shed') return opts.style === 'custom' ? 'Shed (Custom Rules)' : `Shed, ${choiceText(f, opts.style)}`;
     if (gameId === 'blackjack') return ['pontoon', 'freebet', 'spanish'].includes(opts.style) ? choiceText(f, opts.style) : 'Blackjack';
     return GAMES[gameId].name;
@@ -661,88 +665,152 @@
   const rankText = (r) => (r === 'T' ? '10' : r);
   const EFFECT_TEXT = {
     reset: ['Goes on Anything, Anything Follows', 'Goes on Anything', 'Go on Anything'],
-    burn: ['Burns the Pile', 'Burns', 'Burn the Pile'],
-    copy: ['Copies the Card Beneath', 'Copies', 'Copy the Card Beneath'],
-    lower: ['Next Player Goes Lower', 'Sends Lower', 'Send the Next Player Lower'],
-    skip: ['Next Player Misses a Go', 'Skips', 'Make the Next Player Miss a Go'],
-    see: ['See-Through: Play on the Card Beneath', 'See-Through', 'Already Are See-Through'],
-    reverse: ['Changes Direction', 'Reverses', 'Change Direction'],
+    burn: ['Burns the Pile', 'Burns', 'Burn'],
+    copy: ['Copies the Card Beneath', 'Copies', 'Copy'],
+    lower: ['Next Player Goes Lower', 'Sends Lower', 'Send Lower'],
+    skip: ['Next Player Misses a Go', 'Skips', 'Skip'],
+    see: ['See-Through: Play on the Card Beneath', 'See-Through', 'Are See-Through'],
+    reverse: ['Changes Direction', 'Reverses', 'Reverse'],
   };
-  function shedEffects(opts, onChange, disabled) {
-    const S = GAMES.shed, o = S.normalise(opts), f = S.effects(o), ranks = S.ranksOf(opts);
-    const setRanks = (text) => { const why = S.checkRanks(text); if (why) return toast(why); onChange(applyOption('shed', opts, 'ranks', text)); };
-    const give = (k, r) => {
-      const at = S.EFFECTS.indexOf(k), other = S.EFFECTS.find((e) => e !== k && f[e] === r);
-      if (r && other) return toast(`${S.ranksName(r)} ${EFFECT_TEXT[other][2].startsWith('Already') ? EFFECT_TEXT[other][2] : 'Already ' + EFFECT_TEXT[other][2]}`);
-      if (!r && S.NEEDED.includes(k)) return toast(k === 'reset' ? 'A Card Must Go on Anything' : 'A Card Must Burn the Pile');
-      setRanks(ranks.slice(0, at) + (r || '-') + ranks.slice(at + 1));
-    };
-    const row = (k) => {
-      const mine = f[k], choices = [...CT.cards.RANKS].map((r) => [r, rankText(r)]).concat(S.NEEDED.includes(k) ? [] : [[null, 'None']]);
-      return h('div', { class: 'field' },
-        h('span', { class: 'flabel' }, EFFECT_TEXT[k][0]),
-        h('div', { class: 'seg ranks', role: 'group', 'aria-label': EFFECT_TEXT[k][0] }, choices.map(([r, text]) => {
-          const taken = r && r !== mine && S.EFFECTS.some((e) => f[e] === r);
-          return h('button', { type: 'button', class: r === mine ? 'on' : taken ? 'off' : '', disabled, 'aria-pressed': String(r === mine), title: taken ? `${S.ranksName(r)}: ${EFFECT_TEXT[S.EFFECTS.find((e) => f[e] === r)][1]}` : null, onclick: () => (r === mine ? null : give(k, r)) }, text);
-        })),
-        k === 'copy' && mine ? field({ label: 'Copying', choices: [['power', 'The Card and What It Does'], ['value', 'The Card Only']] }, o.three === 'value' ? 'value' : 'power', (v) => onChange(applyOption('shed', opts, 'three', v)), disabled) : null,
-        k === 'lower' && mine ? field({ label: 'How Low', choices: [[true, `${rankText(mine)} or Lower`], ['under', `Lower Than ${rankText(mine)}`]] }, o.seven === 'under' ? 'under' : true, (v) => onChange(applyOption('shed', opts, 'seven', v)), disabled) : null);
-    };
-    // Back to the usual cards: each effect still in play on the card it is usually on (8s skip rather than see through).
-    const usual = S.EFFECTS.map((k) => (f[k] && !(k === 'see' && f.skip) ? S.USUAL[k] : '-')).join('');
-    return [S.EFFECTS.map(row),
-      opts.ranks !== undefined ? button('Put Each Effect on Its Usual Card', () => onChange(applyOption('shed', opts, 'ranks', usual)), 'small', disabled) : null];
+  // Words joined as a sentence would: "2s", "2s and 3s", "2s, 3s and Kings".
+  const andList = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0] || '');
+  // A choice of two or three, as pills: for the few settings that go with a card's power.
+  function pills(label, choices, value, onPick, disabled) {
+    return h('div', { class: 'pillrow' }, h('span', { class: 'plabel' }, label),
+      h('div', { class: 'pills', role: 'group', 'aria-label': label }, choices.map(([v, text]) =>
+        h('button', { type: 'button', class: v === value ? 'on' : '', disabled, 'aria-pressed': String(v === value), onclick: () => (v === value ? null : onPick(v)) }, text))));
   }
 
+  // Shed: every rank as a card, with what it does under it. Choosing one opens what it can do
+  // instead: any power, on as many ranks as you like, or none.
+  function shedEffects(opts, onChange, disabled) {
+    const S = GAMES.shed, o = S.normalise(opts), f = S.effects(o), R = [...CT.cards.RANKS], codes = S.ranksOf(opts);
+    const setCodes = (text) => { const why = S.checkRanks(text); if (why) return toast(why); onChange(applyOption('shed', opts, 'ranks', text)); };
+    const give = (r, k) => { const i = R.indexOf(r); setCodes(codes.slice(0, i) + (k ? S.CODES[k] : '-') + codes.slice(i + 1)); };
+    const say = (k, r) => (!k ? 'Plays as its value, and does nothing more.'
+      : k === 'reset' ? 'Goes on any card, and any card can follow it.'
+        : k === 'burn' ? 'Goes on any card and burns the pile, out of the game.'
+          : k === 'copy' ? `Goes on any card and copies the card beneath it${f.copyAll ? ', and what that card does' : ', as a card of that value only'}.`
+            : k === 'lower' ? (r === '2' ? 'Nothing is lower than a 2.' : `The next player must play ${f.under ? 'lower than' : 'the same or lower than'} ${S.rankName(r)}.`)
+              : k === 'skip' ? 'The next player misses a go.'
+                : k === 'see' ? 'Goes on any card, and the next player plays on the card beneath it.'
+                  : 'Play changes direction.');
+    const wrap = h('div', { class: 'cardfx' });
+    const tile = (r, pick) => {
+      const k = f.by[r] || null;
+      return h('button', { type: 'button', class: `fxtile${k ? ' has pw-' + k : ''}${r === pick ? ' sel' : ''}`, 'aria-pressed': String(r === pick), 'aria-label': `${S.ranksName(r)}: ${k ? EFFECT_TEXT[k][0] : 'Ordinary'}`,
+        onclick: () => { app.ui.shedPick = r === pick ? null : r; draw(); } },
+        h('span', { class: 'fxcard' }, rankText(r)),
+        h('span', { class: 'fxtag' }, k ? EFFECT_TEXT[k][1] : 'Ordinary'));
+    };
+    const editor = (r) => {
+      const mine = f.by[r] || null;
+      // The only card that goes on anything, or the only one that burns, keeps it until another card has it.
+      const last = mine && S.NEEDED.includes(mine) && f[mine].length === 1;
+      return h('div', { class: 'fxedit' },
+        h('h4', null, `What ${S.ranksName(r)} Do`),
+        last ? h('p', { class: 'hint' }, `The only card that ${mine === 'reset' ? 'goes on anything' : 'burns the pile'}: give another card that first, and then this one can change.`) : null,
+        h('div', { class: 'fxrows', role: 'group', 'aria-label': `What ${S.ranksName(r)} Do` }, [null].concat(S.EFFECTS).map((k) => {
+          const on = k === mine, off = !on && (last || (k === 'lower' && r === '2'));
+          return h('button', { type: 'button', class: `fxrow${on ? ' on' : ''}${k ? ' pw-' + k : ''}`, disabled: disabled || off, 'aria-pressed': String(on), onclick: () => (on ? null : give(r, k)) },
+            h('span', { class: 'fxdot', 'aria-hidden': 'true' }),
+            h('span', { class: 'fxtext' }, h('b', null, k ? EFFECT_TEXT[k][0] : 'Ordinary'), h('small', null, say(k, r))),
+            on ? h('span', { class: 'fxcheck', 'aria-hidden': 'true' }, '✓') : null);
+        })),
+        mine === 'copy' ? pills('Every Copying Card Copies', [['power', 'The Card and What It Does'], ['value', 'The Card Only']], f.copyAll ? 'power' : 'value', (v) => onChange(applyOption('shed', opts, 'three', v)), disabled) : null,
+        mine === 'lower' ? pills('The Next Player Goes', [[true, 'The Same or Lower'], ['under', 'Lower Only']], f.under ? 'under' : true, (v) => onChange(applyOption('shed', opts, 'seven', v)), disabled) : null);
+    };
+    // Back to the usual cards: each effect still in play on the card it is usually on (8s skip rather than see through).
+    const usual = R.map((r) => { const k = S.EFFECTS.find((e) => S.USUAL[e] === r && f[e].length && !(e === 'see' && f.skip.length)); return k ? S.CODES[k] : '-'; }).join('');
+    const draw = () => {
+      const pick = R.includes(app.ui.shedPick) ? app.ui.shedPick : null;
+      wrap.replaceChildren(...[
+        h('div', { class: 'fxgrid' }, R.map((r) => tile(r, pick))),
+        pick ? editor(pick) : h('p', { class: 'hint fxprompt' }, 'Choose a card to change what it does.'),
+        opts.ranks !== undefined ? button('Put Each Effect on Its Usual Card', () => onChange(applyOption('shed', opts, 'ranks', usual)), 'small', disabled) : null].filter(Boolean));
+    };
+    draw();
+    return wrap;
+  }
+
+  // Hearts: the whole deck, suit by suit, each card with its points under it. Choosing one opens
+  // what it is worth, from a bonus of 50 to a penalty of 50.
   function heartsPoints(opts, onChange, disabled) {
-    const H = GAMES.hearts, o = H.normalise(opts), vals = H.pointsOf(opts), cards = H.PTS_CARDS;
-    const setPoints = (list) => { const text = list.join(','), why = H.checkPoints(text); if (why) return toast(why); onChange(applyOption('hearts', opts, 'points', text)); };
-    const stepper = (label, value, min, max, onStep, unit) => h('div', { class: 'step' },
-      h('span', { class: 'slabel' }, rich(label)),
-      h('button', { type: 'button', class: 'btn small', disabled: disabled || value <= min, 'aria-label': `Less for ${label}`, onclick: () => onStep(Math.max(min, value - 1)) }, '\u2212'),
-      h('b', { 'aria-live': 'polite' }, (value < 0 ? '\u2212' + -value : String(value)) + (unit || '')),
-      h('button', { type: 'button', class: 'btn small', disabled: disabled || value >= max, 'aria-label': `More for ${label}`, onclick: () => onStep(Math.min(max, value + 1)) }, '+'));
-    const hearts = vals.slice(0, 13), face = hearts.every((v, i) => v === i + 2), each = hearts.every((v) => v === hearts[0]) ? hearts[0] : null;
-    const fill = (list) => setPoints(list.concat(vals.slice(13)));
-    const pen = vals.filter((v) => v > 0).reduce((a, b) => a + b, 0), bonus = -vals.filter((v) => v < 0).reduce((a, b) => a + b, 0);
+    const H = GAMES.hearts, o = H.normalise(opts), t = H.pointsOf(opts), R = [...CT.cards.RANKS], SYM = CT.cards.SYM;
+    const signed = (x) => (x < 0 ? '−' + -x : x > 0 ? '+' + x : '0');
+    const setTable = (table) => { const text = H.textOf(table), why = H.checkPoints(text, o); if (why) return toast(why); onChange(applyOption('hearts', opts, 'points', text)); };
+    const setCard = (c, v) => setTable(Object.assign({}, t, { [c]: Math.max(H.PTS[0], Math.min(H.PTS[1], v)) }));
+    const hearts = R.map((r) => t[r + 'H'] || 0), face = hearts.every((v, i) => v === i + 2), each = hearts.every((v) => v === hearts[0]) ? hearts[0] : null;
+    const fill = (list) => { const table = Object.assign({}, t); R.forEach((r, i) => { table[r + 'H'] = list[i]; }); setTable(table); };
+    const vals = Object.values(t), pen = vals.filter((v) => v > 0).reduce((a, b) => a + b, 0), bonus = -vals.filter((v) => v < 0).reduce((a, b) => a + b, 0);
     const moonSet = o.moonPts !== undefined;
-    return [
-      h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'All the Hearts'),
-        h('div', { class: 'seg' }, [['1', 'One Each', Array(13).fill(1), each === 1], ['face', 'Face Value', hearts.map((_, i) => i + 2), face], ['0', 'Nothing', Array(13).fill(0), each === 0]].map(([id, text, list, on]) =>
-          h('button', { type: 'button', class: on ? 'on' : '', disabled, 'aria-pressed': String(!!on), onclick: () => fill(list) }, text)))),
-      h('div', { class: 'steps' }, cards.map((c, i) => stepper(CT.cards.label(c), vals[i], H.PTS[0], H.PTS[1], (v) => setPoints(vals.map((x, j) => (j === i ? v : x)))))),
-      h('p', { class: 'hint' }, `A hand holds ${pen} penalty point${pen === 1 ? '' : 's'}${bonus ? `, and ${bonus} off in bonuses` : ''}. A card worth less than nothing is a bonus, as the J\u2666 is, and plays no part in shooting the moon.`),
-      o.moon ? field({ label: 'A Moon Is Worth', choices: [[false, `Every Penalty Point (${pen})`], [true, 'A Set Amount']] }, moonSet, (v) => onChange(applyOption('hearts', opts, 'moonPts', v ? pen : undefined)), disabled) : null,
-      o.moon && moonSet ? stepper('Moon', o.moonPts, H.MOON_PTS[0], H.MOON_PTS[1], (v) => onChange(applyOption('hearts', opts, 'moonPts', v)), ' Points') : null,
-      h('div', { class: 'field' }, h('span', { class: 'flabel' }, `Play To: ${o.target} Points`),
-        h('input', { type: 'range', class: 'slide', min: H.TARGET[0], max: H.TARGET[1], step: 5, value: o.target, disabled, 'aria-label': 'Play To',
-          oninput: (e) => { e.target.previousSibling.textContent = `Play To: ${e.target.value} Points`; },
-          onchange: (e) => onChange(applyOption('hearts', opts, 'target', Number(e.target.value))) })),
-      opts.points !== undefined || moonSet ? button('Back to the Usual Points', () => onChange(applyOption('hearts', applyOption('hearts', opts, 'moonPts', undefined), 'points', undefined)), 'small', disabled) : null];
+    const wrap = h('div', { class: 'cardpts' });
+    const tile = (c, pick) => {
+      const v = t[c] || 0, red = c[1] === 'H' || c[1] === 'D';
+      return h('button', { type: 'button', class: `pttile${v > 0 ? ' ptpen' : v < 0 ? ' ptbonus' : ''}${c === pick ? ' sel' : ''}`, 'aria-pressed': String(c === pick),
+        'aria-label': `${CT.cards.label(c)}: ${v ? signed(v) + ' Points' : 'Nothing'}`, onclick: () => { app.ui.heartsPick = c === pick ? null : c; draw(); } },
+        h('span', { class: `ptcard${red ? ' red' : ''}` }, h('b', null, rankText(c[0])), h('i', null, SYM[c[1]])),
+        h('span', { class: 'ptval' }, v ? signed(v) : ''));
+    };
+    const editor = (c) => {
+      const v = t[c] || 0;
+      const step = (d) => h('button', { type: 'button', class: 'btn small', disabled: disabled || v + d < H.PTS[0] || v + d > H.PTS[1], 'aria-label': d < 0 ? 'One Less' : 'One More', onclick: () => setCard(c, v + d) }, d < 0 ? '−' : '+');
+      return h('div', { class: 'fxedit' },
+        h('h4', null, `The ${CT.cards.label(c)} Is Worth`),
+        h('div', { class: 'ptstep' }, step(-1), h('b', { 'aria-live': 'polite', class: v > 0 ? 'ptpen' : v < 0 ? 'ptbonus' : '' }, signed(v)), step(1)),
+        h('div', { class: 'pills quick', role: 'group', 'aria-label': 'Quick Values' }, [-10, -5, 0, 1, 2, 5, 10, 13, 25].map((x) =>
+          h('button', { type: 'button', class: x === v ? 'on' : '', disabled, 'aria-pressed': String(x === v), onclick: () => (x === v ? null : setCard(c, x)) }, signed(x)))),
+        h('p', { class: 'hint' }, v < 0 ? 'Less than nothing is a bonus: it comes off the score of whoever takes it, and plays no part in shooting the moon.' : 'More than nothing is a penalty for whoever takes it; less than nothing is a bonus.'));
+    };
+    const draw = () => {
+      const pick = app.ui.heartsPick && /^[2-9TJQKA][SHDC]$/.test(app.ui.heartsPick) ? app.ui.heartsPick : null;
+      wrap.replaceChildren(...[
+        pills('All the Hearts', [['1', 'One Each'], ['face', 'Face Value'], ['0', 'Nothing']], each === 1 ? '1' : face ? 'face' : each === 0 ? '0' : null,
+          (k) => fill(k === 'face' ? R.map((_, i) => i + 2) : Array(13).fill(k === '1' ? 1 : 0)), disabled),
+        // (The card chosen opens its editor under its own suit, close to hand on a phone.)
+        h('div', { class: 'ptsuits' }, ['H', 'S', 'D', 'C'].map((su) => [h('div', { class: 'ptsuit' }, R.map((r) => tile(r + su, pick))), pick && pick[1] === su ? editor(pick) : null])),
+        pick ? null : h('p', { class: 'hint fxprompt' }, 'Choose a card to set what it is worth.'),
+        h('p', { class: 'hint' }, `A hand holds ${pen} penalty point${pen === 1 ? '' : 's'}${bonus ? `, and ${bonus} off in bonuses` : ''}.`),
+        o.moon ? pills('A Moon Is Worth', [[false, `Every Penalty Point (${pen})`], [true, 'A Set Amount']], moonSet, (v) => onChange(applyOption('hearts', opts, 'moonPts', v ? pen : undefined)), disabled) : null,
+        o.moon && moonSet ? h('div', { class: 'ptstep moon' }, h('span', { class: 'plabel' }, 'Moon'),
+          h('button', { type: 'button', class: 'btn small', disabled: disabled || o.moonPts <= H.MOON_PTS[0], 'aria-label': 'Less for the Moon', onclick: () => onChange(applyOption('hearts', opts, 'moonPts', o.moonPts - 1)) }, '−'),
+          h('b', { 'aria-live': 'polite' }, `${o.moonPts} Points`),
+          h('button', { type: 'button', class: 'btn small', disabled: disabled || o.moonPts >= H.MOON_PTS[1], 'aria-label': 'More for the Moon', onclick: () => onChange(applyOption('hearts', opts, 'moonPts', o.moonPts + 1)) }, '+')) : null,
+        h('div', { class: 'field' }, h('span', { class: 'flabel' }, `Play To: ${o.target} Points`),
+          h('input', { type: 'range', class: 'slide', min: H.TARGET[0], max: H.TARGET[1], step: 5, value: o.target, disabled, 'aria-label': 'Play To',
+            oninput: (e) => { e.target.previousSibling.textContent = `Play To: ${e.target.value} Points`; },
+            onchange: (e) => onChange(applyOption('hearts', opts, 'target', Number(e.target.value))) })),
+        opts.points !== undefined || moonSet ? button('Back to the Usual Points', () => onChange(applyOption('hearts', applyOption('hearts', opts, 'moonPts', undefined), 'points', undefined)), 'small', disabled) : null].filter(Boolean));
+    };
+    draw();
+    return wrap;
   }
   const ADVANCED = {
     shed: { title: 'Advanced Rules: Card Effects', panel: shedEffects,
-      hint: 'Give each effect to any rank, or to none: a 5 that makes the next player miss a go, Aces that burn. A rank does one thing at most, and every game needs a card that goes on anything and a card that burns. Jokers, four of a kind and the settings above stay as they are.' },
+      hint: 'Give any card any one of these powers, or none: a 5 that makes the next player miss a go, Aces that burn, 2s and 3s that both go on anything. Every game needs a card that goes on anything and a card that burns. Jokers, four of a kind and the settings above stay as they are.' },
     hearts: { title: 'Advanced Rules: Card Points', panel: heartsPoints,
-      hint: 'Give the hearts, the Q\u2660, K\u2660, A\u2660 and J\u2666 any points from \u221250 to 50, set what a moon is worth, and play to any score from 10 to 1,000. The computer players avoid whatever costs points.' },
+      hint: 'Give any card in the deck any points from −50 to 50: the hearts, the Q♠, a K♣ that costs 5, a J♦ that takes 10 off. Set what a moon is worth, and play to any score from 10 to 1,000. The computer players avoid whatever costs points.' },
   };
   // Advanced Rules' settings, as rows for a table's summary of its rules.
   function advancedSummary(gameId, opts) {
     const G = GAMES[gameId];
     if (gameId === 'shed' && opts.ranks !== undefined && G.normalise(opts).ranks !== undefined) {
       const f = G.effects(G.normalise(opts));
-      const one = (k) => (k === 'lower' ? `${rankText(f.lower)} Sends ${f.under ? 'Lower Than ' + rankText(f.lower) : `to ${rankText(f.lower)} or Lower`}`
-        : `${rankText(f[k])} ${EFFECT_TEXT[k][1]}${k === 'copy' && !f.copyAll ? ' the Card Only' : ''}`);
-      return [['Card Effects', G.EFFECTS.filter((k) => f[k]).map(one).join(', ')]];
+      const one = (k) => {
+        const names = andList(f[k].map(G.ranksName));
+        if (k === 'lower') return `${names} Send ${f.under ? 'Lower Than Themselves' : 'to the Same or Lower'}`;
+        return `${names} ${EFFECT_TEXT[k][2]}${k === 'copy' && !f.copyAll ? ' the Card Only' : ''}`;
+      };
+      return [['Card Effects', G.EFFECTS.filter((k) => f[k].length).map(one).join(', ')]];
     }
     if (gameId === 'hearts') {
       const o = G.normalise(opts), rows = [];
       if (o.points !== undefined) {
-        const v = G.pointsOf(o), hearts = v.slice(0, 13);
-        const text = (x) => (x < 0 ? '\u2212' + -x : String(x));
-        const parts = [hearts.every((x) => x === hearts[0]) ? `Hearts ${text(hearts[0])} Each` : hearts.every((x, i) => x === i + 2) ? 'Hearts at Face Value'
-          : G.PTS_CARDS.slice(0, 13).map((c, i) => (hearts[i] ? `${CT.cards.label(c)} ${text(hearts[i])}` : null)).filter(Boolean).join(', ')];
-        G.PTS_CARDS.slice(13).forEach((c, i) => { if (v[13 + i]) parts.push(`${CT.cards.label(c)} ${text(v[13 + i])}`); });
+        const t = G.pointsOf(o), R = [...CT.cards.RANKS], hearts = R.map((r) => t[r + 'H'] || 0);
+        const text = (x) => (x < 0 ? '−' + -x : String(x));
+        const parts = [hearts.every((x) => x === hearts[0]) ? (hearts[0] ? `Hearts ${text(hearts[0])} Each` : null) : hearts.every((x, i) => x === i + 2) ? 'Hearts at Face Value'
+          : R.filter((r) => t[r + 'H']).map((r) => `${CT.cards.label(r + 'H')} ${text(t[r + 'H'])}`).join(', ')];
+        for (const su of ['S', 'D', 'C']) for (const r of R) if (t[r + su]) parts.push(`${CT.cards.label(r + su)} ${text(t[r + su])}`);
         rows.push(['Card Points', parts.filter(Boolean).join(', ')]);
       }
       if (o.moonPts !== undefined) rows.push(['A Moon Is Worth', `${o.moonPts} Points`]);

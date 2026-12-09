@@ -213,28 +213,37 @@ everyday settings. A rule set chosen takes them away; settings that the everyday
 well are put their way (`canon`), so that the rules can match a rule set again. A game saved
 before them has none, and plays card for card as it did (`test/sim.js`).
 
-- **Shed: Card Effects.** Each effect, Goes on Anything, Burns the Pile, Copies the Card Beneath,
-  Next Player Goes Lower, Next Player Misses a Go, See-Through and Changes Direction, can be given to
-  any rank, or to none (`ranks`, seven characters: "2T378-J" is House Rules). A rank does one thing
-  at most; a card that goes on anything and one that burns are needed, as without them a game can
-  go round for ever; nothing can send the next player lower than a 2. A rank taken by another
-  effect is dimmed, and choosing it says what it does already. With the copying card, Copying (The
-  Card and What It Does, or The Card Only), and with the lowering card, How Low (that card or lower,
-  or lower than it). The everyday Threes, Sevens, Eights and Change Direction give way while effects
-  are set; Tens becomes The Burning Card, and Threes in Four of a Kind, Copying Cards in Four of a
-  Kind. The table names each card's effect under it, the prompts say "Queen or Lower" or "Challenge
-  With a 6", and the computer plays the effects wherever they are. **Put Each Effect on Its Usual
-  Card** goes back.
-- **Hearts: Card Points.** Each heart, the Q♠, K♠, A♠ and J♦ can be worth any whole number from
-  −50 to 50 (`points`, seventeen numbers in that order): more than nothing is a penalty card, less
-  a bonus, as the J♦ is. All the Hearts sets them One Each, at Face Value or to Nothing at once. At
-  least one card must cost points, and the penalties must outweigh the bonuses, or scores would
-  never reach the target. A Moon Is Worth Every Penalty Point (taking every card worth more than
-  nothing), or A Set Amount from 1 to 500 (`moonPts`). There is no moon with fewer than two cards
-  that cost points (taking the one would be a moon every hand). With points of the table's own a
-  moon always goes to everyone else, as bonus cards can leave a hand worth little; a set moon is
-  worth at least enough to outweigh the bonus cards, and where the shooter may take it off their
-  own score (the everyday points), no more than the hand's penalties. Play To can be any score from 10 to 1,000 on
+- **Shed: Card Effects.** Every rank, 2 to Ace, is shown as a card with what it does under it, each
+  power in a colour of its own. Choosing a card opens what it can do instead: Ordinary, Goes on
+  Anything, Burns the Pile, Copies the Card Beneath, Next Player Goes Lower, Next Player Misses a Go,
+  See-Through or Changes Direction, each with a line saying what it means. A power may go on as many
+  ranks as you like (2s and 3s that both go on anything, 5s and 10s that both burn), or on none
+  (`ranks`, thirteen letters from 2 to Ace, each a power's letter or `-`: "rc---ls-bd---" is House
+  Rules; tables set up the earlier way, seven ranks for the seven powers, are read as they were). A
+  card that goes on anything and one that burns are needed, as without them a game can go round for
+  ever, so the last card with either keeps it until another card has it, and says so; nothing can
+  send the next player lower than a 2. With a copying card chosen, Every Copying Card Copies (The
+  Card and What It Does, or The Card Only); with a lowering card, The Next Player Goes (The Same or
+  Lower, or Lower Only). The everyday Threes, Sevens, Eights and Change Direction give way while
+  effects are set; Tens becomes The Burning Card, and Threes in Four of a Kind, Copying Cards in Four
+  of a Kind. The table names each card's effect under it, the prompts say "Queen or Lower" or
+  "Challenge With a 6 or an 8", and the computer plays the effects wherever they are. **Put Each
+  Effect on Its Usual Card** goes back.
+- **Hearts: Card Points.** The whole deck is shown suit by suit, each card with its points under it,
+  penalties in red and bonuses in green. Choosing a card opens what it is worth, any whole number
+  from −50 to 50, by steps or at once (−10, −5, 0, 1, 2, 5, 10, 13, 25): more than nothing is a
+  penalty card, less a bonus, as the J♦ often is (`points`, each card worth something and its
+  points, as "QS13,JD-10"; tables set up when only seventeen cards could score, as seventeen numbers,
+  are read as they were). All the Hearts sets them One Each, at Face Value or to Nothing at once. At
+  least one card dealt must cost points, and the penalties must outweigh the bonuses, or scores would
+  never reach the target (a 2 left out for three or five players counts for nothing). A Moon Is
+  Worth Every Penalty Point (taking every card worth more than nothing), or A Set Amount from 1 to
+  500 (`moonPts`). There is no moon with fewer than two cards that cost points (taking the one would
+  be a moon every hand), and no Reaching the Target Exactly either: every score would move by that
+  one card, and a game could go round for ever. With points of the table's own a moon always goes
+  to everyone else, as bonus cards can leave a hand worth little; a set moon is worth at least
+  enough to outweigh the bonus cards, and where the shooter may take it off their own score (the
+  everyday points), no more than the hand's penalties. Play To can be any score from 10 to 1,000 on
   a slider (the Play To setting then shows it lit after its usual choices). Heart Values, Spade
   Penalties and Jack of Diamonds give way while points are set. The computer passes the costliest
   cards, keeps bonus cards, leads and throws by what each card is worth, keeps high cards over a big
@@ -242,8 +251,8 @@ before them has none, and plays card for card as it did (`test/sim.js`).
 - **What is not built yet**: the same for Rummy and Kalooki card values, Blackjack payouts,
   Tripoley's paying cards and Poker's blind structure (see docs/ROADMAP.md).
 
-A word in a table's options may now be up to 80 characters (it was 32), for Hearts' seventeen
-numbers (`cleanOptions` in `engine/room.js`).
+A word in a table's options may now be up to 80 characters (it was 32), and Hearts' card points
+up to 400, as every card may have some (`cleanOptions` in `engine/room.js`).
 
 **Fixed alongside** (these change some games against the computer, not the rules as written):
 Shed's four of a kind with **Threes in Four of a Kind: Count as the Card Copied** reads each 3 as

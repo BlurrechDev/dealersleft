@@ -39,49 +39,65 @@
   const TARGET = [10, 1000]; // the lowest and highest score a game may be played to
 
   // ---------- what each card is worth (Advanced Rules) ----------
-  // A table may give any of these cards any whole number of points from -50 to 50 (`points`: the
-  // numbers in this order, joined by commas). More than nothing is a penalty card; less is a bonus,
-  // as the J♦ is. Then the Heart Values, Spade Penalties and Jack of Diamonds settings say nothing,
-  // and the moon is taking every card worth more than nothing. `moonPts`, if given (1 to 500), is
-  // what a moon is worth instead of every penalty point there is.
+  // A table may give any card any whole number of points from -50 to 50 (`points`: each card worth
+  // something, as the card and its points, joined by commas in the deck's order: "QS13,JD-10").
+  // More than nothing is a penalty card; less is a bonus, as the J♦ is. Then the Heart Values,
+  // Spade Penalties and Jack of Diamonds settings say nothing, and the moon is taking every card
+  // worth more than nothing. `moonPts`, if given (1 to 500), is what a moon is worth instead of
+  // every penalty point there is. (Tables set up before any card could score said it as seventeen
+  // numbers for PTS_CARDS in order: those are read as they were and put the new way.)
   const PTS_CARDS = ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH', 'AH', 'QS', 'KS', 'AS', 'JD'];
   const PTS = [-50, 50], MOON_PTS = [1, 500];
-  const parsed = new Map(); // points text -> { card: points }, as it is read over and over
-  // Why a points table cannot be played, in a few words, or null if it can.
-  function checkPoints(text) {
-    if (typeof text !== 'string' || !/^-?\d{1,2}(,-?\d{1,2}){16}$/.test(text)) return 'Not a Table of Points';
-    const v = text.split(',').map(Number);
-    if (v.some((x) => x < PTS[0] || x > PTS[1])) return `Each Card Is Worth ${PTS[0]} to ${PTS[1]}`;
-    // Scores must climb towards the target, or the game would never end.
-    if (!v.some((x) => x > 0)) return 'At Least One Card Must Cost Points';
-    if (v.reduce((a, b) => a + b, 0) < 1) return 'The Penalties Must Outweigh the Bonuses';
-    return null;
-  }
-  function tableOf(text) {
-    let t = parsed.get(text);
-    if (!t) {
-      t = {};
-      text.split(',').forEach((x, i) => { if (Number(x)) t[PTS_CARDS[i]] = Number(x); });
-      if (parsed.size > 200) parsed.clear();
-      parsed.set(text, t);
-    }
+  const DECK = C.deck();
+  const parsed = new Map(); // points text -> { card: points } or null, as it is read over and over
+  function parse(text) {
+    if (typeof text !== 'string' || text.length > 400) return null;
+    if (parsed.has(text)) return parsed.get(text);
+    let t = {};
+    if (/^-?\d{1,2}(,-?\d{1,2}){16}$/.test(text)) text.split(',').forEach((x, i) => { if (Number(x)) t[PTS_CARDS[i]] = Number(x); });
+    else if (text === '' || !text.split(',').every((x) => /^[2-9TJQKA][SHDC]-?\d{1,2}$/.test(x))) t = null;
+    else for (const x of text.split(',')) { if (t[x.slice(0, 2)] !== undefined) { t = null; break; } if (Number(x.slice(2))) t[x.slice(0, 2)] = Number(x.slice(2)); }
+    if (parsed.size > 200) parsed.clear();
+    parsed.set(text, t);
     return t;
   }
-  // What the cards are worth at this table, as the numbers in PTS_CARDS order, whichever way it was set.
+  // A table of points as text, each card worth something in the deck's order.
+  const textOf = (t) => DECK.filter((c) => t[c]).map((c) => c + t[c]).join(',');
+  // The cards a table of this many is dealt: three drop one 2 (the 2♦, or the 2♣ where it does not lead), five both.
+  const dealtDeck = (n, o) => (n === 3 ? DECK.filter((c) => c !== (o.firstLead === 'twoClubs' ? '2D' : '2C')) : n === 5 ? DECK.filter((c) => c !== '2D' && c !== '2C') : DECK);
+  // Why a points table cannot be played, in a few words, or null if it can. `o`, if given, is the
+  // rest of the table's rules: a card left out of the deck for three or five players counts for nothing.
+  function checkPoints(text, o) {
+    const t = parse(text);
+    if (!t) return 'Not a Table of Points';
+    const v = Object.values(t);
+    if (v.some((x) => x < PTS[0] || x > PTS[1])) return `Each Card Is Worth ${PTS[0]} to ${PTS[1]}`;
+    const inPlay = o ? dealtDeck(o.players, o).map((c) => t[c] || 0) : v;
+    // Scores must climb towards the target, or the game would never end.
+    if (!inPlay.some((x) => x > 0)) return 'At Least One Card Must Cost Points';
+    if (inPlay.reduce((a, b) => a + b, 0) < 1) return 'The Penalties Must Outweigh the Bonuses';
+    return null;
+  }
+  const tableOf = (text) => parse(text) || {};
+  // What the cards are worth at this table, { card: points } for every card worth something,
+  // whichever way it was set.
   function pointsOf(opts) {
-    const o = normalise(opts), s = { opts: o };
-    return PTS_CARDS.map((c) => points(s, c));
+    const o = normalise(opts), s = { opts: o }, t = {};
+    for (const c of DECK) { const x = points(s, c); if (x) t[c] = x; }
+    return t;
   }
   // A points table the everyday settings can say as well is put that way, so that the rules can
-  // match a rule set again. One that cannot be played is dropped.
+  // match a rule set again. One that cannot be played is dropped; the old way of writing one is put the new way.
   function canon(opts) {
     if (opts.points === undefined) return opts;
     const o = Object.assign({}, opts);
     if (checkPoints(opts.points)) { delete o.points; return o; }
+    const text = textOf(tableOf(opts.points));
     for (const spot of [false, true]) for (const spades of [false, true]) for (const jack of [false, true]) {
       const plain = { spot, spades, jack };
-      if (pointsOf(plain).join(',') === opts.points) { delete o.points; return Object.assign(o, plain); }
+      if (textOf(pointsOf(plain)) === text) { delete o.points; return Object.assign(o, plain); }
     }
+    o.points = text;
     return o;
   }
   // Settings only Advanced Rules sets: a table with any of them is no rule set's.
@@ -107,7 +123,7 @@
     o.exact = o.exact === 'half' || o.exact === 'zero' ? o.exact : 'none';
     // Points of the table's own: refused if they cannot be played (the everyday settings then
     // stand), and a moon worth a set amount, kept within bounds. Either makes the rules no rule set's.
-    if (o.points !== undefined && checkPoints(o.points)) delete o.points;
+    if (o.points !== undefined) { if (checkPoints(o.points, o)) delete o.points; else o.points = textOf(tableOf(o.points)); }
     if (o.moonPts !== undefined) {
       const m = Math.round(Number(o.moonPts));
       if (o.moon && m >= MOON_PTS[0]) o.moonPts = Math.min(MOON_PTS[1], m); else delete o.moonPts;
@@ -118,8 +134,11 @@
     // With points of the table's own a moon always goes to everyone else (bonus cards can leave a
     // hand worth little, and a shooter taking off more than that would pull the scores down), and a
     // set moon is worth at least enough to outweigh the bonus cards.
+    // With only one card costing points, every score moves by that card alone: where landing on
+    // the target exactly cuts a score back, a game could go round for ever, and nobody would pass it.
+    if (o.points !== undefined && dealtDeck(o.players, o).filter((c) => points({ opts: o }, c) > 0).length < 2) o.exact = 'none';
     if (o.moon && (o.points !== undefined || o.moonPts !== undefined)) {
-      const v = PTS_CARDS.map((c) => points({ opts: o }, c)), costs = v.filter((x) => x > 0), off = v.filter((x) => x < 0).reduce((a, b) => a + b, 0);
+      const v = dealtDeck(o.players, o).map((c) => points({ opts: o }, c)), costs = v.filter((x) => x > 0), off = v.filter((x) => x < 0).reduce((a, b) => a + b, 0);
       if (costs.length < 2) { o.moon = false; delete o.moonPts; } else {
         if (o.points !== undefined) o.moonScore = 'others';
         if (o.moonPts !== undefined) {
@@ -146,9 +165,9 @@
     return 0;
   }
   const penalty = (s, card) => Math.max(0, points(s, card));
-  // Every penalty point in a hand: 26, 43 with the K♠ and A♠, 129 or 146 at face value. (No penalty
-  // card is ever taken out of the deck.)
-  const allPen = (s) => C.deck().reduce((t, c) => t + penalty(s, c), 0);
+  // Every penalty point in a hand: 26, 43 with the K♠ and A♠, 129 or 146 at face value. (Only the
+  // cards dealt: with points of the table's own, a 2 left out for three or five players may have been worth some.)
+  const allPen = (s) => dealtDeck(s.n, s.opts).reduce((t, c) => t + penalty(s, c), 0);
   // The card that opens the first trick where the 2♣ leads: with five players the 2♣ is out, and the 3♣ leads.
   const opener = (s) => (s.n === 5 ? '3C' : '2C');
   // Where the table plays it, the 10♣ doubles whatever its taker scores for the hand.
@@ -176,11 +195,9 @@
 
   function deal(s) {
     s.handNo++;
-    let deck = C.deck();
     // Three players: drop one low card so the deck divides evenly, keeping the 2♣ if it has to lead.
     // Five: drop the 2♦ and the 2♣, and the 3♣ leads in its place.
-    if (s.n === 3) deck = deck.filter((c) => c !== (s.opts.firstLead === 'twoClubs' ? '2D' : '2C'));
-    if (s.n === 5) deck = deck.filter((c) => c !== '2D' && c !== '2C');
+    const deck = dealtDeck(s.n, s.opts).slice();
     C.shuffle(deck, s.rng);
     const per = deck.length / s.n;
     s.hands = [];
@@ -497,7 +514,6 @@
         if (len[c[1]] <= 2) d += 12;
         return d;
       }
-      if (c === 'QS')
       if (c === 'QS') return lowSpades >= 4 ? 20 : 100;
       if (c === 'AS' || c === 'KS') return s.opts.spades ? 95 : (lowSpades >= 3 ? 30 : 85);
       let d = r * 2;
@@ -655,6 +671,6 @@
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 5, defaults, PRESETS, PASS_MODES, THREE_PASS, FIVE_PASS, fitPass, passOff, normalise,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, allPen, say, handName,
-    PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, canon, ADVANCED, bespoke,
+    PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, textOf, canon, ADVANCED, bespoke,
   };
 });

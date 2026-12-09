@@ -82,8 +82,11 @@ const ADVANCED = {
     const S = GAMES.shed;
     if (k === 0) return { ranks: 'AK-----' }; // the least: Aces go on anything, Kings burn
     if (k === 1) return { ranks: '2345678' }; // every effect on, on the low ranks
+    if (k === 2) return { ranks: 'rrrrbbbbsscll' }; // effects on several ranks each
     for (;;) {
-      const r = S.EFFECTS.map((e) => (S.NEEDED.includes(e) || pick() < 0.7 ? C.RANKS[Math.floor(pick() * 13)] : '-')).join('');
+      // The old way (an effect each, on a rank or none), or the new (a power, or none, for each rank).
+      const r = k % 2 ? S.EFFECTS.map((e) => (S.NEEDED.includes(e) || pick() < 0.7 ? C.RANKS[Math.floor(pick() * 13)] : '-')).join('')
+        : [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclsvd'[Math.floor(pick() * 7)])).join('');
       if (!S.checkRanks(r)) return { ranks: r };
     }
   },
@@ -92,8 +95,11 @@ const ADVANCED = {
     if (k === 0) return { points: '1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0', target: 10 }; // one point in a hand
     if (k === 1) return { points: '50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,-50', moonPts: 500, target: 1000 };
     if (k === 2) return { points: '-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,-20,50,50,50,50,50', target: 500 }; // bonuses nearly outweigh the penalties
+    if (k === 3) return { points: C.deck().map((c) => c + (c[1] === 'C' ? -1 : 2)).join(','), target: 250 }; // every card worth something
     for (;;) {
-      const p = Array.from({ length: 17 }, () => (pick() < 0.4 ? 0 : Math.floor(pick() * 61) - 20)).join(',');
+      // Seventeen numbers, the old way, or any cards, the new.
+      const p = k % 2 ? Array.from({ length: 17 }, () => (pick() < 0.4 ? 0 : Math.floor(pick() * 61) - 20)).join(',')
+        : C.deck().filter(() => pick() < 0.25).map((c) => c + (Math.floor(pick() * 61) - 20)).join(',');
       if (!H.checkPoints(p)) return Object.assign({ points: p, target: [50, 100, 250, 333][k % 4] }, k % 3 ? null : { moonPts: 1 + Math.floor(pick() * 200) });
     }
   },

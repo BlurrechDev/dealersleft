@@ -608,6 +608,7 @@
       if (call === 'X') {
         if (!sideHasBid && anyBid && Number(anyBid[0]) <= 3) { pts[seat] = Math.max(pts[seat], 13); doubled[seat] = true; } // for takeout
         else if (bids[seat].length && !bids[pd].length && anyBid && Number(anyBid[0]) <= 2) pts[seat] = Math.max(pts[seat], 18); // the opener's again: strong
+        else if (!bids[seat].length && pd === opener && anyBid && Number(anyBid[0]) <= 2 && anyBid[1] !== 'N') pts[seat] = Math.max(pts[seat], 6); // negative: partner opened, they overcalled
         continue;
       }
       if (!isBid(call)) continue;
@@ -718,6 +719,17 @@
     }
 
     if (!pdBids.length) { // we have bid, partner has not joined in
+      // We opened, they overcalled up to the two level and partner doubled: negative, for takeout. Answer
+      // it (a new four-card suit first, as the double asks), unless we hold their suit well.
+      if (mine.length === 1 && lnp && lnp.seat === pd && lnp.call === 'X' && lb && lb.seat % 2 !== seat % 2 && Number(lb.call[0]) <= 2 && lb.call[1] !== 'N') {
+        const theirs = lb.call[1], own = mine[0][1];
+        if (L[theirs] >= 5 && h >= 12) return 'P';
+        const max = (b, lv) => b && Number(b[0]) <= lv ? b : null;
+        const fresh = byLength(SUITS.filter((x) => L[x] >= 4 && x !== own && !oppSuits.includes(x))).sort((a, b) => major(b) - major(a));
+        const call = (own !== 'N' && L[own] >= 6 && max(cheapest(own), 3)) || (fresh[0] && max(cheapest(fresh[0]), h >= 16 ? 3 : 2))
+          || (stopper(theirs) && max(cheapest('N'), h >= 15 ? 2 : 1)) || (own !== 'N' && max(cheapest(own), 3)) || max(cheapest('N'), 2);
+        return call || orDouble();
+      }
       // With 18 or more, the opponents' bid does not end it: speak again.
       if (mine.length === 1 && h >= 18 && oppBids.length) {
         const own = mine[0][1];
@@ -749,7 +761,7 @@
     const pLen = read.len[pd];
     let fit = null;
     for (const st of SUITS) {
-      if (oppSuits.includes(st) || L[st] + pLen[st] < 8) continue;
+      if (oppSuits.includes(st) || L[st] + pLen[st] < 8 || pLen[st] < 2) continue; // (partner showing none: our own long suit, not a fit)
       if (!fit || (major(st) && !major(fit)) || (major(st) === major(fit) && L[st] + pLen[st] > L[fit] + pLen[fit])) fit = st;
     }
     let combined = pts + read.pts[pd];
@@ -807,7 +819,7 @@
     const forced = mine.length === 1 && pdBids.length === 1 && pdLastAt > myFirst && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4
       && !(opened && Number(mine[0][0]) >= 2) && !answeredDouble
       && !(mine[0] === '1N' && /^2[SHDC]$/.test(pdBids[0])); // (nor partner's two-level sign-off over my 1NT)
-    if (can('1N') && (forced || (!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))) return '1N';
+    if (can('1N') && (forced || ((!iDoubled || h >= 18) && ((!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))))) return '1N'; // (a takeout doubler's 1NT shows 18 or more)
     if (pdFirst[1] !== 'N' && pdLast[1] !== 'N' && pdFirst[1] !== pdLast[1] && L[pdFirst[1]] > L[pdLast[1]] && L[pdFirst[1]] >= 3) {
       const back = cheapest(pdFirst[1]);
       if (back && Number(back[0]) <= 2) return back;

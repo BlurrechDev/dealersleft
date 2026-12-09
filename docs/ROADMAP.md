@@ -434,6 +434,15 @@ The rest, by game:
       eight). For the owner to look at: the bomb pot's two big blinds; the straddle skipped for a
       short stack; the second board dealt without burning; the Length setting that comes with
       buying back in.
+- [x] **Advanced Rules as cards, 9 December 2026** (asked for by the owner; tested, not yet live).
+      Shed: every rank shown as a card with its power under it, each power in a colour of its own;
+      choosing a card opens a list of what it can do instead, with a line on each, and any power
+      may now go on several ranks or none (`ranks` is thirteen letters, one a rank; the earlier
+      seven-character tables are still read). Hearts: the whole deck suit by suit with each card's
+      points under it, and any card may now score (`points` as "QS13,JD-10"; the earlier seventeen
+      numbers are still read; up to 400 characters in a table's options); choosing a card opens a
+      stepper and quick values under its suit. The gold button rows gave way to pills. Checked in a
+      browser at desktop width and 375 by 812, and against the computer with 5s and 10s burning.
 - [x] **Customising the rules, and Advanced Rules, 8 December 2026** (asked for by the owner;
       tested, live from 9 December 2026). Everyday: Rules and Players on the page, the rest under Customise the
       Rules, which counts and lists what differs from the rule set (or the nearest one, for Custom)
@@ -1093,6 +1102,14 @@ That is not a guarantee they can be bought, prices were not checked, and no trad
 | `greenbaize.uk`, `greenbaize.club`, `greenbaize.games`, `greenbaize.app`, `baize.club` | the cloth on a card table |
 | `lasttrick.co.uk`, `lasttrick.club`, `lasttrick.games` | |
 | `fourhands.games`, `dealmein.games`, `brokenhearts.games`, `dealersleft.com`, `trumpsandtricks.com`, `secondhandlow.com` | |
+
+## Fixed After Review (9 December 2026), tested, not yet live
+
+- Fifth review, Bridge: the computer opener answers partner's negative double of an overcall up to the two level (it passed, leaving it in for penalties); a takeout doubler's 1NT now shows 18 or more (a 14-point doubler with a 4-4 major fit had bid 1NT and been raised to 3NT); a long suit of the responder's own is no fit with an opener who has shown none of it.
+- Fifth review, Blackjack: a 6 to 5 blackjack pays in whole chips (50 paid 60.000000000000014).
+- Fifth review, Hearts: with one card costing points, Reaching the Target Exactly is off, as a game could never end.
+- Fifth review, Contract Rummy: a table's contract that is not one of the game's own shows as Contract Rummy in the open tables and the lobby, not as code.
+- Fifth review, clean: Customise the Rules, Shed, Hold'em and Omaha, Draw, Stud and Razz, the rummy games, Tripoley and 52 Pickup, and the patience games.
 
 ## Fixed After Review (8 December 2026), tested, live from 9 December 2026
 

@@ -339,7 +339,7 @@
   function settle(s) {
     const o = s.opts;
     const d = total(s.dealer.cards), dealerNatural = s.dealer.cards.length === 2 && d.total === 21;
-    const bonus = o.pays === '6:5' ? 1.2 : o.pays === '2:1' ? 2 : 1.5;
+    const [paysNum, paysDen] = o.pays === '6:5' ? [6, 5] : o.pays === '2:1' ? [2, 1] : [3, 2];
     const trick = o.charlie === '2:1' ? 2 : 1;
     const push22 = o.free && d.total === 22; // Free Bet: a dealer's 22 is a push for everyone still in
     const tie = o.ties === 'dealer' ? 'lose' : 'push';
@@ -359,7 +359,7 @@
         else if (hand.natural) {
           // (Where a player's 21 always wins, a blackjack beats the dealer's blackjack.)
           if (dealerNatural && !o.always21) { hand.result = tie; back = tie === 'push' ? hand.bet : 0; }
-          else { hand.result = 'blackjack'; back = hand.bet * (1 + bonus); }
+          else { hand.result = 'blackjack'; back = hand.bet + hand.bet * paysNum / paysDen; } // (6 x 50 / 5 is exactly 60; 50 x 2.2 is not 110)
         }
         else if (dealerNatural) { hand.result = 'lose'; back = 0; }
         // (A five-card 21 that is also a charlie is paid whichever is more.)
