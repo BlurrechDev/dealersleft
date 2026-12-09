@@ -620,25 +620,79 @@ async function main() {
     await new Promise((r) => setTimeout(r, 1600));
     assert.strictEqual((await create('203.0.113.9')).status, 200, 'a deserted one of their own makes way');
     // Event streams: four for one player at one table (a page open in a few tabs), forty for one address.
+    // A fifth for the same player closes that player's oldest rather than being refused (the old ones
+    // are usually dead, after a phone changed network), and so does one for an address at its limit
+    // when the same player holds one of the address's streams; anybody else is refused.
     {
-      const from = '203.0.113.10', table = (await create(from)).code, open = [];
-      const listen = async (pid) => { const r = await fetch(`${B}/api/events?room=${table}&pid=${pid}`, { headers: { 'X-Forwarded-For': from } }); if (r.status === 200) open.push(r); else await r.text(); return r.status; };
+      const from = '203.0.113.10', table = (await create(from)).code, other = (await create(from)).code, open = [];
+      const listen = async (pid, at) => { const r = await fetch(`${B}/api/events?room=${at || table}&pid=${pid}`, { headers: { 'X-Forwarded-For': from } }); if (r.status === 200) open.push(r); else await r.text(); return r.status; };
       const pids = Array.from({ length: 11 }, (_, i) => 'streamtest' + String(i).padStart(4, '0'));
       for (const pid of pids) assert.strictEqual((await postB('/api/action', { room: table, pid, action: { type: 'join', name: 'S' + pid.slice(-2) } }, from)).status, 200);
+      assert.strictEqual((await postB('/api/action', { room: other, pid: pids[9], action: { type: 'join', name: 'Other' } }, from)).status, 200);
       const tabs = [];
       for (let i = 0; i < 5; i++) tabs.push(await listen(pids[0]));
-      assert.deepStrictEqual(tabs, [200, 200, 200, 200, 429], 'four tabs for one player');
-      for (const pid of pids.slice(1, 10)) for (let i = 0; i < 4; i++) assert.strictEqual(await listen(pid), 200);
+      assert.deepStrictEqual(tabs, [200, 200, 200, 200, 200], 'a fifth tab for one player is let in');
+      const ended = await open.shift().text();
+      assert(ended.endsWith('retry: 60000\n\n'), 'and the oldest is closed, told to wait before asking again');
+      for (const pid of pids.slice(1, 9)) for (let i = 0; i < 4; i++) assert.strictEqual(await listen(pid), 200);
+      assert.strictEqual(await listen(pids[9], other), 200);
+      for (let i = 0; i < 3; i++) assert.strictEqual(await listen(pids[9]), 200);
       assert.strictEqual(open.length, 40);
       const r = await fetch(`${B}/api/events?room=${table}&pid=${pids[10]}`, { headers: { 'X-Forwarded-For': from } });
       assert.deepStrictEqual([r.status, await r.json()], [429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' }], 'forty for one address');
+      // The same player as one of the forty, at a table where they hold fewer than four: their oldest
+      // stream from this address (at the other table) makes way.
+      const was = open.findIndex((x) => x.url.includes(other));
+      assert.strictEqual(await listen(pids[9]), 200, 'a player holding one of the forty is let in');
+      assert((await open.splice(was, 1)[0].text()).endsWith('retry: 60000\n\n'), 'by closing their own oldest');
+      assert.strictEqual((await fetch(`${B}/api/table?code=${other}`).then((x) => x.json())).code, other, 'the table it was at is still there');
       assert.strictEqual((await fetch(`${B}/api/events?room=${table}&pid=${pids[10]}`, { headers: { 'X-Forwarded-For': '203.0.113.11' } }).then((x) => { open.push(x); return x.status; })), 200, 'but not for the next address');
       for (const x of open) await x.body.cancel();
+    }
+    // A table whose game is over (a daily run done) does not count towards the twenty: behind one
+    // address, a classroom playing one after another is not turned away. (Each table here keeps its
+    // page connected, so none is deserted and made to give way.)
+    {
+      const from = '203.0.113.20', held = [], made = [];
+      const act = async (room, pid, action) => {
+        for (let i = 0; ; i++) {
+          const x = await postB('/api/action', { room, pid, action }, from);
+          if (x.status !== 429 || i > 400) return x.status;
+          await x.text(); await new Promise((ok) => setTimeout(ok, 25)); // (the allowance for moves refills)
+        }
+      };
+      for (let i = 0; i < 20; i++) {
+        const c = await create(from), pid = 'finishtest' + String(i).padStart(4, '0');
+        assert.strictEqual(c.status, 200);
+        assert.strictEqual(await act(c.code, pid, { type: 'join', name: 'F' + i }), 200);
+        const st = await fetch(`${B}/api/events?room=${c.code}&pid=${pid}`, { headers: { 'X-Forwarded-For': from } });
+        assert.strictEqual(st.status, 200);
+        held.push(st); made.push([c.code, pid]);
+      }
+      // (A table made for Hearts is changed to one throw of 52 Pickup for one, the quickest game to end.)
+      for (const [code, pid] of made) {
+        assert.strictEqual(await act(code, pid, { type: 'configure', gameId: 'pickup', options: { players: 1, rounds: 1 } }), 200);
+        assert.strictEqual(await act(code, pid, { type: 'start' }), 200);
+      }
+      const live = await create(from);
+      assert.deepStrictEqual(live, { status: 429, error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' }, 'twenty games going are the most');
+      await new Promise((ok) => setTimeout(ok, 5800)); // the throw and the count down
+      const cards = []; for (const rank of 'A23456789TJQK') for (const suit of 'SHDC') cards.push(rank + suit);
+      await Promise.all(made.map(async ([code, pid]) => { for (const card of cards) assert.strictEqual(await act(code, pid, { type: 'game', action: { type: 'grab', card } }), 200); }));
+      for (const [code] of made) assert.strictEqual((await fetch(`${B}/api/table?code=${code}`).then((x) => x.json())).over, true);
+      assert.strictEqual((await create(from)).status, 200, 'a finished table does not count');
+      for (const [code] of made) assert.strictEqual((await fetch(`${B}/api/table?code=${code}`)).status, 200, 'and nobody’s finished table was taken away for it');
+      for (const x of held) await x.body.cancel();
+    }
+    // A game id that is not even a name is refused (one that names no game is the default game).
+    for (const gameId of [{ a: 1 }, ['hearts'], 7, true]) {
+      const x = await postB('/api/create', { gameId }, '203.0.113.21');
+      assert.deepStrictEqual([x.status, await x.json()], [400, { error: 'No such game' }], JSON.stringify(gameId));
     }
     // A post naming this site's public address as where it came from is this site's; any other is not.
     assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://cards.example' })).status, 200);
     assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://elsewhere.example' })).status, 403);
-    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy (tables, streams), Origin');
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy (tables, finished tables, streams, the oldest stream making way), a game id that is no name, Origin');
   } finally { child.kill(); }
 
   // Each page's own date in the sitemap: what each page says is kept in DATA_DIR with the day it was

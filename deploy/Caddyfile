@@ -23,8 +23,15 @@ www.example.com {
 
 # And the www name over plain HTTP straight there too, in one step. Left to Caddy, it would go first to
 # https://www.example.com and only then here: two redirects where one will do. (A block of its own for
-# plain HTTP takes the place of Caddy's own redirect for that name; the bare name keeps Caddy's.)
+# plain HTTP takes the place of Caddy's own redirect for that name.)
 http://www.example.com {
+	header -Server
+	redir https://example.com{uri} permanent
+}
+
+# And the bare name over plain HTTP: Caddy's own redirect for it says "Server: Caddy", so it has a
+# block of its own too, which says nothing of the kind.
+http://example.com {
 	header -Server
 	redir https://example.com{uri} permanent
 }

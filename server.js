@@ -108,7 +108,7 @@ const MAX_STREAMS = 40;     // event streams held open by one address
 const PID_STREAMS = 4;      // and by one player at one table (the same page open in a few tabs)
 const MAX_TABLES = 20;      // tables made from one address that are still open
 const buckets = new Map(); // "kind address" -> { tokens, at }
-const streamCount = new Map();
+const streamsFrom = new Map(); // address -> the event streams it holds open, oldest first: { pid, res, shut }
 
 function addressOf(req) {
   let a = req.socket.remoteAddress || 'unknown';
@@ -276,19 +276,31 @@ function makeRoom() {
 }
 // May this address make one more table? The same again for each address's own tables: when it has
 // MAX_TABLES open, its own table deserted longest makes way, and only when all of them are in use
-// is the answer no.
+// is the answer no. A table whose game is over (a daily run done, its time on the board) is not in
+// use, even with its result still on somebody's screen: it does not count towards the twenty, so a
+// classroom or an office playing the daily one after another is not turned away. It still counts
+// towards twice that many, so finished tables cannot be piled up without end; at that many, a
+// deserted one makes way, or else the one whose game ended first.
+const finished = (entry) => !!entry.room.state && entry.room.state.phase === 'gameOver';
 function roomFor(addr) {
   if (!LIMITS_ON) return true;
   const now = Date.now();
-  let mine = 0, oldest = null;
+  let live = 0, all = 0, idle = null, idleLive = null, done = null;
   for (const entry of rooms.values()) {
     if (entry.by !== addr) continue;
-    mine++;
-    if (deserted(entry, now) && (!oldest || entry.quiet < oldest.quiet)) oldest = entry;
+    all++;
+    const over = finished(entry);
+    if (!over) live++;
+    if (deserted(entry, now)) {
+      if (!idle || entry.quiet < idle.quiet) idle = entry;
+      if (!over && (!idleLive || entry.quiet < idleLive.quiet)) idleLive = entry;
+    }
+    if (over && (!done || (entry.room.overAt || 0) < (done.room.overAt || 0))) done = entry;
   }
-  if (mine < MAX_TABLES) return true;
-  if (!oldest) return false;
-  forget(oldest);
+  if (live < MAX_TABLES && all < MAX_TABLES * 2) return true;
+  const gives = live >= MAX_TABLES ? idleLive : idle || done;
+  if (!gives) return false;
+  forget(gives);
   return true;
 }
 
@@ -297,6 +309,14 @@ function roomFor(addr) {
 function feed(res, data) {
   if (res.writableLength > STREAM_BACKLOG) return res.destroy();
   res.write(data);
+}
+
+// Close an event stream to make way for a newer one of the same player's. Should its page still be
+// there after all (the same table open in one tab too many), it is told to wait a minute before
+// asking again, so that two tabs do not keep closing each other's stream.
+function replaced(st) {
+  st.shut();
+  try { st.res.end('retry: 60000\n\n'); } catch (e) { st.res.destroy(); }
 }
 
 function push(entry) {
@@ -526,6 +546,9 @@ async function api(req, res, url) {
   if (url.pathname === '/api/create' && req.method === 'POST') {
     if (!allow('create', addr)) return slowDown(res);
     const body = await readJson(req);
+    // (A game id that names no game is the default game, as an old page may ask for one since
+    // renamed; one that is not even a name is a broken or hostile request.)
+    if (body.gameId != null && typeof body.gameId !== 'string') return send(res, 400, { error: 'No such game' });
     if (!roomFor(addr)) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
     if (!makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: Try Again in a Few Minutes' });
     const entry = newEntry(false, addr);
@@ -549,36 +572,58 @@ async function api(req, res, url) {
 
   if (url.pathname === '/api/events') {
     if (!allow('stream', addr)) return slowDown(res);
-    if (LIMITS_ON && (streamCount.get(addr) || 0) >= MAX_STREAMS) return slowDown(res, 'Too Many Tables Are Open From Your Network: Leave One and Try Again');
     const entry = findRoom(res, addr, url.searchParams.get('room'));
     if (!entry) return;
     const pid = url.searchParams.get('pid');
     // Only someone who has joined the table (a seat, or watching) gets its updates.
     if (!validPid(pid) || !entry.room.members.has(pid)) return send(res, 403, { error: 'Join the table first' });
-    if (LIMITS_ON && entry.streams.has(pid) && entry.streams.get(pid).size >= PID_STREAMS) return slowDown(res, 'This Table Is Open in Too Many Tabs: Close One and Try Again');
+    // A player already holding as many streams as they may is far more often a page whose old
+    // connections died without a word (a phone that changed network) than one open in that many
+    // tabs, so the newest is kept and the player's oldest is closed to make way, never the new one
+    // refused: refusing it would leave the player reconnecting to a table they cannot reach.
+    // The same for an address at its limit, when it is this player who holds one of its streams;
+    // otherwise the address is refused, as somebody else's streams are not this player's to close.
+    const mine = streamsFrom.get(addr);
+    if (LIMITS_ON) {
+      const held = entry.streams.get(pid);
+      if (held && held.size >= PID_STREAMS) replaced(held.values().next().value.held);
+      if (mine && mine.size >= MAX_STREAMS) {
+        let oldest = null;
+        for (const st of mine) if (st.pid === pid) { oldest = st; break; }
+        if (!oldest) return slowDown(res, 'Too Many Tables Are Open From Your Network: Leave One and Try Again');
+        replaced(oldest);
+      }
+    }
     res.writeHead(200, Object.assign({
       'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
     }, SECURE));
     entry.used = true; entry.open++; streamsOpen++;
     if (entry.room.public || entry.alone) listStale = true;
-    streamCount.set(addr, (streamCount.get(addr) || 0) + 1);
+    if (!streamsFrom.has(addr)) streamsFrom.set(addr, new Set());
+    const from = streamsFrom.get(addr);
     res.write('retry: 1500\n\n');
     if (!entry.streams.has(pid)) entry.streams.set(pid, new Set());
     const set = entry.streams.get(pid);
-    set.add(res);
-    entry.room.setConnected(pid, true);
-    res.write(`data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`);
     const ping = setInterval(() => feed(res, ': ping\n\n'), 15000);
-    req.on('close', () => {
+    // Counted off once, whichever comes first: the page going, or the stream closed to make way.
+    const st = { pid, res, shut() {
+      if (st.done) return;
+      st.done = true;
       clearInterval(ping);
       entry.open--; streamsOpen--; entry.quiet = entry.shut = Date.now();
       if (entry.room.public || entry.alone) listStale = true;
-      const left = (streamCount.get(addr) || 1) - 1;
-      if (left > 0) streamCount.set(addr, left); else streamCount.delete(addr);
+      from.delete(st);
+      if (!from.size && streamsFrom.get(addr) === from) streamsFrom.delete(addr);
       set.delete(res);
       if (!set.size) entry.room.setConnected(pid, false);
-    });
+    } };
+    res.held = st; // (so the player's oldest can be found from their set at the table)
+    from.add(st);
+    set.add(res);
+    entry.room.setConnected(pid, true);
+    res.write(`data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`);
+    req.on('close', st.shut);
     return;
   }
 
