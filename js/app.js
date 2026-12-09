@@ -1870,9 +1870,9 @@
         // On the game's own page its rule sets and players, to choose from here; on a way of playing's
         // page (/british-hearts), which is that way of playing, the rules in a line.
         way && way.options ? h('p', { class: 'rulesnow' }, h('span', { class: 'leadlabel' }, rulesLine(game.id, opts)), ' ',
-          pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); }))
+          pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); app.ui.rulesOpen = Object.assign({}, app.ui.rulesOpen, { [game.id]: true }); app.ui.toCustom = game.id; nav('new'); }))
           : [frontPanel(game.id, opts, (next) => { app.opts[game.id] = next; saveSetup(); render(); }),
-            h('p', { class: 'rulesmore' }, pageLink(opts.style === 'custom' ? 'Your Custom Rules' : 'Customise the Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); }))],
+            h('p', { class: 'rulesmore' }, pageLink(opts.style === 'custom' ? 'Your Custom Rules' : 'Customise the Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); app.ui.rulesOpen = Object.assign({}, app.ui.rulesOpen, { [game.id]: true }); app.ui.toCustom = game.id; nav('new'); }))],
         h('div', { class: 'cta' },
           button(playText(game.id, opts), () => { take(); playLocal(); }, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', () => { take(); hostTable(); }, 'big'))),
@@ -2561,6 +2561,13 @@
     // (Room kept at the foot of the page by the last redraw, below, goes; it is added again if needed.)
     root.style.minHeight = '';
     if (scroll != null) window.scrollTo(0, scroll);
+    // From a game's page, Customise the Rules opens them on the New Game page and brings them up the
+    // screen: the rule sets and players just chosen are above, a scroll away, not in the way.
+    if (app.ui.toCustom) {
+      const d = app.ui.toCustom === app.gameId && root.querySelector('details.custom[open] > summary');
+      if (d) { window.scrollTo(0, Math.max(0, d.getBoundingClientRect().top + window.scrollY - 12)); app.ui.toCustom = null; }
+      else if (where !== 'game') app.ui.toCustom = null;
+    }
     if (anchor && anchor.note && where === focusWhereWas && !freshPage) {
       const same = focusables().filter((x) => focusSig(x) === anchor.note.sig), group = anchor.group && anchor.at >= 0
         ? Array.from(root.querySelectorAll('[role=group][aria-label]')).find((x) => x.getAttribute('aria-label') === anchor.group) : null;
