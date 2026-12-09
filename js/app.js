@@ -809,16 +809,25 @@
     };
     // Back to the usual cards: each effect still in play on the card it is usually on (8s skip rather than see through).
     const usual = R.map((r) => { const k = S.POWERS.find((e) => S.USUAL[e] === r && f[e].length && !(e === 'see' && f.skip.length)); return k ? S.CODES[k] : '-'; }).join('');
-    const draw = () => {
+    const draw = keepRoom(() => {
       const pick = R.includes(app.ui.shedPick) ? app.ui.shedPick : null;
       wrap.replaceChildren(...[
         h('div', { class: 'fxgrid' }, R.map((r) => tile(r, pick))),
         pick ? editor(pick) : h('p', { class: 'hint fxprompt' }, 'Choose a card to change what it does.'),
         opts.ranks !== undefined ? button('Back to the Usual Cards', () => onChange(applyOption('shed', opts, 'ranks', usual)), 'small', disabled) : null].filter(Boolean));
-    };
+    });
     draw();
     return wrap;
   }
+
+  // A panel that draws itself again (a card chosen, or put back) does not let the page get shorter
+  // under the finger: near its foot, room is made there, so that nothing on the screen moves.
+  const keepRoom = (draw) => () => {
+    const y = window.scrollY;
+    draw();
+    const short = y - (document.documentElement.scrollHeight - window.innerHeight);
+    if (short > 0) { root.style.minHeight = `${root.offsetHeight + Math.ceil(short)}px`; window.scrollTo(0, y); }
+  };
 
   // Hearts: the whole deck, suit by suit, each card with its points under it. Choosing one opens
   // what it is worth, from a bonus of 50 to a penalty of 50, under the deck (not under its suit, so
@@ -857,7 +866,7 @@
       const to = Math.max(H.MOON_PTS[0], Math.min(H.MOON_PTS[1], o.moonPts + d));
       return h('button', { type: 'button', class: 'btn small', disabled: disabled || to === o.moonPts, 'aria-label': `${d < 0 ? 'Less' : 'More'} for the Moon by ${Math.abs(d)}`, onclick: () => onChange(applyOption('hearts', opts, 'moonPts', to)) }, `${d < 0 ? '−' : '+'}${Math.abs(d)}`);
     };
-    const draw = () => {
+    const draw = keepRoom(() => {
       const pick = app.ui.heartsPick && /^[2-9TJQKA][SHDC]$/.test(app.ui.heartsPick) && dealt.has(app.ui.heartsPick) ? app.ui.heartsPick : null;
       const suit = pick ? pick[1] : /^[SHDC]$/.test(app.ui.heartsSuit) ? app.ui.heartsSuit : 'H';
       wrap.replaceChildren(...[
@@ -877,7 +886,7 @@
         o.moon && moonSet ? h('div', { class: 'pills quick', role: 'group', 'aria-label': 'Quick Values for the Moon' }, [26, 50, 100, 200].map((x) =>
           h('button', { type: 'button', class: x === o.moonPts ? 'on' : '', disabled, 'aria-pressed': String(x === o.moonPts), onclick: () => (x === o.moonPts ? null : onChange(applyOption('hearts', opts, 'moonPts', x))) }, String(x)))) : null,
         opts.points !== undefined || moonSet ? button('Back to the Usual Points', () => onChange(applyOption('hearts', applyOption('hearts', opts, 'moonPts', undefined), 'points', undefined)), 'small', disabled) : null].filter(Boolean));
-    };
+    });
     draw();
     return wrap;
   }
@@ -2378,7 +2387,10 @@
   const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [data-press]';
   // (Which row it sits in counts too: a card picked up off the floor is also in the hand now, and
   // the focus belongs on the floor.)
-  const focusSig = (el) => [el.tagName, ((el.closest('[data-keys]') || el.parentElement).classList[0]) || '', el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|');
+  // (With the name of the group it is in, as "All the Hearts", so that rows of the same buttons, one
+  // for each suit, are told apart.)
+  const focusSig = (el) => { const g = el.parentElement && el.parentElement.closest('[role=group][aria-label], [role=radiogroup][aria-label]');
+    return [el.tagName, ((el.closest('[data-keys]') || el.parentElement).classList[0]) || '', g ? g.getAttribute('aria-label') : '', el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|'); };
   let focusWhere = null, focusOpener = null;
   // Only for someone using the keyboard: with a mouse or a finger the focus is of no use after a
   // press, and putting it back would leave a ring on a button pressed rounds ago.
@@ -2499,7 +2511,11 @@
     const pressed = byKeyboard ? document.activeElement : tapped;
     const anchor = !(app.view && app.view.started) && pressed && root.contains(pressed) && (() => {
       const r = pressed.getBoundingClientRect();
-      return r.height && r.bottom > 0 && r.top < window.innerHeight ? { note: focusNote(pressed), top: r.top } : null;
+      // (And its place in its group, as "What Aces Do", for a button whose words change when chosen.)
+      const g = pressed.parentElement && pressed.parentElement.closest('[role=group][aria-label]');
+      const at = g ? Array.from(g.children).findIndex((x) => x.contains(pressed)) : -1;
+      return r.height && r.bottom > 0 && r.top < window.innerHeight
+        ? { note: focusNote(pressed), top: r.top, group: g && g.getAttribute('aria-label'), at, lineTop: at >= 0 ? g.children[at].getBoundingClientRect().top : 0 } : null;
     })(), freshPage = app.newPage;
     root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
@@ -2542,10 +2558,29 @@
       const card = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
       if (card) card.focus({ preventScroll: true });
     }
+    // (Room kept at the foot of the page by the last redraw, below, goes; it is added again if needed.)
+    root.style.minHeight = '';
     if (scroll != null) window.scrollTo(0, scroll);
     if (anchor && anchor.note && where === focusWhereWas && !freshPage) {
-      const same = focusables().filter((x) => focusSig(x) === anchor.note.sig), again = same[anchor.note.nth] || (same.length === 1 ? same[0] : null);
-      if (again) { const moved = again.getBoundingClientRect().top - anchor.top; if (Math.abs(moved) >= 1) window.scrollBy(0, moved); }
+      const same = focusables().filter((x) => focusSig(x) === anchor.note.sig), group = anchor.group && anchor.at >= 0
+        ? Array.from(root.querySelectorAll('[role=group][aria-label]')).find((x) => x.getAttribute('aria-label') === anchor.group) : null;
+      // (In a group, the same button in the same line of it, or the line's first: a button whose words
+      // change, or that goes when pressed, as Move Here, is not mistaken for one like it elsewhere.)
+      const line = group ? group.children[Math.min(anchor.at, group.children.length - 1)] : null;
+      const inLine = line ? (line.matches(FOCUSABLE) ? [line] : Array.from(line.querySelectorAll(FOCUSABLE))) : [];
+      const own = group ? inLine.find((x) => focusSig(x) === anchor.note.sig) : null;
+      const again = group ? own || inLine[0] || line : anchor.group ? null : same[anchor.note.nth] || (same.length === 1 ? same[0] : null);
+      // (Its line stays where it was, when the button itself is not there to keep still.)
+      const moved = group && !own && line ? line.getBoundingClientRect().top - anchor.lineTop : again ? again.getBoundingClientRect().top - anchor.top : 0;
+      // (A redraw that follows on its own, a moment later, keeps the same button still.)
+      if (again && !byKeyboard) tapped = again;
+      if (Math.abs(moved) >= 1) {
+        // A choice that takes away much of what came after it leaves the page too short to scroll far
+        // enough: room is made at its foot, so the choice can still stay under the finger.
+        const short = window.scrollY + moved - (document.documentElement.scrollHeight - window.innerHeight);
+        if (short > 0) root.style.minHeight = `${root.offsetHeight + Math.ceil(short)}px`;
+        window.scrollBy(0, moved);
+      }
     }
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
