@@ -9,7 +9,7 @@ engine with its setting and hint; **M** needs a new step at the table or new com
 **L** is a new engine and table. Popularity comes from Pagat, Wikipedia, PokerNews, CardPlayer and
 the Las Vegas Advisor (the house-rules review of 7 December 2026).
 
-### Built, Not Yet Live (9 December 2026)
+### Live 9 December 2026 (15ab36b and 39c84f8)
 
 - [x] **Accessibility, from the site audit:** what happens at a table is told to a screen reader
       through one live region outside the app (plays, trick winners, the log, the prompt); text on
@@ -17,8 +17,6 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       glow, and the smooth scroll to Join With a Code; the table's title an `h1`, the drawer's an
       `h2`, Rules and Log with `aria-expanded`, the foot outside `main`; 44-pixel touch targets.
       Checked in a browser with the screen reader's text, not with a real screen reader.
-### Built (9 December 2026), not yet live
-
 - [x] **Continue and Today** on the front page: a game in progress, Play Again with the last game
       and rules, and every daily with today's time and streak, a tap each; none for a first visit.
       The game in progress is the patience games' kept game for now (`todayStrip` in js/app.js
@@ -125,10 +123,10 @@ The rest, by game:
 
 ### At the Table
 
-- [x] **The lobby for friends in the same room** (9 December 2026, not yet live): the table's code
+- [x] **The lobby for friends in the same room** (live 9 December 2026): the table's code
       large, the link as a QR code (`js/qr.js`, tested against Core Image's codes in `test/qr.js`),
       and Share Link the main button on a phone.
-- [x] **Hint the same in all five patience games** (9 December 2026, not yet live): Pyramid and
+- [x] **Hint the same in all five patience games** (live 9 December 2026): Pyramid and
       TriPeaks count hints on the button and ring the move green, as the other three do. None of the
       five offers a hint on the day's deal or in a race; the FreeCell guide now says so.
 - [ ] **The poker hands guide's icon**: a fan of four cards with a ? on the front one, chosen by
@@ -346,7 +344,7 @@ The rest, by game:
       goes from 135 KB over the wire to 107 KB. `test/minify.js` runs the engines' own tests
       against minified engines. `MINIFY=off` sends the files as written. Not done: joining the
       fifteen scripts into one.
-- [x] **Lighter pages, 9 December 2026** (built, not yet live). The page's 26 scripts go out as
+- [x] **Lighter pages, 9 December 2026** (live 9 December 2026). The page's 26 scripts go out as
       one file, `js/all.js`, which the server makes from index.html's list as it reads the files
       (each minified as before, in order, one fingerprint): 1 request instead of 26, and 202 KB
       with brotli instead of 236 KB. Loaded with `defer`, as are the separate files index.html

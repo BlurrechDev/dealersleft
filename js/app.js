@@ -1102,14 +1102,6 @@
     const word = id === 'poker' ? 'Hand' : UI.roundWord(id), far = no && (of ? of > 1 && no <= of : true) ? `${word} ${no}${of ? ` of ${of}` : ''}` : null;
     return [variantName(id, o), plural(sv.table.seats.length, 'Player'), far, sv.at ? `Left ${agoText(sv.at)}` : null].filter(Boolean).join(' · ');
   }
-  // The games in progress kept on this device, newest first, for anywhere that offers to carry one
-  // on: [{ gameId, name, text, at }], text being the line the Resume sheet shows. resumeGame(gameId)
-  // opens one. gameInProgress() is the newest, or null.
-  function gamesInProgress() {
-    return Object.keys(GAMES).map(savedGame).filter(Boolean).sort((a, b) => b.at - a.at)
-      .map((sv) => ({ gameId: sv.gameId, name: GAMES[sv.gameId].name, text: savedText(sv), at: sv.at }));
-  }
-  const gameInProgress = () => gamesInProgress()[0] || null;
 
   // saved: a kept table (from savedGame) to carry on, in place of a new game.
   function localConn(gameId, options, saved) {
@@ -1533,7 +1525,7 @@
   }
 
   // The game in progress kept on this device for the game whose page this is, or for another game
-  // named (from anywhere that lists gamesInProgress()).
+  // named (from the front page's row, todayStrip, or the game's page).
   function resumeGame(id) {
     if (typeof id === 'string' && GAMES[id] && id !== app.gameId) { app.gameId = id; saveSetup(); }
     const saved = savedGame(app.gameId);
