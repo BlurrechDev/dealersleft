@@ -681,7 +681,7 @@
   function heartsUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
     const way = PASS_WAY[g.passDir] || [0, '', ''], off = (way[0] + n) % n;
-    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}`], prompt: '', controls: null, hand: null, panel: null };
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo} \u00b7 To ${g.opts.target}`], prompt: '', controls: null, hand: null, panel: null };
     const myTurn = seated && g.phase === 'play' && g.turn === me;
     // Where the table shows them: the penalty cards a player has taken this hand, as small face-up
     // cards, the spades first and then the hearts from the lowest.
@@ -695,7 +695,8 @@
     };
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
-        sub: [`${minus(g.scores[i])} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` ${signed(g.handPoints[i])}`) : null],
+        sub: [`${minus(g.scores[i])} Pts`, g.handPoints[i] && g.phase !== 'handOver' && g.phase !== 'gameOver' ? h('span', { class: 'plus' }, ` ${signed(g.handPoints[i])}`) : null,
+          g.phase === 'pass' && g.waitingOn.includes(i) && !(seated && i === me) ? h('span', { class: 'choosing' }, ' \u00b7 Choosing') : null], // (still choosing the cards to pass)
         cls: (g.turn === i ? 'turn ' : '') + (g.phase === 'pass' && g.waitingOn.includes(i) ? 'thinking' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [backsEl(g.counts[i]), pens(i)],
@@ -737,7 +738,9 @@
       if (myTurn) {
         // (The 3♣ with five players, who play without the 2♣. A game from before `opening` has none.)
         const opening = g.opening !== undefined ? g.opening : g.legal.length === 1 && g.legal[0] === '2C' ? '2C' : null;
-        if (!g.trick.length) out.prompt = opening ? rich(`Your Lead: The ${C.label(opening)} Starts`) : 'Your Lead';
+        // (Hearts that may not be led yet are dimmed in the hand: the prompt says why.)
+        const unbroken = !g.heartsBroken && g.hand.some((c) => c[1] === 'H' && !g.legal.includes(c));
+        if (!g.trick.length) out.prompt = opening ? rich(`Your Lead: The ${C.label(opening)} Starts`) : unbroken ? rich('Your Lead: ♥ Not Broken') : 'Your Lead';
         else {
           const st = g.trick[0].card[1], follow = g.hand.some((c) => c[1] === st);
           out.prompt = follow ? ['Your Turn: Follow ', h('span', { class: 's' + st }, SYM[st])] : ['Your Turn: No ', h('span', { class: 's' + st }, SYM[st]), ', Play Anything'];
@@ -745,14 +748,16 @@
       } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.turn].name}`;
       else if (g.trickWinner != null) out.prompt = `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Take' : 'Takes'} the Trick`;
       if (myTurn) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
+      else if (seated) out.waitPlay = g.turn != null ? `Waiting for ${v.seats[g.turn].name}` : g.trickWinner != null ? `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Take' : 'Takes'} the Trick` : 'Waiting';
       if (g.mayClaim) out.controls = [claimButton(T)];
       if (seated) {
+        // For the first trick, the cards this player was passed are outlined in the hand, and a line
+        // above it says what they were and who passed them.
+        const got = g.received || [];
         out.hand = handEl(g.hand, {
-          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null,
+          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null, marks: got,
           onTap: myTurn ? (c) => tapToPlay(T, c, out.play.go) : null,
         });
-        // For the first trick, a line above the hand shows the cards this player was passed, and by whom.
-        const got = g.received || [];
         if (got.length) {
           const from = (me - off + n) % n;
           const shown = got.slice().sort((a, b) => 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]) || C.rv(a) - C.rv(b));
@@ -775,6 +780,7 @@
         r.tie ? h('p', null, 'A Tie for the Fewest Points: Another Hand Is Played') : null,
         g.handResult.early ? h('p', null, `Every Penalty Card Was Taken, So the Hand Ended With ${plural(g.handResult.early, 'Trick')} Unplayed`) : null,
         claimShown(T, g.claim),
+        tookLines(T),
         over ? h('p', null, `${g.winners.map(T.name).join(' and ')} ${g.winners.length > 1 || g.winners[0] === v.you ? 'Win' : 'Wins'} With the Fewest Points`) : null,
         standings(T, rows, 'Pts'));
       out.prompt = over ? 'Game Over' : 'Hand Finished';
@@ -786,6 +792,21 @@
       out.controls = endControls(T, 'Deal Next Hand', tell);
     }
     return out;
+  }
+
+  // The end of a hand of Hearts: what each player took, at this table's own card points ("Q♠ 13 ·
+  // 4 Hearts 4"). Hearts are counted together, any other card worth something is named.
+  function tookLines(T) {
+    const g = T.g;
+    if (!g.took) return null;
+    const rows = g.took.map((cards, i) => {
+      const hearts = cards.filter(([c]) => c[1] === 'H'), rest = cards.filter(([c]) => c[1] !== 'H');
+      const hp = hearts.reduce((t, x) => t + x[1], 0);
+      const bits = rest.map(([c, p]) => [cardText(c), c === 'TC' && !p ? ' Doubles' : ` ${minus(p)}`]);
+      if (hearts.length) bits.unshift([plural(hearts.length, 'Heart'), hp !== hearts.length ? ` ${minus(hp)}` : '']);
+      return h('div', { class: 'tookrow' }, h('b', null, T.name(i)), ' ', bits.length ? bits.map((b, k) => [k ? ' \u00b7 ' : '', b]) : h('span', { class: 'dimtx' }, 'No Point Cards'));
+    });
+    return h('div', { class: 'took' }, rows);
   }
 
   // ---------- Bridge ----------
@@ -801,33 +822,69 @@
     return h('div', { class: 'auction', style: { gridTemplateColumns: `repeat(${n}, 1fr)` } }, cells);
   }
 
-  function bidBox(T) {
+  // On another player's call the box stays, greyed, at the level the bidding has reached, so the
+  // table does not jump each time the call comes round. (waiting: whose call it is.)
+  function bidBox(T, waiting) {
     const { g, ctx } = T, ui = ctx.ui;
-    const bids = g.legalCalls.filter(bridge.isBid);
+    let legal = g.legalCalls;
+    if (!legal) {
+      const last = g.auction.slice().reverse().find((a) => bridge.isBid(a.call));
+      legal = ['P'];
+      for (let r = last ? bridge.bidRank(last.call) + 1 : 0; r < 35; r++) legal.push((Math.floor(r / 5) + 1) + bridge.STRAINS[r % 5]);
+    }
+    const bids = legal.filter(bridge.isBid);
     const minLevel = bids.length ? Number(bids[0][0]) : 8;
     if (!(ui.level >= minLevel && ui.level <= 7)) ui.level = Math.min(minLevel, 7);
     // A call is chosen first and only made when confirmed, so a slip of the finger on the wrong
     // suit (or on Pass) can be put right before the table sees it.
-    if (ui.bid && !g.legalCalls.includes(ui.bid)) ui.bid = null;
+    if (ui.bid && !legal.includes(ui.bid)) ui.bid = null;
     const choose = (c) => { ui.bid = ui.bid === c ? null : c; ctx.rerender(); };
     const confirm = () => { const c = ui.bid; ui.bid = null; ctx.act({ type: 'call', call: c }); };
     const pick = (el, c) => { el.setAttribute('aria-pressed', String(ui.bid === c)); if (ui.bid === c) el.classList.add('on'); return el; };
     const chosen = ui.bid, named = { P: 'Pass', X: 'Double', XX: 'Redouble' };
     return h('div', { class: 'bidbox' },
       h('div', { class: 'brow' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
-        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: lv < minLevel, onclick: () => {
+        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: !!waiting || lv < minLevel, onclick: () => {
           // A new level keeps the suit already chosen, where that bid can be made.
           if (chosen && bridge.isBid(chosen)) ui.bid = g.legalCalls.includes(lv + chosen[1]) ? lv + chosen[1] : null;
           ui.level = lv; ctx.rerender();
         } }, lv))),
       h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
-        pick(h('button', { type: 'button', class: 'bid strain s' + st, disabled: !g.legalCalls.includes(ui.level + st), onclick: () => choose(ui.level + st) }, bidText(ui.level, st)), ui.level + st))),
+        pick(h('button', { type: 'button', class: 'bid strain s' + st, disabled: !!waiting || !legal.includes(ui.level + st), onclick: () => choose(ui.level + st) }, bidText(ui.level, st)), ui.level + st))),
       h('div', { class: 'brow' },
-        pick(button('Pass', () => choose('P'), 'pass'), 'P'),
-        g.style === 'contract' ? pick(button('Double', () => choose('X'), 'dbl', !g.legalCalls.includes('X')), 'X') : null,
-        g.style === 'contract' ? pick(button('Redouble', () => choose('XX'), 'rdbl', !g.legalCalls.includes('XX')), 'XX') : null),
+        pick(button('Pass', () => choose('P'), 'pass', !!waiting), 'P'),
+        g.style === 'contract' ? pick(button('Double', () => choose('X'), 'dbl', !!waiting || !legal.includes('X')), 'X') : null,
+        g.style === 'contract' ? pick(button('Redouble', () => choose('XX'), 'rdbl', !!waiting || !legal.includes('XX')), 'XX') : null),
       h('div', { class: 'brow' },
-        button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen)));
+        waiting ? button(waiting, null, 'primary confirm', true)
+          : button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen)));
+  }
+
+  // The end of a deal of Contract Bridge or Minibridge: how its score was made, from the deal as the
+  // score sheet keeps it ("Tricks 120 · Overtrick 30 · Insult 50 · Game 300 = 500").
+  function scoreHow(T) {
+    const g = T.g, e = g.history && g.history[g.history.length - 1];
+    if (g.style !== 'contract' || !e || !e.contract || e.no !== g.dealNo || e.diff == null) return null;
+    const c = e.contract, team = e.declarer % 2, vul = !!e.vul[team];
+    const p = bridge.scoreParts(c.level, c.strain, c.doubled, vul, 6 + c.level + e.diff);
+    const sheet = !!(g.rubber || g.chicago); // (rubber and Chicago: the game and part-score bonuses are said on lines of their own)
+    if (!p.made) return h('p', { class: 'dimtx bscore' }, `${plural(-p.diff, 'Undertrick')}${c.doubled ? (c.doubled === 2 ? ', Redoubled' : ', Doubled') : ''}${vul ? ', Vulnerable' : ''}: ${fmt(p.under)} to the Defenders`);
+    const parts = [['Tricks', p.trick], [p.diff === 1 ? 'Overtrick' : 'Overtricks', p.over], ['Insult', p.insult], [c.level === 7 ? 'Grand Slam' : 'Small Slam', p.slam]];
+    if (!sheet) parts.push(p.trick >= 100 ? ['Game', vul ? 500 : 300] : ['Part Score', 50]);
+    const shown = parts.filter((x) => x[1]), total = shown.reduce((t, x) => t + x[1], 0);
+    return h('p', { class: 'dimtx bscore' }, shown.map((x) => `${x[0]} ${fmt(x[1])}`).join(' \u00b7 ') + (shown.length > 1 ? ` = ${fmt(total)}` : ''));
+  }
+  // Once a deal is over, every hand may be seen: a button under the result shows them, as dealt.
+  function allHands(T, order) {
+    const { g, ctx } = T, ui = ctx.ui;
+    if (!g.dealt) return null;
+    const open = ui.allHands === g.dealNo;
+    const toggle = () => { ui.allHands = open ? null : g.dealNo; ctx.rerender(); };
+    return h('div', { class: 'rsheetbox' },
+      h('div', { class: 'rbtns' }, h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(open), onclick: toggle }, open ? 'Hide the Hands' : g.n === 4 ? 'Show All Four Hands' : 'Show All the Hands')),
+      open ? h('div', { class: 'sleft allhands' }, g.dealt.map((cards, i) => h('div', { class: 'sgroup' },
+        T.name(i) + (g.style === 'contract' ? ` (${bridge.COMPASS[i]})` : '') + (i === g.declarer ? ' \u00b7 Declarer' : i === g.dummy ? ' \u00b7 Dummy' : ''),
+        shedFan(sortShown(cards, order))))) : null); // (each hand overlapping in a row, as it is held)
   }
 
   // Minibridge: declarer, with dummy in view, chooses the strain and how high: a part score at the
@@ -842,8 +899,10 @@
       h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
         pick(h('button', { type: 'button', class: 'bid strain s' + st, onclick: () => { ui.mSt = st; ctx.rerender(); } }, h('span', { class: 'ctext s' + st }, SYM[st])), ui.mSt === st))),
       // (Two by two on a phone, where four in a row do not fit.)
+      // (Once a strain is chosen, each says what it comes to: "Game · 4♠ · 10 Tricks".)
       h('div', { class: sizes.narrow ? 'brow wrap' : 'brow' }, TARGETS.map(([k, label]) => {
-        const b = pick(button(label, () => { ui.mTo = k; ctx.rerender(); }), ui.mTo === k);
+        const lv = ui.mSt ? level(ui.mSt, k) : null;
+        const b = pick(button(lv ? [label, h('small', { class: 'tgt' }, bidText(lv, ui.mSt), ` \u00b7 ${6 + lv} Tricks`)] : label, () => { ui.mTo = k; ctx.rerender(); }), ui.mTo === k);
         if (sizes.narrow) b.style.flexBasis = '40%';
         return b;
       })),
@@ -918,7 +977,7 @@
     // The partner card is chosen afresh each deal (from this deal's trumps and hand), not where it was left last time.
     if (!(g.phase === 'partner' && myAct)) { ctx.ui.pSuit = null; ctx.ui.pRank = null; }
     if (!(g.phase === 'contract' && myAct)) { ctx.ui.mSt = null; ctx.ui.mTo = null; } // (Minibridge's contract, likewise)
-    const contractEl = () => [bidText(c.level, c.strain), c.doubled ? h('span', { class: 'dbltag' }, c.doubled === 2 ? ' ××' : ' ×') : null];
+    const contractEl = () => [bidText(c.level, c.strain), c.doubled ? h('span', { class: 'dbltag' }, c.doubled === 2 ? ' Redoubled' : ' Doubled') : null];
     // Singapore: the bidder calls a card and its holder is their partner, in secret until it is
     // played. Each player is told plainly where that leaves them; only the holder is told who.
     const called = sg ? g.partnerCard : null;
@@ -946,7 +1005,8 @@
 
     if (c && (g.phase === 'play' || g.phase === 'partner')) {
       const need = 6 + c.level;
-      const lines = [h('div', { class: 'big' }, contractEl(), ' ', h('small', null, 'by ' + T.name(g.declarer)))];
+      // Declarer's contract: "Bertie's 3♦ Doubled" (put after it, the name read as whoever doubled).
+      const lines = [h('div', { class: 'big' }, h('small', null, iBid ? 'Your ' : `${bidder}\u2019s `), contractEl())];
       if (sg) {
         if (called) {
           if (alone) lines.push(h('div', { class: 'side' + (iBid ? ' mine' : '') }, iBid ? 'Your Own Card: You Play Alone' : `${bidder} Called Their Own Card: Alone`), seated && !iBid ? h('div', { class: 'dimtx' }, 'You Are Defending') : null);
@@ -955,7 +1015,7 @@
           else lines.push(h('div', { class: 'side' }, iBid ? 'Your Partner Holds the ' : `${bidder}’s Partner Holds the `, cardText(called)), seated && !iBid ? h('div', { class: 'dimtx' }, 'You Are Defending') : null);
         }
         if (g.spare && called && g.partner == null && !alone) lines.push(h('div', { class: 'dimtx' }, 'It May Be in the Face-Down Hand'));
-        lines.push(h('div', null, `Needs ${g.need} Tricks, Defence ${g.defenceNeed}`));
+        lines.push(h('div', null, `Needs ${g.need} of ${g.need + g.defenceNeed - 1} Tricks`));
         if (g.trump && g.phase === 'play' && !anyTrump) lines.push(h('div', { class: 'dimtx' }, g.trumpBroken ? 'Trumps Broken' : 'Trumps Not Broken'));
       } else {
         const d = g.declarer % 2;
@@ -999,7 +1059,12 @@
         out.felt.push(swapNote(T, null, 'Nobody Swapped', 'Everyone kept the hand they were dealt. The face-down hand stays unseen.'));
         out.prompt = 'Nobody Swapped';
         ctx.ui.bid = null; ctx.ui.level = null;
-      } else if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else { out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`; ctx.ui.bid = null; ctx.ui.level = null; }
+      } else if (myAct) { out.prompt = 'Your Call'; out.controls = [bidBox(T)]; } else {
+        out.prompt = `Waiting for ${v.seats[g.turn].name} to Call`;
+        // (Kept on the screen, so the table does not jump each time the call comes round.)
+        ctx.ui.bid = null; ctx.ui.level = null;
+        if (seated) out.controls = [bidBox(T, `Waiting for ${v.seats[g.turn].name}`)];
+      }
       if (seated) out.hand = handEl(g.hand, { order });
     } else if (g.phase === 'contract') {
       // Minibridge: no bidding. The side with more points declares; dummy is down before the contract is chosen.
@@ -1032,6 +1097,7 @@
       const fromDummy = myAct && g.turn === g.dummy;
       const fromHand = myAct && g.turn === me;
       if (fromDummy || fromHand) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
+      else if (seated && !g.calling) out.waitPlay = g.actor != null ? `Waiting for ${v.seats[g.actor].name}` : 'Waiting';
       if (g.dummyHand && !(seated && g.dummy === me)) { out.felt.push(dummyEl(T, fromDummy)); out.plates[g.dummy].hidden = true; }
       if (fromDummy) out.prompt = 'Play a Card From Dummy';
       else if (fromHand) {
@@ -1043,7 +1109,7 @@
       if (g.mayClaim) out.controls = [claimButton(T)];
       if (seated) {
         out.hand = handEl(g.hand, {
-          order, called: iHold || (iBid && alone) ? called : null, legal: fromHand ? g.legal : null, selected: fromHand ? ctx.ui.sel : null,
+          order, called: iHold || (iBid && alone) ? called : null, legal: fromHand ? g.legal : fromDummy ? [] : null, selected: fromHand ? ctx.ui.sel : null,
           onTap: fromHand ? (card) => tapToPlay(T, card, (x) => ctx.act({ type: 'play', card: x })) : null,
         });
       }
@@ -1079,6 +1145,8 @@
         r.alone && r.self ? h('p', { class: 'gold' }, 'The ', cardText(g.partnerCard), ` Was ${T.name(g.declarer)}${g.declarer === v.you ? 'r' : '’s'} Own Card`) : null,
         r.alone && !r.self && g.spareHand ? h('p', { class: 'gold' }, 'The ', cardText(g.partnerCard), ' Was in the Face-Down Hand') : null,
 
+        scoreHow(T),
+        allHands(T, order),
         g.spareHand ? h('div', { class: 'sleft' }, h('div', { class: 'sgroup' },
           'The Face-Down Hand' + (g.swapped != null ? ` (${g.swapped === v.you ? 'Your' : T.name(g.swapped) + '\u2019s'} Old Hand)` : ''),
           h('div', { class: 'scards' }, sortShown(g.spareHand, order).map((x) => cardEl(x, 'mini' + (x === g.partnerCard ? ' called' : '')))))) : null,
@@ -1144,6 +1212,43 @@
     return { btn, modal };
   }
 
+  // ---------- what Poker, Stud and Draw share at the table ----------
+
+  // A hand's result, pot by pot: the head ("Clara Wins 260", "You Get 40 Back") and the hand that won it
+  // ("Two Pair, Queens and Fives"), if one was shown. hand(p): the words for that pot's winning hand.
+  function potResults(T, res, hand) {
+    const you = T.v.you;
+    return res.pots.map((p) => {
+      const who = p.winners.map(T.name).join(' and '), one = p.winners.length === 1 && p.winners[0] !== you;
+      if (p.returned) return { head: `${who} ${one ? 'Gets' : 'Get'} ${fmt(p.amount)} Back`, hand: '' };
+      if (p.scoop && p.winners.length === 1) return { head: `${who} ${one ? 'Scoops' : 'Scoop'} ${fmt(p.amount)}`, hand: hand(p) };
+      return { head: `${who} ${one ? 'Wins' : 'Win'} ${fmt(p.amount)}`, hand: hand(p) };
+    });
+  }
+  // The middle of a poker table above the cards. While the hand is played: the whole pot, bets in front
+  // of the players included, with the main and side pots under it when someone is all-in, and the last
+  // thing anyone did. Once the hand has a result: who won each pot, and with what, in its place.
+  function potEl(T, wins) {
+    const g = T.g;
+    if (wins) {
+      return h('div', { class: 'pot won' }, wins.map((w) => h('div', { class: 'pwin' }, h('b', null, w.head), w.hand ? h('small', null, w.hand) : null)));
+    }
+    const side = g.pots ? g.pots.map((x, k) => `${k ? (g.pots.length > 2 ? `Side ${k}` : 'Side') : 'Main'} ${fmt(x)}`).join(' \u00b7 ') : null;
+    const last = g.log && g.log.length ? g.log[g.log.length - 1] : '';
+    return [h('div', { class: 'pot' }, h('span', null, 'Total Pot ', h('b', null, fmt(g.pot)))),
+      side ? h('div', { class: 'pots' }, side) : null,
+      h('div', { class: 'slast plast' }, last ? rich(logLine(T, last)) : '\u00a0')];
+  }
+  // At a showdown, the cards that play for the winners lit, and the rest of a winner's (or the board's) dimmed.
+  function lightCards(els, lit) {
+    if (!lit) return;
+    for (const el of els) if (el.dataset.card) el.classList.add(lit.includes(el.dataset.card) ? 'lit' : 'unlit');
+  }
+  // Under a seat: the bet in front of it, and what the player did last this betting round.
+  const betRow = (p, showDid) => (p.bet > 0 || (showDid && p.did) ? h('div', { class: 'betrow' },
+    p.bet > 0 ? h('span', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null,
+    showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : '') }, p.did) : null) : null);
+
   function pokerUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
     // A bomb pot has no blinds, only everyone's ante; a game of buying back in has a length.
@@ -1170,8 +1275,9 @@
       if (p.hole && i !== v.you) cards = h('div', { class: holes }, p.hole.map((c) => cardEl(c, 'mini')));
       else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: holes }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
       const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      if (cards && g.lit && g.lit[i]) lightCards(cards.children, g.lit[i]);
       out.plates[i] = {
-        sub, badges, extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cards, res && res.hands[i] && i !== v.you ? made(i) : null],
+        sub, badges, extra: [betRow(p, !res && !p.folded && !p.out), cards, res && res.hands[i] && i !== v.you ? made(i) : null],
         cls: (g.turn === i || p.toss ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
       };
     }
@@ -1185,10 +1291,24 @@
     const twoMine = seated && told && g.board2 ? (g.myHand2 ? [g.myHand, g.myHand2, g.myLow, g.myLow2] : res && res.hands2 && res.hands2[me] ? [res.hands[me], res.hands2[me], res.lows && res.lows[me], res.lows2 && res.lows2[me]] : null) : null;
     // Run twice, the second board goes under the first, its cards under the places they were dealt to
     // (the cards dealt before both boards are shared, so the second row leaves them out).
+    // At a showdown the board's cards that play for a winner are lit, and the rest dimmed.
+    const boardLit = g.lit ? [].concat(...Object.values(g.lit)) : null;
     const row = (cards, from, two) => h('div', { class: 'bcards' + (two ? ' two' : '') }, [0, 1, 2, 3, 4].map((i) => (i < from ? h('div', { class: 'card bcard bgap', 'aria-hidden': 'true' })
-      : cards[i] ? cardEl(cards[i], 'bcard' + (T.isNew('b' + cards[i]) ? ' flip' : '')) : h('div', { class: 'card slot bcard' }))));
+      : cards[i] ? cardEl(cards[i], 'bcard' + (T.isNew('b' + cards[i]) ? ' flip' : '') + (boardLit ? (boardLit.includes(cards[i]) ? ' lit' : ' unlit') : '')) : h('div', { class: 'card slot bcard' }))));
+    // Who won each pot, shown over the cards (run twice: what each player took from both boards together).
+    let wins = null;
+    if (res && res.hands2) {
+      wins = Object.keys(res.took).map(Number).map((i) => ({ head: `${T.name(i)} ${i === v.you ? 'Win' : 'Wins'} ${fmt(res.took[i])}`, hand: '' }))
+        .concat(res.pots.filter((p) => p.returned).map((p) => ({ head: `${T.name(p.winners[0])} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`, hand: '' })));
+    } else if (res) {
+      // Hi-Lo: the low half named by its low, a scoop by both hands, and a pot nobody had a low for says so.
+      wins = potResults(T, res, (p) => {
+        const w = p.winners[0], lo = res.lows && res.lows[w];
+        return !res.showdown || !res.hands[w] ? '' : p.half === 'low' ? lo : p.scoop ? `${res.hands[w]} and ${lo}` : `${res.hands[w]}${p.noLow ? ', No Low' : ''}`;
+      });
+    }
     out.felt.push(h('div', { class: 'board' + (g.board2 ? ' two' : '') },
-      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
+      potEl(T, wins),
       row(g.board, 0), g.board2 ? row(g.board2, g.shared, true) : null,
       // Your own hand on each board goes under them, where there is room for two (the line under the felt has none).
       twoMine ? h('div', { class: 'bmine' }, h('div', null, 'You, First: ' + twoMine[0] + (twoMine[2] ? ', ' + twoMine[2] : '')), h('div', null, 'Second: ' + twoMine[1] + (twoMine[3] ? ', ' + twoMine[3] : ''))) : null));
@@ -1196,6 +1316,7 @@
     const mine = seated ? g.players[me] : null;
     if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
     if (mine && mine.hole) out.hand.classList.toggle('faded', mine.folded);
+    if (mine && mine.hole && g.lit && g.lit[me]) lightCards(out.hand.children, g.lit[me]);
 
     const L = g.actions;
     if (g.phase === 'discard') {
@@ -1217,22 +1338,8 @@
           go: (x) => ctx.act({ type: 'raise', amount: x }), before: stay, steps: [1, 2, 5, 10, 25].map((x) => x * g.bb), pot: { to: g.currentBet, pot: L.pot, call: L.toCall } })
         : [h('div', { class: 'actions' }, stay)];
     } else if (res) {
-      const lines = res.hands2 ? null : res.pots.map((p) => {
-        const who = p.winners.map(T.name).join(' and ');
-        if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
-        // Hi-Lo: the low half named by its low, a scoop by both hands, and a pot nobody had a low for says so.
-        const w = p.winners[0], lo = res.lows && res.lows[w];
-        const hand = !res.showdown || !res.hands[w] ? '' : p.half === 'low' ? ` With ${lo}` : p.scoop ? ` With ${res.hands[w]} and ${lo}` : ` With ${res.hands[w]}${p.noLow ? ', No Low' : ''}`;
-        if (p.scoop && p.winners.length === 1) return `${who} ${w === v.you ? 'Scoop' : 'Scoops'} ${fmt(p.amount)}${hand}`;
-        return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
-      });
-      // Run twice there are two lines to every pot: what each player took from both boards together, in
-      // all (the hands on each board are named at the seats, and in the log line by line).
-      if (res.hands2) {
-        const took = Object.keys(res.took).map(Number).map((i) => `${T.name(i)} ${i === v.you ? 'Win' : 'Wins'} ${fmt(res.took[i])}`);
-        const back = res.pots.filter((p) => p.returned).map((p) => `${T.name(p.winners[0])} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`);
-        out.prompt = 'Run Twice: ' + took.concat(back).join(' · ');
-      } else out.prompt = lines.join(' · ');
+      // (Short: the hands that won are named over the pot, and at the seats.)
+      out.prompt = (res.hands2 ? 'Run Twice: ' : '') + wins.map((w) => w.head).join(' · ');
       if (g.phase === 'gameOver' && g.rebuys) {
         // Buying back in: each player's chips, less the stakes they bought back in with.
         const net = (i) => g.players[i].chips - g.rebuys[i] * g.opts.chips, tops = g.winners || [g.winner];
@@ -1321,9 +1428,14 @@
       if (i === g.bringSeat) badges.push({ t: 'Bring-In', title: 'Brings It In', cls: 'word' });
       const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       const drew = draw && p.drew != null && !p.folded && !over ? h('div', { class: 'made' }, p.drew ? `Drew ${p.drew}` : 'Stood Pat') : null;
+      const cards = cardsOf(p, i);
+      if (cards && g.lit && g.lit[i]) lightCards(cards.querySelectorAll('.card'), g.lit[i]);
       out.plates[i] = {
         sub, badges,
-        extra: [p.bet > 0 ? h('div', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null, cardsOf(p, i), drew, res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
+        extra: [betRow(p, !res && !p.folded && !p.out), cards, drew,
+          // Stud and Razz: what the up cards show, read for the player (they are on view to everyone).
+          p.showing && i !== v.you ? h('div', { class: 'made showing' }, `Showing ${p.showing}`) : null,
+          res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
         cls: (g.turn === i ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
       };
     }
@@ -1335,10 +1447,11 @@
     out.modal = ph.modal; out.ranks = ph.btn;
 
     // The middle: the pot, the street, and the card everyone shares when the deck runs short.
+    const wins = res ? potResults(T, res, (p) => (res.showdown && res.hands[p.winners[0]] ? res.hands[p.winners[0]] : '')) : null;
     out.felt.push(h('div', { class: 'board studmid' },
-      h('div', { class: 'pot' }, h('span', null, 'Pot ', h('b', null, fmt(g.pot)))),
+      potEl(T, wins),
       g.street && !over ? h('div', { class: 'street' }, g.street, g.phase === 'third' ? ` · Bring-In ${fmt(g.bringIn)}` : '') : null,
-      g.board.length ? h('div', { class: 'bcards' }, g.board.map((c) => cardEl(c, 'bcard')), h('small', null, 'Shared by All')) : null));
+      g.board.length ? h('div', { class: 'bcards' }, g.board.map((c) => cardEl(c, 'bcard' + (g.lit ? ([].concat(...Object.values(g.lit)).includes(c) ? ' lit' : ' unlit') : ''))), h('small', null, 'Shared by All')) : null));
 
     const mine = seated ? g.players[me] : null;
     const drawing = g.drawing;
@@ -1355,6 +1468,7 @@
         Array.from(out.hand.children).forEach((el, k) => { if (mine.up[order[k]]) { el.classList.add('upcard'); el.append(h('span', { class: 'uptag' }, 'Up')); } });
       }
       out.hand.classList.toggle('faded', mine.folded);
+      if (g.lit && g.lit[me]) lightCards(out.hand.children, g.lit[me]);
     }
 
     const L = g.actions;
@@ -1383,12 +1497,7 @@
           go: (x) => ctx.act({ type: 'raise', amount: x }), before: stay, steps: [1, 2, 5, 10, 25].map((x) => x * g.bb), pot: { to: g.currentBet, pot: L.pot, call: L.toCall } });
       }
     } else if (res) {
-      out.prompt = res.pots.map((p) => {
-        const who = p.winners.map(T.name).join(' and ');
-        if (p.returned) return `${who} ${p.winners[0] === v.you ? 'Get' : 'Gets'} ${fmt(p.amount)} Back`;
-        const hand = res.showdown && res.hands[p.winners[0]] ? ` With ${res.hands[p.winners[0]]}` : '';
-        return `${who} ${p.winners.length > 1 || p.winners[0] === v.you ? 'Win' : 'Wins'} ${fmt(p.amount)}${hand}`;
-      }).join(' · ');
+      out.prompt = wins.map((w) => w.head).join(' · ');
       const tops = g.winners || [g.winner];
       if (g.phase === 'gameOver' && g.rebuys) {
         const net = (i) => g.players[i].chips - g.rebuys[i] * g.opts.chips;
@@ -1606,7 +1715,13 @@
     ui.pkSeen = seen;
 
     const latest = g.grabs.filter((x) => x.seat === v.you).pop();
-    if (seated) out.hand = handEl(g.hand, { marks: latest && g.phase === 'play' ? [latest.card] : null, tags: g.bonus });
+    // On a phone a haul of 20 or more is a squared-up stack, the last card picked up face up on it and
+    // the count beside it: fanned out, that many would be slivers too thin to see.
+    if (seated && sizes.narrow && g.hand.length >= 20) {
+      const top = latest && g.hand.includes(latest.card) ? latest.card : g.hand[g.hand.length - 1];
+      out.hand = h('div', { class: 'phaul' }, h('div', { class: 'pstack' }, cardEl(null, 'pst3'), cardEl(null, 'pst2'), cardEl(top, 'pst1')),
+        h('div', { class: 'phcount' }, h('b', null, String(g.hand.length)), h('span', null, 'Cards Picked Up')));
+    } else if (seated) out.hand = handEl(g.hand, { marks: latest && g.phase === 'play' ? [latest.card] : null, tags: g.bonus });
 
     if (throwing) {
       out.felt.push(h('div', { class: 'shout' }, h('b', null, g.flutter ? 'The Deck Flutters Down' : '52 Pickup!'), h('span', null, g.flutter ? 'Kings First, Aces on Top' : `${T.name(g.thrower)} Threw the Deck`)));
@@ -1781,7 +1896,9 @@
     // slider if the table bets any amount or bids for the spare hand), so the board keeps its size as
     // the controls come and go.
     const slider = g.opts.betting === 'limit' || g.opts.betting === 'nolimit' || g.opts.spare === 'auction' || g.opts.spare === 'bid' || (g.corners && g.opts.cornerBet === 'any');
-    const steady = Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 200 : 150))));
+    // (The allowance is for the steps above the prompt and the slider's two rows of buttons: it was
+    // 60px short, and the foot of the board was cut off while betting.)
+    const steady = Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 260 : 190))));
     const usualAt = (height) => Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), height * 0.38))); // a full table sits closer in
     const phone = sizes.narrow ? tripoleyLayout(fw, steady, seated ? n - 1 : n, !!g.corners) : null;
     const usual = usualAt(fh);
@@ -1891,6 +2008,7 @@
     const playTo = (card) => { const cards = upTo(card); if (!cards) return; ctx.ui.sel = []; ctx.act({ type: mustPlay ? 'play' : 'lead', cards }); };
     // A tap plays at once, on a touch screen too: only the cards that may go next are lit, so there is nothing to confirm.
     const tapRun = (card) => playTo(card);
+    ctx.ui.passable = rummy && g.mayPass ? g.dealNo + ':' + g.wanted : null; // (what a pass made now would be for: see Auto-Pass)
     const playClock = rummy && v.windowIn != null && (g.turn != null || g.open) ? clockEl(v.at + v.windowIn, g.turn === me ? 'mine' : '') : null;
     if (g.phase === 'corner') {
       // Everyone answers at once, each on their own clock.
@@ -1989,6 +2107,15 @@
         out.prompt = g.passed ? ['You Don\u2019t Have the ', cardText(g.wanted), '. Waiting for Whoever Holds It ', playClock]
           : ['Next Card: The ', cardText(g.wanted), ', Whoever Holds It ', playClock];
         if (g.mayPass) out.controls = [h('div', { class: 'actions' }, button(['Pass: I Don\u2019t Have the ', cardText(g.wanted)], () => ctx.act({ type: 'pass' }), 'primary big passbtn'))];
+        // Auto-Pass, where it is on: the card wanted is not in the hand, so the pass is made for you.
+        // (Made a moment later, and only if the table still takes a pass for that card by then.)
+        if (g.mayPass && ctx.ui.autoPass && !hand.includes(g.wanted)) {
+          const key = g.dealNo + ':' + g.wanted;
+          if (ctx.ui.autoPassed !== key) {
+            ctx.ui.autoPassed = key;
+            setTimeout(() => { if (ctx.ui.autoPass && ctx.ui.passable === key) ctx.act({ type: 'pass' }); }, 350);
+          }
+        }
       } else if (mustPlay) {
         out.prompt = ['Your Card: Play the ', cardText(mustPlay), ' ', playClock];
         out.controls = [button(['Play the ', cardText(mustPlay)], () => playTo(mustPlay), 'primary playbtn')];
@@ -2004,6 +2131,17 @@
       else if (g.stopped && g.stopWhy === 'ace') out.prompt = 'Stopped: The Ace Ends the Run';
       else if (g.stopped && g.stopWhy === 'played') out.prompt = g.stopCard ? ['Stopped: The ', cardText(g.stopCard), ' Has Already Been Played'] : 'Stopped: The Next Card Has Already Been Played';
       else out.prompt = g.stopped ? 'Stopped: The Next Card Is in the Spare Hand' : 'Playing in Sequence';
+      // Anyone can jump in: the row of buttons stays all through the rummy, so the table does not jump
+      // as the pass comes and goes, with the Auto-Pass switch at its end (this table's, for this player only).
+      if (seated && g.opts.play === 'manual' && g.opts.order === 'open') {
+        const main = g.mayPass ? button(['Pass: I Don\u2019t Have the ', cardText(g.wanted)], () => ctx.act({ type: 'pass' }), 'primary big passbtn')
+          : mustPlay ? button(['Play the ', cardText(mustPlay)], () => playTo(mustPlay), 'primary big')
+          : button(g.passed ? 'Passed' : mineLeads ? 'Tap a Lit Card to Lead' : 'Waiting', null, 'primary big', true);
+        const auto = button(ctx.ui.autoPass ? 'Auto-Pass On' : 'Auto-Pass Off', () => { ctx.ui.autoPass = !ctx.ui.autoPass; ctx.ui.autoPassed = null; ctx.rerender(); }, 'big autopass' + (ctx.ui.autoPass ? ' on' : ''));
+        auto.setAttribute('aria-pressed', String(!!ctx.ui.autoPass));
+        auto.title = 'Pass at once whenever the card wanted is not in your hand';
+        out.controls = [h('div', { class: 'actions trow' }, main, auto)];
+      }
     } else {
       const over = g.phase === 'gameOver';
       // Each player's cards left, what the whole deal won or lost them (the ante, the hearts stakes,
@@ -2066,14 +2204,27 @@
 
     if (hand && g.phase !== 'corner') {
       // Marked: the cards that are paying this player now, or the five that make their poker hand.
-      const paying = g.phase === 'hearts' ? g.claims.filter((c) => c.seats.includes(me)).flatMap((c) => c.cards || []) : null;
+      let paying = g.phase === 'hearts' ? g.claims.filter((c) => c.seats.includes(me)).flatMap((c) => c.cards || []) : null;
       if (paying && cn) for (const su of Object.keys(cn.won)) if (cn.won[su].seat === me) paying.push('A' + su);
+      // In the rummy, where the stakes are paid there: the cards in the hand that would still take one.
+      let payRum = false;
+      if (rummy && g.opts.hearts === 'rummy') {
+        const mine = (c) => hand.includes(c) || g.pile.some((t) => t.card === c && t.seat === me);
+        const taken = (id) => g.claims.some((c) => c.stake === id);
+        const R = [6, 7, 8].includes(g.opts.run) ? g.opts.run : 8;
+        const runs = ['S', 'H', 'D', 'C'].map((su) => [0, 1, 2].map((k) => C.RANKS[R + k - 2] + su));
+        const sets = (window.CT.tripoley.LAYOUTS[rum ? 'rummoli' : 'tripoley'] || []).filter((st) => st.cards && !taken(st.id) && g.layout[st.id]).map((st) => st.cards)
+          .concat(!taken('run') && g.layout.run ? runs : []);
+        const live = sets.filter((cards) => cards.every(mine)).flat().filter((c) => hand.includes(c));
+        if (live.length) { paying = [...new Set(live)]; payRum = true; }
+      }
       const marks = paying && paying.length ? paying : (betting || show) && g.myBest ? g.myBest.cards : null;
       out.hand = handEl(hand, {
         order: 'SHCD', marks, legal: chains ? chains.flat() : null,
         onTap: mineLeads ? tapRun : null,
       });
-      out.mine = g.out && g.out[me] ? 'Out of the Game' : [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null];
+      out.mine = g.out && g.out[me] ? 'Out of the Game' : [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null,
+        payRum ? h('span', { class: 'dimtx' }, ' · Outlined: Takes a Stake') : null];
     }
     return out;
   }
@@ -2113,7 +2264,9 @@
       }
       const under = !c || di < 0 ? null : opts.reveal ? h('div', { class: 'under shown' }, flip(di)) : h('div', { class: 'card back mini under' });
       if (under && opts.reveal) stacked = true;
-      el.append(h('div', { class: 'sslot' }, under, ce));
+      const word = c && opts.note ? opts.note(c) : null; // (opts.note: what the card does, in a word)
+      if (word) el.classList.add('noted');
+      el.append(h('div', { class: 'sslot' }, under, ce, word ? h('span', { class: 'snote' }, word) : null));
     }
     if (stacked) el.classList.add('stacked');
     if (opts.reveal) el.classList.add('final');
@@ -2161,11 +2314,14 @@
     const { g } = T, left = g.left;
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     const pile = burned || g.pile.slice(-6);
-    if (!pile.length && !(left && left.hand.length)) return null;
+    if (!pile.length && !(left && (left.hand.length || left.up.length || left.down.length))) return null;
     return h('div', { class: 'sleft' },
       pile.length ? h('div', { class: 'sgroup' }, h('span', null, burned ? 'The Last Cards Played Burned the Pile' : 'The Pile at the End'),
         h('div', { class: 'scards' }, pile.map((c, i) => cardEl(c, 'mini' + (i === pile.length - 1 || burned ? ' last' : ''))))) : null,
-      left && left.hand.length ? h('div', { class: 'sgroup wide' }, h('span', null, `Left in Hand: ${left.hand.length}`), shedFan(left.hand)) : null);
+      left && left.hand.length ? h('div', { class: 'sgroup wide' }, h('span', null, `Left in Hand: ${left.hand.length}`), shedFan(left.hand)) : null,
+      // (The face-down cards turn over on the table too, but on a phone the panel lies over them.)
+      left && (left.up.length || left.down.length) ? h('div', { class: 'sgroup' }, h('span', null, left.down.length && left.up.length ? 'On the Table (Outlined: Face Down)' : left.down.length ? 'Face Down on the Table' : 'Face Up on the Table'),
+        h('div', { class: 'scards' }, left.up.map((c) => cardEl(c, 'mini')), left.down.map((c) => cardEl(c, 'mini fdown')))) : null);
   }
   // A hand laid out the way it is held: overlapping, each card's corner showing, in one row that
   // closes up to fit however many there are (and a second row once one would be too tight to read).
@@ -2196,6 +2352,18 @@
     return at;
   }
 
+  // What the next card in Shed has to be, from the card on top and what each rank does at this table.
+  // On an Ace, the cards that go on anything go too: "Ace, or a 2, 3 or 10" (it once said "Ace Only").
+  function shedNeed(top, fx, lower, o) {
+    if (!top || (fx.by[top.rank] === 'reset' && !top.copied)) return 'Anything Goes';
+    if (lower) return fx.by[top.rank] === 'under' ? `Lower Than ${rankName(top.rank)}` : `${rankName(top.rank)} or Lower`;
+    if (top.rank !== 'A') return rankName(top.rank) + ' or Higher';
+    const wild = C.RANKS.split('').filter((r) => r !== 'A' && ['reset', 'burn', 'copy', 'see'].includes(fx.by[r])).map(rankName);
+    if (o.jokers === 'reverse' || o.jokers === 'take') wild.push('Joker');
+    if (!wild.length) return 'Ace Only';
+    return 'Ace, or ' + (/^[A8]/.test(wild[0]) ? 'an ' : 'a ') + (wild.length > 1 ? wild.slice(0, -1).join(', ') + ' or ' + wild[wild.length - 1] : wild[0]);
+  }
+
   function shedUI(T) {
     const { g, v, me, seated, ctx, n } = T;
     const out = { felt: [], plates: {}, info: [g.stock ? `Stock: ${g.stock}` : 'Stock Gone', g.burnt ? `Burned: ${g.burnt}` : null], prompt: '', controls: null, hand: null, panel: null };
@@ -2223,7 +2391,8 @@
     const othersBacks = (i) => { const el = backsEl(g.counts[i], true); if (el) el.style.setProperty('--bw', Math.round(otherW * 0.73) + 'px'); return el; };
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
-        sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed' : plural(g.counts[i], 'Card') + ' in Hand',
+        sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed'
+          : g.counts[i] ? plural(g.counts[i], 'Card') + ' in Hand' : g.up[i].length ? 'On Face-Up Cards' : 'On Face-Down Cards', // (not "0 Cards in Hand")
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [over || !room.fan ? null : othersBacks(i), shedTable(g.up[i], g.down[i], { places, width: over ? 0 : otherW, upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), tookEl(i)],
         cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : '') + (tookEl(i) ? ' took' : ''),
@@ -2235,7 +2404,7 @@
     // Which card does what: from the game (a game saved before it said has the usual cards).
     // What each rank does (by), and the ranks with each effect, as the engine says (effects in engine/shed.js).
     const fx = g.fx && g.fx.by ? g.fx : window.CT.shed.effects(g.opts);
-    const need = !top || (fx.by[top.rank] === 'reset' && !top.copied) ? 'Anything Goes' : g.lower ? (fx.by[top.rank] === 'under' ? `Lower Than ${rankName(top.rank)}` : `${rankName(top.rank)} or Lower`) : rankName(top.rank) + (top.rank === 'A' ? ' Only' : ' or Higher');
+    const need = shedNeed(top, fx, g.lower, g.opts);
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     // A pick-up: the cards tried (or the one that could not be beaten) are held up in the middle
     // for a moment, then go to that player with the pile.
@@ -2280,6 +2449,9 @@
             (fx.reverse.length || g.opts.jokers === 'reverse') && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
             g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
         swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken ? ' bad' : '') }, burned ? 'Burned' : taken ? `${T.name(pk.seat)} ${how}` : need),
+        // The swap: how it is done, and what to tap next once a card is chosen.
+        swapping && seated && !g.ready[me] ? h('div', { class: 'slast shint' }, !ss ? 'Tap a card in your hand, then one of your face-up cards, to swap them.'
+          : ss.from === 'hand' ? 'Now tap one of your face-up cards to swap them.' : 'Now tap a card in your hand to swap them.') : null,
         g.log.length && !swapping ? h('div', { class: 'slast', style: sizes.narrow && n > 3 ? { maxWidth: Math.round(sizes.w - 2 * (Math.max(places * otherW + 3 * (places - 1), 108) + 10)) + 'px' } : null }, rich(logLine(T, g.log[g.log.length - 1]))) : null));
     }
 
@@ -2421,7 +2593,8 @@
       const asked = (seated && g.challenge && g.challenge.from === 'up' && g.challenge.can.length > 0) || jumpUp;
       const live = (!!my && my.from !== 'hand') || asked;
       if (live) tableOpts.cls = 'me live';
-      if (!over || g.shed === me) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots)));
+      // The face-up cards say what they do too, as the hand does (above all while choosing which to keep up).
+      if (!over || g.shed === me) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots, over ? null : { note: does })));
       if (hand.length) out.hand = shedHand(hand, Object.assign(handOpts, { arrive }), does);
       else if (!over && !swapping && !place(me)) {
         const down = !ups.length;
@@ -2430,7 +2603,7 @@
           : h('span', null, down ? 'Your Hand Is Empty: Your Face-Down Cards Are Next' : 'Your Hand Is Empty: Your Face-Up Cards Are Next'));
       }
       out.mine = place(me) ? ordinal(place(me)) + ' Out' : hand.length ? plural(hand.length, 'Card') + ' in Hand'
-        : ups.length ? 'Playing Your Face-Up Cards' : g.down[me] ? 'Playing Your Face-Down Cards' : '';
+        : ups.length ? 'On Face-Up Cards' : g.down[me] ? 'On Face-Down Cards' : '';
     }
     return out;
   }
@@ -2456,6 +2629,26 @@
     if (!hand.result) return hand.surrendered ? h('span', { class: 'bjres bad' }, 'Surrendered') : hand.rescued ? h('span', { class: 'bjres bad' }, 'Rescued') : hand.doubled ? h('span', { class: 'bjres' }, 'Doubled') : hand.bought ? h('span', { class: 'bjres' }, 'Bought') : null;
     if (hand.result === 'even') return h('span', { class: 'bjres good' }, `Even Money: Won ${fmt(hand.won)}`);
     return h('span', { class: 'bjres ' + (hand.won > 0 || hand.result === 'push' ? (hand.won > 0 ? 'good' : '') : 'bad') }, hand.won > 0 ? `Won ${fmt(hand.won)}` : hand.won < 0 ? `Lost ${fmt(-hand.won)}` : hand.result === 'push' ? 'Push' : 'Free Bet Lost');
+  }
+  // Why a hand of the player's own came out as it did, once the dealer has played: "Dealer's 20 Beats
+  // Your 19", "Dealer Busts", "Push on 19". d: the dealer as the table sees it; who: Dealer or Banker.
+  function bjWhy(hand, d, o, who) {
+    const t = hand.total, theirs = `${who}\u2019s ${d.total}`;
+    switch (hand.result) {
+      case 'even': return 'Even Money';
+      case 'surrender': return 'Surrendered';
+      case 'rescue': return 'Double Rescued';
+      case 'bust': return `Bust on ${t}`;
+      case 'blackjack': return o.style === 'pontoon' ? 'Pontoon' : 'Blackjack';
+      case 'charlie': return o.style === 'pontoon' ? 'Five Card Trick' : 'Five-Card Charlie';
+      case 'bonus': return hand.bonus || (hand.charlie ? 'Five-Card Charlie' : 'Bonus 21');
+      case 'push': return o.free && d.total === 22 ? `${who}\u2019s 22 Pushes` : `Push on ${t}`;
+      case 'win': return d.total > 21 ? `${who} Busts` : o.always21 && t === 21 ? 'Your 21 Always Wins' : `Your ${t} Beats ${theirs}`;
+      case 'lose':
+        if (d.natural) return hand.natural ? `${who} Wins Ties: Blackjack Each` : `${who} Has Blackjack`;
+        return t === d.total ? `${who} Wins Ties on ${t}` : `${theirs} Beats Your ${t}`;
+      default: return '';
+    }
   }
   // A hand's bet, with any free bet the house put up beside it (Free Bet Blackjack).
   const bjBet = (hand) => h('span', { class: 'pill', title: 'Bet' }, !hand.free ? fmt(hand.bet) : hand.bet ? `${fmt(hand.bet)} + ${fmt(hand.free)} Free` : `${fmt(hand.free)} Free`);
@@ -2506,7 +2699,9 @@
       h('div', { class: 'bjcards' + (d.cards.length > 3 ? ' many' : '') }, d.cards.length ? d.cards.map((c, i) => cardEl(c, T.isNew(`bjd${g.deal}.${i}.${c || 'x'}`) ? 'enter' : ''))
         : [h('div', { class: 'card slot' }), h('div', { class: 'card slot' })]),
       // (Free Bet: the dealer's 22 is not a bust but a push for every hand still in.)
-      h('div', { class: 'bjsays' }, d.cards.length && !d.hidden ? h('span', { class: 'bjt' + (d.total > 21 && !(g.opts.free && d.total === 22) ? ' bad' : '') }, g.opts.free && d.total === 22 ? '22: Push' : d.total > 21 ? 'Bust' : d.natural ? (P ? 'Pontoon' : 'Blackjack') : (d.soft && d.total < 21 ? 'Soft ' : '') + d.total) : null),
+      h('div', { class: 'bjsays' }, d.cards.length && !d.hidden ? h('span', { class: 'bjt' + (d.total > 21 && !(g.opts.free && d.total === 22) ? ' bad' : '') }, g.opts.free && d.total === 22 ? '22: Push' : d.total > 21 ? 'Bust' : d.natural ? (P ? 'Pontoon' : 'Blackjack') : (d.soft && d.total < 21 ? 'Soft ' : '') + d.total)
+        // (Before the hole card is turned: what the card showing counts.)
+        : d.hidden && d.total ? h('span', { class: 'bjt up' }, d.total === 11 && d.soft ? 'Shows an Ace' : `Shows ${d.total}`) : null),
       h('div', { class: 'bjrule' }, bjRules(g.opts))));
 
     // The player's own hand, or each of them after a split.
@@ -2518,9 +2713,11 @@
         const count = hand.cards.length;
         const step = count > 1 ? Math.min(hands.length === 1 && count <= 3 ? sizes.cw + 8 : sizes.cw * 0.5, (avail - sizes.cw) / (count - 1)) : sizes.cw;
         const live = g.turn === me && g.hi === k;
+        const why = hand.result ? bjWhy(hand, d, g.opts, who) : '';
         return h('div', { class: 'bjown' + (live && hands.length > 1 ? ' live' : '') + (hands.length > 1 && !live && g.phase === 'play' ? ' waiting' : '') + (hand.bust || hand.surrendered || hand.rescued ? ' dead' : '') },
           h('div', { class: 'bjrow', style: { '--step': step + 'px' } }, hand.cards.map((c, i) => cardEl(c, T.isNew(`bjm${g.deal}.${k}.${i}`) ? 'arrive' : ''))),
-          h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand), bjTag(hand)));
+          h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand), bjTag(hand)),
+          why && hands.length > 1 ? h('div', { class: 'bjwhy' }, why) : null);
       }));
       const sb = sides[me];
       out.mine = `${fmt(g.chips[me])} Chips` + (g.insured[me] ? ` · Insured ${fmt(g.insured[me])}` : '')
@@ -2535,7 +2732,11 @@
         // A side bet is chosen first (it stays chosen from hand to hand), then the main bet places both.
         // (Short of chips, the largest side bet there is that still leaves the smallest bet.)
         const side = g.opts.side !== 'off' ? [0].concat(g.sideSizes || []).filter((x) => x <= (ctx.ui.bjSide || 0) && x + g.min <= g.chips[me]).pop() || 0 : 0;
-        const bets = g.betSizes.map((b) => button(fmt(b), () => ctx.act(Object.assign({ type: 'bet', amount: b }, side ? { side } : null)), 'betbtn', b + side > g.chips[me]));
+        const place = (b) => () => ctx.act(Object.assign({ type: 'bet', amount: b }, side ? { side } : null));
+        // The last bet again, first and in gold; then every size, three to a row on a phone.
+        const again = g.last && g.last[me] && g.last[me] + side <= g.chips[me] ? g.last[me] : null;
+        const bets = [again ? h('div', { class: 'actions bjagain' }, button(`Rebet ${fmt(again)}`, place(again), 'primary')) : null,
+          h('div', { class: 'bjbets', role: 'group', 'aria-label': 'Bet' }, g.betSizes.map((b) => button(fmt(b), place(b), 'betbtn', b + side > g.chips[me])))];
         out.controls = g.opts.side === 'off' ? bets : [h('div', { class: 'bjside', role: 'group', 'aria-label': 'Side Bet' },
           h('span', { class: 'bjsidel' }, g.opts.side === 'pairs' ? 'Perfect Pairs' : '21+3'),
           [0].concat(g.sideSizes || []).map((x) => button(x ? fmt(x) : 'None', () => { ctx.ui.bjSide = x; ctx.rerender(); }, 'small' + (x === side ? ' on' : ''), x + g.min > g.chips[me])))].concat(bets);
@@ -2565,7 +2766,8 @@
         const hand = g.table[me][g.hi], can = g.can;
         out.prompt = (g.table[me].length > 1 ? `${BJ_ORDINAL[g.hi]} Hand: ` : 'Your Turn: ') + bjTotal(hand, P)
           + (can.stand === false ? ` · ${P ? 'Twist' : 'Hit'} to ${g.opts.standMin} or More` : can.rescue ? ' · Stand or Rescue?' : '');
-        out.controls = [can.hit !== false ? button(P ? 'Twist' : 'Hit', act('hit'), 'primary') : null, button(P ? 'Stick' : 'Stand', act('stand'), 'primary', can.stand === false),
+        // Hit and Stand side by side, the same size and weight, across the dock for a thumb; the rest under them.
+        out.controls = [h('div', { class: 'actions bjgo' }, can.hit !== false ? button(P ? 'Twist' : 'Hit', act('hit'), 'bjbig') : null, button(P ? 'Stick' : 'Stand', act('stand'), 'bjbig', can.stand === false)),
           can.buy ? button(`Buy for ${fmt(can.buy)}`, act('buy')) : null,
           can.double ? button(can.freeDouble ? 'Free Double' : 'Double', act('double')) : null, can.split ? button(can.freeSplit ? 'Free Split' : 'Split', act('split')) : null,
           can.surrender ? button('Surrender', act('surrender')) : null,
@@ -2573,8 +2775,10 @@
       } else out.prompt = `${T.name(g.turn)} to Play`;
     } else if (g.phase === 'dealer') out.prompt = `The ${who}’s Turn`;
     else {
-      const r = seated ? g.round[me] : 0;
-      out.prompt = !seated ? 'Hand Over' : r > 0 ? `You Won ${fmt(r)}` : r < 0 ? `You Lost ${fmt(-r)}` : 'Push: Your Bet Comes Back';
+      const r = seated ? g.round[me] : 0, mineH = seated ? g.table[me] : [];
+      // Why, for a single hand ("Dealer Busts: You Won 50"); after a split, each hand says so under it.
+      const why = mineH.length === 1 && mineH[0].result ? bjWhy(mineH[0], d, g.opts, who) : mineH.length > 1 ? `${mineH.length === 2 ? 'Two' : mineH.length === 3 ? 'Three' : 'Four'} Hands` : '';
+      out.prompt = !seated ? 'Hand Over' : (why ? why + ': ' : '') + (r > 0 ? `You Won ${fmt(r)}` : r < 0 ? `You Lost ${fmt(-r)}` : 'Your Bet Comes Back');
       let tell = null;
       if (g.phase === 'gameOver') {
         const rows = g.net.map((x, i) => ({ label: T.name(i), value: signed(x), win: g.winners.includes(i), x })).sort((a, b) => b.x - a.x);
@@ -3363,9 +3567,18 @@
     const canDraw = myTurn && g.phase === 'draw';
     // (Where only two cards may go on one end of a run in a turn, an end that has had two is no place.)
     // (Rummy 500: a card taken from the pile goes down first, so until it has, only it may go on a meld.)
-    const owed = r5 && g.owe && !(picked.length === 1 && picked[0] === g.took);
-    const places = picked.length && g.open && !owed ? g.melds.map((m, i) => { const r = E.place(m, picked, o); return r && r.end && g.ends && g.ends[i + r.end] >= 2 ? null : r; }) : [];
+    // (Several cards may go on one meld together; each end of a run is then counted card by card.)
+    const owed = r5 && g.owe && !picked.includes(g.took);
+    const fit = (m, i, cards) => {
+      const r = E.place(m, cards, o), ends = g.ends || {};
+      if (!r) return null;
+      if (r.end && ends[i + r.end] >= 2) return null;
+      return r.ends && o.twoEnds === true && ['lo', 'hi'].some((e) => (ends[i + e] || 0) + r.ends[e] > 2) ? null : r;
+    };
+    const places = picked.length && g.open && !owed ? g.melds.map((m, i) => fit(m, i, picked)) : [];
     const targets = places.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
+    // The cards in your hand that would lay off on a meld on the table now, outlined as Gin outlines its knock cards.
+    const layable = myTurn && g.phase === 'play' && g.open ? g.hand.map((c) => !(r5 && g.owe && c !== g.took) && g.melds.some((m, i) => fit(m, i, [c]))) : [];
     const put = (i) => send({ type: 'layoff', cards: picked, meld: i });
     const take = () => send({ type: 'draw', from: 'discard' });
     const mayTake = !!g.top && !(con && cr.downDraws && seated && g.opened[me]); // (Jamaican Kalooki: once down, the stock only)
@@ -3381,6 +3594,40 @@
       const off = r5 && m.own ? m.cards.map((c, j) => (m.own[j] !== m.by ? `${c === JOKER ? 'Joker' : (c[0] === 'T' ? '10' : c[0]) + SYM[c[1]]} by ${v.seats[m.own[j]].name}` : null)).filter(Boolean) : [];
       return `Laid by ${v.seats[m.by].name}` + (off.length ? `; laid off: ${off.join(', ')}` : '');
     };
+    // Each meld with the name of whoever laid it under it (a meld laid since the table was last drawn
+    // has its name lit for a moment). The melds keep their order, a layoff changing only its own.
+    const meldEl = (m, i, title, chips) => h('button', {
+      type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''),
+      disabled: !targets.includes(i), title, 'aria-label': `${title}: ${m.cards.map(cardName).join(', ')}`, onclick: () => put(i),
+    }, h('span', { class: 'rchips' }, chips), h('span', { class: 'rby' + (T.isNew('rmby' + g.handNo + ':' + i) ? ' fresh' : '') }, T.name(m.by)));
+    // What has happened since your last turn: each other player's turn on a line of its own ("Bertie
+    // Takes the 9♣, Melds 9♣ 9♦ 9♠, Discards the 2♥"). Watching, the latest line.
+    const lately = (() => {
+      const log = g.log || [];
+      if (!log.length) return null;
+      const names = v.seats.map((x) => x.name).sort((a, b) => b.length - a.length);
+      const whose = (line) => names.find((nm) => line.startsWith(nm + ' ')) || null;
+      const mine = seated ? v.seats[me].name : null;
+      let from = log.length - 1;
+      if (mine) {
+        // Back to the end of your last turn (your discard), or to the deal.
+        from = 0;
+        for (let k = log.length - 1; k >= 0; k--) {
+          if (/^(Hand|Deal) \d+: /.test(log[k])) { from = k + 1; break; }
+          if (whose(log[k]) === mine && / Discards the /.test(log[k])) { from = k + 1; break; }
+        }
+      }
+      const turns = [];
+      for (const line of log.slice(from)) {
+        const who = whose(line), last = turns[turns.length - 1];
+        if (who && last && last.who === who) last.parts.push(line.slice(who.length + 1));
+        else turns.push({ who, parts: [who ? line.slice(who.length + 1) : line] });
+      }
+      // (Your own moves are your own to remember; and a plain draw says nothing once more has followed it.)
+      const said = turns.filter((t) => !mine || t.who !== mine).map((t) => (t.who ? `${t.who} ${(t.parts.length > 1 ? t.parts.filter((x) => x !== 'Draws') : t.parts).join(', ')}` : t.parts[0]));
+      const keep = said.slice(-Math.min(n, sizes.narrow ? 4 : 6)); // (each other player, and a line such as the stock being remade)
+      return keep.length ? h('div', { class: 'slog' }, keep.map((line) => h('div', { class: 'slast' }, rich(logLine(T, line))))) : null;
+    })();
     if (!over && r5) {
       out.felt.push(h('div', { class: 'rmid r5' + (n >= 7 ? ' crowd' : '') },
         h('div', { class: 'rrow' },
@@ -3396,10 +3643,8 @@
           : mayAt.some(Boolean) ? 'Tap a lit discard to take it and every card above it'
             // (Only on a Discard: a card that would meld, but leave no card to throw, is refused for that.)
             : o.lastDiscard && pile.some((_, k) => E.canTake(g.hand, pile, k, g.melds, Object.assign({}, o, { lastDiscard: false }))) ? 'A discard here would leave you no card to throw' : 'No discard would go into a meld for you now'),
-        g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
-        g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) =>
-          h('button', { type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''), disabled: !targets.includes(i),
-            title: melder(m), onclick: () => put(i) }, m.cards.map((c, j) => chipEl(c, m.own && seated && m.own[j] === me ? 'mine' : '')))))
+        lately,
+        g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) => meldEl(m, i, melder(m), m.cards.map((c, j) => chipEl(c, m.own && seated && m.own[j] === me ? 'mine' : '')))))
           : h('div', { class: 'rnone' }, 'No Melds Yet')));
     } else if (!over) {
       out.felt.push(h('div', { class: 'rmid' + (n >= 7 ? ' crowd' : '') },
@@ -3408,27 +3653,41 @@
             g.stock ? cardEl(null) : h('div', { class: 'card slot' }), h('span', null, g.stock ? plural(g.stock, 'Card') : g.reused && o.reshuffle !== 'always' ? 'Stock Gone' : 'To Be Shuffled')),
           h('button', { type: 'button', class: 'rtop' + (canDraw && mayTake ? ' ok' : ''), disabled: !(canDraw && mayTake), 'aria-label': 'Take the Top Discard', onclick: take },
             g.top ? cardEl(g.top, T.isNew('rtop' + g.handNo + ':' + g.pile + g.top) ? 'enter' : '') : h('div', { class: 'card slot' }), h('span', null, 'Discards'))),
-        g.log.length ? h('div', { class: 'slast' }, rich(logLine(T, g.log[g.log.length - 1]))) : null,
-        g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) =>
-          h('button', { type: 'button', class: 'rmeld' + (targets.includes(i) ? ' ok' : '') + (T.isNew('rm' + g.handNo + ':' + i + ':' + m.cards.length) ? ' enter' : ''), disabled: !targets.includes(i),
-            title: `Laid by ${v.seats[m.by].name}`, onclick: () => put(i) }, m.cards.map((c) => chipEl(c)))))
-          : h('div', { class: 'rnone' }, kal ? `No Melds Yet: A First Meld Must Come to ${o.open}` : con ? `No Melds Yet: The Contract Is ${job}` : 'No Melds Yet')));
+        lately,
+        g.melds.length ? h('div', { class: 'rmelds' }, g.melds.map((m, i) => meldEl(m, i, `Laid by ${v.seats[m.by].name}`, m.cards.map((c) => chipEl(c)))))
+          // (On a phone only the first words: the contract is in the top bar and the prompt, and the rest crowded a seat.)
+          : h('div', { class: 'rnone' }, 'No Melds Yet', kal ? h('span', { class: 'rwide' }, `: A First Meld Must Come to ${o.open}`) : con ? h('span', { class: 'rwide' }, `: The Contract Is ${job}`) : null)));
     }
 
     if (seated && !over && g.hand.length) {
-      // The hand, grouped by suit or by rank as the player likes: runs show up one way, sets the other.
-      const byRank = ui.rsort === 'rank', dir = PREFS.highFirst ? -1 : 1;
+      // The hand, grouped by suit or by rank as the player likes (runs show up one way, sets the other),
+      // or as Gin shows it: the melds it holds, a little apart, and the cards left over after them.
+      const mode = ui.rsort === 'rank' || ui.rsort === 'melds' ? ui.rsort : 'suit', dir = PREFS.highFirst ? -1 : 1;
       const at = (c) => (c[0] === 'A' && o.ace === 'low' ? 1 : C.rv(c));
-      const order = g.hand.map((_, i) => i).sort((a, b) => {
+      const sorter = (byRank) => (a, b) => {
         const x = g.hand[a], y = g.hand[b];
         if (x === JOKER || y === JOKER) return (x === JOKER) - (y === JOKER) || a - b;
         const suit = 'SHCD'.indexOf(x[1]) - 'SHCD'.indexOf(y[1]), rank = (at(x) - at(y)) * dir;
         return (byRank ? rank || suit : suit || rank) || a - b;
-      });
+      };
+      let order = g.hand.map((_, i) => i).sort(sorter(mode === 'rank'));
+      const starts = new Set(), loose = new Set(); // where a group begins; the cards in no meld
+      if (mode === 'melds') {
+        const used = new Set(), groups = [];
+        for (const m of E.bestMelds(g.hand, o, 0).melds.filter((x) => E.shapes(x.cards, o).length)) {
+          const idx = m.cards.map((c) => { const k = g.hand.findIndex((x, j) => x === c && !used.has(j)); if (k >= 0) used.add(k); return k; });
+          if (idx.every((k) => k >= 0)) groups.push(idx);
+        }
+        const rest = order.filter((k) => !used.has(k));
+        rest.forEach((k) => loose.add(k));
+        order = [];
+        for (const grp of groups.concat(rest.length ? [rest] : [])) { if (order.length) starts.add(grp[0]); order.push(...grp); }
+      }
       const canPick = myTurn && g.phase === 'play';
       const fresh = canPick && g.drew ? g.hand.lastIndexOf(g.drew) : -1;
-      const hand = h('div', { class: 'hand rhand', 'data-keys': '', style: { '--step': handStep(order.length) + 'px' } }, order.map((i) => {
-        const ce = cardEl(g.hand[i], (canPick ? 'ok ' : '') + (sel.includes(i) ? 'sel ' : '') + (i === fresh ? 'fresh' : ''));
+      const hand = h('div', { class: 'hand rhand' + (starts.size ? ' ghand' : ''), 'data-keys': '', style: { '--step': handStep(order.length + starts.size * 0.75) + 'px' } }, order.map((i) => {
+        const ce = cardEl(g.hand[i], (canPick ? 'ok ' : '') + (sel.includes(i) ? 'sel ' : '') + (i === fresh ? 'fresh ' : '') + (layable[i] && !sel.includes(i) ? 'mark ' : '')
+          + (starts.has(i) ? 'gap ' : '') + (loose.has(i) ? 'loose' : ''));
         const pick = () => { ui.rsel = sel.includes(i) ? sel.filter((x) => x !== i) : sel.concat(i); ctx.rerender(); };
         if (canPick) ce.addEventListener('click', pick);
         pressable(ce, cardName(g.hand[i]), canPick ? pick : null, { pressed: canPick ? sel.includes(i) : null });
@@ -3442,7 +3701,8 @@
           r5 ? h('span', null, `Melded ${g.melded[me]} \u00b7 In Hand ${E.handWorth(g.hand, o)}`) : null,
           // (Rummy 500: after taking several from the pile, the prompt names the card to meld, and a phone has no room for more.)
           fresh >= 0 && !(r5 && g.taken > 1) ? h('span', null, g.took ? 'You Took the ' : 'You Drew the ', ct(g.drew)) : null,
-          h('button', { type: 'button', class: 'rsort', onclick: () => { ui.rsort = byRank ? 'suit' : 'rank'; ui.rsel = []; ctx.rerender(); } }, byRank ? 'Group by Suit' : 'Group by Rank')),
+          h('button', { type: 'button', class: 'rsort', onclick: () => { ui.rsort = { suit: 'rank', rank: 'melds', melds: 'suit' }[mode]; ui.rsel = []; ctx.rerender(); } },
+            { suit: 'Group by Rank', rank: 'Show Melds', melds: 'Group by Suit' }[mode])),
         hand);
     }
 
@@ -3485,17 +3745,21 @@
         const ctl = ways.map((m, k) => button(ways.length > 1 ? ['Meld as ', way(m)] : `Meld ${plural(picked.length, 'Card')}`,
           () => send({ type: 'meld', cards: picked, kind: m.kind, lo: m.lo }), k ? '' : 'primary'));
         if (targets.length === 1 && !ways.length) {
-          ctl.push(button(places[targets[0]].how === 'swap' ? 'Swap for the Joker' : ['Lay Off the ', ct(picked[0])], () => put(targets[0]), 'primary'));
+          ctl.push(button(places[targets[0]].how === 'swap' ? 'Swap for the Joker' : ['Lay Off the ', picked.map((c, k) => [k ? (k === picked.length - 1 ? ' and ' : ', ') : '', ct(c)])], () => put(targets[0]), 'primary'));
         }
+        // Cards that each lay off, but not on the same meld: one at a time.
+        const apart = picked.length > 1 && !targets.length && !ways.length && g.open && !owed && picked.every((c) => g.melds.some((m, i) => fit(m, i, [c])));
         // Kalooki, calling: down to three cards or fewer, the discard says so for the player.
         const calls = o.call === true && g.hand.length >= 2 && g.hand.length <= 4;
         if (picked.length === 1) ctl.push(button(['Discard the ', ct(picked[0]), calls ? ' and Call' : ''], () => send({ type: 'discard', card: picked[0], call: calls }), targets.length ? '' : 'primary', short || owes || g.loose > 0 || (g.barred && g.hand.length === 1) || partial || allOut || joker || (r5 && g.owe)));
         if (!picked.length) ctl.push(button('Tap Cards to Choose Them', null, 'primary', true));
         else if (r5 && g.owe && !picked.includes(g.took) && !ctl.some((b) => !b.disabled)) ctl.unshift(button(['Meld the ', ct(g.took), ' First'], null, '', true));
+        else if (apart) ctl.push(button('Lay Off One Card at a Time', null, '', true));
         else if (!ctl.length) ctl.push(button(picked.length === 2 ? 'Two Cards Are Not a Meld' : 'Not a Set or a Run', null, '', true));
         if (g.canUndo) ctl.push(button(g.dirty ? 'Take Cards Back' : r5 && g.taken > 1 ? 'Put the Cards Back' : ['Put the ', ct(g.took), ' Back'], () => send({ type: 'undo' })));
         out.controls = ctl;
         out.prompt = targets.length > 1 ? 'Tap a Meld on the Table to Add to It'
+          : apart ? 'These Cards Go on Different Melds: Lay Them Off One at a Time'
           : g.loose ? 'The Joker Must Go Into a Meld This Turn'
             : g.barred ? 'You Did Not Call Your Last Cards: You Cannot Go Out This Turn'
             : partial ? 'Lay the Rest of Your Contract, or Take Your Cards Back'
@@ -3506,7 +3770,7 @@
             : noMore ? 'Lay Off, or Discard'
             : short ? `Your First Melds Come to ${g.turnPts}: You Need ${o.open}`
               : owes ? ['Meld the ', ct(g.took), ` in a First Meld of ${o.open}, or Put It Back`]
-                : first && !g.open ? `Meld ${o.open} Points or More, or Discard` : 'Meld, Lay Off, or Discard';
+                : first && !g.open ? `Meld ${o.open} Points or More, or Discard` : layable.some(Boolean) && !picked.length ? 'Meld, Lay Off an Outlined Card, or Discard' : 'Meld, Lay Off, or Discard';
       }
     } else {
       const r = g.handResult, done = g.phase === 'gameOver';
@@ -3601,6 +3865,8 @@
     const after = (c) => E.deadwood(g.hand.filter((x) => x !== c));
     const knockers = myTurn && g.phase === 'play' ? g.hand.filter((c) => c !== g.took && after(c) <= g.limit) : [];
     const least = knockers.length ? Math.min(...knockers.map(after)) : null;
+    const throwable = myTurn && g.phase === 'play' ? g.hand.filter((c) => c !== g.took) : [];
+    const bestLeft = throwable.length ? Math.min(...throwable.map(after)) : null;
 
     if (seated && !over && g.hand.length) {
       // The hand three ways: its melds together with the deadwood after them, by suit, or by rank.
@@ -3628,8 +3894,9 @@
       const next = { melds: ['suit', 'Group by Suit'], suit: ['rank', 'Group by Rank'], rank: ['melds', 'Show Melds'] }[mode];
       out.hand = h('div', { class: 'handwrap' },
         h('div', { class: 'handkey' },
-          h('span', null, `Deadwood ${a.points}`),
-          fresh ? h('span', null, g.took ? 'You Took the ' : 'You Drew the ', ct(g.drew)) : null,
+          // (With a card still to throw, what is left after the best discard: eleven cards counted would include it.)
+          bestLeft != null ? h('span', null, `Deadwood ${bestLeft} After Best Discard`) : h('span', null, `Deadwood ${a.points}`),
+          fresh && !(bestLeft != null && sizes.narrow) ? h('span', null, g.took ? 'You Took the ' : 'You Drew the ', ct(g.drew)) : null,
           h('button', { type: 'button', class: 'rsort', onclick: () => { ui.gsort = next[0]; ctx.rerender(); } }, next[1])),
         hand);
     }
@@ -3778,6 +4045,9 @@
       // Always present on your turn (disabled until a card is lifted) so the layout does not jump.
       out.controls = [button(ready ? (out.play.label ? out.play.label(ctx.ui.sel) : ['Play the ', cardText(lifted)]) : 'Tap a Card to Choose It',
         () => { const sel = ctx.ui.sel; ctx.ui.sel = []; out.play.go(lifted, sel); }, 'primary playbtn', !ready)];
+    } else if (out.waitPlay && isTouch() && !out.controls) {
+      // The rest of the trick: the button stays, saying who is to play, so the table does not jump twice a trick.
+      out.controls = [button(out.waitPlay, null, 'primary playbtn', true)];
     }
 
     const playing = g.phase !== 'handOver' && g.phase !== 'gameOver';
@@ -3866,7 +4136,7 @@
   }
 
   window.CTUI = { h, rich, fmt, plural, button, cardEl, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, shareIcon, backButton, sheetEl, sheetToggle, SYM,
-    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, // (the last line for test/layout.js)
+    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dayText, ordinal, money } };
 })();

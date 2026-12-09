@@ -142,4 +142,35 @@ console.log(`layout   ok  Tripoley's board on a wider screen: clear of the seats
   assert.strictEqual(b2.textContent, 'Bid 3');
 }
 console.log('layout   ok  an amount’s button reads right as the slider moves, a card in its label included');
+
+// ---------- Blackjack: why a hand came out as it did ----------
+
+{
+  const o = { style: 'casino' }, why = (hand, d, opts) => UI.bjWhy(hand, d, opts || o, 'Dealer');
+  assert.strictEqual(why({ result: 'lose', total: 19 }, { total: 20 }), 'Dealer\u2019s 20 Beats Your 19');
+  assert.strictEqual(why({ result: 'win', total: 19 }, { total: 24 }), 'Dealer Busts');
+  assert.strictEqual(why({ result: 'win', total: 20 }, { total: 18 }), 'Your 20 Beats Dealer\u2019s 18');
+  assert.strictEqual(why({ result: 'push', total: 19 }, { total: 19 }), 'Push on 19');
+  assert.strictEqual(why({ result: 'push', total: 18 }, { total: 22 }, { free: true }), 'Dealer\u2019s 22 Pushes');
+  assert.strictEqual(why({ result: 'lose', total: 18 }, { total: 18 }), 'Dealer Wins Ties on 18');
+  assert.strictEqual(why({ result: 'lose', total: 20 }, { total: 21, natural: true }), 'Dealer Has Blackjack');
+  assert.strictEqual(why({ result: 'bust', total: 24 }, { total: 17 }), 'Bust on 24');
+  assert.strictEqual(why({ result: 'blackjack', total: 21 }, { total: 20 }, { style: 'pontoon' }), 'Pontoon');
+}
+console.log('layout   ok  Blackjack says why each hand won, lost or pushed');
+
+// ---------- Shed: what the next card has to be ----------
+
+{
+  const shed = require('../engine/shed.js');
+  const need = (rank, o, lower) => { const opts = shed.normalise(o); return UI.shedNeed({ rank }, shed.effects(opts), !!lower, opts); };
+  assert.strictEqual(need('A', { style: 'house' }), 'Ace, or a 2, 3 or 10', 'an Ace takes the cards that go on anything, not "Ace Only"');
+  assert.strictEqual(need('A', { style: 'standard' }), 'Ace, or a 2 or 10');
+  assert.strictEqual(need('A', { style: 'custom', jokers: 'reverse', three: 'none', eight: 'see' }), 'Ace, or a 2, 8, 10 or Joker'); // (a see-through 8 goes on anything too)
+  assert.strictEqual(need('9', { style: 'house' }), '9 or Higher');
+  assert.strictEqual(need('7', { style: 'house' }, true), '7 or Lower');
+  assert.strictEqual(need('7', { style: 'custom', seven: 'under' }, true), 'Lower Than 7');
+  assert.strictEqual(UI.shedNeed(null, shed.effects(shed.normalise({})), false, {}), 'Anything Goes');
+}
+console.log('layout   ok  Shed says what the next card has to be, an Ace included');
 console.log('all good');

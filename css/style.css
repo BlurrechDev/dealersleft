@@ -49,8 +49,12 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
 @media (hover: hover) { .btn.primary:hover:not(:disabled) { background: #f0c874; } }
 .btn.primary:active:not(:disabled) { background: #f0c874; }
 .btn.primary .ctext { color: inherit; }
+.btn.primary .ctext.sH, .btn.primary .ctext.sD { color: #a01818; } /* (a red suit stays red on gold, a darker red to be read there) */
 .btn.danger { background: rgba(217, 83, 79, .2); border-color: rgba(217, 83, 79, .7); }
 .btn.big { min-height: 50px; font-size: 16px; }
+.actions.trow .btn:first-child { flex: 2 1 auto; }
+.btn.autopass { flex: 0 1 auto; font-size: 13px; }
+.btn.autopass.on { border-color: var(--gold); color: var(--gold); background: rgba(228, 184, 92, .14); }
 .btn.passbtn { font-weight: 700; box-shadow: 0 0 0 3px rgba(212, 175, 55, .28), 0 4px 16px rgba(0, 0, 0, .35); }
 .btn.small { min-height: 34px; padding: 4px 12px; font-size: 13px; }
 .icon {
@@ -463,7 +467,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .plus { color: var(--red); }
 .off { color: var(--red); }
 .plate.turn .pbox, .dlabel.turn { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 20px rgba(228, 184, 92, .55); }
-.plate.thinking .psub::after { content: " …"; }
+/* Hearts: a seat still choosing the cards it passes. */
+.psub .choosing { animation: pulse 1.6s infinite; }
 .plate.vul .pbox { border-color: rgba(255, 138, 128, .75); }
 .plate.folded { opacity: .45; }
 /* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
@@ -511,6 +516,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Five or six poker hole cards fan closer, to take no more room than four. */
 .holes.many .card + .card { margin-left: calc(var(--mw) * -.62); }
 .made { font-size: 11px; color: var(--gold); max-width: 120px; text-align: center; line-height: 1.2; }
+/* Under a poker seat: the bet in front of it and what the player did last this round. */
+.betrow { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.did { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .35); color: var(--ink); }
+.did.allin { color: var(--gold); }
+.made.showing { color: var(--ink); opacity: .85; }
 .pill { font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: 10px; background: var(--gold); color: #1d1608; font-variant-numeric: tabular-nums; }
 .allin { color: var(--gold); font-weight: 700; }
 
@@ -691,6 +701,17 @@ a.tip { color: var(--gold); font-weight: 600; }
   text-shadow: 0 2px 12px rgba(0, 0, 0, .7); animation: shout 2.4s ease-out both;
 }
 .shout b { font-family: var(--serif); font-size: clamp(34px, 11vw, 64px); color: var(--gold); }
+/* (On a dark pill, as the swap notice is, to be read over the cards strewn across the table.) */
+.game-pickup .shout:not(.count):not(.go) { padding: 8px 18px 10px; background: rgba(5, 22, 16, .9); border: 1.5px solid var(--gold); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); white-space: normal; max-width: 86%; }
+.game-pickup .shout.count span { padding: 2px 12px; border-radius: 10px; background: rgba(5, 22, 16, .9); font-weight: 600; }
+/* 52 Pickup on a phone: a big haul as a squared-up stack with its count. */
+.phaul { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 18px 10px calc(8px + env(safe-area-inset-bottom)); min-height: calc(var(--cw) * 1.4 + 26px); }
+.pstack { position: relative; width: calc(var(--cw) + 8px); height: calc(var(--cw) * 1.4 + 8px); }
+.pstack .card { position: absolute; }
+.pstack .pst3 { left: 0; top: 8px; } .pstack .pst2 { left: 4px; top: 4px; } .pstack .pst1 { left: 8px; top: 0; }
+.phcount { display: flex; flex-direction: column; align-items: flex-start; }
+.phcount b { font: 600 34px/1 var(--serif); color: var(--gold); font-variant-numeric: tabular-nums; }
+.phcount span { font-size: 13px; color: var(--muted); }
 /* 52 Pickup's 3, 2, 1 holds still (it is redrawn each second); its Go! bursts and is gone */
 .shout.count { animation: none; }
 .shout.count b { font-size: clamp(56px, 18vw, 110px); font-variant-numeric: tabular-nums; }
@@ -721,6 +742,20 @@ a.tip { color: var(--gold); font-weight: 600; }
 .board { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); text-align: center; z-index: 2; }
 .pot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--muted); }
 .pot b { color: var(--gold); font-size: 18px; font-variant-numeric: tabular-nums; }
+/* Poker: the main and side pots under the total while someone is all-in, and the last thing done. */
+.pots { margin: -6px 0 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.slast.plast { margin: -4px auto 6px; max-width: min(320px, calc(100vw - 210px)); min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Once the hand has a result, who won each pot, over the cards; kept to the clear middle on a phone. */
+.pot.won {
+  flex-direction: column; gap: 4px; width: max-content; max-width: min(380px, calc(100vw - 200px)); margin: 0 auto 8px; padding: 6px 12px;
+  border-radius: 12px; background: rgba(5, 22, 16, .86); border: 1px solid var(--gold); color: var(--ink); position: relative; left: 50%; transform: translateX(-50%);
+}
+.pwin { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.pwin b { font-size: 15px; color: var(--gold); }
+.pwin small { font-size: 12px; color: var(--ink); }
+/* A showdown: the five cards that play for a winner lit, the others dimmed. */
+.card.lit { box-shadow: 0 0 0 2px var(--gold), 0 2px 8px rgba(0, 0, 0, .5); }
+.card.unlit { filter: brightness(.55) saturate(.6); }
 .bcards { display: flex; gap: 5px; justify-content: center; }
 .bcard { --w: min(var(--tw), calc((100vw - 214px) / 5)); }
 .bcard.flip { animation: flip .3s ease-out; }
@@ -758,11 +793,27 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dummy .card.dim { filter: brightness(.62); }
 .dummy.live .card.ok { cursor: pointer; box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
 .dummy .card.sel { transform: translateY(8px); z-index: 2; }
+/* On a phone, dummy across the top is four suit columns, each cascading downward with every card's
+   corner showing, rather than four rows squeezed side by side. */
+@media (max-width: 640px) {
+  .dummy.rel2 { --mw: min(46px, calc((100vw - 130px) / 4.4)); gap: 6px; }
+  .dummy.rel2 .dlabel { align-self: flex-start; }
+  .dummy.rel2 .drow { flex-direction: column; }
+  .dummy.rel2 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
+}
+/* Bridge, the end of a deal: how the score was made, and every hand once asked for. */
+.bscore { font-size: 13px; }
+.allhands .sgroup { margin-top: 4px; }
+/* Minibridge: what a target comes to once a strain is chosen. */
+.bidbox .btn small.tgt { display: block; font-size: 11px; font-weight: 400; opacity: .8; }
+/* Hearts, the end of a hand: what each player took. */
+.took { margin: 8px 0; font-size: 13px; line-height: 1.5; text-align: left; }
+.tookrow b { font-weight: 600; }
 
 .panel {
   position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%); z-index: 6;
   width: min(380px, 92%); max-height: 94%; overflow: auto; padding: 16px 18px;
-  background: rgba(8, 30, 22, .95); border: 1px solid var(--gold); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  background: #081e16; border: 1px solid var(--gold); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
 }
 .panel h2 { font-size: 22px; margin-bottom: 6px; }
 .panel p { margin: 0 0 10px; }
@@ -797,7 +848,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .presets { display: flex; gap: 4px; }
 .presets .btn { flex: 1; padding: 4px 0; min-width: 0; }
 
-.hand { display: flex; justify-content: center; padding: 12px 10px calc(8px + env(safe-area-inset-bottom)); min-height: calc(var(--cw) * 1.4 + 20px); }
+.hand { display: flex; justify-content: center; padding: 18px 10px calc(8px + env(safe-area-inset-bottom)); /* (room above for a card lifted 16px) */ min-height: calc(var(--cw) * 1.4 + 20px); }
 .hand .card { transition: transform .12s ease-out, filter .12s; }
 .hand .card + .card { margin-left: calc(var(--step) - var(--cw)); }
 .hand .card.ok { cursor: pointer; }
@@ -947,6 +998,12 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sslot { position: relative; }
 .sslot .under { position: absolute; left: 0; top: -4px; }
 .sslot .card:not(.under) { position: relative; z-index: 1; transition: transform .12s ease-out; }
+/* What a face-up card does, in a word across its foot (its corner stays in sight). */
+.stable.me.noted { gap: 13px; } /* (room for a word wider than its card) */
+.snote { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); z-index: 2; padding: 0 3px; border-radius: 6px; background: rgba(5, 22, 16, .9); font: 700 9px/13px var(--sans); color: var(--gold); white-space: nowrap; pointer-events: none; }
+.sslot .card.sel ~ .snote { transform: translate(-50%, -9px); }
+.slast.shint { white-space: normal; max-width: min(300px, 80vw); text-align: center; }
+.scards .card.fdown { box-shadow: 0 0 0 2px rgba(124, 199, 255, .7); } /* (the cards that were face down) */
 .stable.me { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 3; gap: 7px; --mw: calc(var(--cw) * .62); }
 .stable .card.ok { cursor: pointer; box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
 .stable .card.dim { filter: brightness(.6); }
@@ -1032,14 +1089,18 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
+  .table .bar .title { flex-shrink: 0; max-width: 62%; } /* a game's whole name ("Seven-Card Stud"), the stakes beside it giving way */
   .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
-  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 1 0 auto; }
+  /* The game's name keeps its room: the stakes beside it shrink first, and are cut short if they must be. */
+  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 10 auto; min-width: 0; margin-left: auto; }
+  .bar .info span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .gametabs button { padding: 8px; min-height: 58px; }
   .gametabs b { font-size: 16px; }
   .gametabs small { font-size: 11px; }
   .prompt { font-size: 13px; }
   .chipbox { font-size: 11.5px; padding: 4px 8px; }
   .chipbox .big { font-size: 15px; }
+  .game-bridge .chipbox { max-width: 60vw; } /* (Singapore says where the partner stands: in two lines, not five) */
 }
 @media (max-height: 460px) {
   .bar { min-height: 38px; }
@@ -1047,7 +1108,7 @@ a.tip { color: var(--gold); font-weight: 600; }
   .dockbar { padding-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tcard.enter, .bcard.flip, .pulse, .pcard.toss, .pcard.ghost, .shout { animation: none; }
+  .tcard.enter, .bcard.flip, .pulse, .pcard.toss, .pcard.ghost, .shout, .psub .choosing, .rby.fresh { animation: none; }
   .sheap.ablaze .card, .sneed.hot, .stable.me.live, .handnote.turn i, .tsteps .now.enter, .tcorner.pick, .tag.crack, .pen.enter { animation: none; }
   .sheap.taken .card { animation: none; opacity: .45; }
   .sflame { display: none; }
@@ -1158,8 +1219,16 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rstock.ok, .rtop.ok { cursor: pointer; color: var(--gold); }
 .rstock.ok .card, .rtop.ok .card { box-shadow: 0 0 0 2px var(--gold), 0 3px 10px rgba(0, 0, 0, .5); }
 .rtop .card.enter { animation: trin .22s ease-out both; }
-.rmelds { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; max-height: 148px; overflow-y: auto; padding: 3px; }
-.rmeld { display: flex; gap: 2px; padding: 4px 5px; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .24); font: inherit; }
+/* The melds in a grid of equal places, in the order they were laid, so that a card laid off on one
+   never moves another from under a finger; each has the name of whoever laid it under it. */
+.rmelds { display: grid; grid-template-columns: repeat(auto-fit, 150px); justify-content: center; gap: 6px 8px; max-height: 176px; overflow-y: auto; padding: 3px; width: 100%; }
+.rmeld { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 5px 2px; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .24); font: inherit; color: inherit; }
+.rchips { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; row-gap: 3px; }
+.rby { font-size: 10.5px; line-height: 1.2; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rby.fresh { color: var(--gold); font-weight: 700; animation: rbyfresh 2.4s ease-out both; }
+@keyframes rbyfresh { 0%, 60% { color: var(--gold); } 100% { color: var(--muted); } }
+/* Rummy: what has happened since your last turn, a line for each player. */
+.slog { display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .rmeld .pen { margin-left: 0; }
 .rmeld.ok { cursor: pointer; background: rgba(228, 184, 92, .22); box-shadow: 0 0 0 2px var(--gold); }
 .rmeld.enter { animation: penin .45s ease-out both; }
@@ -1194,8 +1263,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 @media (max-width: 639px) {
   .rmid { top: 21%; transform: translateX(-50%); width: 54%; max-height: 77%; }
   .rstock .card, .rtop .card { --w: calc(var(--tw) * .9); }
-  .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; }
-  .rmeld { flex-wrap: wrap; justify-content: center; max-width: 100%; row-gap: 3px; }
+  .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; grid-template-columns: minmax(0, 1fr); } /* one meld to a row */
+  .rmeld { max-width: 100%; }
+  .rwide { display: none; } /* the contract is in the top bar and the prompt */
   /* Rummy 500: the pile keeps to the clear strip between the players at either side, ten cards a row. */
   .rpile { max-width: 160px; }
   .rpilekey { max-width: 170px; }
@@ -1265,6 +1335,15 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bjown.waiting { opacity: .55; }
 .bjrow { display: flex; }
 .btn.betbtn { min-width: 54px; font-variant-numeric: tabular-nums; }
+/* The bets in one row, or three to a row on a phone (six of them: two even rows); Rebet above them. */
+.bjbets { display: grid; grid-template-columns: repeat(6, auto); gap: 8px; justify-content: center; }
+.actions.bjagain { justify-content: center; max-width: 360px; }
+@media (max-width: 640px) { .bjbets { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; max-width: 360px; } .bjbets .btn { min-width: 0; } }
+/* Hit and Stand: equal, and big enough for a thumb, sharing the dock's width. */
+.actions.bjgo { max-width: 520px; }
+.btn.bjbig { min-height: 50px; font-size: 17px; font-weight: 700; }
+.bjwhy { font-size: 11.5px; color: var(--muted); text-align: center; }
+.bjt.up { color: var(--ink); }
 /* Three or four hands after splitting: closer together, a hand's words wrapping under its cards. */
 .hand.bjmine.many { gap: 10px; }
 .bjmine.many .bjline { flex-wrap: wrap; gap: 3px 5px; }
