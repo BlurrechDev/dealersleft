@@ -1257,14 +1257,22 @@
   // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '/?t=ABCDEF' (or, from older links,
   // '#ABCDEF') an invitation to a table. '#/hearts/play' is a game against the computer: opened again
   // (the page reloaded), it is that game's page, since the game itself went with the page.
+  // '#/daily/freecell' is the day's game itself, the Play button the server writes into a daily game's
+  // own page (/daily-freecell): its game's page, and the day's game begun as soon as it is known
+  // whether there is a server to time it, the address then left without it.
   function route() {
     const hash = location.hash.slice(1), q = new URLSearchParams(location.search);
-    const game = /^\/(\w+)(\/new|\/play)?$/.exec(hash), at = !hash && pathGame();
+    const game = /^\/(\w+)(\/new|\/play)?$/.exec(hash), at = !hash && pathGame(), day = /^\/daily\/(\w+)$/.exec(hash);
     const shared = q.get('r'), invite = q.get('t');
     app.joinCode = null;
     if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
     else if (!hash && invite && CODE.test(invite) && app.server) app.joinCode = invite.toUpperCase();
     else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
+    else if (day && DAILY[day[1]]) {
+      const D = DAILY[day[1]], own = pathGame() && pathGame().id === D.game;
+      app.page = 'game'; app.gameId = D.game; dailiesOf(D.game).forEach((k) => loadDaily(k));
+      if (app.booted) { history.replaceState(Object.assign({}, history.state, { table: false }), '', own ? location.pathname + location.search : pageUrl()); playDaily(day[1]); }
+    }
     else if (game && GAMES[game[1]]) {
       app.page = game[2] === '/new' ? 'new' : 'game'; app.gameId = game[1]; dailiesOf(game[1]).forEach((k) => loadDaily(k));
       if (game[2] === '/play') history.replaceState(Object.assign({}, history.state, { table: false }), '', pageUrl());
@@ -1863,6 +1871,9 @@
     const take = () => { app.opts[game.id] = opts; saveSetup(); };
     const solo = alonePatience(game.id) && opts.players === 1, alone = shown.players[1] === 1;
     const how = said(shown, game, 'how');
+    // On a daily game's own page (/daily-freecell), the day's game comes first, its Play button the one
+    // to press; the game's other daily, if it has one, stays where every daily is.
+    const day = way && DAILY[way.daily] ? way.daily : null;
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         homeLink(),
@@ -1870,6 +1881,7 @@
         h('div', { class: 'info' }), shareButton()),
       h('p', { class: 'facts' }, `${GUIDE.players(shown)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account`),
       kept,
+      day ? dailySheet(day) : null,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
         // On the game's own page the rules as on the New Game page: its rule sets and players, and
@@ -1879,10 +1891,10 @@
           pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); app.ui.rulesOpen = Object.assign({}, app.ui.rulesOpen, { [game.id]: true }); app.ui.toCustom = game.id; nav('new'); }))
           : optionsPanel(game.id, opts, (next) => { app.opts[game.id] = next; saveSetup(); render(); }, false),
         h('div', { class: 'cta' },
-          button(playText(game.id, opts), () => { take(); playLocal(); }, kept ? 'big' : 'primary big'),
+          button(playText(game.id, opts), () => { take(); playLocal(); }, kept || day ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', () => { take(); hostTable(); }, 'big'))),
       game.id === 'freecell' ? dealSheet() : null,
-      dailiesOf(game.id).map(dailySheet),
+      dailiesOf(game.id).filter((k) => k !== day).map(dailySheet),
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
         roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),

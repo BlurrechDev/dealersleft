@@ -160,10 +160,43 @@
       options: { players: 2 },
       blurb: 'Klondike Against Friends, Everyone on the Same Deal',
     },
+    // The daily games, each with a page of its own (/daily-freecell) for people who look for it by name.
+    // daily: its board, as js/app.js and the server name it (52 Pickup has two, the Scatter and the
+    // Flutter). The page has today's date and fastest times in it, and its Play button opens the day's game.
     {
-      id: 'solitaire', path: 'daily-solitaire', name: 'Daily Solitaire', players: [1, 1],
+      id: 'solitaire', path: 'daily-solitaire', name: 'Daily Solitaire', players: [1, 1], daily: 'solitaire',
       title: 'Daily Solitaire: a New Deal Every Day, Free',
       blurb: 'One Klondike Deal a Day, the Same for Everyone',
+    },
+    {
+      id: 'pyramid', path: 'daily-pyramid', name: 'Daily Pyramid', aka: 'Daily Pyramid Solitaire', players: [1, 1], daily: 'pyramid',
+      title: 'Daily Pyramid Solitaire: a New Deal Each Day',
+      blurb: 'One Pyramid Deal a Day, the Same for Everyone',
+    },
+    {
+      id: 'tripeaks', path: 'daily-tripeaks', name: 'Daily TriPeaks', aka: 'Daily TriPeaks Solitaire', players: [1, 1], daily: 'tripeaks',
+      title: 'Daily TriPeaks: a New Deal Every Day, Free',
+      blurb: 'One TriPeaks Deal a Day, the Same for Everyone',
+    },
+    {
+      id: 'freecell', path: 'daily-freecell', name: 'Daily FreeCell', players: [1, 1], daily: 'freecell',
+      title: 'Daily FreeCell: a New Deal Every Day, Free',
+      blurb: 'One FreeCell Deal a Day, the Same for Everyone',
+    },
+    {
+      id: 'spider', path: 'daily-spider', name: 'Daily Spider', aka: 'Daily Spider Solitaire', players: [1, 1], daily: 'spider',
+      title: 'Daily Spider Solitaire: a New Deal Each Day',
+      blurb: 'One Spider Deal a Day in One Suit, the Same for Everyone',
+    },
+    {
+      id: 'pickup', path: 'daily-scatter', name: 'Daily Scatter', aka: 'Daily 52 Pickup', players: [1, 1], daily: 'pickup',
+      title: 'Daily Scatter: 52 Pickup Against the Clock',
+      blurb: 'The Same 52 Cards in the Same Places for Everyone',
+    },
+    {
+      id: 'pickup', path: 'daily-flutter', name: 'Daily Flutter', players: [1, 1], daily: 'flutter',
+      title: 'Daily Flutter: 52 Pickup, Ace to King',
+      blurb: 'Every Suit in Order, Ace to King, All at Once',
     },
     {
       id: 'blackjack', path: 'pontoon', name: 'Pontoon', players: [1, 5],
@@ -334,6 +367,7 @@
       games: [
         ['poker', 'Up to eight at one table, at Texas Hold’em, Pot-Limit Omaha or Short-Deck. The blinds can double as the game goes on, so it ends in an evening.'],
         ['tripoley', 'Three to seven players, and the more there are, the bigger the stakes: everyone puts a chip on each of the nine every deal, and what nobody takes stays for the next.'],
+        ['rummoli', 'Tripoley’s Canadian cousin, also for three to seven: a board that pays cards from every suit, a Poker Pot and a Rummoli Pot in the middle, and the whole deck dealt every time, a spare hand and all.'],
         ['rummy', 'Up to eight, with six cards each at five or more; seven or eight play with two decks shuffled together. Melds go down on the table, and anyone can add to them.'],
         ['rummy-500', 'Up to eight, seven cards each, with two decks shuffled together for five or more. The discard pile grows long, and taking from deep in it can win a hand.'],
         ['52-pickup', 'Up to six grabbing at the same deck at once. Loud, quick and over in seconds, then thrown again.'],

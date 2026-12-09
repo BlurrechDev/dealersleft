@@ -639,6 +639,7 @@ async function pageHtml(f, origin) {
     .replace('property="og:url" content=""', `property="og:url" content="${origin}/"`)
     .replace('rel="canonical" href=""', `rel="canonical" href="${origin}/"`)
     .replace(/"url": ""/g, `"url": "${origin}/"`)
+    .replace(/"logo": "([\w.-]+)"/g, (all, name) => `"logo": "${origin}/${name}"`)
     .replace(/"@id": "#/g, `"@id": "${origin}/#`);
   if (f.texts.size < 8) f.texts.set(origin, html);
   return html;
@@ -668,15 +669,20 @@ const HUB_LIST = (at, but, game) => {
 // Structured data as a script element (a data block: nothing runs, so the page's rules allow it).
 const ldBlock = (data) => `<script type="application/ld+json">\n${JSON.stringify(Object.assign({ '@context': 'https://schema.org' }, data)).replace(/</g, '\\u003c')}\n</script>`;
 const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+// The site, as every page's structured data names it (the game list's, in index.html, says the same).
+const siteData = (home) => ({ '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", alternateName: ['Dealers Left', 'dealersleft.com'], url: home });
 function gameData(origin, g) {
   const game = GUIDE.byId(g.id), url = `${origin}/${g.path}`, home = `${origin}/`;
   const trail = [[home, "Dealer's Left"]].concat(game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
   return {
     '@graph': [
-      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      siteData(home),
       Object.assign({
-        '@type': 'VideoGame', '@id': url + '#game', name: g.name, url, description: g.about,
+        // A game, and one played in the browser: a web application too, which is what search engines
+        // look for to show a game as an app (its category, what it runs on and that it is free).
+        '@type': ['VideoGame', 'WebApplication'], '@id': url + '#game', name: g.name, url, description: g.about,
         genre: 'Card game', gamePlatform: 'Web browser', applicationCategory: 'GameApplication', operatingSystem: 'Any, in a web browser',
+        browserRequirements: 'Requires JavaScript',
         // Every game can be played against the computer, alone; all but the daily deal with others too.
         // (schema.org's names for the two ways of playing, written as the full addresses its rules ask for.)
         playMode: g.players[1] > 1 ? ['https://schema.org/SinglePlayer', 'https://schema.org/MultiPlayer'] : 'https://schema.org/SinglePlayer',
@@ -757,12 +763,12 @@ const footer = (at, here) => `<footer class="foot">${[
 // The About and Privacy page (/about): what the site is and exactly what it keeps, in the words of
 // engine/guide.js, which the app draws at the same address. A plain page, like the pages of games for a
 // number of players: there is nothing on it to play.
-function aboutPage(html, origin) {
+function aboutPage(html, origin, own) {
   const A = GUIDE.ABOUT, url = `${origin}/about`, home = `${origin}/`;
   const kept = (list) => `<ul>${list.map(([what, text]) => `<li><b>${esc(what)}</b> ${esc(text)}</li>`).join('')}</ul>`;
   const data = {
     '@graph': [
-      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      siteData(home),
       { '@type': 'AboutPage', '@id': url + '#page', url, name: 'About and Privacy', inLanguage: 'en', isPartOf: { '@id': home + '#site' } },
     ],
   };
@@ -779,18 +785,24 @@ ${kept(A.server)}
 <p>${esc(A.browserLead)}</p>
 ${kept(A.browser)}
 <p>${esc(A.browserNote)}</p>
-<h2>Card Games</h2>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`, ABOUT_PAGE);
+${own ? '' : `<h2>Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}`, ABOUT_PAGE);
 }
 
 // A page of the games that suit a number of players (/card-games-for-two): how each plays with that
-// many, with a link to its page, and links to the pages for other numbers and to every game.
-function hubPage(html, origin, hub) {
+// many, with a link to its page and to the ways of playing it that suit that many too, and links to
+// the pages for other numbers and to every game.
+// own: as for guidePage. Under each game, the ways of playing it (hubWays) that have no section of their
+// own there and suit that many; on the page for one, all of them, since the computer takes the other
+// seats, as it does for the game itself.
+const hubWays = (hub, g) => (g !== GUIDE.byId(g.id) ? [] : GUIDE.variantsOf(g.id).filter((v) => !hub.games.some(([at]) => at === v.path)
+  && (hub.count === 1 || (v.players[0] <= hub.count && v.players[1] >= hub.count))));
+function hubPage(html, origin, hub, own) {
   const url = `${origin}/${hub.path}`, home = `${origin}/`;
   const games = hub.games.map(([at, text]) => [GUIDE.byPath(at), text]);
   const data = {
     '@graph': [
-      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      siteData(home),
       {
         '@type': 'CollectionPage', '@id': url + '#page', url, name: hub.name, description: hub.about, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
         mainEntity: { '@type': 'ItemList', itemListElement: games.map(([g], i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${origin}/${g.path}` })) },
@@ -801,13 +813,15 @@ function hubPage(html, origin, hub) {
   return plainPage(retitle(html, origin, hub.title, hub.about, url).replace(LD, () => ldBlock(data)), '', `<h1>${esc(hub.name)}</h1>
 <p class="lead">${esc(hub.lead)}</p>
 <p>${esc(hub.intro)}</p>
-${games.map(([g, text]) => `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
+${games.map(([g, text]) => { const ways = hubWays(hub, g); return `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
 <p>${suited(text)}</p>
-<p class="facts">${GUIDE.players(g)} · ${esc(g.blurb)}</p>`).join('\n')}
+<p class="facts">${GUIDE.players(g)} · ${esc(g.blurb)}</p>${ways.length ? `
+<h3>More Ways to Play ${esc(g.name)}</h3>
+<ul class="glist">${ways.map((x) => item(x)).join('')}</ul>` : ''}`; }).join('\n')}
 ${hub.count === 1 ? '' : `<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
-`}${HUB_LIST('', hub)}<h2>All Card Games</h2>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`);
+`}${HUB_LIST('', hub)}${own ? '' : `<h2>All Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}`);
 }
 
 // The page that says there is no such page, sent with that status, with a way to every page there is.
@@ -820,10 +834,13 @@ function missingPage(html, origin) {
 ${HUB_LIST('/')}`);
 }
 
-function guidePage(html, origin, g) {
+// own: only what is the page's own, for the day its words last changed (see pageDates), and not the
+// lists of other games on a game's page, a page of games for a number of players and About and Privacy,
+// which change on every page whenever a game is added. (The game list's own words are its list.)
+function guidePage(html, origin, g, own) {
   if (g === MISSING) return missingPage(html, origin);
-  if (g === ABOUT_PAGE) return aboutPage(html, origin);
-  if (g && g.games) return hubPage(html, origin, g);
+  if (g === ABOUT_PAGE) return aboutPage(html, origin, own);
+  if (g && g.games) return hubPage(html, origin, g, own);
   if (!g) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
     return html
@@ -855,7 +872,7 @@ ${footer('')}
 <p class="lead">${esc(g.blurb)}</p>
 ${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
-<p class="cta"><a class="btn primary big" href="#/${g.id}${alone ? '' : '/new'}">Play ${esc(g.name)}</a></p>
+<p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">Play ${esc(g.name)}</a></p>
 ${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
 ${tips.length ? `<h2>Tips for Winning at ${esc(g.name)}</h2>
@@ -868,29 +885,37 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 <p>${suited(game.settings)}</p>
 ` : ''}${ways.length ? `<h2>More Ways to Play ${esc(game.name)}</h2>
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
-` : ''}<h2>More Card Games</h2>
+` : ''}${own ? '' : `<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-${HUB_LIST('', null, game)}${footer('')}
+`}${HUB_LIST('', null, game)}${footer('')}
 </article></main>`);
 }
 
 // The questions on a game's page, as structured data.
 const faqData = (faq) => ({ '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 
-// The Daily Solitaire's page (/daily-solitaire) has today's deal in it: the date and the day's fastest
-// times so far, so the page says something new each day. (pageFor writes a page again when what it
-// would say has changed, so a new time or a new day shows within a second.) The day is the server's,
-// UTC, as the board's is; each player's own deal arrives at their midnight.
-const DAILY_PAGES = { 'daily-solitaire': 'solitaire' };
+// Each daily game's page (/daily-solitaire, /daily-flutter) has today's game in it: the date and the
+// day's fastest times so far, so the page says something new each day. (pageFor writes a page again
+// when what it would say has changed, so a new time or a new day shows within a second.) The day is
+// the server's, UTC, as the board's is; each player's own deal arrives at their midnight.
+// DAILY_PAGES: the board each page shows, by its address.
+const DAILY_PAGES = Object.fromEntries(GUIDE.VARIANTS.filter((v) => v.daily).map((v) => [v.path, v.daily]));
 const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
+const secsTime = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
+// What finishing each one is called on its page, and how its times are written, as the app has them.
+const DAY_WORDS = {
+  solitaire: ['solved today’s deal', dayTime], pyramid: ['cleared today’s pyramid', dayTime], tripeaks: ['cleared today’s peaks', dayTime],
+  freecell: ['solved today’s deal', dayTime], spider: ['solved today’s deal', dayTime],
+  pickup: ['cleared today’s scatter', secsTime], flutter: ['cleared today’s Flutter', secsTime],
+};
 function todayBoard(g) {
   const game = DAILY_PAGES[g.path];
   if (!game) return '';
-  const day = GAMES.pickup.today(), d = daily[game].top(day, 10);
+  const day = GAMES.pickup.today(), d = daily[game].top(day, 10), [done, time] = DAY_WORDS[game];
   const date = new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
   return `<h2>Today’s ${esc(g.name)}: ${esc(date)}</h2>
-${d.top.length ? `<p class="facts">${d.count === 1 ? 'One player has' : `${d.count.toLocaleString('en-GB')} players have`} solved today’s deal. The fastest so far:</p>
-<ol class="glist">${d.top.map((e) => `<li>${esc(e.name)} <span>${dayTime(e.ms)}</span></li>`).join('')}</ol>` : '<p class="facts">Nobody has solved today’s deal yet. Be the first.</p>'}
+${d.top.length ? `<p class="facts">${d.count === 1 ? 'One player has' : `${d.count.toLocaleString('en-GB')} players have`} ${done}. The fastest so far:</p>
+<ol class="glist">${d.top.map((e) => `<li>${esc(e.name)} <span>${time(e.ms)}</span></li>`).join('')}</ol>` : `<p class="facts">Nobody has ${done} yet. Be the first.</p>`}
 `;
 }
 
@@ -905,11 +930,12 @@ function wordsChanged() {
 
 // The day each page's own words last changed, for the sitemap. What a page says (its title, its
 // description and what is written where the app goes, but not the fingerprints of its files, which
-// change with every deployment) is boiled down to a fingerprint, kept in DATA_DIR with the day it was
-// first seen; a page that still says the same keeps its day, and one that says something new has
-// today's. The first time, with nothing kept, every page has the day its words' files last changed.
-// Worked out when the sitemap is asked for, once for each version of the page. (The Daily Solitaire's
-// page says something new every day, and the sitemap says so: it is left out.)
+// change with every deployment, nor the lists of the site's other games that many pages share, which
+// change on all of them when a game is added) is boiled down to a fingerprint, kept in DATA_DIR with
+// the day it was first seen; a page that still says the same keeps its day, and one that says
+// something new has today's. The first time, with nothing kept, every page has the day its words'
+// files last changed. Worked out when the sitemap is asked for, once for each version of the page.
+// (A daily game's page says something new every day, and the sitemap says so: those are left out.)
 const DATES_FILE = path.join(DATA_DIR, 'page-dates.json');
 let datesFrom = null, datesKept = null; // the version of the page they were worked out from, and { path: day }
 function pageDates(f) {
@@ -921,7 +947,7 @@ function pageDates(f) {
   let changed = !kept;
   for (const p of SITE_PAGES()) {
     if (DAILY_PAGES[p]) continue;
-    const html = guidePage(raw, '', p ? sitePage(p) : null);
+    const html = guidePage(raw, '', p ? sitePage(p) : null, true);
     const words = [/<title>[^<]*<\/title>/, /<meta name="description" content="[^"]*"/, /<main id="app">[\s\S]*<\/main>/].map((re) => (re.exec(html) || [''])[0]).join('\n');
     const mark = crypto.createHash('sha256').update(words).digest('hex').slice(0, 16), was = kept && kept[p];
     next[p] = was && was.mark === mark && /^\d{4}-\d\d-\d\d$/.test(was.day) ? was : { mark, day: start };

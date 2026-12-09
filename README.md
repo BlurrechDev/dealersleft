@@ -117,19 +117,23 @@ including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page,
 puts its own address in the address bar and its Share link uses it; opened from disk, a game is
 still `#/tripoley`, and `#/tripoley` addresses keep working everywhere.
 
-**Pages for ways of playing.** Sixteen ways of playing that people search for by name have pages of
-their own, written the same way: `/british-hearts`, `/omnibus-hearts`, `/spot-hearts`, `/singapore-bridge`,
+**Pages for ways of playing.** Twenty-eight ways of playing that people search for by name have pages of
+their own, written the same way, among them `/british-hearts`, `/omnibus-hearts`, `/spot-hearts`, `/singapore-bridge`,
 `/solitaire-race`, `/daily-solitaire`, `/pontoon`, `/spanish-21`, `/pot-limit-omaha`, `/5-card-omaha`, `/6-card-omaha`,
 `/short-deck-poker`, `/five-card-draw`, `/seven-card-stud`, `/razz` and `/oklahoma-gin`. Each is only a way the game really
 plays, with its own How to Play, a line saying which setting to choose, and a link back to its game;
 the app shows the way's name and How to Play there, and Start a New Game opens with its rules
 chosen. Every game and way page also says how to play with friends (a private table link, no
 download or account) and which rules a host can set, links to its game's other ways and the other
-games, and carries `VideoGame` and breadcrumb structured data. Other spellings of an address
+games, and carries breadcrumb structured data and the game typed as both `VideoGame` and
+`WebApplication` (free, in any browser; no ratings, as there are none to give). Other spellings of an address
 (`/Tripoley`, `/tripoley/`, `/index.html`) are sent on to the one address with a 301, and every
 entry in `sitemap.xml` has a `lastmod`: each page's own, the day its words last changed. A
 fingerprint of what each page says (title, description and the words written in, not its files'
-fingerprints) is kept in `DATA_DIR/page-dates.json` with the day it was first seen.
+fingerprints, nor the lists of other games many pages share, so adding a game changes only the pages
+that really say something new) is kept in `DATA_DIR/page-dates.json` with the day it was first seen.
+The game list's structured data names the site by its other names (`alternateName`: Dealers Left,
+dealersleft.com) and who makes it, an `Organization` with the logo (`apple-touch-icon.png`).
 
 **The long words load last.** How to Play, tips, questions, descriptions and the rules a host can
 set are in `engine/guidetext.js`, apart from the names and lines in `engine/guide.js`. The page
@@ -151,9 +155,15 @@ About it, a heading for each question, the questions in `FAQPage` structured dat
 page the server wrote as it starts, and search engines read the page as drawn, so the app's game
 screen says all the same things (tips, questions, Play With Friends, Set Your Own Rules) and has the
 same links, to the game's other ways of playing and the other games, and the game list links every
-way of playing. The links are real addresses, opened in place when clicked. `/daily-solitaire` has
-the day's date and fastest times written in (the server's day, UTC), so it says something new each
-day; the sitemap gives it today's `lastmod` and `changefreq` daily.
+way of playing. The links are real addresses, opened in place when clicked.
+
+**A page for each daily game.** `/daily-solitaire`, `/daily-pyramid`, `/daily-tripeaks`,
+`/daily-freecell`, `/daily-spider`, `/daily-scatter` and `/daily-flutter` (variants with `daily`, the
+board's name, in `engine/guide.js`) each have their own title, description, How to Play (the 3, 2, 1,
+Go countdown included), questions, preview picture and a link from their game's page, and the day's
+date and fastest times written in (the server's day, UTC), so each says something new every day; the
+sitemap gives them today's `lastmod` and `changefreq` daily. Their Play button, `#/daily/freecell`,
+opens the day's game; in the app the daily's own section comes first on its page.
 
 **Card games by number of players.** For people who know how many are playing but not which
 game, `/card-games-for-one`, `/card-games-for-two`, `/card-games-for-three`, `/card-games-for-four`
@@ -162,7 +172,10 @@ it (three-handed Hearts takes out a 2 and deals seventeen each; Singapore Bridge
 face-down hand to swap for), each with a link to the game's page (`HUBS` in `engine/guide.js`).
 They are sent without the app, as there is nothing on them to play: the logo at the top leads to
 the game list. They are in the sitemap, carry `CollectionPage` and breadcrumb structured data, and
-are linked from the game list and from each game's page (the ones that game is on).
+are linked from the game list and from each game's page (the ones that game is on). Under each game
+they list its ways of playing that suit that number (Pontoon and Spanish 21 under Blackjack, the
+Omaha and Stud pages under Poker; on the page for one, all of them, the daily games too), so every
+way of playing is on at least one; Rummoli has a section of its own on the page for groups.
 
 **Titles, and a page for a page not found.** A game's title carries the name people search for
 where it differs ("Play Shed (Shithead) Online, Free", "Play Tripoley (Michigan Rummy) Online,
@@ -174,9 +187,10 @@ missing file (`/js/x.js`) is still two words of plain text.
 
 **Share pictures.** Each game and way of playing has its own link-preview picture, `og/<page>.png`
 (the game's name, its line and its cards on the felt), so a link to `/tripoley` shared in a chat
-shows Tripoley; the game list keeps `og.png`. They are drawn by `node deploy/og.js` (Node 22 and
-Google Chrome, no packages) from `engine/guide.js`: run it again after changing a game's name, line
-or cards, or adding a page.
+shows Tripoley; the game list keeps `og.png`, the logo above every game's name and the daily deals.
+They are all drawn by `node deploy/og.js` (Node 22 and Google Chrome, no packages) from
+`engine/guide.js`, `og.png` from `deploy/og.svg`, which it writes too: run it again after changing a
+game's name, line or cards, or adding a game or a page.
 
 **Icons.** `favicon.svg` is the tab icon. `favicon.ico` (for browsers and crawlers that ask for
 that file whatever the page says) and `apple-touch-icon.png` (Add to Home Screen) are drawn from it
@@ -185,6 +199,7 @@ by `node deploy/icons.js`, also with Google Chrome: run it again after changing 
 **Other addresses.** Names people search for or link to (`/klondike`, `/texas-holdem`,
 `/black-maria`, `/shithead` and more) are sent on for good to the page that is here under its own
 name, from `ALIASES` in `server.js`; `/privacy` goes to `/about`, and `/results` to the Results.
+The www name goes to the bare one in a single redirect, from plain HTTP too (`deploy/Caddyfile`).
 
 **IndexNow.** Search engines that take IndexNow (Bing and others, not Google) can be told at once
 that pages have changed: after a deployment that changes what the pages say, run
