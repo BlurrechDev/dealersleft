@@ -1252,6 +1252,9 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
   .table .bar .title { flex-shrink: 0; max-width: 62%; } /* a game's whole name ("Seven-Card Stud"), the stakes beside it giving way */
+  /* (On the narrowest phones a long name, "Poker (Custom Rules)", is cut short too, after the stakes:
+     the menu button beside it must never be pushed off the screen.) */
+  @media (max-width: 399px) { .table .bar .title { flex-shrink: 1; min-width: 0; } }
   .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
   /* The game's name keeps its room: the stakes beside it shrink first, and are cut short if they must be. */
   .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 10 auto; min-width: 0; margin-left: auto; }
@@ -1650,3 +1653,29 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .hand .card.upcard { box-shadow: 0 1px 3px rgba(0, 0, 0, .4), 0 0 0 2px rgba(124, 199, 255, .8); }
 .uptag { position: absolute; left: 3px; bottom: 3px; padding: 0 5px; border-radius: 999px; font: 700 10px/15px var(--sans); color: #0b2233; background: #7cc7ff; }
 @media (prefers-reduced-motion: reduce) { .studcards .card.flip { animation: none; } }
+
+/* ---------- reduced motion, and fingers, for the rules above ---------- */
+/* With less motion asked for, everything that moves above (a card arriving, a shake, a box coming in)
+   either fades in place or does not move at all. Here at the foot, after every rule it undoes: one of
+   the same weight that came later would win. (The block under the table's own rules has the rest.)
+   What goes again by itself, a pop-up score and Go!, fades in and out rather than standing still:
+   nothing is drawn afresh to take it away. */
+@media (prefers-reduced-motion: reduce) {
+  .shout.go { animation: stillflash .7s ease-out both; }
+  .ppop { animation: stillflash 1.3s ease-out both; }
+  .pcard.nope, .sheap.taken.mine .card { animation: none; }
+  .hand .card.arrive { animation: stillin .32s ease-out var(--ad, 0ms) both; }
+  .panel.late { animation: stillin .45s ease-out both; }
+  .swapnote.enter, .callbox.enter { animation: stillin .28s ease-out; }
+  .rtop .card.enter, .trun .tr.enter, .sheap .card.enter { animation: stillin .22s ease-out both; }
+  .rmeld.enter { animation: stillin .45s ease-out both; }
+  .sslot .card:not(.under), .rpc, .dropbtn .chev { transition: none; }
+}
+@keyframes stillin { from { opacity: 0; } }
+@keyframes stillflash { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
+/* Under a finger, the buttons whose own rules come after the coarse-pointer rule at the top (and so
+   would win over it) are 44 pixels tall too: the links under the game list, the Quick Values in the
+   rules, and Sort, Score Sheet and Show the Hands. */
+@media (pointer: coarse) {
+  .quick a, .quick button, .rsort { min-height: 44px; }
+}

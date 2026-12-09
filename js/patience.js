@@ -6,7 +6,7 @@
   'use strict';
   const CT = window.CT, UI = window.CTUI, K = UI.kit;
   const { h, button, plural, cardEl, sizes, fmt } = UI;
-  const { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, patienceKeys, keyTip } = K;
+  const { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, patienceKeys, keyTip, hintNames } = K;
 
   // Each game's words: its name, the day's deal's, what a cleared card is, and the board's id.
   const WORDS = {
@@ -54,6 +54,7 @@
 
     const board = h('div', { class: 'sol pat pat-' + g.game + (racing ? ' racing' : '') + (g.out && !over ? ' stopped' : ''), 'data-keys': '', style: layout.style },
       racing ? raceEl() : null, layout.el);
+    hintNames(board);
     out.felt.push(board);
     // The keys (see patienceKeys in js/ui.js): Z or Backspace, Undo; Space or D, the stock; H, a hint.
     const playing = !over && !g.out && g.phase === 'play', hintOn = playing && !racing && !g.day && !g.stuck;
@@ -214,7 +215,10 @@
     const passes = h('div', { class: 'ppass', style: { left: '0px', top: (ch + 4) + 'px', width: (2 * unit - gap) + 'px' } }, `Pass ${g.passes} of ${g.passLimit}`);
     pyr.append(passes);
 
-    const say = hint && hint.type === 'none' ? 'Nothing to Take: Give Up' : hint && hint.type === 'draw' ? 'Hint: Turn the Stock' : hint && hint.type === 'move' ? (hint.cards.length === 1 ? 'Hint: Take the King' : 'Hint: Take the Pair') : null;
+    // What a hint said, in words: the King or the pair to take, by name (both ringed on the layout).
+    const named = hint && hint.type === 'move' ? hint.cards.map(cardOf).filter(Boolean) : [];
+    const say = hint && hint.type === 'none' ? 'Nothing to Take: Give Up' : hint && hint.type === 'draw' ? (g.stock ? 'Hint: Turn a Card From the Stock' : 'Hint: Turn the Waste Over')
+      : named.length === 1 ? ['Hint: Take the ', cardText(named[0])] : named.length === 2 ? ['Hint: Take ', cardText(named[0]), ' and ', cardText(named[1])] : null;
     return frame(T, { el: pyr, style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } }, {
       send, info: [g.stock || g.canDraw ? `Stock: ${g.stock}` : null], say,
       stuckLine: 'Nothing on Show or in the Stock Makes 13',
@@ -265,7 +269,10 @@
     const base = h('div', { class: 'tbase', style: { '--bw': big + 'px' } }, stock, waste, h('div', { class: 'tside' }, run, sc ? h('div', { class: 'tpts' }, points(sc.total)) : null));
     const el = h('div', { class: 'tri' }, peaks, base);
 
-    const say = hint && hint.type === 'none' ? 'Nothing to Play: Give Up' : hint && hint.type === 'draw' ? 'Hint: Turn the Stock' : hint && hint.type === 'move' ? 'Hint: Play the Card Lit Up' : null;
+    // What a hint said, in words: the card to play onto the waste, by name (ringed on the layout too).
+    const lit = hint && hint.type === 'move' ? g.lay[hint.at] : null;
+    const say = hint && hint.type === 'none' ? 'Nothing to Play: Give Up' : hint && hint.type === 'draw' ? 'Hint: Turn a Card From the Stock'
+      : lit && lit !== DOWN && wtop ? ['Hint: ', cardText(lit), ' Onto ', cardText(wtop)] : null;
     return frame(T, { el, style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } }, {
       send, info: [`Stock: ${g.stock}`, g.opts.wrap ? null : 'Ace Low Only'], say,
       stuckLine: 'No Card on Show Goes on the Waste or on Any Card Left in the Stock',

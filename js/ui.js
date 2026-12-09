@@ -3129,6 +3129,15 @@
   }
   const money = (x) => (x < 0 ? '−$' + fmt(-x) : '$' + fmt(x));
 
+  // A Solitaire hint's move in words: the card on top of the run picked up (from a column, the waste
+  // or a foundation), and the card it goes on, its foundation, or an empty column.
+  function solHintWords(g, m) {
+    const col = (from) => g.tab[Number(from.slice(1))] || { up: [] };
+    const card = m.from === 'waste' ? g.waste[g.waste.length - 1] : m.from[0] === 'f' ? (g.found.find((f) => 'f' + f.suit === m.from) || {}).top : col(m.from).up.slice(-m.count)[0];
+    if (!card) return null;
+    return hintWords(card, m.count, m.to[0] === 'f' ? 'f' : col(m.to).up[col(m.to).up.length - 1]);
+  }
+
   function solitaireUI(T) {
     const { g, ctx, seated, me, n } = T, ui = ctx.ui, S = CT.solitaire;
     const racing = n > 1, mine = seated && g.tab; // somebody watching a race has no cards of their own
@@ -3269,6 +3278,7 @@
       racing ? raceEl() : null,
       h('div', { class: 'stop' }, stock, waste, h('div', { class: 'sgap' }), homes),
       h('div', { class: 'scols' }, g.tab.map(colEl)));
+    hintNames(boardEl);
     out.felt.push(boardEl);
     // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
     const hintOn = live && n === 1 && !g.day && !g.stuck;
@@ -3336,9 +3346,9 @@
         h('p', null, g.won ? `All 52 Cards Home in ${plural(g.moves, 'Move')} and ${upText(g.ms)}` : `${g.home} of 52 Cards Home`), scoreLines);
       out.controls = endControls(T, null, g.won ? `I solved Solitaire in ${g.moves} moves and ${upText(g.ms)}${sc && sc.kind === 'standard' ? `, ${fmt(sc.total)} points` : ''}.` : null);
     } else {
-      // What a hint said, where it is not a card to move (those are lit on the board).
-      const said = !hint || hintMove ? null : hint.finish ? 'Hint: Finish' : hint.draw ? (g.stock ? 'Hint: Turn the Stock' : 'Hint: Turn the Waste Over') : g.canUndo ? 'Nothing Found That Helps: Try Undo' : 'The Computer Found Nothing That Helps';
-      out.prompt = [g.out ? 'You Gave Up: The Race Goes On' : plural(g.moves, 'Move'), g.t0 ? [' · ', sinceEl(g.t0)] : null, scoreText ? ' · ' + scoreText : null, said ? ' · ' + said : null];
+      // What a hint said: the card to move and where (lit on the board as well), or what else to do.
+      const said = !hint ? null : hintMove ? solHintWords(g, hintMove) : hint.finish ? 'Hint: Finish' : hint.draw ? (!g.stock ? 'Hint: Turn the Waste Over' : g.draw === 3 ? 'Hint: Turn the Stock' : 'Hint: Turn a Card From the Stock') : g.canUndo ? 'Nothing Found That Helps: Try Undo' : 'The Computer Found Nothing That Helps';
+      out.prompt = [g.out ? 'You Gave Up: The Race Goes On' : plural(g.moves, 'Move'), g.t0 ? [' · ', sinceEl(g.t0)] : null, scoreText ? ' · ' + scoreText : null, said ? [' · ', said] : null];
 
       if (live && g.stuck) {
         // Through the stock with nothing moved, and nothing anywhere that could help (see stuck in engine/solitaire.js).
@@ -3411,6 +3421,7 @@
     // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
     const hintOn = live && n === 1 && !g.day;
     const keys = {}, board = P.board(racing ? raceEl() : null, send, live, keys);
+    hintNames(board);
     out.felt.push(board);
     patienceKeys(board, live ? { undo: g.canUndo ? () => send({ type: 'undo' }) : null, draw: g.stuck ? null : keys.draw, hint: hintOn && !g.stuck ? () => send({ type: 'hint' }) : null } : {});
     out.mine = homeText(g.home);
@@ -3567,6 +3578,29 @@
   }
   // The keys named on the buttons and the stock, for whoever looks.
   const keyTip = (el, tip) => { if (el) el.title = tip; return el; };
+  // A hint in words, for the line above the cards (and so for a screen reader, which hears it as it
+  // changes): the card to move and where it goes, as "Hint: 7♠ Onto 8♥". card: the card picked up
+  // (the top of a run of `count`); onto: the card it goes on, 'f' (its foundation), 'cell' (a free
+  // cell), or nothing (an empty column).
+  const hintWords = (card, count, onto) => ['Hint: ', cardText(card), count > 1 ? ` With ${count - 1} Below` : '',
+    onto === 'f' ? ' to Its Foundation' : onto === 'cell' ? ' to a Free Cell' : onto ? [' Onto ', cardText(onto)] : ' to an Empty Column'];
+  // The cards a hint rings (green, which a screen reader cannot see) are named as the hint's too: each
+  // card's own button, or the place it lies in where that is the button (a free cell).
+  const hintNames = (board) => {
+    for (const ring of board.querySelectorAll('.chint')) {
+      const el = ring.hasAttribute('data-press') ? ring : ring.parentElement.closest('[data-press]') || ring;
+      if (el.hasAttribute('aria-label') && !/, Hint$/.test(el.getAttribute('aria-label'))) el.setAttribute('aria-label', el.getAttribute('aria-label') + ', Hint');
+    }
+  };
+
+  // A FreeCell hint's move in words: the card on top of the run picked up (from a column or a free
+  // cell), and the card it goes on, its foundation, a free cell, or an empty column.
+  function fcHintWords(g, m) {
+    const col = (from) => g.tab[Number(from.slice(1))] || [];
+    const card = m.from[0] === 'c' ? g.cells[Number(m.from.slice(1))] : col(m.from).slice(-m.count)[0];
+    if (!card) return null;
+    return [' · ', hintWords(card, m.count, m.to[0] === 'f' ? 'f' : m.to[0] === 'c' ? 'cell' : col(m.to)[col(m.to).length - 1])];
+  }
 
   function freecellUI(T) {
     const { g, n } = T, E = CT.freecell, racing = n > 1;
@@ -3574,7 +3608,8 @@
     const out = patienceUI(T, {
       name: 'FreeCell', total: 52, unit: 'Cards Home', none: 'Nobody Got a Card Home', daily: 'freecell', best: 'dailyFreecell', dailyName: 'Daily FreeCell', info,
       stuckLine: 'No Card Can Get Home From Here',
-      note: T.g.hint && T.g.hint.none ? (T.g.canUndo ? ' · No Way Through Found From Here: Try Undo' : ' · The Computer Found No Way Through') : null,
+      note: T.g.hint && T.g.hint.none ? (T.g.canUndo ? ' · No Way Through Found From Here: Try Undo' : ' · The Computer Found No Way Through')
+        : T.g.hint && T.g.hint.from ? fcHintWords(T.g, T.g.hint) : null,
       won: () => `I solved FreeCell ${g.number ? `deal #${g.number} ` : ''}in ${g.moves} moves and ${upText(g.ms)}.`,
       extra: (send) => [g.canFinish ? button('Finish', () => send({ type: 'finish' }), 'primary') : null],
       board: (race, send, live) => {
@@ -3638,13 +3673,21 @@
   }
 
   const SUITS_TEXT = { 1: 'One Suit', 2: 'Two Suits', 4: 'Four Suits' };
+  // A Spider hint's move in words: the card on top of the run picked up, and the card it goes on or
+  // an empty column.
+  function spHintWords(g, m) {
+    const up = (from) => (g.tab[Number(from.slice(1))] || { up: [] }).up;
+    const card = up(m.from).slice(-m.count)[0];
+    return card ? [' · ', hintWords(card, m.count, up(m.to)[up(m.to).length - 1])] : null;
+  }
+
   function spiderUI(T) {
     const { g, n, ctx } = T, E = CT.spider, racing = n > 1, ui = ctx.ui;
     return patienceUI(T, {
       name: 'Spider', total: 8, unit: 'Suits Off', none: 'Nobody Got a Suit Off', daily: 'spider', best: 'dailySpider', dailyName: 'Daily Spider',
       info: [g.day ? 'Daily Spider' : SUITS_TEXT[g.suits], g.tab ? (g.deals ? `${plural(g.deals, 'Deal')} Left` : 'No Deals Left') : null],
       stuckLine: 'Nothing Can Turn a Card Over or Complete a Suit',
-      note: !g.hint || g.hint.from ? null : g.hint.deal ? ' · Hint: Deal a Row' : g.canUndo ? ' · Nothing Found That Helps: Try Undo' : ' · The Computer Found Nothing That Helps',
+      note: !g.hint ? null : g.hint.from ? spHintWords(g, g.hint) : g.hint.deal ? ' · Hint: Deal a Row' : g.canUndo ? ' · Nothing Found That Helps: Try Undo' : ' · The Computer Found Nothing That Helps',
       won: (sc) => `I solved Spider Solitaire (${SUITS_TEXT[g.suits]}) in ${g.moves} moves and ${upText(g.ms)}${sc ? `, ${fmt(sc.total)} points` : ''}.`,
       extra: () => [],
       board: (race, send, live, keys) => {
@@ -4314,5 +4357,5 @@
   window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
-    games: GAME_UI, kit: { pressable, endControls, standings, cardName, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip } };
+    games: GAME_UI, kit: { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames } };
 })();
