@@ -1175,19 +1175,24 @@
 
   function netConn(code) {
     const pid = playerId();
-    let es = null, closed = false;
+    let es = null, closed = false, refused = 0; // refused: streams refused in a row since one last opened
     const conn = {
       local: false, code,
       send: (action) => post('api/action', { room: code, pid, action }),
       open() {
         es = new EventSource(`api/events?room=${encodeURIComponent(code)}&pid=${pid}`);
+        es.onopen = () => { refused = 0; };
         es.onmessage = (e) => onView(JSON.parse(e.data));
         es.onerror = () => {
           if (closed) return;
           app.down = true; render();
           // EventSource retries dropped connections itself. A closed one means the server refused
-          // us: either the table has gone, or the server is restarting (a new version going out).
-          if (es.readyState === 2) rejoin(0);
+          // us: either the table has gone, or the server is restarting (a new version going out),
+          // or it has refused the stream itself (too many from this network) though joining is
+          // still allowed. That last would go round and round, so each refusal in a row waits
+          // twice as long as the one before, and after eight the page stops trying.
+          if (es.readyState !== 2) return;
+          if (++refused > 8) { toast('Could Not Reconnect to the Table'); leave(); } else rejoin(0);
         };
       },
       close() { closed = true; if (es) es.close(); },
@@ -1202,7 +1207,7 @@
           const final = e.status === 400 || e.status === 403 || e.status === 404;
           if (final || tries >= 20) { toast('That Table Has Closed'); leave(); } else rejoin(tries + 1);
         });
-      }, tries ? 3000 : 1500);
+      }, tries ? 3000 : Math.min(1500 * 2 ** Math.max(0, refused - 1), 30000));
     }
     return conn;
   }
@@ -1353,7 +1358,7 @@
     else if (!hash && invite && CODE.test(invite) && app.server) app.joinCode = invite.toUpperCase();
     else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
     else if (hash === '/daily' || (!hash && pathDaily())) { app.page = 'daily'; Object.keys(DAILY).forEach((k) => loadDaily(k)); }
-    else if (day && DAILY[day[1]]) {
+    else if (day && Object.prototype.hasOwnProperty.call(DAILY, day[1])) {
       const D = DAILY[day[1]], own = pathGame() && pathGame().id === D.game;
       app.page = 'game'; app.gameId = D.game; dailiesOf(D.game).forEach((k) => loadDaily(k));
       if (app.booted) { history.replaceState(Object.assign({}, history.state, { table: false }), '', own ? location.pathname + location.search : pageUrl()); playDaily(day[1]); }
@@ -1490,16 +1495,19 @@
     askName(past ? `${D.name}, ${dayText(day)}` : D.today, 'Play', async () => {
       if (app.busy) return;
       app.busy = true;
-      let code = null;
-      try { code = (await post('api/create', { gameId: D.game, options: opts, public: false })).code; } catch (e) { /* played here instead */ }
+      let code = null, why = null;
+      try { code = (await post('api/create', { gameId: D.game, options: opts, public: false })).code; } catch (e) { why = e; /* played here instead */ }
       try {
         if (code) {
           await enterTable(code);
           if (app.conn) await app.conn.send({ type: 'start' });
         } else {
-          // The server is full or cannot be reached. The day's game is the same cards wherever
-          // it is played, so nobody is turned away: it is played here, off the board.
-          toast('The Server Is Busy: This Run Is Played Here and Stays Off the Board', 'notice');
+          // The server is full or cannot be reached, or has refused this network (a school or an
+          // office behind one address with many tables open), which its answer says in its first
+          // words. The day's game is the same cards wherever it is played, so nobody is turned
+          // away: it is played here, off the board.
+          const said = why && why.status === 429 && why.message.split(':')[0].trim();
+          toast(`${said || 'The Server Is Busy'}: This Run Is Played Here and Stays Off the Board`, 'notice');
           await startLocal(opts);
         }
       } catch (e) { fail(e); }
@@ -1756,10 +1764,15 @@
   const soloMark = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
   function soloSay(game, away) {
     soloAt = Date.now(); soloGame = game;
-    const body = JSON.stringify(away ? { id: soloMark, game, away: true } : { id: soloMark, game });
+    soloSend(JSON.stringify(away ? { id: soloMark, game, away: true } : { id: soloMark, game }), away);
+  }
+  function soloSend(body, beacon) {
     try {
-      // (A beacon is the request a browser promises to finish for a page on its way out.)
-      if (away && navigator.sendBeacon && navigator.sendBeacon('api/solo', new Blob([body], { type: 'application/json' }))) return;
+      // (A beacon is the request a browser promises to finish for a page on its way out. One the
+      // browser will not take, or that throws, is sent the ordinary way instead.)
+      if (beacon && navigator.sendBeacon && navigator.sendBeacon('api/solo', new Blob([body], { type: 'application/json' }))) return;
+    } catch (e) { /* sent below instead */ }
+    try {
       fetch('api/solo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
     } catch (e) { /* not worth a word to the player */ }
   }
@@ -3022,7 +3035,7 @@
       setInterval(soloBeat, 5000);
       document.addEventListener('visibilitychange', soloSeen);
       for (const sign of ['pointerdown', 'keydown']) window.addEventListener(sign, () => { soloTouch = Date.now(); if (!soloGame) soloBeat(); }, { passive: true });
-      window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; try { navigator.sendBeacon('api/solo', new Blob([JSON.stringify({ id: soloMark, game: null })], { type: 'application/json' })); } catch (e) { /* it is forgotten in a minute anyway */ } } });
+      window.addEventListener('pagehide', () => { if (soloGame) { soloGame = null; soloSend(JSON.stringify({ id: soloMark, game: null }), true); } });
     };
     // A game against the computer is kept at once as the page goes out of sight: a phone may throw
     // a page in the background away without another word.

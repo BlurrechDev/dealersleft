@@ -1659,7 +1659,11 @@ tables, so both behave identically. The server only ever sends a player what tha
 What the server takes from anyone (security review of 9 December 2026):
 
 - One address may have 20 tables open at once (its own deserted one makes way for a new one, as on
-  a full server), 40 event streams, and 4 streams for one player at one table.
+  a full server; a table whose game is over, such as a daily run done, does not count, up to 40 in
+  all), 40 event streams, and 4 streams for one player at one table. A new stream for a player at
+  that limit closes the player's oldest instead of being refused (after a phone changes network its
+  old streams linger, dead), and so does one for an address at its limit when the same player holds
+  one of its streams. A daily refused a table plays in the page, off the board, and says why.
 - Posts must be JSON, said in `Content-Type`, and from the site itself (`Sec-Fetch-Site`, or `Origin`
   in older browsers); a request body must be one object.
 - A move refused is told to the player in the game's words; a fault in the server (a TypeError, say)

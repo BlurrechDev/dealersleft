@@ -160,7 +160,9 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   while, so table codes cannot be guessed by brute force. The allowances are sized for a crowd
   behind one address (an office, a campus, a phone network): 30 new tables at once and one more
   every three seconds, 20 tables open at once (the address's own table deserted longest makes way
-  for a new one), 40 event streams, 4 of them for one player at one table. A table holds at most
+  for a new one, and a table whose game is over, a daily run done, does not count, up to 40 in all),
+  40 event streams, 4 of them for one player at one table (a fifth closes that player's oldest
+  rather than being refused, since the old ones are usually dead connections). A table holds at most
   40 people, and one nobody connects to is dropped after a minute.
 - **Files kept by browsers.** The page is asked for on every visit and names each of its files
   by fingerprint (`css/style.css?v=...`). A file asked for by its fingerprint is sent with a
