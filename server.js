@@ -44,8 +44,8 @@ const LIMITS_ON = process.env.RATE_LIMIT !== 'off';
 const MINIFY = process.env.MINIFY !== 'off';
 // STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
-const STATIC = /^\/(?:index\.html|favicon\.svg|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
+const STATIC = /^\/(?:index\.html|favicon\.svg|favicon\.ico|apple-touch-icon\.png|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
 // What the page may do, sent with every answer. Everything it loads is its own: no third-party scripts,
 // styles, fonts or frames, nothing inline, and nothing not named here. Trusted Types: the page may only
 // write markup as text through its one named policy (the logo, in js/app.js).
@@ -588,7 +588,7 @@ function fileFor(rel) {
 
 // Read every file the site is made of before the first visitor arrives.
 function warmFiles() {
-  const names = ['/index.html', '/favicon.svg', '/og.png', '/robots.txt', '/indexnow.txt'];
+  const names = ['/index.html', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png', '/og.png', '/robots.txt', '/indexnow.txt'];
   for (const dir of ['css', 'js', 'engine', 'og']) {
     try { for (const name of fs.readdirSync(path.join(ROOT, dir))) names.push(`/${dir}/${name}`); } catch (e) { /* no such folder */ }
   }
@@ -603,7 +603,7 @@ function warmFiles() {
 // public site; a handful at most). And every file it loads is named with that file's fingerprint
 // (js/app.js?v=3f2a...), which is what lets sendFile tell browsers to keep those files for a year
 // without asking again: a changed file has a new name, and the page, which is always asked for, says so.
-const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg)"/g;
+const LINKED = /\b(src|href)="((?:css|js|engine)\/[\w.-]+\.(?:js|css)|favicon\.svg|apple-touch-icon\.png)"/g;
 // game: the game or way of playing one whose own page this is (/tripoley, /british-hearts), a page of
 // games for a number of players (/card-games-for-two), MISSING for the page that says there is no such
 // page, or null for the game list.
@@ -690,6 +690,26 @@ function gameData(origin, g) {
 }
 // The page at /path: a game's, a way of playing one, a page of games for a number of players, or About and Privacy.
 const ABOUT_PAGE = { path: 'about' };
+// Other names people type or link to for a page that is here under its own: sent on to it, for good.
+// /results and /privacy have no page of their own to search for, only a place in the app or on /about.
+const ALIASES = {
+  klondike: 'solitaire', 'klondike-solitaire': 'solitaire', patience: 'solitaire', 'solitaire-online': 'solitaire',
+  'free-cell': 'freecell', 'freecell-solitaire': 'freecell', spider: 'spider-solitaire', pyramid: 'pyramid-solitaire',
+  'tri-peaks': 'tripeaks', 'tripeaks-solitaire': 'tripeaks', 'daily-klondike': 'daily-solitaire',
+  'texas-holdem': 'poker', 'texas-hold-em': 'poker', holdem: 'poker', 'hold-em': 'poker', 'texas-hold-em-poker': 'poker',
+  omaha: 'pot-limit-omaha', plo: 'pot-limit-omaha', 'omaha-poker': 'pot-limit-omaha', 'stud-poker': 'seven-card-stud',
+  '7-card-stud': 'seven-card-stud', '5-card-draw': 'five-card-draw', 'draw-poker': 'five-card-draw',
+  'six-plus-holdem': 'short-deck-poker', 'short-deck': 'short-deck-poker',
+  'black-maria': 'british-hearts', 'black-lady': 'hearts', 'hearts-card-game': 'hearts', 'omnibus': 'omnibus-hearts',
+  'contract-bridge': 'bridge', minibridge: 'bridge', 'rubber-bridge': 'bridge', 'floating-bridge': 'singapore-bridge',
+  shithead: 'shed', 'palace': 'shed', 'karma': 'shed', 'gin': 'gin-rummy', 'rummy-500-card-game': 'rummy-500',
+  '500-rum': 'rummy-500', 'rummy-500s': 'rummy-500', 'contract': 'contract-rummy', liverpool: 'liverpool-rummy',
+  shanghai: 'shanghai-rummy', kaluki: 'kalooki', 'kalooki-rummy': 'kalooki', michigan: 'tripoley', 'michigan-rummy': 'tripoley',
+  '21': 'blackjack', 'twenty-one': 'blackjack', vingt: 'pontoon', 'vingt-et-un': 'pontoon', 'spanish-blackjack': 'spanish-21',
+  'pickup-52': '52-pickup', 'fifty-two-pickup': '52-pickup',
+  privacy: 'about', 'about-us': 'about', results: '#/results',
+};
+const aliasOf = (word) => (ALIASES[word] ? '/' + ALIASES[word] : null);
 const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at) || (at === ABOUT_PAGE.path ? ABOUT_PAGE : null);
 // Every page there is for search engines, by address ('' is the game list).
 const SITE_PAGES = () => ['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path), ...GUIDE.HUBS.map((g) => g.path), ABOUT_PAGE.path];
@@ -718,7 +738,7 @@ const LOGO = require('./js/logo.js').CT.logo.svg;
 function plainPage(html, at, body, here) {
   return html
     .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- How to play[^>]*-->\n/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
-    .replace(/(href=")((?:css|js)\/|favicon\.svg)/g, (all, attr, name) => attr + at + name)
+    .replace(/(href=")((?:css|js)\/|favicon\.svg|apple-touch-icon\.png)/g, (all, attr, name) => attr + at + name)
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
 <div class="brand"><a href="${at || './'}">${LOGO}</a></div>
 ${body}
@@ -1022,8 +1042,8 @@ const server = http.createServer((req, res) => {
   // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
   if (req.method === 'GET' || req.method === 'HEAD') {
     const p = url.pathname, word = /^\/([A-Za-z0-9-]+)\/?$/.exec(p);
-    const to = p === '/index.html' ? '/' : word && sitePage(word[1].toLowerCase()) ? '/' + word[1].toLowerCase() : null;
-    if (to && to !== p) { res.writeHead(301, Object.assign({ Location: to + url.search, 'Cache-Control': 'public, max-age=86400' }, plain)); return res.end(); }
+    const to = p === '/index.html' ? '/' : word && sitePage(word[1].toLowerCase()) ? '/' + word[1].toLowerCase() : word ? aliasOf(word[1].toLowerCase()) : null;
+    if (to && to !== p) { res.writeHead(301, Object.assign({ Location: to.replace(/(?=#|$)/, url.search), 'Cache-Control': 'public, max-age=86400' }, plain)); return res.end(); }
   }
   // A game's own page (/tripoley), or a way of playing one (/british-hearts), is the page itself, with its
   // words written in; a page of games for a number of players (/card-games-for-two) is written from it.

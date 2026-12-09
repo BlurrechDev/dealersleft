@@ -91,7 +91,7 @@
     },
     {
       id: 'contract', path: 'contract-rummy', name: 'Contract Rummy', aka: ['Liverpool Rummy', 'Shanghai Rummy'], players: [3, 8],
-      title: 'Play Contract Rummy (Liverpool) Online, Free',
+      title: 'Contract Rummy (Liverpool) Online, Free',
       blurb: 'Liverpool, Shanghai and Jamaican Kalooki',
       cards: ['4C', '5C', 'XX', '7C', '8S', '8H', '8D'], // a run of four with a Joker in it, and a set
     },
@@ -327,7 +327,7 @@
     },
     {
       path: 'card-games-for-groups', count: 5, name: 'Card Games for Groups',
-      title: 'Card Games for Groups of Five to Eight, Free',
+      title: 'Card Games for Five to Eight Players, Free',
       lead: 'Five, Six, Seven or Eight Players at One Table',
       about: 'Free card games for groups of five to eight online: Texas Hold’em for up to eight, Tripoley for seven, Rummy and 52 Pickup for six. Send one link and play.',
       intro: 'Most card games stop at four. These go further, so a whole group can sit at one table: send everyone the same link, and the computer fills any seat left empty.',

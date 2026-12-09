@@ -62,11 +62,13 @@
   }
 
   const JOKER = 'XX'; // Kalooki's wild card
+  // A face-up card is a picture to a screen reader, named ("Queen of Spades"), wherever it lies: played
+  // to a trick, on a meld, in the pot. One that can be pressed is made a button by pressable, below.
   function cardEl(card, cls) {
     if (!card) return h('div', { class: 'card back ' + (cls || '') });
-    if (card === JOKER) return h('div', { class: 'card joker ' + (cls || ''), 'data-card': card }, h('span', { class: 'idx' }, h('b', null, '\u2605')), h('span', { class: 'jname' }, 'Joker'), h('span', { class: 'pip' }, '\u2605'));
+    if (card === JOKER) return h('div', { class: 'card joker ' + (cls || ''), 'data-card': card, role: 'img', 'aria-label': 'Joker' }, h('span', { class: 'idx' }, h('b', null, '\u2605')), h('span', { class: 'jname' }, 'Joker'), h('span', { class: 'pip' }, '\u2605'));
     const red = card[1] === 'H' || card[1] === 'D';
-    return h('div', { class: `card ${red ? 'red' : 'black'} ${cls || ''}`, 'data-card': card },
+    return h('div', { class: `card ${red ? 'red' : 'black'} ${cls || ''}`, 'data-card': card, role: 'img', 'aria-label': cardName(card) },
       h('span', { class: 'idx' }, h('b', null, card[0] === 'T' ? '10' : card[0]), h('i', null, SYM[card[1]])),
       h('span', { class: 'pip' }, SYM[card[1]]));
   }
@@ -462,6 +464,7 @@
       const x = 50 + (p.x - 50) * 0.34, y = 48 + (p.y - 50) * 0.42;
       const fresh = T.isNew('t' + t.card);
       const el = cardEl(t.card, 'tcard' + (fresh ? ' enter' : '') + (winner != null ? ' collect' : '') + (winner === t.seat ? ' winner' : '') + (T.g.partnerCard === t.card ? ' called' : ''));
+      el.setAttribute('aria-label', `${cardName(t.card)}, Played by ${T.name(t.seat)}`);
       el.style.left = x + '%'; el.style.top = y + '%';
       el.style.setProperty('--fx', ((p.x - x) / 100) * fw * 0.8 + 'px');
       el.style.setProperty('--fy', ((p.y - y) / 100) * fh * 0.8 + 'px');

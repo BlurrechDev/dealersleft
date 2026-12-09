@@ -62,8 +62,8 @@ async function main() {
     assert(html.includes(`rel="canonical" href="${A}/"`));
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
-    const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 29, 'the style sheet, twenty-seven scripts and the icon each carry a fingerprint');
+    const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
+    assert.strictEqual(linked.length, 30, 'the style sheet, twenty-seven scripts and the two icons each carry a fingerprint');
     assert(/<script src="engine\/guidetext\.js\?v=\w+" defer><\/script>/.test(html), 'how to play each game arrives after the page is drawn');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
     const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
@@ -473,6 +473,17 @@ async function main() {
       assert.strictEqual(r.headers.get('location'), to, from);
     }
     assert.strictEqual((await fetch(B + '/nosuchgame/', { redirect: 'manual' })).status, 404, 'a page that is not there is not there, however it is spelt');
+    // Other names for a page (what people search for or link to) are sent to it, for good, keeping any query.
+    for (const [from, to] of [['/klondike', '/solitaire'], ['/Texas-Holdem', '/poker'], ['/black-maria/', '/british-hearts'], ['/shithead?a=1', '/shed?a=1'], ['/privacy', '/about'], ['/results?a=1', '/?a=1#/results']]) {
+      const r = await fetch(B + from, { redirect: 'manual' });
+      assert.strictEqual(r.status, 301, from);
+      assert.strictEqual(r.headers.get('location'), to, from);
+    }
+    // The icons asked for by name, whatever the page says: /favicon.ico and the home-screen icon.
+    const ico = await fetch(B + '/favicon.ico'), touch = await fetch(B + '/apple-touch-icon.png');
+    assert(ico.status === 200 && ico.headers.get('content-type') === 'image/x-icon', 'a favicon.ico');
+    assert(touch.status === 200 && touch.headers.get('content-type') === 'image/png', 'an icon for Add to Home Screen');
+    await ico.arrayBuffer(); await touch.arrayBuffer();
     // A shared result: its own link preview, its words made safe, kept out of search engines.
     const shared = await (await fetch(B + '/?r=abc123def456')).text();
     assert(shared.includes('<meta property="og:title" content="Tom &amp; &quot;Jo&quot; &lt;b&gt; Won at Tripoley">'), 'the preview names the winner, safely');

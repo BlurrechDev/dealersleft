@@ -175,6 +175,14 @@ shows Tripoley; the game list keeps `og.png`. They are drawn by `node deploy/og.
 Google Chrome, no packages) from `engine/guide.js`: run it again after changing a game's name, line
 or cards, or adding a page.
 
+**Icons.** `favicon.svg` is the tab icon. `favicon.ico` (for browsers and crawlers that ask for
+that file whatever the page says) and `apple-touch-icon.png` (Add to Home Screen) are drawn from it
+by `node deploy/icons.js`, also with Google Chrome: run it again after changing `favicon.svg`.
+
+**Other addresses.** Names people search for or link to (`/klondike`, `/texas-holdem`,
+`/black-maria`, `/shithead` and more) are sent on for good to the page that is here under its own
+name, from `ALIASES` in `server.js`; `/privacy` goes to `/about`, and `/results` to the Results.
+
 **IndexNow.** Search engines that take IndexNow (Bing and others, not Google) can be told at once
 that pages have changed: after a deployment that changes what the pages say, run
 `node deploy/indexnow.js https://dealersleft.com`. It sends every page in the live sitemap. The key
