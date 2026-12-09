@@ -226,14 +226,14 @@
 
   // Why this card cannot be the one thrown (or knocked with) this turn, or null if it can.
   function blocked(s, seat, card) {
-    if (!s.hands[seat].includes(card)) return 'You do not hold that card';
-    if (s.took === card) return 'You cannot discard the card you have just taken';
+    if (!s.hands[seat].includes(card)) return 'You Do Not Hold That Card';
+    if (s.took === card) return 'You Cannot Discard the Card You Have Just Taken';
     return null;
   }
 
   function act(s, seat, a) {
-    if (!['offer', 'draw', 'play'].includes(s.phase)) throw new Error('The hand is over');
-    if (seat !== s.turn) throw new Error('It is not your turn');
+    if (!['offer', 'draw', 'play'].includes(s.phase)) throw new Error('The Hand Is Over');
+    if (seat !== s.turn) throw new Error('It Is Not Your Turn');
     const hand = s.hands[seat], name = s.names[seat], type = a && a.type;
     if (s.phase === 'offer') {
       if (type === 'pass') {
@@ -243,14 +243,14 @@
         else { s.turn = other(s.dealer); s.phase = 'draw'; s.firstDraw = true; }
         return;
       }
-      if (type !== 'draw' || a.from !== 'discard') throw new Error('Take the upcard or pass');
+      if (type !== 'draw' || a.from !== 'discard') throw new Error('Take the Upcard or Pass');
     }
     if (type === 'draw') {
-      if (s.phase === 'play') throw new Error('You have already drawn');
+      if (s.phase === 'play') throw new Error('You Have Already Drawn');
       let card;
       if (a.from === 'discard') {
-        if (s.firstDraw) throw new Error('The upcard was passed by you both: draw from the stock');
-        if (!s.discard.length) throw new Error('There is no card to take');
+        if (s.firstDraw) throw new Error('The Upcard Was Passed by You Both: Draw From the Stock');
+        if (!s.discard.length) throw new Error('There Is No Card to Take');
         card = s.discard.pop(); s.took = card; s.taken[seat].push(card);
         log(s, s.phase === 'offer' ? `${name} Takes the Upcard, the ${label(card)}` : `${name} Takes the ${label(card)}`);
       } else {
@@ -260,7 +260,7 @@
       hand.push(card); s.drew = card; s.phase = 'play'; s.firstDraw = false;
       return;
     }
-    if (s.phase !== 'play') throw new Error('Draw a card first');
+    if (s.phase !== 'play') throw new Error('Draw a Card First');
     if (type === 'discard') {
       const card = String(a.card || ''), why = blocked(s, seat, card);
       if (why) throw new Error(why);
@@ -275,21 +275,21 @@
     }
     if (type === 'knock') {
       if (a.big) {
-        if (!s.opts.bigGin) throw new Error('This table does not play Big Gin');
-        if (deadwood(hand)) throw new Error('Big Gin needs all eleven cards in melds');
+        if (!s.opts.bigGin) throw new Error('This Table Does Not Play Big Gin');
+        if (deadwood(hand)) throw new Error('Big Gin Needs All Eleven Cards in Melds');
         return knock(s, seat, null);
       }
       const card = String(a.card || ''), why = blocked(s, seat, card);
       if (why) throw new Error(why);
       const rest = without(hand, [card]), dw = deadwood(rest);
       if (dw > s.limit) {
-        throw new Error(s.limit ? `Your deadwood would come to ${dw}: you can knock with ${s.limit} or less` : 'This hand is gin only: knock with no deadwood at all');
+        throw new Error(s.limit ? `Your Deadwood Would Come to ${dw}: You Can Knock With ${s.limit} or Less` : 'This Hand Is Gin Only: Knock With No Deadwood at All');
       }
       hand.splice(hand.indexOf(card), 1);
       s.discard.push(card);
       return knock(s, seat, card);
     }
-    throw new Error('Unknown move');
+    throw new Error('Unknown Move');
   }
 
   // A knock: both hands go face up and the hand is scored. card: the knocker's discard (none for Big Gin).

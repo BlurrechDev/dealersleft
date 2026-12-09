@@ -257,12 +257,12 @@
   const cornerMax = (s, seat) => (cornerAny(s) ? Math.max(1, s.chips[seat]) : 1);
   function cornerMove(s, seat, a) {
     const c = s.corner, name = s.names[seat], answered = cornerAnswered(s);
-    if (answered[seat]) throw new Error('You have answered already');
-    if (a.suit != null && !C.SUITS.includes(a.suit)) throw new Error('Choose one of the four corners');
-    if (a.suit != null && s.chips[seat] < 1) throw new Error('You have no chips to bet');
+    if (answered[seat]) throw new Error('You Have Answered Already');
+    if (a.suit != null && !C.SUITS.includes(a.suit)) throw new Error('Choose One of the Four Corners');
+    if (a.suit != null && s.chips[seat] < 1) throw new Error('You Have No Chips to Bet');
     const amount = a.amount == null ? 1 : Number(a.amount);
     if (a.suit != null && (!Number.isInteger(amount) || amount < 1 || amount > cornerMax(s, seat))) {
-      throw new Error(cornerAny(s) ? `Bet 1 to ${cornerMax(s, seat)} Chips on a Corner` : 'A corner takes one chip');
+      throw new Error(cornerAny(s) ? `Bet 1 to ${cornerMax(s, seat)} Chips on a Corner` : 'A Corner Takes One Chip');
     }
     answered[seat] = true;
     if (!c.amounts) c.amounts = s.names.map((_, i) => (c.bets[i] ? 1 : 0));
@@ -326,17 +326,17 @@
   const bidders = (s) => inGame(s).filter((i) => i !== s.dealer && !s.sale.out.includes(i));
   function saleMove(s, seat, a) {
     const sale = s.sale, name = s.names[seat];
-    if (s.turn !== seat) throw new Error('It is not your turn to bid');
+    if (s.turn !== seat) throw new Error('It Is Not Your Turn to Bid');
     if (a.type === 'bid') {
       const amount = Number(a.amount);
-      if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid more than ${sale.high}`);
-      if (amount > s.chips[seat]) throw new Error('You do not have that many chips');
+      if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid More Than ${sale.high}`);
+      if (amount > s.chips[seat]) throw new Error('You Do Not Have That Many Chips');
       sale.high = amount; sale.bidder = seat;
       log(s, `${name} Bids ${chipsText(amount)} for the Spare Hand`);
     } else if (a.type === 'pass') {
       sale.out.push(seat);
       log(s, `${name} Passes`);
-    } else throw new Error('Bid or pass');
+    } else throw new Error('Bid or Pass');
     const left = bidders(s);
     if (sale.bidder != null && left.length === 1) return sold(s);
     if (!left.length) {
@@ -378,10 +378,10 @@
   }
   function openBid(s, seat, a) {
     const sale = s.sale;
-    if (a.type !== 'bid' && a.type !== 'fold') throw new Error('Bid for the spare hand, or fold');
-    if (seat === s.dealer) throw new Error('The dealer kept their hand: the others bid for the spare');
-    if (seat === sale.bidder) throw new Error('Yours is already the highest bid');
-    if (folded(s).includes(seat)) throw new Error('You have folded');
+    if (a.type !== 'bid' && a.type !== 'fold') throw new Error('Bid for the Spare Hand, or Fold');
+    if (seat === s.dealer) throw new Error('The Dealer Kept Their Hand: The Others Bid for the Spare');
+    if (seat === sale.bidder) throw new Error('Yours Is Already the Highest Bid');
+    if (folded(s).includes(seat)) throw new Error('You Have Folded');
     if (a.type === 'fold') {
       sale.folded = [...folded(s), seat];
       log(s, `${s.names[seat]} Folds`);
@@ -389,8 +389,8 @@
       return;
     }
     const amount = Number(a.amount);
-    if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid more than ${sale.high}`);
-    if (amount > s.chips[seat]) throw new Error('You do not have that many chips');
+    if (!Number.isInteger(amount) || amount <= sale.high) throw new Error(`Bid More Than ${sale.high}`);
+    if (amount > s.chips[seat]) throw new Error('You Do Not Have That Many Chips');
     sale.high = amount; sale.bidder = seat;
     s.bidNo++;
     log(s, `${s.names[seat]} Bids ${chipsText(amount)} for the Spare Hand`);
@@ -710,14 +710,14 @@
     const name = s.names[seat];
     a = a || {};
     if (s.phase === 'corner') {
-      if (a.type !== 'corner') throw new Error('The corners are being bet on');
+      if (a.type !== 'corner') throw new Error('The Corners Are Being Bet On');
       return cornerMove(s, seat, a);
     }
     if (s.phase === 'auction') return saleMove(s, seat, a);
     if (s.phase === 'bidding') return openBid(s, seat, a);
     if (a.type === 'sell') {
-      if (s.phase !== 'swap' || seat !== s.dealer) throw new Error('Only the dealer may sell the spare hand');
-      if (s.opts.spare !== 'auction' || s.sale) throw new Error('The spare hand cannot be sold now');
+      if (s.phase !== 'swap' || seat !== s.dealer) throw new Error('Only the Dealer May Sell the Spare Hand');
+      if (s.opts.spare !== 'auction' || s.sale) throw new Error('The Spare Hand Cannot Be Sold Now');
       s.sale = { high: 0, bidder: null, out: [], buyer: null, price: 0, unsold: false };
       log(s, `${name} Puts the Spare Hand Up for Sale`);
       let first = s.dealer;
@@ -726,7 +726,7 @@
       return;
     }
     if (a.type === 'swap') {
-      if (s.phase !== 'swap' || seat !== s.dealer) throw new Error('Only the dealer may take the spare hand');
+      if (s.phase !== 'swap' || seat !== s.dealer) throw new Error('Only the Dealer May Take the Spare Hand');
       s.swapped = a.take === true;
       if (s.swapped) { const mine = s.hands[seat]; s.hands[seat] = s.spare; s.spare = mine; }
       log(s, s.swapped ? `${name} Swaps for the Spare Hand` : `${name} Keeps the Hand Dealt`);
@@ -734,35 +734,35 @@
       return toHearts(s);
     }
     if (s.phase === 'bet') {
-      if (s.turn !== seat) throw new Error('It is not your turn');
+      if (s.turn !== seat) throw new Error('It Is Not Your Turn');
       const b = s.bet, L = betLimits(s, seat);
       if (a.type === 'call' && L.canCheck) a = { type: 'check' };
       if (a.type === 'fold') {
         b.live[seat] = false; log(s, `${name} Folds`);
       } else if (a.type === 'check') {
-        if (!L.canCheck) throw new Error('You cannot check, there is a bet to call');
+        if (!L.canCheck) throw new Error('You Cannot Check, There Is a Bet to Call');
         log(s, `${name} Checks`);
       } else if (a.type === 'call') {
         pay(s, seat, L.toCall); log(s, `${name} Calls ${L.toCall}`);
       } else if (a.type === 'raise') {
-        if (!L.canRaise) throw new Error('The betting is capped');
+        if (!L.canRaise) throw new Error('The Betting Is Capped');
         const by = L.fixed ? L.max : Number(a.amount);
-        if (!Number.isInteger(by) || by < 1 || by > L.max) throw new Error(`Bet or raise by 1 to ${L.max}`);
+        if (!Number.isInteger(by) || by < 1 || by > L.max) throw new Error(`Bet or Raise by 1 to ${L.max}`);
         b.current += by; b.raises++;
         pay(s, seat, b.current - b.paid[seat]);
         b.acted = b.acted.map(() => false);
         log(s, L.isBet ? `${name} Bets ${b.current}` : `${name} Raises to ${b.current}`);
-      } else throw new Error('Unknown move');
+      } else throw new Error('Unknown Move');
       b.acted[seat] = true;
       afterBet(s, seat);
       return;
     }
     if (a.type === 'pass' && s.phase === 'rummy') {
-      if (!jumping(s)) throw new Error('There is no card to pass on');
+      if (!jumping(s)) throw new Error('There Is No Card to Pass On');
       // Playing the next card is compulsory: its holder cannot pass on it.
-      if (seat === s.turn) throw new Error(`You hold the ${C.label(s.next.card)}: play it`);
+      if (seat === s.turn) throw new Error(`You Hold the ${C.label(s.next.card)}: Play It`);
       if (!s.passes) s.passes = [];
-      if (s.passes.includes(seat)) throw new Error('You have passed already');
+      if (s.passes.includes(seat)) throw new Error('You Have Passed Already');
       s.passes.push(seat);
       // Everyone has passed: the card is in the spare hand (its holder cannot pass), so the run stops at
       // once rather than wait out a card nobody can play.
@@ -771,17 +771,17 @@
     }
     if (a.type === 'lead' || a.type === 'play') {
       // One card, or several that follow on from it in sequence (cards), played together.
-      if (s.phase !== 'rummy' || s.turn !== seat) throw new Error('It is not your turn to play');
+      if (s.phase !== 'rummy' || s.turn !== seat) throw new Error('It Is Not Your Turn to Play');
       const cards = Array.isArray(a.cards) ? a.cards : [a.card];
-      if (!cards.length || cards.length > 13) throw new Error('Play a card');
+      if (!cards.length || cards.length > 13) throw new Error('Play a Card');
       if (s.next) { if (cards[0] !== s.next.card) throw new Error(`Play the ${C.label(s.next.card)}`); }
-      else if (!leadsFor(s, seat).includes(cards[0])) throw new Error(s.opts.lead === 'any' ? 'Lead a card of a suit you may start' : 'Lead the lowest card of a suit you may start');
+      else if (!leadsFor(s, seat).includes(cards[0])) throw new Error(s.opts.lead === 'any' ? 'Lead a Card of a Suit You May Start' : 'Lead the Lowest Card of a Suit You May Start');
       const run = chain(s.hands[seat], cards[0]);
-      if (!cards.every((c, k) => run[k] === c)) throw new Error('Play cards that follow on in sequence, lowest first');
+      if (!cards.every((c, k) => run[k] === c)) throw new Error('Play Cards That Follow On in Sequence, Lowest First');
       for (const c of cards) { playCard(s, seat, c); if (s.phase !== 'rummy') break; }
       return;
     }
-    throw new Error('Unknown move');
+    throw new Error('Unknown Move');
   }
 
   // Timed steps: the stakes being paid, the showdown, and cards that have to be played.

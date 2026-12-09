@@ -132,10 +132,10 @@
   const pending = (s) => (s.phase === 'play' ? s.names.map((_, i) => i) : []);
 
   function act(s, seat, a) {
-    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The cards are still in the air');
-    if (!a || a.type !== 'grab') throw new Error('Unknown move');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Cards Are Still in the Air');
+    if (!a || a.type !== 'grab') throw new Error('Unknown Move');
     const c = s.cards.find((x) => x.card === a.card);
-    if (!c) throw new Error('No such card');
+    if (!c) throw new Error('No Such Card');
     if (c.owner != null) return; // somebody else got there first: not an error, just too slow
     if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: Each Suit in Order, Ace to King');
     c.owner = seat;

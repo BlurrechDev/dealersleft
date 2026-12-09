@@ -12,7 +12,7 @@
 
   const TEXT = {
     poker: {
-      settings: "Texas Hold’em, Limit Hold’em, Pot-Limit Omaha with four, five or six hole cards, Short-Deck, Omaha Hi-Lo, Pineapple or Crazy Pineapple, or a mix of your own: two to six hole cards, a card thrown away before any betting, before the flop or before the turn, the pot split high and low (eight or better), no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double. Or poker without a shared board: Five-Card Draw, Seven-Card Stud or Razz, with the stakes, and for Draw the betting, blinds or antes and the cards that may be drawn.",
+      settings: "Texas Hold’em, Limit Hold’em, Pot-Limit Omaha with four, five or six hole cards, Short-Deck, Omaha Hi-Lo, Pineapple or Crazy Pineapple, or a mix of your own: two to six hole cards, a card thrown away before any betting, before the flop or before the turn, the pot split high and low (eight or better), no-limit, pot-limit or fixed-limit betting, the full deck or 36 cards, an ante or a big blind ante, a straddle, bomb pots, running the board twice when players are all-in, buying back in, the starting chips, the blinds and how often they double. Or poker without a shared board: Five-Card Draw, Seven-Card Stud or Razz, with the stakes, for Draw the betting, blinds or antes and the cards that may be drawn, and for Stud whether an open pair on fourth street allows the big bet.",
       about: "Play Texas Hold’em, Omaha, Omaha Hi-Lo, Seven-Card Stud, Five-Card Draw or Razz poker free in your browser, against the computer or with friends. No sign-up.",
       how: [
         'Everyone is dealt cards of their own, face down, and five shared cards come face up in the middle: three at once (the flop), then one (the turn), then one more (the river). Your hand is the best five cards you can make from your own and the shared ones.',
@@ -158,7 +158,7 @@
         'Everyone plays their own hand against the dealer. Get nearer to 21 than the dealer without going over. Picture cards count 10, an Ace 1 or 11, whichever suits the hand.',
         'Place a bet, then: Hit takes another card, Stand keeps what you have. Double doubles the bet for exactly one more card. A pair can be Split, once, into two hands with a bet on each; split Aces get one card each. A host can allow splitting again, up to four hands.',
         'Over 21 is bust and the bet is lost at once. When everyone has played, the dealer turns over the hidden card and draws to 17. A hand nearer 21 than the dealer wins the amount of its bet; the same total gets the bet back.',
-        "An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays; at a table where the dealer's second card comes after everyone has played, a dealer blackjack takes doubled and split bets too.",
+        "An Ace with a 10 or a picture card as the first two cards is a blackjack: it beats everything but another blackjack and pays extra. If the dealer has one, the hand ends before anyone plays; at a table where the dealer’s second card comes after everyone has played, a dealer blackjack takes doubled and split bets too.",
         'With insurance on, when the dealer shows an Ace anyone may stake half their bet that the dealer has blackjack. It pays 2 to 1 if so, and is lost if not. A player holding a blackjack may take even money instead: their bet paid 1 to 1 at once.',
         'After the last hand, whoever has gained the most chips wins.',
       ],
@@ -675,79 +675,76 @@
     },
     'daily-solitaire': {
       pick: 'Choose Play Today’s Solitaire, here or on the Solitaire page.',
-      about: 'Play the Daily Solitaire free online: one Klondike deal a day, the same for everyone and one that can be won, with a board of the day’s fastest times.',
+      about: 'Today’s Klondike deal: draw one, no limit on the stock, and always winnable. The same cards for everyone, against the clock and the day’s fastest. Free.',
       how: [
         'Every day there is one new Klondike deal, the same cards for everyone, picked so that it can be won. The new deal arrives at midnight where you are.',
-        'Build the four foundations up by suit from Ace to King, and the seven columns down in alternating colours. The daily deal is always played the same way: draw one, a card at a time from the stock, going through it as often as you like.',
-        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to get every card home. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
-        'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
+        'Build the four foundations up by suit from Ace to King, and the seven columns down in alternating colours; only a King goes in an empty column. The daily deal is always draw one, a card at a time from the stock, going through it as often as you like, and the table says when there are no more moves.',
+        'The table counts down, 3, 2, 1, Go, with the cards covered until Go, when they are shown and the clock starts. When every card is face up and the stock is used up, Finish sends the rest home. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
         ['Can Every Daily Solitaire Be Won?', 'Yes. Each day’s deal is picked from deals that can be won, so there is always a way to get all 52 cards home.'],
-        ['When Does the Daily Solitaire Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
+        ['Is the Daily Solitaire Draw One or Draw Three?', 'Draw one, with no limit on the times through the stock. The rules are the same for everyone, so the board is a fair race. Draw Three can be played on the Solitaire page.'],
+        ['Are There Hints on the Daily Solitaire?', 'No. The day’s deal is played without hints, so every time on the board is the player’s own. Undo is there as usual.'],
         ['Can I Play an Earlier Day’s Solitaire?', 'Yes, from the list of previous days on this page or the Solitaire page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
     'daily-pyramid': {
       pick: 'Choose Play Today’s Pyramid, here or on the Pyramid page.',
-      about: 'Play the Daily Pyramid free online: one Pyramid Solitaire deal a day, the same for everyone and one that can be cleared, with a board of the day’s fastest.',
+      about: 'Pair cards that make 13 and clear today’s pyramid in three goes through the stock. A deal that can always be cleared, the same for everyone, against the clock.',
       how: [
         'Every day there is one new Pyramid deal, the same cards for everyone, picked so that the pyramid can be cleared. The new deal arrives at midnight where you are.',
-        'Take away two uncovered cards that add up to 13, or a King on its own, until the pyramid is gone. The daily deal is always played the same way: three times through the stock, and the table says when there are no more moves.',
-        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to clear the pyramid. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
-        'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
+        'Take away two uncovered cards that add up to 13, or a King on its own, until the pyramid is gone: a Queen goes with an Ace, a Jack with a 2, a 10 with a 3. The daily deal is always played the same way: three times through the stock, and the table says when there are no more moves.',
+        'The table counts down, 3, 2, 1, Go, with the cards covered until Go, when they are shown and the clock starts. The clock stops as the last card of the pyramid goes; the stock and waste do not have to be cleared. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
         ['Can Every Daily Pyramid Be Cleared?', 'Yes. Each day’s deal is picked from deals that can be cleared within three times through the stock, so there is always a way.'],
-        ['When Does the Daily Pyramid Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
         ['Are There Hints on the Daily Pyramid?', 'No. The day’s deal is played without hints, so every time on the board is the player’s own. Undo is there as usual.'],
+        ['Is the Daily Pyramid the Same for Everyone?', 'Yes: the same cards in the same places for every player on the same date, with the same three times through the stock, so the board is a fair race.'],
         ['Can I Play an Earlier Day’s Pyramid?', 'Yes, from the list of previous days on this page or the Pyramid page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
     'daily-tripeaks': {
       pick: 'Choose Play Today’s TriPeaks, here or on the TriPeaks page.',
-      about: 'Play the Daily TriPeaks free online: one TriPeaks Solitaire deal a day, the same for everyone and one that can be won, with a board of the day’s fastest times.',
+      about: 'Clear three peaks one card up or down, with the King and Ace next to each other. A card turned from the stock stays turned. One deal a day for all, timed.',
       how: [
         'Every day there is one new TriPeaks deal, the same cards for everyone, picked so that all three peaks can be cleared. The new deal arrives at midnight where you are.',
-        'Play any uncovered card one higher or one lower than the top of the waste, in long runs, and turn the stock when nothing will go. The daily deal is always played the same way: a King and an Ace count as next to each other, and the stock is gone through once.',
-        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to clear all three peaks. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
-        'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
+        'Play any uncovered card one higher or one lower than the top of the waste, in long runs, and turn the stock when nothing will go. The daily deal is always played the same way: a King and an Ace count as next to each other, the stock is gone through once, and a card turned from the stock cannot be taken back.',
+        'The table counts down, 3, 2, 1, Go, with the cards covered until Go, when they are shown and the clock starts. Your time is how long you take to clear all three peaks. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
         ['Can Every Daily TriPeaks Be Won?', 'Yes. Each day’s deal is picked from deals that can be won, so there is always a way to clear all three peaks.'],
-        ['When Does the Daily TriPeaks Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
+        ['Are There Hints on the Daily TriPeaks?', 'No. The day’s deal is played without hints, so every time on the board is the player’s own. Undo works, but not on a card turned from the stock: it stays turned, and the moves before it with it, so nobody can look at the next card and take it back.'],
         ['Is the Daily TriPeaks Scored?', 'By time alone: the fastest to clear the peaks is first on the board. Streaks scoring is for games you set up yourself.'],
+        ['Does a King Go on an Ace?', 'Yes, always on the daily deal: a King and an Ace count as next to each other, so a run can carry on round the corner, Queen, King, Ace, 2. On the TriPeaks page this can be turned off.'],
         ['Can I Play an Earlier Day’s TriPeaks?', 'Yes, from the list of previous days on this page or the TriPeaks page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
     'daily-freecell': {
       pick: 'Choose Play Today’s FreeCell, here or on the FreeCell page.',
-      about: 'Play the Daily FreeCell free online: one deal a day, every card face up, the same for everyone and always one that can be won, with a board of the fastest.',
+      about: 'No luck in it: today’s FreeCell deal has every card face up, four free cells and always a way through. The same for everyone, against the clock. Free.',
       how: [
         'Every day there is one new FreeCell deal, the same cards for everyone, picked so that it can be won. The new deal arrives at midnight where you are.',
         'All 52 cards are dealt face up into eight columns. Build the four foundations up by suit from Ace to King, and the columns down in alternating colours, with four free cells to hold a card each while you make room. The daily deal is always played the same way: four free cells, and cards no other card could need go home by themselves.',
-        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to get every card home. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
-        'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
+        'The table counts down, 3, 2, 1, Go, with the cards covered until Go, so the planning starts with the clock. When every column is in order downwards, Finish sends the rest home. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
         ['Can Every Daily FreeCell Be Won?', 'Yes. Each day’s deal is picked from deals that can be won, so there is always a way to get all 52 cards home.'],
-        ['When Does the Daily FreeCell Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
         ['Is the Daily FreeCell One of Microsoft’s Numbered Deals?', 'No. It is a deal of its own each day. Microsoft’s deals 1 to 32,000 can be played by number on the FreeCell page.'],
         ['Are There Hints on the Daily FreeCell?', 'No. The day’s deal is played without hints, so every time on the board is the player’s own. Undo is there as usual.'],
+        ['Can I Play an Earlier Day’s FreeCell?', 'Yes, from the list of previous days on this page or the FreeCell page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
     'daily-spider': {
       pick: 'Choose Play Today’s Spider, here or on the Spider page.',
-      about: 'Play the Daily Spider free online: one Spider Solitaire deal a day in one suit, the same for everyone and one that can be won, with a board of the fastest.',
+      about: 'One suit, 104 spades in ten columns: today’s Spider deal, always winnable and the same for everyone. Clear all eight runs against the clock. Free, no sign-up.',
       how: [
         'Every day there is one new Spider deal in one suit, the same cards for everyone, picked so that it can be won. The new deal arrives at midnight where you are.',
-        'Two packs of spades are dealt into ten columns. A card goes on any card one rank higher, and a run from King down to Ace leaves the table by itself; get all eight off to win. Tap the stock to deal a card onto every column, five times in all, but never while a column is empty.',
-        'The table counts down, 3, 2, 1, Go, and the cards are shown and the clock starts on Go. Your time is how long you take to get all eight suits off. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see.',
-        'Missed a day? Earlier deals can be played again from the list of previous days: timed, but off that day’s board.',
+        '104 cards, all spades, are dealt into ten columns. A card goes on any card one rank higher, and a run from King down to Ace leaves the table by itself; get all eight off to win. Tap the stock to deal a card onto every column, five times in all, but never while a column is empty.',
+        'The table counts down, 3, 2, 1, Go, with the cards covered until Go, when they are shown and the clock starts. Your time is how long you take to get all eight runs off. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
         ['Why Is the Daily Spider One Suit?', 'So that it is a race everyone can finish. One suit is Spider as most people start it, and every day’s deal can be won. Two and four suits can be played on the Spider page.'],
-        ['When Does the Daily Spider Change?', 'At midnight where you are. Everyone gets the same deal on the same date.'],
+        ['Can I Deal With an Empty Column?', 'No. Every column needs a card before the stock can be dealt, so fill an empty one first, with a single card if need be.'],
         ['Are There Hints on the Daily Spider?', 'No. The day’s deal is played without hints, so every time on the board is the player’s own. Undo is there as usual.'],
         ['Can I Play an Earlier Day’s Spider?', 'Yes, from the list of previous days on this page or the Spider page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
@@ -755,38 +752,36 @@
         'Turn face-down cards over: a move that uncovers a card is nearly always worth more than one that does not.',
         'Use an empty column to move a long run in pieces, or to dig out a buried card, then fill it again: the stock cannot be dealt with a column empty.',
         'Before each deal, tidy up: the new row covers every column, so finish what you can first.',
-        'Every second counts on the board, so look over the columns during the countdown, and let a finished run leave by itself.',
+        'Every second counts: let a finished run leave by itself, and deal as soon as nothing more will move.',
       ],
     },
     'daily-scatter': {
       pick: 'Choose Play Today’s Scatter, here or on the 52 Pickup page.',
-      about: 'Play the Daily Scatter free online: 52 Pickup against the clock, the deck thrown to the same places for everyone each day, with a board of the day’s fastest.',
+      about: '52 Pickup against the clock: today the deck lands in the same places for everyone. Pick up all 52 in any order, as fast as you can, and top the day’s board.',
       how: [
         'Every day the whole deck is thrown across the table in a new way, the same for everyone: every card lands in the same place for every player that day. The new scatter arrives at midnight where you are.',
-        'Once the cards have landed the table counts down, 3, 2, 1, Go, and the clock starts on Go. Then tap or click the cards to pick them up, in any order, as fast as you can.',
+        'Once the cards have landed the table counts down, 3, 2, 1, Go, and the clock starts on Go. The cards stay in sight through the countdown, but none can be picked up before Go. Then tap or click them to pick them up, in any order, as fast as you can.',
         'Your time is how long you take to pick up all 52. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see. Play it as often as you like that day: only your best counts.',
-        'Missed a day? Earlier scatters can be played again from the list of previous days: timed, but off that day’s board.',
       ],
       faq: [
         ['Is the Daily Scatter the Same for Everyone?', 'Yes. The deck lands the same way for every player on the same date, so the board is a fair race.'],
-        ['When Does the Daily Scatter Change?', 'At midnight where you are.'],
+        ['Can I Look at the Cards Before Go?', 'Yes. They land before the countdown and stay in sight through 3, 2, 1, so use it to plan where to start. Nothing can be picked up until Go.'],
         ['What Is the Difference Between the Daily Scatter and the Daily Flutter?', 'In the Scatter the cards can be picked up in any order. In the Flutter the deck flutters down Kings first, and each suit must be picked up in order from the Ace to the King.'],
         ['Can I Play an Earlier Day’s Scatter?', 'Yes, from the list of previous days on this page or the 52 Pickup page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
     'daily-flutter': {
       pick: 'Choose Play Today’s Flutter, here or on the 52 Pickup page.',
-      about: 'Play the Daily Flutter free online: a daily 52 Pickup in order, every suit from Ace to King, the same for everyone each day, with a board of the fastest.',
+      about: 'The deck flutters down Kings first: pick up every suit in order, Ace to King, all four at once. The same for everyone today, against the clock. Free to play.',
       how: [
         'Every day the deck flutters down in a new way, the same for everyone, Kings first so that the Aces land on top. The new Flutter arrives at midnight where you are.',
         'Once the cards have landed the table counts down, 3, 2, 1, Go, and the clock starts on Go. Pick up every suit in order, Ace to King, all four suits at once: the next card of any suit may be taken, so the 2♥ once the A♥ is in, whatever the other suits have reached. A card out of order shakes and stays where it is.',
         'Your time is how long you take to pick up all 52. Give a name and your best time of the day goes on the board of the day’s fastest, for everyone to see. Play it as often as you like that day: only your best counts.',
-        'Missed a day? Earlier days can be played again from the list of previous days: timed, but off that day’s board.',
       ],
       faq: [
         ['Do I Have to Finish One Suit Before Starting Another?', 'No. All four suits are open at once: any card that comes next in its own suit may be taken, the A♠ then the 2♥, in whatever order is quickest.'],
         ['What Happens If I Tap the Wrong Card?', 'It shakes and stays where it is, and the clock keeps running. Nothing is lost but the moment.'],
-        ['When Does the Daily Flutter Change?', 'At midnight where you are. Everyone gets the same Flutter on the same date.'],
+        ['Is the Daily Flutter the Same for Everyone?', 'Yes. The deck flutters down the same way for every player on the same date, every card landing in the same place, so the board is a fair race.'],
         ['Can I Play an Earlier Day’s Flutter?', 'Yes, from the list of previous days on this page or the 52 Pickup page. You are timed as usual, but your time does not go on that day’s board.'],
       ],
     },
@@ -1088,13 +1083,24 @@
     },
   };
 
-  // The Daily Solitaire: Solitaire's tips, but for the one about Draw Three: the daily deal is always draw one.
-  TEXT['daily-solitaire'].tips = TEXT.solitaire.tips.filter((t) => !/Draw Three/.test(t));
-  // The Daily Pyramid, TriPeaks and FreeCell: their games' tips. The Daily Scatter and the Daily Flutter:
-  // 52 Pickup's that suit each (not those for cards scored by value, mystery cards or the other daily).
-  TEXT['daily-pyramid'].tips = TEXT['pyramid-solitaire'].tips;
-  TEXT['daily-tripeaks'].tips = TEXT.tripeaks.tips;
-  TEXT['daily-freecell'].tips = TEXT.freecell.tips;
+  // The daily deals: a tip of their own first, for the rules that are fixed for the day and the clock
+  // that runs from Go, then their games' tips (the Daily Solitaire's without the one about Draw Three:
+  // the daily deal is always draw one). The Daily Scatter and the Daily Flutter: 52 Pickup's that suit
+  // each (not those for cards scored by value, mystery cards or the other daily).
+  TEXT['daily-solitaire'].tips = [
+    'The daily deal is draw one with no limit on the stock, so no card in it is ever lost: free the columns first, and go through the stock when they are stuck.',
+    'Every daily deal can be won, so when the table says there are no more moves, the way through is still there: Undo back to the last real choice rather than giving up.',
+  ].concat(TEXT.solitaire.tips.filter((t) => !/Draw Three/.test(t)));
+  TEXT['daily-pyramid'].tips = [
+    'The daily pyramid can always be cleared in three times through the stock, so when it looks lost, Undo back to a pair taken in a hurry: there is a way.',
+  ].concat(TEXT['pyramid-solitaire'].tips);
+  TEXT['daily-tripeaks'].tips = [
+    'On the daily deal a card turned from the stock cannot be taken back, so play every card you can before you turn: a hasty turn is for good.',
+    'A King goes on an Ace and an Ace on a King, so a run can carry on round the corner: Queen, King, Ace, 2.',
+  ].concat(TEXT.tripeaks.tips);
+  TEXT['daily-freecell'].tips = [
+    'The cards stay covered until Go, so all your planning is on the clock: find the Aces and 2s at once, and save the long thinking for where the way divides.',
+  ].concat(TEXT.freecell.tips);
   TEXT['daily-scatter'].tips = TEXT['52-pickup'].tips.filter((t) => !/Flutter|value|Mystery/.test(t));
   TEXT['daily-flutter'].tips = TEXT['52-pickup'].tips.filter((t) => /countdown|Flutter/.test(t));
 

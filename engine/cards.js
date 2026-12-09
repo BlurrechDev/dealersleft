@@ -126,7 +126,7 @@
       if (/[^su]s$/.test(w)) return 'You ' + w.slice(0, -1);
       return all;
     });
-    out = out.replace(/\bYou's\b/g, 'Your');
+    out = out.replace(/\bYou['’]s\b/g, 'Your');
     // "Nobody Bid: You Keep or Swap": the second verb of a pair after You.
     out = out.replace(/(\bYou [A-Z][a-z]+ (?:or|and) )(Is|Has|Was|Takes|Swaps|Gets|Wins|Keeps|Pays|Goes|Leads|Misses|Draws|Picks)\b/g,
       (all, pre, w) => pre + (YOU_VERB[w] || (/(ss|sh|ch|x|z)es$/.test(w) ? w.slice(0, -2) : w.slice(0, -1))));

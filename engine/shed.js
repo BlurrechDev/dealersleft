@@ -452,9 +452,9 @@
     return true;
   }
   function chosen(cards, pool) {
-    if (!Array.isArray(cards) || !cards.length) throw new Error('Choose a card');
-    if (!cards.every((c) => typeof c === 'string') || !holds(pool, cards)) throw new Error('You do not hold those cards');
-    if (!sameRank(cards)) throw new Error('Cards played together must be the same rank');
+    if (!Array.isArray(cards) || !cards.length) throw new Error('Choose a Card');
+    if (!cards.every((c) => typeof c === 'string') || !holds(pool, cards)) throw new Error('You Do Not Hold Those Cards');
+    if (!sameRank(cards)) throw new Error('Cards Played Together Must Be the Same Rank');
     return cards.slice();
   }
   // Take cards out of a pool, and say where in it they were. `at`, if given and true to the cards,
@@ -498,19 +498,19 @@
 
   function act(s, seat, a) {
     if (s.phase === 'swap') {
-      if (s.ready[seat]) throw new Error('You are ready');
+      if (s.ready[seat]) throw new Error('You Are Ready');
       if (a.type === 'swap') {
         // Of two of the same face-up card, the one tapped (`upAt`) is the one that moves.
         const h = s.hands[seat].indexOf(a.hand), u = Number.isInteger(a.upAt) && s.up[seat][a.upAt] === a.up ? a.upAt : s.up[seat].indexOf(a.up);
-        if (h < 0 || u < 0) throw new Error('Choose one card from your hand and one face-up card');
+        if (h < 0 || u < 0) throw new Error('Choose One Card From Your Hand and One Face-Up Card');
         s.hands[seat][h] = a.up; s.up[seat][u] = a.hand;
         return;
       }
-      if (a.type !== 'ready') throw new Error('Unknown move');
+      if (a.type !== 'ready') throw new Error('Unknown Move');
       if (a.up) {
         // Set all the face-up cards at once from those held (three of six, or four of eight).
         const all = s.hands[seat].concat(s.up[seat]), per = s.opts.dealt === 4 ? 4 : 3;
-        if (!Array.isArray(a.up) || a.up.length !== per || !a.up.every((c) => typeof c === 'string') || !holds(all, a.up)) throw new Error(`Choose ${per === 4 ? 'four' : 'three'} of your cards`);
+        if (!Array.isArray(a.up) || a.up.length !== per || !a.up.every((c) => typeof c === 'string') || !holds(all, a.up)) throw new Error(`Choose ${per === 4 ? 'Four' : 'Three'} of Your Cards`);
         drop(all, a.up);
         s.up[seat] = a.up.slice(); s.hands[seat] = all;
       }
@@ -520,23 +520,23 @@
     }
     if (s.phase === 'play' && s.grace) { // a missed go may be challenged, or let go
       const gr = s.grace;
-      if (!waiting(s).includes(seat)) throw new Error('It is not your turn');
+      if (!waiting(s).includes(seat)) throw new Error('It Is Not Your Turn');
       if (a.type === 'pass') {
         gr.waived.push(seat);
         if (!waiting(s).length) closeGrace(s);
         return;
       }
       const f = fx(s), what = ranksText(f.skip.concat(f.copyAll ? f.copy : [])), ok = challengeCards(s, seat);
-      if (a.type !== 'play' || !ok.length) throw new Error(`Play ${what} to challenge, or miss your go`);
+      if (a.type !== 'play' || !ok.length) throw new Error(`Play ${what} to Challenge, or Miss Your Go`);
       const src = source(s, seat), pool = from(s, seat, src), cards = chosen(a.cards, pool);
-      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only ${what} can challenge a missed go`);
+      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only ${what} Can Challenge a Missed Go`);
       s.grace = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src, 'challenge');
     }
     if (s.phase === 'play' && s.jump && seat !== s.turn) { // jumping in on the card just played, or letting it go
       const jp = s.jump;
-      if (!jumpers(s).includes(seat)) throw new Error('It is not your turn');
+      if (!jumpers(s).includes(seat)) throw new Error('It Is Not Your Turn');
       if (a.jump != null && a.jump !== jp.id) throw new Error('Too Late to Jump In');
       if (a.type === 'pass') {
         jp.waived.push(seat);
@@ -544,33 +544,33 @@
         return;
       }
       const ok = jumpCards(s, seat), name = rankName(jp.rank);
-      if (a.type !== 'play') throw new Error(`Jump in with ${name}, or let it go`);
+      if (a.type !== 'play') throw new Error(`Jump In With ${name}, or Let It Go`);
       const src = source(s, seat), pool = from(s, seat, src), cards = chosen(a.cards, pool);
-      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only ${name} can jump in`);
+      if (!cards.every((c) => ok.includes(c))) throw new Error(`Only ${name} Can Jump In`);
       s.jump = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src, 'jump');
     }
     if (a.jump != null) throw new Error('Too Late to Jump In'); // a jump that arrived after its chance: never a turn's play
-    if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
+    if (s.phase !== 'play' || s.turn !== seat) throw new Error('It Is Not Your Turn');
     // The player whose turn it is plays: too late to jump in. (Cleared only once the move is good:
     // a refused one leaves the chance open.)
     const src = source(s, seat), can = playable(s, seat);
     if (a.type === 'play') {
-      if (src === 'down') throw new Error('Turn over one of your face-down cards');
+      if (src === 'down') throw new Error('Turn Over One of Your Face-Down Cards');
       const pool = from(s, seat, src), cards = chosen(a.cards, pool);
       if (!canPlay(s, cards[0])) {
         const f = fx(s), low = goLower(s) ? rankName(topOf(s).rank) : '';
-        throw new Error(f.by[cards[0][0]] === 'burn' ? `${rankName(cards[0][0]).replace(/^a/, 'A')} cannot go on a picture card` : goLower(s) ? `That needs ${lowerOnly(s) ? 'lower than ' + low : low + ' or lower'}` : 'That card is too low');
+        throw new Error(f.by[cards[0][0]] === 'burn' ? `${rankName(cards[0][0]).replace(/^a/, 'A')} Cannot Go on a Picture Card` : goLower(s) ? `That Needs ${lowerOnly(s) ? 'Lower Than ' + low : low + ' or Lower'}` : 'That Card Is Too Low');
       }
       s.jump = null;
       take(s, seat, src, cards, a.at); s.pile.push(...cards);
       return resolve(s, seat, cards, src);
     }
     if (a.type === 'pickup') {
-      if (src === 'down') throw new Error('Turn over one of your face-down cards');
-      if (!s.pile.length) throw new Error('There is nothing to pick up');
-      if (can.length && s.opts.mustPlay) throw new Error('You have a card you can play');
+      if (src === 'down') throw new Error('Turn Over One of Your Face-Down Cards');
+      if (!s.pile.length) throw new Error('There Is Nothing to Pick Up');
+      if (can.length && s.opts.mustPlay) throw new Error('You Have a Card You Can Play');
       // Stuck on the face-up cards, the ones tried come up with the pile. Picking up by choice takes the pile alone.
       let extra = [];
       if (src === 'up' && s.opts.takeUp && !can.length) extra = chosen(a.cards, s.up[seat]);
@@ -582,9 +582,9 @@
       return;
     }
     if (a.type === 'flip') {
-      if (src !== 'down') throw new Error('Play the cards you can see first');
+      if (src !== 'down') throw new Error('Play the Cards You Can See First');
       const i = Math.floor(Number(a.i));
-      if (!(i >= 0 && i < s.down[seat].length)) throw new Error('Choose a face-down card');
+      if (!(i >= 0 && i < s.down[seat].length)) throw new Error('Choose a Face-Down Card');
       s.jump = null;
       // The place it lay in is marked empty, so a face-down card the same as it keeps its own.
       if (s.under) { const k = slotsOf(s.down[seat], s.under[seat])[i]; if (k >= 0) s.under[seat][k] = null; }
@@ -595,7 +595,7 @@
       s.turn = onFrom(s, seat, 1).seat;
       return;
     }
-    throw new Error('Unknown move');
+    throw new Error('Unknown Move');
   }
 
   function advance() {}

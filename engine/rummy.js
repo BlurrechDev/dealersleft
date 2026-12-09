@@ -487,13 +487,13 @@
       const sets = laid.filter((m) => m.kind === 'set'), runs = laid.filter((m) => m.kind === 'run');
       const wantSets = reqs.filter((r) => r.kind === 'set').length;
       const wantRuns = reqs.filter((r) => r.kind === 'run').map((r) => r.min).sort((a, b) => a - b);
-      const text = contractText(reqs).toLowerCase();
-      if (sets.length > wantSets) return wantSets ? `This deal’s contract is ${text}: there is no room in it for another set` : `This deal’s contract is ${text}, with no set in it`;
-      if (runs.length > wantRuns.length) return wantRuns.length ? `This deal’s contract is ${text}: there is no room in it for another run` : `This deal’s contract is ${text}, with no run in it`;
-      if (new Set(sets.map((m) => m.rank)).size < sets.length) return 'The sets of one contract must be of different ranks';
-      if (cr.suitsApart && new Set(runs.map((m) => m.suit)).size < runs.length) return 'The runs of one contract must be in different suits';
+      const text = contractText(reqs);
+      if (sets.length > wantSets) return wantSets ? `This Deal’s Contract Is ${text}: There Is No Room in It for Another Set` : `This Deal’s Contract Is ${text}, With No Set in It`;
+      if (runs.length > wantRuns.length) return wantRuns.length ? `This Deal’s Contract Is ${text}: There Is No Room in It for Another Run` : `This Deal’s Contract Is ${text}, With No Run in It`;
+      if (new Set(sets.map((m) => m.rank)).size < sets.length) return 'The Sets of One Contract Must Be of Different Ranks';
+      if (cr.suitsApart && new Set(runs.map((m) => m.suit)).size < runs.length) return 'The Runs of One Contract Must Be in Different Suits';
       const lens = runs.map((m) => m.cards.length).sort((a, b) => a - b), short = lens.findIndex((n, i) => n < wantRuns[i]);
-      if (short >= 0) return `A run in this deal’s contract must be ${wantRuns[short]} cards or more`;
+      if (short >= 0) return `A Run in This Deal’s Contract Must Be ${wantRuns[short]} Cards or More`;
       return null;
     }
     // What is left of the contract to lay, once these melds are down (they fit it: see misfit).
@@ -510,24 +510,24 @@
     // Kalooki, calling: a player who ended their last turn on three cards or fewer without saying so
     // may not go out on this one.
     const barred = (s, seat) => s.opts.call === true && !!s.uncalled && !!s.uncalled[seat];
-    const NOT_CALLED = 'You did not call your last cards, so you cannot go out this turn';
+    const NOT_CALLED = 'You Did Not Call Your Last Cards, So You Cannot Go Out This Turn';
 
     // Why the turn cannot end on this discard yet, or null if it can.
     function blocked(s, seat, card) {
       const hand = s.hands[seat], o = s.opts;
-      if (!hand.includes(card)) return 'You do not hold that card';
+      if (!hand.includes(card)) return 'You Do Not Hold That Card';
       if (hand.length === 1 && barred(s, seat)) return NOT_CALLED;
-      if (s.loose > 0) return 'The Joker you took has to go into a meld this turn';
-      if (r5 && s.owe) return `The ${label(s.took)} you took has to go straight into a meld`;
+      if (s.loose > 0) return 'The Joker You Took Has to Go Into a Meld This Turn';
+      if (r5 && s.owe) return `The ${label(s.took)} You Took Has to Go Straight Into a Meld`;
       if (kal && !s.opened[seat]) {
-        if (s.turnPts > 0 && s.turnPts < o.open) return `Your first melds must come to ${o.open} or more: these come to ${s.turnPts}`;
-        if (s.took && !isOpen(s, seat)) return 'Before your first meld, the top discard can only be taken to meld it at once';
+        if (s.turnPts > 0 && s.turnPts < o.open) return `Your First Melds Must Come to ${o.open} or More: These Come to ${s.turnPts}`;
+        if (s.took && !isOpen(s, seat)) return 'Before Your First Meld, the Top Discard Can Only Be Taken to Meld It at Once';
       }
       if (con) {
         const cr = rulesOf(o);
-        if (!s.opened[seat] && !s.met && turnMelds(s).length) return `This deal’s contract is ${contractText(contractOf(s)).toLowerCase()}: lay all of it, or take your cards back`;
-        if (cr.allLast && lastDeal(s) && s.dirty) return 'In the last deal you go out all at once, with no discard: lay down every card, or take your cards back';
-        if (cr.keepJokers && isJoker(card) && hand.some((c) => !isJoker(c))) return 'A Joker cannot be discarded';
+        if (!s.opened[seat] && !s.met && turnMelds(s).length) return `This Deal’s Contract Is ${contractText(contractOf(s))}: Lay All of It, or Take Your Cards Back`;
+        if (cr.allLast && lastDeal(s) && s.dirty) return 'In the Last Deal You Go Out All at Once, With No Discard: Lay Down Every Card, or Take Your Cards Back';
+        if (cr.keepJokers && isJoker(card) && hand.some((c) => !isJoker(c))) return 'A Joker Cannot Be Discarded';
       }
       // (With two decks, a player holding the card twice may discard the one they already had.)
       // (Nor its twin from a second deck: that would be a turn where nothing changed. Unless the hand
@@ -536,7 +536,7 @@
       // (Kalooki: only a twin the player already held, not the card taken itself: counted in the hand as
       // it was just after the draw, so a copy melded since leaves the other free to go.)
       const twin = kal && (s.snap ? s.snap.hand : s.hands[seat]).filter((c) => c === card).length > 1;
-      if (!twin && s.took === card && !(r5 && s.taken && s.taken.length > 1) && !s.hands[seat].every((c) => c === card)) return 'You cannot discard the card you have just taken';
+      if (!twin && s.took === card && !(r5 && s.taken && s.taken.length > 1) && !s.hands[seat].every((c) => c === card)) return 'You Cannot Discard the Card You Have Just Taken';
       return null;
     }
 
@@ -590,8 +590,8 @@
 
     function act(s, seat, a) {
       if (s.phase === 'buy') {
-        if (seat !== s.turn) throw new Error('It is not your turn to buy');
-        if (!a || a.type !== 'buy') throw new Error('Buy the discard or let it go');
+        if (seat !== s.turn) throw new Error('It Is Not Your Turn to Buy');
+        if (!a || a.type !== 'buy') throw new Error('Buy the Discard or Let It Go');
         const b = s.buy, name = s.names[seat];
         if (a.take === true) {
           const card = s.discard.pop(), penalty = s.stock.pop();
@@ -604,12 +604,12 @@
         if (b.queue.length) { s.turn = b.queue.shift(); s.buyNo = (s.buyNo || 0) + 1; return; }
         return resumeDraw(s);
       }
-      if (s.phase !== 'draw' && s.phase !== 'play') throw new Error('The hand is over');
-      if (seat !== s.turn) throw new Error('It is not your turn');
+      if (s.phase !== 'draw' && s.phase !== 'play') throw new Error('The Hand Is Over');
+      if (seat !== s.turn) throw new Error('It Is Not Your Turn');
       const hand = s.hands[seat], o = s.opts, name = s.names[seat];
       const type = a && a.type;
       if (type === 'draw') {
-        if (s.phase !== 'draw') throw new Error('You have already drawn');
+        if (s.phase !== 'draw') throw new Error('You Have Already Drawn');
         let card;
         if (a.from !== 'discard' && gated && o.buying && !s.bought) {
           // The discard is passed over: it is offered to whoever could use it, before the draw.
@@ -624,13 +624,13 @@
         if (a.from === 'discard' && r5) {
           // Rummy 500: any card in the pile, with every card above it; the deepest must be used at once.
           const top = s.discard.length - 1, at = a.at == null ? top : Math.floor(Number(a.at));
-          if (top < 0) throw new Error('There is no card to take');
-          if (!(at >= 0 && at <= top)) throw new Error('There is no such card in the discard pile');
+          if (top < 0) throw new Error('There Is No Card to Take');
+          if (!(at >= 0 && at <= top)) throw new Error('There Is No Such Card in the Discard Pile');
           const taken = s.discard.slice(at), deep = taken[0], owe = at < top || o.topCard !== 'free';
           if (owe && !usable(hand.concat(taken), deep, s.melds, o)) {
             throw new Error(o.lastDiscard && usable(hand.concat(taken), deep, s.melds, Object.assign({}, o, { lastDiscard: false }))
-              ? `The ${label(deep)} has to go straight into a meld, with a card kept back for your discard, and that would leave none`
-              : `The ${label(deep)} has to go straight into a meld, and it would not go into one`);
+              ? `The ${label(deep)} Has to Go Straight Into a Meld, With a Card Kept Back for Your Discard, and That Would Leave None`
+              : `The ${label(deep)} Has to Go Straight Into a Meld, and It Would Not Go Into One`);
           }
           s.discard.length = at;
           hand.push(...taken);
@@ -640,8 +640,8 @@
           return;
         }
         if (a.from === 'discard') {
-          if (!s.discard.length) throw new Error('There is no card to take');
-          if (con && s.opened[seat] && rulesOf(o).downDraws) throw new Error('Once your contract is down you draw from the stock');
+          if (!s.discard.length) throw new Error('There Is No Card to Take');
+          if (con && s.opened[seat] && rulesOf(o).downDraws) throw new Error('Once Your Contract Is Down You Draw From the Stock');
           card = s.discard.pop(); s.took = card;
           log(s, `${name} Takes the ${label(card)}`);
         } else {
@@ -654,30 +654,30 @@
         snapshot(s, seat);
         return;
       }
-      if (s.phase !== 'play') throw new Error('Draw a card first');
+      if (s.phase !== 'play') throw new Error('Draw a Card First');
       const list = (x) => (Array.isArray(x) ? x.filter((c) => typeof c === 'string') : typeof x === 'string' ? [x] : []);
       if (type === 'meld') {
         const cards = list(a.cards), rest = without(hand, cards);
-        if (!rest || !cards.length) throw new Error('You do not hold those cards');
+        if (!rest || !cards.length) throw new Error('You Do Not Hold Those Cards');
         const ways = shapes(cards, o);
-        if (!ways.length) throw new Error('Those cards do not make a set or a run');
+        if (!ways.length) throw new Error('Those Cards Do Not Make a Set or a Run');
         const m = a.kind ? ways.find((w) => w.kind === a.kind && (w.kind === 'set' || a.lo == null || w.lo === a.lo)) : ways[0];
-        if (!m) throw new Error('Those cards do not make that meld');
-        if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
+        if (!m) throw new Error('Those Cards Do Not Make That Meld');
+        if (o.lastDiscard && !rest.length) throw new Error('Keep One Card Back: You Go Out by Discarding Your Last Card');
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
-        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Meld the ${label(s.took)} first: a card taken from the discard pile is used at once`);
+        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Meld the ${label(s.took)} First: A Card Taken From the Discard Pile Is Used at Once`);
         let meets = false;
         if (con) {
           // The first melds of a deal are its contract, all laid in one turn; after that, laying off only
           // (Jamaican Kalooki: more melds too).
           const cr = rulesOf(o);
           if (s.opened[seat] || s.met) {
-            if (!cr.more) throw new Error('Your contract is down: now you may only lay off');
+            if (!cr.more) throw new Error('Your Contract Is Down: Now You May Only Lay Off');
           } else {
             const laid = turnMelds(s).concat(m), why = misfit(laid, contractOf(s), cr);
             if (why) throw new Error(why);
             meets = laid.length === contractOf(s).length;
-            if (!rest.length && !meets) throw new Error('Lay the rest of your contract first');
+            if (!rest.length && !meets) throw new Error('Lay the Rest of Your Contract First');
           }
         }
         s.hands[seat] = rest;
@@ -692,21 +692,21 @@
       }
       if (type === 'layoff') {
         const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
-        if (!rest || !cards.length) throw new Error('You do not hold those cards');
-        if (!m) throw new Error('There is no such meld');
-        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Use the ${label(s.took)} first: a card taken from the discard pile is used at once`);
+        if (!rest || !cards.length) throw new Error('You Do Not Hold Those Cards');
+        if (!m) throw new Error('There Is No Such Meld');
+        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Use the ${label(s.took)} First: A Card Taken From the Discard Pile Is Used at Once`);
         if (!isOpen(s, seat)) {
-          throw new Error(con ? `Lay down your contract first: ${contractText(contractOf(s)).toLowerCase()}`
-            : kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
+          throw new Error(con ? `Lay Down Your Contract First: ${contractText(contractOf(s)).replace(/^a/, 'A')}`
+            : kal ? `Lay Down Melds of Your Own Worth ${o.open} or More First` : 'Lay Down a Meld of Your Own First');
         }
         const r = place(m, cards, o);
-        if (!r) throw new Error(cards.length > 1 ? 'Those cards do not go there' : 'That card does not go there');
+        if (!r) throw new Error(cards.length > 1 ? 'Those Cards Do Not Go There' : 'That Card Does Not Go There');
         const end = r.end && o.twoEnds === true ? a.meld + r.end : null;
-        if (end && (s.ends || {})[end] >= 2) throw new Error('Two cards at most go on one end of a run in a turn');
+        if (end && (s.ends || {})[end] >= 2) throw new Error('Two Cards at Most Go on One End of a Run in a Turn');
         // (Several at once: each end of the run counted as if they had gone on one by one.)
-        if (r.ends && o.twoEnds === true && ['lo', 'hi'].some((e) => ((s.ends || {})[a.meld + e] || 0) + r.ends[e] > 2)) throw new Error('Two cards at most go on one end of a run in a turn');
+        if (r.ends && o.twoEnds === true && ['lo', 'hi'].some((e) => ((s.ends || {})[a.meld + e] || 0) + r.ends[e] > 2)) throw new Error('Two Cards at Most Go on One End of a Run in a Turn');
         if (r.how === 'swap') rest.push(JOKER);
-        if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
+        if (o.lastDiscard && !rest.length) throw new Error('Keep One Card Back: You Go Out by Discarding Your Last Card');
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
         if (end) { s.ends = s.ends || {}; s.ends[end] = (s.ends[end] || 0) + 1; }
         if (r.ends && o.twoEnds === true) { s.ends = s.ends || {}; for (const e of ['lo', 'hi']) if (r.ends[e]) s.ends[a.meld + e] = (s.ends[a.meld + e] || 0) + r.ends[e]; }
@@ -757,7 +757,7 @@
           clearTurn(s); s.pass = pass; s.phase = 'draw';
           if (a.idle) idleTurn(s, seat);
           return;
-        } else throw new Error('There is nothing to take back');
+        } else throw new Error('There Is Nothing to Take Back');
         if (a.pass === true) s.pass = true;
         return;
       }
@@ -782,7 +782,7 @@
         clearTurn(s);
         return;
       }
-      throw new Error('Unknown move');
+      throw new Error('Unknown Move');
     }
 
     // Going out with nothing put down in an earlier turn is going rummy (in Kalooki, a Kalooki).

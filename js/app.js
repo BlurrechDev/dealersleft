@@ -44,7 +44,12 @@
       { key: 'blindsUp', label: 'Stakes Double', stud: true, when: (o) => /^(draw|stud|razz)$/.test(o.style), choices: [[0, 'Never'], [8, 'Every 8 Hands'], [15, 'Every 15 Hands']],
         hint: 'With Buy Back In, the stakes stop doubling once the small bet is a quarter of the starting chips.' },
       { key: 'openPair', label: 'Open Pair on Fourth Street', stud: true, when: (o) => o.style === 'stud', choices: [['either', 'Small or Big Bets'], ['first', 'The First Bet Sets the Size'], ['off', 'Small Bets Only']],
-        hint: 'When anyone shows a pair on fourth street. Small or Big Bets, as in Robert’s Rules: every bet and raise may be the small or the big bet until a big one is made, and then the raises go by the big bet. The First Bet Sets the Size, as in some card rooms: whoever bets first chooses, and the raises go by the same. Small Bets Only: a pair changes nothing.' },
+        // What the choice made does, alone, so that it reads whole without opening.
+        about: {
+          either: 'A pair showing on fourth street: each bet or raise may be small or big, until a big one is made. As in Robert’s Rules.',
+          first: 'A pair showing on fourth street: whoever bets first chooses small or big, and the raises go by the same.',
+          off: 'A pair showing on fourth street changes nothing: the bets stay small until fifth street.',
+        } },
       { key: 'hole', label: 'Hole Cards', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']] },
       { key: 'discard', label: 'Throw One Card Away', choices: [['none', 'No'], ['deal', 'Before Any Betting'], ['preflop', 'Before the Flop'], ['flop', 'Before the Turn']], pairs: true, when: (o) => o.hole >= 3,
         hint: 'Each player still in throws away one of their hole cards, unseen, all at once. Before any betting is Pineapple. Before the flop comes after the first round of betting, as some tables play Pineapple. Before the turn comes after the betting on the flop: Crazy Pineapple.' },
@@ -337,7 +342,7 @@
       { key: 'surrender', label: 'Surrender', choices: [[false, 'Off'], [true, 'Late'], ['early', 'Early']],
         hint: 'A hand can be given up on its first two cards for half the bet back. Late: once the dealer has looked for blackjack. Early: before the dealer looks, so half is saved even against a blackjack. Where the dealer’s second card is dealt after everyone plays, surrender comes before that card, so a dealer blackjack made with it does not take a surrendered hand.' },
       { key: 'insurance', label: 'Insurance', choices: [[false, 'Off'], [true, 'On']], when: (o) => o.holeCard !== 'both', hint: 'On: when the dealer shows an Ace, anyone may stake half their bet that the dealer has blackjack, paid 2 to 1. A player with blackjack may take even money instead, except where a 21 always wins: a blackjack is then paid in full whatever the dealer has.' },
-      { key: 'holeCard', label: "Dealer's Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays'], ['both', 'Both Cards Face Down, Checked']],
+      { key: 'holeCard', label: "Dealer’s Second Card", choices: [['peek', 'Hole Card, Checked for Blackjack'], ['none', 'Dealt After Everyone Plays'], ['both', 'Both Cards Face Down, Checked']],
         hint: 'Checked: the dealer looks under a 10 or an Ace and a blackjack ends the hand at once. Dealt after, as in Europe: a dealer blackjack also takes any doubled or split bets. Both face down, as in Pontoon: neither card is seen until everyone has played.' },
       { key: 'ties', label: 'Ties With the Dealer', choices: [['push', 'Bet Returned'], ['dealer', 'Dealer Wins']], hint: 'Dealer wins: the same total loses, a blackjack against a dealer blackjack included.' },
       { key: 'standMin', label: 'Standing', choices: [[0, 'On Any Total'], [15, 'Only on 15 or More']] },
@@ -381,7 +386,7 @@
         hint: 'One plays alone. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills.',
         sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
       { key: 'wrap', label: 'King and Ace', choices: [[true, 'Next to Each Other'], [false, 'Ace Low Only']],
-        hint: 'Next to each other: a King or a 2 goes on an Ace, and an Ace or a Queen on a King, as most TriPeaks games play. Ace low only: only a 2 goes on an Ace, and only a Queen on a King. The Daily TriPeaks always wraps.' },
+        hint: 'Next to each other: a King or a 2 goes on an Ace, and an Ace or a Queen on a King, as most TriPeaks games play. Ace low only: only a 2 goes on an Ace, and only a Queen on a King. The Daily TriPeaks always has the King and Ace next to each other.' },
       { key: 'scoring', label: 'Scoring', choices: [['none', 'Time'], ['streaks', 'Streaks']], when: (o) => o.players === 1,
         hint: 'Streaks: each card in a run from the peaks scores one more than the last (1, 2, 3 and on), each card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last of the three 30.' },
       { key: 'undoTurn', label: 'Undo a Stock Turn', choices: [[false, 'Not Allowed'], [true, 'Allowed']],
@@ -1136,7 +1141,7 @@
       // At the player's own pace and speed, as now; and the clock of a race stood still while it was put away.
       const data = Object.assign({}, saved.table, { speed, quick: app.quick });
       room = CT.room.Room.restore(data, { onUpdate, away: saved.at ? Date.now() - saved.at : 0 });
-      if (!room) throw new Error('That game could not be read');
+      if (!room) throw new Error('That Game Could Not Be Read');
     } else room = new CT.room.Room({ gameId, options, speed, quick: app.quick, onUpdate });
     return {
       local: true,
@@ -1169,7 +1174,7 @@
   async function post(path, body) {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(data.error || 'The server did not answer'); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error(data.error || 'The Server Did Not Answer'); e.status = res.status; throw e; }
     return data;
   }
 
@@ -1468,7 +1473,7 @@
     spider: {
       game: 'spider', since: GAMES.spider.since,
       name: 'Daily Spider', today: 'Today\u2019s Spider', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailySpider', mine: 'dailySpiderMine',
-      lead: 'One suit, the same deal for everyone, new every day, and always one that can be won. Get all eight suits off as fast as you can.',
+      lead: 'One suit, the same deal for everyone, new every day, and always one that can be won. Get all eight runs off as fast as you can.',
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
@@ -1622,7 +1627,7 @@
   // The table this tab has a seat at, kept for the tab alone (sessionStorage), until it leaves.
   const seatedHere = (code) => { try { if (code === undefined) return sessionStorage.getItem('ct.seated'); if (code) sessionStorage.setItem('ct.seated', code); else sessionStorage.removeItem('ct.seated'); } catch (e) { /* storage refused: always the invitation */ } return null; };
   // How a table reads in a line: "Hearts, American · Paul's Table · 2 of 4 Seated · In Play".
-  const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}'s Table`, `${t.players} of ${t.seats} Seated`,
+  const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}’s Table`, `${t.players} of ${t.seats} Seated`,
     t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
   const joinTitle = (t, code) => (t ? `Join ${t.host ? t.host + "'s" : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
 
@@ -1648,7 +1653,7 @@
     } catch (e) {
       fail(e);
       // A name somebody at the table already has: ask again, for the same table.
-      if (/already called/.test(e.message)) return askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code), 'Somebody at that table already has the name you gave. Choose another.');
+      if (/already called/i.test(e.message)) return askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code), 'Somebody at that table already has the name you gave. Choose another.');
       app.joinCode = null; history.replaceState(history.state, '', pageUrl()); render();
     }
   }
@@ -1822,7 +1827,7 @@
     if (!rooms.length) return h('p', { class: 'hint' }, emptyText);
     return h('ul', { class: 'rooms' }, rooms.map((r) =>
       h('li', null,
-        h('div', null, h('b', null, variantName(r.gameId, { style: r.style || 'custom' })), h('small', null, `${r.host || 'Someone'}'s Table · ${r.players}/${r.seats} Seated${r.started ? ' · In Play' : ''}`)),
+        h('div', null, h('b', null, variantName(r.gameId, { style: r.style || 'custom' })), h('small', null, `${r.host || 'Someone'}’s Table · ${r.players}/${r.seats} Seated${r.started ? ' · In Play' : ''}`)),
         button(r.started ? 'Watch' : 'Join', () => joinTable(r.code), 'small'))));
   }
 
@@ -2118,7 +2123,7 @@
         ways.length ? [h('h2', null, `More Ways to Play ${game.name}`), pageLinks(ways)] : null,
         h('h2', null, 'More Card Games'),
         pageLinks(GAME_LIST.filter((x) => x !== game)),
-        hubLinks(GUIDE.hubsOf(game.id))),
+        hubLinks(GUIDE.hubsFor(shown))),
     ];
   }
   // Links to the pages of games for a number of players (/card-games-for-two). Those are pages without
@@ -2538,7 +2543,7 @@
         h('div', { class: 'title' }, `Table ${v.code}`),
         h('div', { class: 'info' }, h('span', null, v.public ? 'Public' : 'Private'))),
       h('div', { class: 'sheet' },
-        h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}'s Table`),
+        h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}’s Table`),
         // For friends in the same room: the code large enough to read out, and the link as a QR code
         // for a phone's camera.
         h('div', { class: 'invite' },

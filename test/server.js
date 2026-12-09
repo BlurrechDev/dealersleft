@@ -142,7 +142,7 @@ async function main() {
     }
     assert.strictEqual((await post('/api/solo', { id: 'mark-aaaaaaaa-0009', game: null }, { 'Content-Type': 'application/json; charset=utf-8' })).status, 200, 'JSON with its character set');
     // A request that is not one object is refused in so many words; a game that is no game is the default game.
-    for (const body of [null, [], 5, 'room']) assert.deepStrictEqual(await (await post('/api/action', body)).json(), { error: 'Bad request' }, JSON.stringify(body));
+    for (const body of [null, [], 5, 'room']) assert.deepStrictEqual(await (await post('/api/action', body)).json(), { error: 'Bad Request' }, JSON.stringify(body));
     const odd = (await (await post('/api/create', { gameId: 'constructor' })).json()).code;
     assert.strictEqual((await (await fetch(`${A}/api/table?code=${odd}`)).json()).gameId, 'hearts');
     const { code } = await (await post('/api/create', { gameId: 'pickup', options: { players: 2 } }, { 'Sec-Fetch-Site': 'same-origin' })).json();
@@ -152,7 +152,7 @@ async function main() {
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'sh1t <b>' } })).status, 200);
     // A move refused is told to the player as the game says it; a fault here (a name no string can be made of) is
     // logged, and the player told only that something went wrong.
-    assert.deepStrictEqual(await (await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab' } } })).json(), { error: 'You are not playing at this table' });
+    assert.deepStrictEqual(await (await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab' } } })).json(), { error: 'You Are Not Playing at This Table' });
     child.quiet = true;
     res = await post('/api/action', { room: code, pid: 'testplayer0009', action: { type: 'join', name: { toString: 1 } } });
     assert.deepStrictEqual([res.status, await res.json()], [500, { error: 'Something Went Wrong: Try Again' }]);
@@ -249,7 +249,7 @@ async function main() {
       await post('/api/action', { room: invited, pid: 'hostplayer0009', action: { type: 'join', name: "Ann O'Brien" } });
       const facts = await (await fetch(`${A}/api/table?code=${invited.toLowerCase()}`)).json();
       assert.deepStrictEqual([facts.code, facts.gameId, facts.style, facts.host, facts.players, facts.seats, facts.started, facts.over], [invited, 'hearts', 'american', "Ann O'Brien", 1, 4, false, false]);
-      assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'That table no longer exists' });
+      assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'That Table No Longer Exists' });
       const page = await (await fetch(`${A}/?t=${invited}`)).text();
       assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer's Left</title>`), 'the preview names the host and the game');
       assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
@@ -374,7 +374,7 @@ async function main() {
       assert.strictEqual(page.status, 200, v.path);
       assert(text.includes(`<title>${GUIDE.title(v)} · Dealer's Left</title>`), 'its own title: ' + v.path);
       assert(text.includes(`rel="canonical" href="https://cards.example/${v.path}"`) && text.includes(`property="og:url" content="https://cards.example/${v.path}"`), 'its own address: ' + v.path);
-      assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>Play ${v.name} Online</h1>`), 'one heading: ' + v.path);
+      assert((text.match(/<h1>/g) || []).length === 1 && text.includes(v.daily ? `<h1>Play the ${v.name} Online</h1>` : `<h1>Play ${v.name} Online</h1>`), 'one heading: ' + v.path);
       assert(text.includes('<meta name="description" content="' + v.about.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'), 'its own description: ' + v.path);
       assert(text.includes(`<a href="${game.path}">${game.name}</a>`), 'a link to its game: ' + v.path);
       const g = lds(text)[0]['@graph'].find(isGame);
@@ -475,7 +475,8 @@ async function main() {
     for (const v of dailies) {
       const text = await fetch(B + '/' + v.path).then((r) => r.text()), game = GUIDE.byId(v.id);
       assert(text.includes(`<h2>Today’s ${v.name}: ${dateText}</h2>`), 'today\'s date: ' + v.path);
-      assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play ${v.name}</a>`), 'a Play button for the day\'s game: ' + v.path);
+      assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play Today’s ${v.name.replace(/^Daily /, '')}</a>`), 'a Play button for the day\'s game: ' + v.path);
+      assert(text.includes('<a href="card-games-for-one">') && !/card-games-for-(two|three|four|groups)/.test(text), 'one player: linked from the page of games for one only: ' + v.path);
       assert(text.includes('3, 2, 1, Go') && text.includes('<h2>Questions About ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
       assert(lds(text).find((x) => x['@type'] === 'FAQPage') && lds(text)[0]['@graph'].find(isGame).playMode === 'https://schema.org/SinglePlayer', 'its structured data: ' + v.path);
       assert(mapText.includes(`<loc>https://cards.example/${v.path}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'in the sitemap, changing daily: ' + v.path);
@@ -583,7 +584,7 @@ async function main() {
     assert.strictEqual(about.status, 200);
     assert(aboutText.includes("<title>About and Privacy · Dealer's Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
     assert((aboutText.match(/<h1>/g) || []).length === 1 && !/<script src=/.test(aboutText), 'one heading, and no app');
-    for (const words of ['Daily Flutter', 'Daily Pyramid', 'Daily TriPeaks', 'Daily FreeCell', 'Daily Spider', 'A game in progress.', 'Your best times.', 'Your preferences at the table.']) assert(aboutText.includes(words), 'the about page says: ' + words);
+    for (const words of ['Daily Flutter', 'Daily Pyramid', 'Daily TriPeaks', 'Daily FreeCell', 'Daily Spider', 'Games in progress.', 'Your best times.', 'Your preferences at the table.']) assert(aboutText.includes(words), 'the about page says: ' + words);
     assert(aboutText.includes('<a href="https://example.com/tip" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>'), 'and has the tip link');
     assert(mapText.includes('<loc>https://cards.example/about</loc>'), 'the about page is in the sitemap');
     assert.strictEqual((await fetch(B + '/About/', { redirect: 'manual' })).headers.get('location'), '/about');

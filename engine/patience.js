@@ -128,9 +128,9 @@
     function act(s, seat, a) {
       a = a || {};
       const b = s.boards[seat];
-      if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
-      if (!b) throw new Error('You are not playing in this game');
-      if (b.out) throw new Error('You have stopped playing');
+      if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
+      if (!b) throw new Error('You Are Not Playing in This Game');
+      if (b.out) throw new Error('You Have Stopped Playing');
       if (a.type === 'giveUp') {
         b.out = 'gaveUp';
         b.ms = elapsed(s);
@@ -142,13 +142,13 @@
         // back: 'move', everything since the last card moved, and that move too (turning the stock
         // back as it was): what the No More Moves notice offers.
         if (a.back === 'move') {
-          if (!b.undo.some((x) => x[0] === 'm')) throw new Error('There is no move to take back');
+          if (!b.undo.some((x) => x[0] === 'm')) throw new Error('There Is No Move to Take Back');
           let e;
           do { e = top(b.undo); act(s, seat, { type: 'undo' }); } while (e[0] !== 'm');
           return;
         }
         const e = b.undo.pop();
-        if (!e) throw new Error('There is nothing to take back');
+        if (!e) throw new Error('There Is Nothing to Take Back');
         const was = cleared(b);
         G.undo(s, b, e);
         if (cleared(b) !== was) b.at = elapsed(s);

@@ -372,25 +372,25 @@
     }
 
     handle(pid, a) {
-      if (this.closed) throw new Error('That table has closed');
+      if (this.closed) throw new Error('That Table Has Closed');
       this.touched = Date.now();
       const isHost = pid === this.hostPid;
       if (isHost) { this.hostSeen = Date.now(); this.hostIdle = false; }
-      const hostOnly = () => { if (!isHost) throw new Error('Only the host can do that'); };
-      const lobbyOnly = () => { if (this.state) throw new Error('The game has already started'); };
+      const hostOnly = () => { if (!isHost) throw new Error('Only the Host Can Do That'); };
+      const lobbyOnly = () => { if (this.state) throw new Error('The Game Has Already Started'); };
       switch (a && a.type) {
         case 'join': {
           const name = cleanName(a.name) || 'Player';
           // A secret kept by the player's browser: it, not the name, is what gets a seat back.
           const key = typeof a.key === 'string' && /^[\w-]{8,64}$/.test(a.key) ? a.key : null;
           let m = this.members.get(pid);
-          if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This table is full');
+          if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This Table Is Full');
           // Two people with one name cannot be told apart around the table or in the log, so a
           // name somebody else here already has is refused. The same browser coming back (same
           // key) is the same person. A computer player in the lobby gives its name up instead.
           const same = (n) => !!n && n.toLowerCase() === name.toLowerCase();
           const theirs = (x, other) => other !== pid && !(key && x.key === key);
-          const taken = () => { throw new Error(`Someone at this table is already called ${name}: choose another name`); };
+          const taken = () => { throw new Error(`Someone at This Table Is Already Called ${name}: Choose Another Name`); };
           for (const [other, om] of this.members) if (!om.gone && theirs(om, other) && same(om.name)) taken();
           this.seats.forEach((st) => {
             if (!same(st.name)) return;
@@ -444,7 +444,7 @@
             // At a public table whoever has sat down chose this game from the list, and may be a stranger:
             // once anybody but the host has a seat the game stays. Its rules may still change, and so may
             // the game at a private table, among friends; either way their pages show them what changed.
-            if (this.public && this.seats.some((s) => s.kind === 'human' && s.pid !== this.hostPid)) throw new Error('The game cannot be changed at a public table once other players have joined');
+            if (this.public && this.seats.some((s) => s.kind === 'human' && s.pid !== this.hostPid)) throw new Error('The Game Cannot Be Changed at a Public Table Once Other Players Have Joined');
             this.gameId = a.gameId;
           }
           this.options = this.fit(a.options && typeof a.options === 'object' ? cleanOptions(a.options) : this.options);
@@ -459,7 +459,7 @@
         case 'addBot': {
           hostOnly(); lobbyOnly();
           const i = this.seats.findIndex((s) => s.kind === 'empty');
-          if (i < 0) throw new Error('The table is full');
+          if (i < 0) throw new Error('This Table Is Full');
           this.seats[i] = { kind: 'bot', name: this.botName() };
           break;
         }
@@ -473,21 +473,21 @@
         case 'remove': { // the host gives an absent player's seat to the computer for the rest of the game
           hostOnly();
           const s = this.seats[a.seat];
-          if (!this.state || !s || s.kind !== 'human' || s.pid === pid || !this.isAway(s.pid)) throw new Error('Only a player who has gone can be replaced');
+          if (!this.state || !s || s.kind !== 'human' || s.pid === pid || !this.isAway(s.pid)) throw new Error('Only a Player Who Has Gone Can Be Replaced');
           this.seats[a.seat] = { kind: 'bot', name: s.name, took: true };
-          this.notice(`The Computer Has Taken ${s.name}'s Seat for the Rest of the Game`);
+          this.notice(`The Computer Has Taken ${s.name}’s Seat for the Rest of the Game`);
           break;
         }
         case 'finish': { // play the rest of the game at once, when everyone still in it is the computer
-          if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only players can finish the game');
-          if (!this.canFinish()) throw new Error('The game can only be finished once everyone still playing is the computer');
+          if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only Players Can Finish the Game');
+          if (!this.canFinish()) throw new Error('The Game Can Only Be Finished Once Everyone Still Playing Is the Computer');
           this.finishNow();
           break;
         }
         case 'start': hostOnly(); lobbyOnly(); this.start(); break;
         case 'again':
           hostOnly();
-          if (!this.state || this.state.phase !== 'gameOver') throw new Error('The game is still going');
+          if (!this.state || this.state.phase !== 'gameOver') throw new Error('The Game Is Still Going');
           // A daily game played again after the player's midnight is the new day's (but a previous
           // day's game, picked out to play again, stays that day's).
           if (this.options && this.options.daily && !this.state.past && typeof a.day === 'string' && a.day.length <= 10) this.options = Object.assign({}, this.options, { day: a.day });
@@ -495,15 +495,15 @@
           break;
         case 'lobby': hostOnly(); this.toLobby(); break;
         case 'next':
-          if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only players can deal the next hand');
+          if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only Players Can Deal the Next Hand');
           if (this.state && this.state.phase === 'handOver') this.game.next(this.state);
           break;
         case 'game': {
           const seat = this.seatOf(pid);
-          if (!this.state || seat < 0) throw new Error('You are not playing at this table');
+          if (!this.state || seat < 0) throw new Error('You Are Not Playing at This Table');
           if (!this.game.pending(this.state).includes(seat)) {
             if (this.game.realtime) return; // a grab that arrives a moment late is simply too slow
-            throw new Error('It is not your turn');
+            throw new Error('It Is Not Your Turn');
           }
           this.game.act(this.state, seat, a.action || {});
           this.seats[seat].strikes = 0;
@@ -511,7 +511,7 @@
           delete this.clock[seat]; // a fresh allowance if it is still (or again) their turn
           break;
         }
-        default: throw new Error('Unknown request');
+        default: throw new Error('Unknown Request');
       }
       this.changed();
     }
@@ -551,7 +551,7 @@
       let seats = this.seats;
       if (this.gameId === 'poker') {
         seats = seats.filter((s) => s.kind !== 'empty');
-        if (seats.length < 2) throw new Error('Poker needs at least two players: add a computer player or wait for someone to join');
+        if (seats.length < 2) throw new Error('Poker Needs at Least Two Players: Add a Computer Player or Wait for Someone to Join');
         this.seats = seats;
       } else {
         this.resize();

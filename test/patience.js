@@ -63,11 +63,11 @@ function playOut(G, opts, names, seed) {
   const lay = rest.slice(0, 21).concat(['6S', '7H', 'KD', '5C', '8D', 'QS', 'AH']);
   s = deal(lay, rest.slice(21).concat(['JC', '2D'])); b = s.boards[0];
   const no = (a, re) => assert.throws(() => G.act(s, 0, a), re);
-  no({ type: 'move', cards: ['21', '23'] }, /do not make 13/);   // 6 and 5
-  no({ type: 'move', cards: ['21'] }, /Only a King/);
-  no({ type: 'move', cards: ['15', '21'] }, /covered/);          // a card in row 6 is held down
-  no({ type: 'move', cards: ['t'] }, /covered/);                  // nothing turned yet
-  no({ type: 'move', cards: ['21', '21'] }, /two cards that make 13/);
+  no({ type: 'move', cards: ['21', '23'] }, /do not make 13/i);   // 6 and 5
+  no({ type: 'move', cards: ['21'] }, /Only a King/i);
+  no({ type: 'move', cards: ['15', '21'] }, /covered/i);          // a card in row 6 is held down
+  no({ type: 'move', cards: ['t'] }, /covered/i);                  // nothing turned yet
+  no({ type: 'move', cards: ['21', '21'] }, /two cards that make 13/i);
   G.act(s, 0, { type: 'move', cards: ['21', '22'] });              // 6 and 7
   assert.deepStrictEqual([b.lay[21], b.lay[22], G.cleared(b)], [null, null, 2]);
   assert.notStrictEqual(s.t0, null, 'the clock starts with the first move');
@@ -97,7 +97,7 @@ function playOut(G, opts, names, seed) {
     let turns = 0;
     while (G.view(x, 0).canDraw) { G.act(x, 0, { type: 'draw' }); turns++; }
     assert.strictEqual(turns, 24 * passes + (passes - 1), `${passes}: every card turned ${passes} times, with ${passes - 1} turn${passes === 2 ? '' : 's'} of the waste`);
-    assert.throws(() => G.act(x, 0, { type: 'draw' }), /last time through the stock|no cards left/);
+    assert.throws(() => G.act(x, 0, { type: 'draw' }), /last time through the stock|no cards left/i);
     whole(y);
     while (y.undo.length) G.act(x, 0, { type: 'undo' });
     assert.deepStrictEqual([y.stock.length, y.waste.length, y.turned, y.passes], [24, 0, null, 1], 'and all of it taken back');
@@ -138,8 +138,8 @@ function playOut(G, opts, names, seed) {
     return st;
   };
   s = fix({ scoring: 'streaks', undoTurn: true }); b = s.boards[0];
-  assert.throws(() => G.act(s, 0, { type: 'move', at: 20 }), /one higher or one lower/);
-  assert.throws(() => G.act(s, 0, { type: 'move', at: 5 }), /covered/);
+  assert.throws(() => G.act(s, 0, { type: 'move', at: 20 }), /one higher or one lower/i);
+  assert.throws(() => G.act(s, 0, { type: 'move', at: 5 }), /covered/i);
   G.act(s, 0, { type: 'move', at: 18 }); G.act(s, 0, { type: 'move', at: 19 }); G.act(s, 0, { type: 'move', at: 20 });
   assert.deepStrictEqual([b.streak, b.points], [3, 6], 'a run scores 1, 2, 3');
   assert.notStrictEqual(G.view(s, 0).lay[9], DOWN, 'a face-down card with nothing over it turns up');
@@ -156,14 +156,14 @@ function playOut(G, opts, names, seed) {
   assert.strictEqual(G.view(nt, 0).canUndo, true);
   G.act(nt, 0, { type: 'draw' });
   assert.deepStrictEqual([G.view(nt, 0).canUndo, G.view(nt, 0).canUndoMove, nb.points, nb.streak], [false, false, 3 - 5, 0], 'the turn stays, its cost too');
-  assert.throws(() => G.act(nt, 0, { type: 'undo' }), /nothing to take back/);
+  assert.throws(() => G.act(nt, 0, { type: 'undo' }), /nothing to take back/i);
   // A King on an Ace and on round the corner, where the table allows it.
   const k = fix({ scoring: 'streaks' }); k.boards[0].waste = ['QH'];
   G.act(k, 0, { type: 'move', at: 26 }); G.act(k, 0, { type: 'move', at: 27 });
   assert.strictEqual(k.boards[0].waste.length, 3, 'Q, K, A');
   const k2 = fix({ wrap: false }); k2.boards[0].waste = ['QH'];
   G.act(k2, 0, { type: 'move', at: 26 });
-  assert.throws(() => G.act(k2, 0, { type: 'move', at: 27 }), /one higher or one lower/, 'Ace low only: no Ace on a King');
+  assert.throws(() => G.act(k2, 0, { type: 'move', at: 27 }), /one higher or one lower/i, 'Ace low only: no Ace on a King');
   // Peak bonuses: 15 for each of the first two, 30 for the last.
   const pk = fix({ scoring: 'streaks' }), y = pk.boards[0];
   y.lay = y.lay.map((c, i) => (i <= 2 ? c : null)); y.lay[0] = '5C'; y.lay[1] = '6C'; y.lay[2] = '7C'; y.streak = 0; y.points = 0;
@@ -174,7 +174,7 @@ function playOut(G, opts, names, seed) {
   // The stock is gone through once.
   s = G.create({}, ['A'], C.seeded(8)); b = s.boards[0];
   for (let n = 0; n < 23; n++) G.act(s, 0, { type: 'draw' });
-  assert.throws(() => G.act(s, 0, { type: 'draw' }), /no cards left/);
+  assert.throws(() => G.act(s, 0, { type: 'draw' }), /no cards left/i);
   assert.strictEqual(G.view(s, 0).canDraw, false);
   // Random games taken back move by move.
   for (let seed = 1; seed <= 40; seed++) {

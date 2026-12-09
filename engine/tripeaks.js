@@ -61,7 +61,7 @@
   function act(s, b, a) {
     const scored = s.opts.scoring === 'streaks';
     if (a.type === 'draw') {
-      if (!b.stock.length) throw new Error('There are no cards left to turn');
+      if (!b.stock.length) throw new Error('There Are No Cards Left to Turn');
       const e = ['d', b.points || 0, b.streak || 0];
       b.waste.push(b.stock.pop());
       b.streak = 0;
@@ -71,8 +71,8 @@
     }
     if (a.type === 'move') {
       const i = Number(a.at);
-      if (!Number.isInteger(i) || i < 0 || i >= 28 || !free(b.lay, OVER, i)) throw new Error('That card is covered');
-      if (!fits(b.lay[i], top(b.waste), s.opts.wrap)) throw new Error('A card one higher or one lower goes on the waste');
+      if (!Number.isInteger(i) || i < 0 || i >= 28 || !free(b.lay, OVER, i)) throw new Error('That Card Is Covered');
+      if (!fits(b.lay[i], top(b.waste), s.opts.wrap)) throw new Error('A Card One Higher or One Lower Goes on the Waste');
       const e = ['m', i, b.points || 0, b.streak || 0];
       b.waste.push(b.lay[i]);
       b.lay[i] = null;
@@ -83,7 +83,7 @@
       }
       return e;
     }
-    throw new Error('Unknown move');
+    throw new Error('Unknown Move');
   }
 
   function undo(s, b, e) {
