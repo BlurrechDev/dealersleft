@@ -257,7 +257,7 @@
       if (!L.canRaise) throw new Error('You cannot raise here');
       if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The bet is ${L.sizes.join(' or ')}` : `Raise must be between ${L.minTo} and ${L.maxTo}`);
       const fixed = s.opts.limit === 'fixed', base = P.fullBase(s), third = completing(s) || s.bringing;
-      const opening = s.currentBet === 0 && !s.bringing, size = to - base, allIn = to === p.bet + p.chips;
+      const opening = s.currentBet === 0 && !s.bringing, nothingIn = s.currentBet === 0, size = to - base, allIn = to === p.bet + p.chips;
       // The open pair: a big bet or raise on fourth street makes it a big-bet round.
       if (L.sizes && to - base >= s.big) s.betUnit = s.big;
       // A full raise reopens the betting; a short all-in only asks the others to call. (In fixed-limit
@@ -276,7 +276,7 @@
       if (full || !fixed) s.raises++; // (fixed-limit, a short all-in is not counted towards the cap)
       P.counted(s, to, base, full, unit);
       if (s.opener == null) s.opener = seat;
-      log(s, `${name} ${L.complete && to === base + unit ? 'Completes to' : opening ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
+      log(s, `${name} ${L.complete && to === base + unit ? 'Completes to' : opening || nothingIn ? 'Bets' : 'Raises to'} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       s.bringing = false;
     } else {
       throw new Error('Unknown action');
@@ -635,7 +635,12 @@
     if (a.type === 'fold') return 'Folded';
     if (a.type === 'check' || (a.type === 'call' && !toCall)) return 'Checked';
     if (a.type === 'call') return toCall >= p.chips ? `Called ${p.chips}, All-In` : `Called ${toCall}`;
-    if (a.type === 'raise') return (limits(s, seat).complete ? 'Completed to ' : s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    if (a.type === 'raise') {
+      // (Worded as the log words it: "Completed" only for a raise to the whole bet.)
+      const base = P.fullBase(s), unit = completing(s) || s.bringing ? s.small - base : s.betUnit;
+      const whole = limits(s, seat).complete && Number(a.amount) === base + unit;
+      return (whole ? 'Completed to ' : s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    }
     return null;
   }
   const handName = (s) => 'Hand ' + s.handNo;

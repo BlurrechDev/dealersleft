@@ -623,7 +623,7 @@
         if (pts[pd] >= 13) shown = jump ? 10 : 0;
         else shown = st === 'N' ? 15 : lv === 1 ? 8 : lv === 2 ? 11 : 13;
         if (st !== 'N') len[seat][st] = pts[pd] >= 13 ? 4 : 5;
-      } else if (!bids[seat].length && !doubled[seat] && bids[pd].length === 1 && bids[pd][0] === '1N' && lv === 2) {
+      } else if (!bids[seat].length && !doubled[seat] && bids[pd].length === 1 && bids[pd][0] === '1N' && lv === 2 && st !== 'N') { // (2NT is an invitation, read as points below)
         shown = 0; // two of a suit over partner's 1NT, opening or overcall: a sign-off, five cards or more
         len[seat][st] = 5;
       } else if (lv >= 4 && bids[pd].length && bids[pd][bids[pd].length - 1][1] === 'N' && Number(bids[pd][bids[pd].length - 1][0]) >= 3) {
@@ -805,7 +805,8 @@
     const opened = s.auction.findIndex((a) => isBid(a.call)) === myFirst;
     const answeredDouble = s.auction.some((a, i) => a.seat === pd && a.call === 'X' && i < myFirst);
     const forced = mine.length === 1 && pdBids.length === 1 && pdLastAt > myFirst && pdLast[1] !== 'N' && pdLast[1] !== mine[0][1] && lnp.seat !== (seat + 3) % 4
-      && !(opened && Number(mine[0][0]) >= 2) && !answeredDouble;
+      && !(opened && Number(mine[0][0]) >= 2) && !answeredDouble
+      && !(mine[0] === '1N' && /^2[SHDC]$/.test(pdBids[0])); // (nor partner's two-level sign-off over my 1NT)
     if (can('1N') && (forced || (!mine.length && pts >= 6) || (pdLast[1] !== 'N' && L[pdLast[1]] <= 2))) return '1N';
     if (pdFirst[1] !== 'N' && pdLast[1] !== 'N' && pdFirst[1] !== pdLast[1] && L[pdFirst[1]] > L[pdLast[1]] && L[pdFirst[1]] >= 3) {
       const back = cheapest(pdFirst[1]);

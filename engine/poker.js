@@ -745,7 +745,11 @@
     if (a.type === 'fold') return 'Folded';
     if (a.type === 'check' || (a.type === 'call' && !toCall)) return 'Checked';
     if (a.type === 'call') return toCall >= p.chips ? `Called ${p.chips}, All-In` : `Called ${toCall}`;
-    if (a.type === 'raise') return (s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    if (a.type === 'raise') {
+      // (Worded as the log words it: "Completed" only for a raise to the whole bet.)
+      const L = limits(s, seat), whole = L.complete && Number(a.amount) === fullBase(s) + betSize(s);
+      return (whole ? 'Completed to ' : s.currentBet === 0 ? 'Bet ' : 'Raised to ') + a.amount + (a.amount >= p.bet + p.chips ? ', All-In' : '');
+    }
     return null;
   }
   const handName = (s) => 'Hand ' + s.handNo;

@@ -607,7 +607,8 @@
       const under = cards.filter((c) => rv(c) < top).sort(byRank);
       const trickPts = s.trick.reduce((t, x) => t + pen(x.card), 0);
       // A card worth points off is kept: ducked with only if the trick already holds points that would be worse to take.
-      const keep = under.filter((c) => pen(c) >= 0), pool0 = keep.length ? keep : trickPts > 0 ? under : [];
+      // (Only on a trick worth more than the card takes off, and never to a would-be shooter.)
+      const keep = under.filter((c) => pen(c) >= 0), pool0 = keep.length ? keep : trickPts > -Math.min(...under.map(pen)) && (threat == null || (s.trick.some((t) => t.seat === threat) && winning().seat !== threat)) ? under : [];
       if (pool0.length) {
         const pool = pool0;
         const worst = pool.filter((c) => pen(c) > 0).sort((a, b) => pen(b) - pen(a))[0];

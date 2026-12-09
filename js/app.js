@@ -1909,7 +1909,9 @@
 
   function lobbyScreen(v) {
     const url = shareUrl(v.code);
-    const configure = (patch) => send(Object.assign({ type: 'configure', gameId: v.gameId, options: v.options }, patch));
+    // The rules as the host set them (not as the table tidies them), sent back with every change, a table setting's too.
+    const hostRules = v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options;
+    const configure = (patch) => send(Object.assign({ type: 'configure', gameId: v.gameId, options: hostRules }, patch));
     const humans = v.seats.filter((s) => s.kind === 'human').length;
     const empty = v.seats.filter((s) => s.kind === 'empty').length;
     const fills = v.gameId !== 'poker';
@@ -1943,7 +1945,7 @@
         v.watchers ? h('p', { class: 'hint' }, `Watching: ${v.watchers}`) : null,
         v.host ? h('div', { class: 'cta' },
           button(empty && fills ? 'Start (Computer Fills Empty Seats)' : 'Start the Game', () => send({ type: 'start' }), 'primary big'),
-          startShort ? button('Start With 3 Players', () => app.conn.send({ type: 'configure', gameId: v.gameId, options: Object.assign({}, v.options, { players: 3 }) })
+          startShort ? button('Start With 3 Players', () => app.conn.send({ type: 'configure', gameId: v.gameId, options: Object.assign({}, hostRules, { players: 3 }) })
             .then(() => app.conn.send({ type: 'start' })).catch(fail), 'big') : null,
           button('Add a Computer Player', () => send({ type: 'addBot' }), 'big', !empty))
           : h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`),
@@ -1965,10 +1967,11 @@
     const open = LOBBY_TABS.some(([id]) => id === app.ui.lobbyTab) ? app.ui.lobbyTab : null;
     const others = v.seats.some((s, i) => s.kind === 'human' && i !== v.you); // somebody else has sat down
     const fixed = others && v.public; // they chose this game from the list of public tables: it stays
+    const hostRules = v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options; // (the rules as set, as in lobbyScreen)
     const panel = open === 'rules' ? h('dl', { class: 'rules' }, rulesShown(v.gameId, v.options).concat(tableSummary(v)).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))
       : open === 'change' ? [
         others ? h('p', { class: 'hint first' }, 'Everyone at the table is shown what you change.') : null,
-        optionsPanel(v.gameId, v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
+        optionsPanel(v.gameId, hostRules, (next) => { app.opts[v.gameId] = next; saveSetup(); configure({ options: next }); }, false, true),
         GAMES[v.gameId].realtime ? null : field(SPEED, v.quick, (quick) => { app.quick = quick; saveSetup(); configure({ quick }); }),
         h('h3', null, 'If a Player Leaves or Goes Quiet'),
         tableFields(v).map((f) => field(f, v[f.key], (value) => configure({ [f.key]: value })))]

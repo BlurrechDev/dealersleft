@@ -855,6 +855,8 @@ It is Rummy with these differences:
 - **Swapping a Joker.** A player who is down and holds the card a Joker in a run stands for may
   swap them. Holding both missing suits of a three-card set with a Joker frees that one. The
   Joker must go straight back into a meld in the same turn.
+- **The discard taken** cannot go straight back the same turn, unless the player already held
+  its twin (8 December 2026).
 - **Going out** is by discarding your last card. Everyone else counts what they hold against
   them: a Joker 15, an ace 11, tens and face cards 10. Going out in one turn with nothing down
   before it is a Kalooki, and counts double (a setting).

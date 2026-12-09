@@ -148,7 +148,7 @@
       how: [
         'Shed is the game many know as Shithead, and others as Palace or Karma. Everyone has three face-down cards, three face-up cards on top of them, and a hand of three. Get rid of them all: the last player left holding cards is the Shed.',
         'On your turn play a card equal to or higher than the one on top of the pile, or several of the same rank together, then draw back up to three (four, where four each are dealt) while the stock lasts. If you cannot play, you pick up the whole pile.',
-        'A 2 goes on anything and anything follows it. A 10 goes on anything and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s, Jacks and any Jokers do at this table.',
+        'A 2 goes on anything and anything follows it. A 10 goes on anything (at some tables, not on a picture card) and burns the pile, and so does four of a kind. The Rules list says what 3s, 7s, 8s, 10s, Jacks and any Jokers do at this table.',
         'When the stock and your hand are gone you play your face-up cards, then your face-down cards, turned over unseen: one that will not go comes up into your hand with the pile.',
         'Six to eight players play with two decks shuffled together, and a smaller table may choose two for a longer game. Then there are eight of every rank, and two of the same card can be played together; any four of a rank in a row still burn the pile.',
       ],
@@ -412,7 +412,7 @@
       cards: ['QS', 'XX', 'AS'], // a Joker standing in for the King
       about: 'Play Kalooki (Kaluki) free online: two packs, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
       how: [
-        'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card.',
+        'Two packs and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card. A card taken from the discards cannot go straight back, unless you already held its twin.',
         'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
         'Your first melds must come to 40 points in one turn: an ace 11, tens and face cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
         'If you hold the card a Joker in a run stands for, choose it and tap the run to swap them. Holding both missing suits of a three-card set frees its Joker the same way. A Joker taken like this must go straight into another meld.',
