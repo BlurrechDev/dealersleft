@@ -691,19 +691,6 @@
   // decks and which game it is. Everything else is under Customise the Rules, led by what differs
   // from the set chosen (or the usual rules), and at its foot, shut away, Advanced Rules for the
   // games that have them. Shed's cards are a grid of their own, under What the Cards Do.
-  // The settings a game's own page shows above its Play button: the rule sets and the players (or,
-  // for a game with no rule sets, the players and whatever else comes first), each as on the New Game
-  // page, so that a game's ways of playing are a tap away, not behind Change Rules.
-  function frontPanel(gameId, opts, onChange) {
-    const fields = fieldsFor(gameId, opts), d = changesFrom(gameId, opts), changed = new Set(d.keys);
-    const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
-    // Custom rules say what they are: "House Rules, with 2 changes: Cards Dealt and What 5s Do."
-    const own = (f) => (f.preset && f.old && f.old[opts.style] && d.rows.length ? Object.assign({}, f, { about: Object.assign({}, f.about,
-      { [opts.style]: `${d.name}, with ${d.rows.length} change${d.rows.length === 1 ? '' : 's'}: ${andList(d.rows.slice(0, 4).map((r) => r[0]))}${d.rows.length > 4 ? ' and more' : ''}.` }) }) : f);
-    const front = fields[0].preset ? [own(fields[0])].concat(fields.filter((f) => f.key === 'players'))
-      : fields.filter((f) => f.front || ['players', VARIANT[gameId]].includes(f.key));
-    return !front.length ? null : h('div', { class: 'options front' }, front.map((f) => field(Object.assign({}, f, { hintKey: `${gameId}:${f.label}` }), opts[f.key], set(f.key), false, null, changed.has(f.key))));
-  }
   function optionsPanel(gameId, opts, onChange, disabled, shared) {
     const fields = fieldsFor(gameId, opts).map((f) => (shared && f.shared ? Object.assign({}, f, { choices: f.shared, hint: f.sharedHint || f.hint }) : f));
     const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
@@ -1877,12 +1864,12 @@
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        // On the game's own page its rule sets and players, to choose from here; on a way of playing's
-        // page (/british-hearts), which is that way of playing, the rules in a line.
+        // On the game's own page the rules as on the New Game page: its rule sets and players, and
+        // Customise the Rules shut beneath them, opening where it is; on a way of playing's page
+        // (/british-hearts), which is that way of playing, the rules in a line.
         way && way.options ? h('p', { class: 'rulesnow' }, h('span', { class: 'leadlabel' }, rulesLine(game.id, opts)), ' ',
           pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); app.ui.rulesOpen = Object.assign({}, app.ui.rulesOpen, { [game.id]: true }); app.ui.toCustom = game.id; nav('new'); }))
-          : [frontPanel(game.id, opts, (next) => { app.opts[game.id] = next; saveSetup(); render(); }),
-            h('p', { class: 'rulesmore' }, pageLink(opts.style === 'custom' ? 'Your Custom Rules' : 'Customise the Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); app.ui.rulesOpen = Object.assign({}, app.ui.rulesOpen, { [game.id]: true }); app.ui.toCustom = game.id; nav('new'); }))],
+          : optionsPanel(game.id, opts, (next) => { app.opts[game.id] = next; saveSetup(); render(); }, false),
         h('div', { class: 'cta' },
           button(playText(game.id, opts), () => { take(); playLocal(); }, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', () => { take(); hostTable(); }, 'big'))),

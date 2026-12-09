@@ -10,10 +10,9 @@ The front page is the list of games, with a row of links under the tagline (Join
 Results, About and Privacy) and a foot with the same links and the tip link. Choosing a game opens
 its page, where **Play Against the Computer** deals at once with the rules last chosen. Above it are
 the game's rule sets (American or British Hearts, House Rules or Standard Shed, every kind of poker)
-and the players, to choose from there, with custom rules saying what they changed, and **Customise
-the Rules** opens the rest on a page of their own, already open and brought up the screen (a way of
-playing's own page, as /british-hearts, shows its rules in a line instead, with Change Rules doing
-the same). **Host a Table for Friends** sets up
+and the players, as on the New Game page, with **Customise the Rules** shut beneath them, opening
+where it is (a way of playing's own page, as /british-hearts, shows its rules in a line instead,
+and Change Rules opens them on the New Game page, already open and brought up the screen). **Host a Table for Friends** sets up
 a shared table with them, and the open tables are listed to join (private ones take a code). A name
 is only asked for when you host or join a shared table, and no two people at one table can have the
 same one.
