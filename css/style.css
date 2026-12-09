@@ -15,7 +15,7 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-anchor: none; } /* (the page keeps a tapped control still itself, the same in every browser) */
 body {
   margin: 0; background: var(--chrome); color: var(--ink);
   font: 15px/1.4 var(--sans); -webkit-tap-highlight-color: transparent;

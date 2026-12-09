@@ -824,10 +824,20 @@
   // under the finger: near its foot, room is made there, so that nothing on the screen moves.
   const keepRoom = (draw) => () => {
     const y = window.scrollY;
+    holdHeight();
     draw();
-    const short = y - (document.documentElement.scrollHeight - window.innerHeight);
-    if (short > 0) { root.style.minHeight = `${root.offsetHeight + Math.ceil(short)}px`; window.scrollTo(0, y); }
+    roomFor(y);
+    if (window.scrollY !== y) window.scrollTo(0, y);
   };
+  // The page is held at its height while it is drawn again, so that it never gets shorter under
+  // the finger (a browser would scroll it up to fit, at once or, on an iPhone, a moment later), and
+  // then given room enough at its foot to stay where it is, scrolled to `y`, and no more.
+  function holdHeight() { root.style.minHeight = `${root.offsetHeight}px`; }
+  function roomFor(y) {
+    const top = root.getBoundingClientRect().top + window.scrollY, below = Math.max(0, document.documentElement.scrollHeight - top - root.offsetHeight);
+    const need = Math.ceil(y + window.innerHeight - top - below);
+    root.style.minHeight = need > 0 ? `${need}px` : '';
+  }
 
   // Hearts: the whole deck, suit by suit, each card with its points under it. Choosing one opens
   // what it is worth, from a bonus of 50 to a penalty of 50, under the deck (not under its suit, so
@@ -2516,7 +2526,8 @@
       const at = g ? Array.from(g.children).findIndex((x) => x.contains(pressed)) : -1;
       return r.height && r.bottom > 0 && r.top < window.innerHeight
         ? { note: focusNote(pressed), top: r.top, group: g && g.getAttribute('aria-label'), at, lineTop: at >= 0 ? g.children[at].getBoundingClientRect().top : 0 } : null;
-    })(), freshPage = app.newPage;
+    })(), freshPage = app.newPage, sameScreen = scroll != null && !freshPage;
+    if (sameScreen) holdHeight(); else root.style.minHeight = '';
     root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
     const box = root.querySelector('.modal');
@@ -2558,8 +2569,6 @@
       const card = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
       if (card) card.focus({ preventScroll: true });
     }
-    // (Room kept at the foot of the page by the last redraw, below, goes; it is added again if needed.)
-    root.style.minHeight = '';
     if (scroll != null) window.scrollTo(0, scroll);
     // From a game's page, Customise the Rules opens them on the New Game page and brings them up the
     // screen: the rule sets and players just chosen are above, a scroll away, not in the way.
@@ -2582,13 +2591,14 @@
       // (A redraw that follows on its own, a moment later, keeps the same button still.)
       if (again && !byKeyboard) tapped = again;
       if (Math.abs(moved) >= 1) {
-        // A choice that takes away much of what came after it leaves the page too short to scroll far
-        // enough: room is made at its foot, so the choice can still stay under the finger.
-        const short = window.scrollY + moved - (document.documentElement.scrollHeight - window.innerHeight);
-        if (short > 0) root.style.minHeight = `${root.offsetHeight + Math.ceil(short)}px`;
-        window.scrollBy(0, moved);
+        // (A choice that takes away much of what came after it leaves the page too short to scroll
+        // far enough: the room made at its foot, below, keeps the choice under the finger.)
+        const to = Math.max(0, window.scrollY + moved);
+        roomFor(to);
+        window.scrollTo(0, to);
       }
     }
+    if (sameScreen) roomFor(window.scrollY);
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
     if (asking) { const box = root.querySelector('.modal input'); box.focus(); box.select(); }
