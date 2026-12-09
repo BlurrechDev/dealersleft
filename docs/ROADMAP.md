@@ -321,6 +321,18 @@ The rest, by game:
       goes from 135 KB over the wire to 107 KB. `test/minify.js` runs the engines' own tests
       against minified engines. `MINIFY=off` sends the files as written. Not done: joining the
       fifteen scripts into one.
+- [x] **Lighter pages, 9 December 2026** (built, not yet live). The page's 26 scripts go out as
+      one file, `js/all.js`, which the server makes from index.html's list as it reads the files
+      (each minified as before, in order, one fingerprint): 1 request instead of 26, and 202 KB
+      with brotli instead of 236 KB. Loaded with `defer`, as are the separate files index.html
+      still names for opening from disk. `test/scope.js` holds every script to one self-running
+      function, which is what lets them share a file; `BUNDLE=off` loads them one by one.
+      Not done: loading a game's engine only when it is played (engine/room.js is made from
+      every engine at once, and js/app.js reads every game's defaults, rule sets and `normalise`
+      as it starts, for the rules kept on the device; each engine would first have to be split
+      into what describes it and what plays it), and leaving the words the server wrote on a
+      game's page in place on first load (the app's game page is a different page, with the
+      rules, Play and Join a Table; to be measured in a browser before anything is changed).
 - [ ] Delete the unused Lightsail key pair in the first AWS account (the one no longer used).
       It needs that account signed in: `aws login --profile dealersleft`.
 - [ ] **Make the GitHub repository private.** Three things relied on it being public; the first

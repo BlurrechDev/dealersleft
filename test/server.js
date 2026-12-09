@@ -4,6 +4,7 @@ const assert = require('assert');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const vm = require('vm');
 const { cleanName } = require('../engine/room.js');
 
 function start(port, env) {
@@ -65,13 +66,28 @@ async function main() {
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
-    assert.strictEqual(linked.length, 30, 'the style sheet, twenty-seven scripts and the two icons each carry a fingerprint');
+    assert.strictEqual(linked.length, 5, 'the style sheet, the scripts as one file, the long words and the two icons each carry a fingerprint');
     assert(/<script src="engine\/guidetext\.js\?v=\w+" defer><\/script>/.test(html), 'how to play each game arrives after the page is drawn');
     assert(!/(?:src|href)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
-    const [, name, v] = linked.find((m) => m[1] === 'js/app.js');
-    res = await fetch(`${A}/${name}?v=${v}`);
+    const [, name, v] = linked.find((m) => m[1] === 'js/all.js');
+    res = await fetch(`${A}/${name}?v=${v}`, { headers: { 'Accept-Encoding': 'identity' } });
     assert.strictEqual(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
-    assert((await res.text()).includes('use strict'));
+    // Every script index.html names before the long words, in its order, each as it is sent alone
+    // (made smaller, every line kept), with a line naming it before it. Nothing else is loaded.
+    const all = await res.text(), page = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const names = Array.from(page.matchAll(/<script src="([^"]+)" defer><\/script>/g), (m) => m[1]).filter((n) => n !== 'engine/guidetext.js');
+    assert(names.length >= 20 && names[names.length - 1] === 'js/app.js');
+    const alone = await Promise.all(names.map((n) => fetch(`${A}/${n}`, { headers: { 'Accept-Encoding': 'identity' } }).then((r) => r.text())));
+    assert.strictEqual(all, names.map((n, i) => `;// ${n}\n${alone[i]}\n`).join(''), 'js/all.js is the scripts, one after another');
+    assert.strictEqual((html.match(/<script src=/g) || []).length, 2, 'and the page loads that and the long words, no more');
+    assert(/<script src="js\/all\.js\?v=\w+" defer fetchpriority="high"><\/script>\n/.test(html), 'deferred, so the page is drawn without waiting for it');
+    // Run in order, the engines, the table, the guide and the logo leave themselves where the page's
+    // own scripts look for them (which need a page to run: test/layout.js loads js/ui.js against one).
+    const box = { console, setTimeout, clearTimeout, setInterval, clearInterval };
+    box.self = box.window = box;
+    vm.runInNewContext(all.slice(0, all.indexOf(';// js/ui.js\n')), box, { filename: 'js/all.js' });
+    for (const id of ['cards', 'poker', 'stud', 'hearts', 'bridge', 'rummy', 'gin', 'blackjack', 'solitaire', 'freecell', 'spider', 'room', 'guide', 'logo']) assert(box.CT[id], 'window.CT.' + id);
+    assert.deepStrictEqual(Object.keys(box.CT.room.GAMES).sort(), Object.keys(require('../engine/room.js').GAMES).sort(), 'every game, as on the server');
     assert.strictEqual((await fetch(`${A}/${name}?v=0123456789abcdef`)).headers.get('cache-control'), 'no-cache', 'a stale fingerprint is not kept');
     assert.strictEqual((await fetch(`${A}/css/style.css?v=${linked.find((m) => m[1] === 'css/style.css')[2]}`)).headers.get('cache-control'), 'public, max-age=31536000, immutable');
 
@@ -319,7 +335,7 @@ async function main() {
     assert.strictEqual((await key.text()).trim(), fs.readFileSync(path.join(__dirname, '..', 'indexnow.txt'), 'utf8').trim());
     assert(/<main id="app"><article class="guide">[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
-    assert(/src="js\/app\.js\?v=\w+"/.test(tripText), 'and the app, to play');
+    assert(/src="js\/all\.js\?v=\w+"/.test(tripText), 'and the app, to play');
     assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
     assert.strictEqual((await fetch(B + '/pickup')).status, 404, 'a game\'s page is at its own address only');
     assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
@@ -363,7 +379,7 @@ async function main() {
       assert(text.includes(`<a href="${game.path}">${game.name}</a>`), 'a link to its game: ' + v.path);
       const g = lds(text)[0]['@graph'].find(isGame);
       assert(g.name === v.name && g.url === 'https://cards.example/' + v.path && g.numberOfPlayers.maxValue === v.players[1], 'its structured data: ' + v.path);
-      assert(/src="js\/app\.js\?v=\w+"/.test(text), 'and the app, to play: ' + v.path);
+      assert(/src="js\/all\.js\?v=\w+"/.test(text), 'and the app, to play: ' + v.path);
     }
     // Each game's page has tips for winning it and questions about it (a way of playing without its
     // own has its game's), the questions in structured data too.
@@ -643,9 +659,13 @@ async function main() {
   }
 
   // A bad TIP_URL is ignored rather than shown.
-  child = await start(18379, { TIP_URL: 'javascript:alert(1)' });
+  // (And BUNDLE=off: the page names its scripts one by one, as index.html does, and there is no js/all.js.)
+  child = await start(18379, { TIP_URL: 'javascript:alert(1)', BUNDLE: 'off' });
   try {
     assert.strictEqual((await (await fetch('http://127.0.0.1:18379/api/info')).json()).tip, null);
+    const one = await (await fetch('http://127.0.0.1:18379/hearts')).text();
+    assert(/<script src="engine\/cards\.js\?v=\w+" defer>/.test(one) && /<script src="js\/app\.js\?v=\w+" defer>/.test(one) && !one.includes('js/all.js'), 'the scripts one by one');
+    assert.strictEqual((await fetch('http://127.0.0.1:18379/js/all.js')).status, 404);
   } finally { child.kill(); }
 
   // ---------- a full server ----------

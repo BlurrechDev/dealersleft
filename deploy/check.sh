@@ -17,9 +17,9 @@ enc=$(curl -sI --max-time 10 -H "$BROWSER" "$U/js/ui.js" | tr -d '\r' | awk -F':
 [ -n "$enc" ] && say ok "files arrive compressed ($enc)" || say FAILED "files arrive uncompressed"
 
 # The page names its files by fingerprint, and a file asked for that way may be kept for a year.
-named=$(curl -s --max-time 10 "$U/" | grep -o 'js/app\.js?v=[0-9a-f]*' | head -1)
+named=$(curl -s --max-time 10 "$U/" | grep -o 'js/all\.js?v=[0-9a-f]*' | head -1)
 keep=$(curl -sI --max-time 10 "$U/$named" | tr -d '\r' | awk -F': ' 'tolower($1)=="cache-control"{print $2}')
-case "$named|$keep" in js/app.js\?v=*immutable*) say ok "files are named by fingerprint and kept by browsers ($keep)";; *) say FAILED "files are not named by fingerprint, or not kept: '$named' '$keep'";; esac
+case "$named|$keep" in js/all.js\?v=*immutable*) say ok "files are named by fingerprint and kept by browsers ($keep)";; *) say FAILED "files are not named by fingerprint, or not kept: '$named' '$keep'";; esac
 
 case "$U" in https://*)
   hsts=$(curl -sI --max-time 10 "$U/" | tr -d '\r' | awk -F': ' 'tolower($1)=="strict-transport-security"{print $2}')

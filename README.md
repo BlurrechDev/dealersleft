@@ -1582,7 +1582,9 @@ results.js      the file of finished public games (Node only)
 minify.js       takes comments and spare white space out of the scripts and styles as the server
                 sends them; the files on disk stay as written, and there is no build step
 server.js       static files plus shared tables (Server-Sent Events out, JSON POSTs in),
-                per-address limits, security headers, tables saved across restarts
+                per-address limits, security headers, tables saved across restarts. The scripts
+                index.html names one by one (so it also works opened from disk) go out as one
+                deferred file, js/all.js, made as they are read (`BUNDLE=off` for one by one)
 deploy/         service unit, Caddy configuration, install script and Terraform for a public server
 test/minify.js  the minifier: the language's corners, every file the page loads, and then sim.js,
                 room.js and patience.js run against minified engines, as players get them (`npm test`
