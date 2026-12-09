@@ -691,6 +691,19 @@
   // decks and which game it is. Everything else is under Customise the Rules, led by what differs
   // from the set chosen (or the usual rules), and at its foot, shut away, Advanced Rules for the
   // games that have them. Shed's cards are a grid of their own, under What the Cards Do.
+  // The settings a game's own page shows above its Play button: the rule sets and the players (or,
+  // for a game with no rule sets, the players and whatever else comes first), each as on the New Game
+  // page, so that a game's ways of playing are a tap away, not behind Change Rules.
+  function frontPanel(gameId, opts, onChange) {
+    const fields = fieldsFor(gameId, opts), d = changesFrom(gameId, opts), changed = new Set(d.keys);
+    const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
+    // Custom rules say what they are: "House Rules, with 2 changes: Cards Dealt and What 5s Do."
+    const own = (f) => (f.preset && f.old && f.old[opts.style] && d.rows.length ? Object.assign({}, f, { about: Object.assign({}, f.about,
+      { [opts.style]: `${d.name}, with ${d.rows.length} change${d.rows.length === 1 ? '' : 's'}: ${andList(d.rows.slice(0, 4).map((r) => r[0]))}${d.rows.length > 4 ? ' and more' : ''}.` }) }) : f);
+    const front = fields[0].preset ? [own(fields[0])].concat(fields.filter((f) => f.key === 'players'))
+      : fields.filter((f) => f.front || ['players', VARIANT[gameId]].includes(f.key));
+    return !front.length ? null : h('div', { class: 'options front' }, front.map((f) => field(Object.assign({}, f, { hintKey: `${gameId}:${f.label}` }), opts[f.key], set(f.key), false, null, changed.has(f.key))));
+  }
   function optionsPanel(gameId, opts, onChange, disabled, shared) {
     const fields = fieldsFor(gameId, opts).map((f) => (shared && f.shared ? Object.assign({}, f, { choices: f.shared, hint: f.sharedHint || f.hint }) : f));
     const set = (key) => (value) => onChange(applyOption(gameId, opts, key, value));
@@ -1845,8 +1858,12 @@
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        h('p', { class: 'rulesnow' }, h('span', { class: 'leadlabel' }, rulesLine(game.id, opts)), ' ',
-          pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); })),
+        // On the game's own page its rule sets and players, to choose from here; on a way of playing's
+        // page (/british-hearts), which is that way of playing, the rules in a line.
+        way && way.options ? h('p', { class: 'rulesnow' }, h('span', { class: 'leadlabel' }, rulesLine(game.id, opts)), ' ',
+          pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); }))
+          : [frontPanel(game.id, opts, (next) => { app.opts[game.id] = next; saveSetup(); render(); }),
+            h('p', { class: 'rulesmore' }, pageLink(opts.style === 'custom' ? 'Your Custom Rules' : 'Customise the Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); }))],
         h('div', { class: 'cta' },
           button(playText(game.id, opts), () => { take(); playLocal(); }, kept ? 'big' : 'primary big'),
           solo ? null : button('Host a Table for Friends', () => { take(); hostTable(); }, 'big'))),
@@ -2367,21 +2384,26 @@
   // press, and putting it back would leave a ring on a button pressed rounds ago.
   let byKeyboard = false;
   window.addEventListener('keydown', (e) => { if (/^(Tab|Enter| |Arrow\w+|Home|End|Escape)$/.test(e.key)) byKeyboard = true; }, true);
-  window.addEventListener('pointerdown', () => { byKeyboard = false; }, true);
+  // The control last pressed with a finger or the mouse, kept in place by render.
+  let tapped = null;
+  window.addEventListener('pointerdown', (e) => { byKeyboard = false; tapped = e.target && e.target.closest ? e.target.closest(FOCUSABLE) : null; }, true);
   // (An open box is all there is to reach, and a closed drawer, hidden, is not there to reach.)
   const seen = (x) => (x.checkVisibility ? x.checkVisibility({ visibilityProperty: true }) : true);
   const focusables = () => { const boxes = root.querySelectorAll('.modal'); return Array.from((boxes.length ? boxes[boxes.length - 1] : root).querySelectorAll(FOCUSABLE)).filter(seen); };
-  function focusNote() {
-    const el = document.activeElement;
+  function focusNote(el) {
+    el = el || document.activeElement;
     if (!el || el === document.body || !root.contains(el)) return null;
     const all = focusables(), sig = focusSig(el);
     return { sig, nth: all.filter((x) => focusSig(x) === sig).indexOf(el), at: all.indexOf(el), text: el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? [el.selectionStart, el.selectionEnd] : null };
   }
-  function focusRestore(note) {
-    if (!note) return;
+  const noted = (note) => {
     const all = focusables();
     const same = all.filter((x) => focusSig(x) === note.sig);
-    const el = same[note.nth] || same[0] || (note.at >= 0 && all.length ? all[Math.min(note.at, all.length - 1)] : null);
+    return same[note.nth] || same[0] || (note.at >= 0 && all.length ? all[Math.min(note.at, all.length - 1)] : null);
+  };
+  function focusRestore(note) {
+    if (!note) return;
+    const el = noted(note);
     if (!el) return;
     el.focus({ preventScroll: true });
     if (note.text && el.setSelectionRange && note.text[0] != null) try { el.setSelectionRange(note.text[0], note.text[1]); } catch (e) { /* not a text box */ }
@@ -2470,6 +2492,15 @@
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
     const headHeld = !!document.activeElement && document.activeElement.tagName === 'H1' && root.contains(document.activeElement), focusWhereWas = focusWhere;
+    // What was just pressed stays where it is on the screen. A choice can add or take away lines above
+    // it (the list of what has changed from the rule set grows, or appears when the first rule changes),
+    // which would move the page under the finger, as if it had scrolled. (Only a control still on the
+    // screen, on a page drawn again, not a new one, and not at a table, which does not scroll.)
+    const pressed = byKeyboard ? document.activeElement : tapped;
+    const anchor = !(app.view && app.view.started) && pressed && root.contains(pressed) && (() => {
+      const r = pressed.getBoundingClientRect();
+      return r.height && r.bottom > 0 && r.top < window.innerHeight ? { note: focusNote(pressed), top: r.top } : null;
+    })(), freshPage = app.newPage;
     root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
     const box = root.querySelector('.modal');
@@ -2512,6 +2543,10 @@
       if (card) card.focus({ preventScroll: true });
     }
     if (scroll != null) window.scrollTo(0, scroll);
+    if (anchor && anchor.note && where === focusWhereWas && !freshPage) {
+      const same = focusables().filter((x) => focusSig(x) === anchor.note.sig), again = same[anchor.note.nth] || (same.length === 1 ? same[0] : null);
+      if (again) { const moved = again.getBoundingClientRect().top - anchor.top; if (Math.abs(moved) >= 1) window.scrollBy(0, moved); }
+    }
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
     if (asking) { const box = root.querySelector('.modal input'); box.focus(); box.select(); }

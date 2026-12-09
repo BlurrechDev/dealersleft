@@ -418,6 +418,10 @@ h3.group { font-size: 15px; margin: 22px 0 10px; padding-top: 12px; border-top: 
 .rulesnow { margin: -6px 0 12px; }
 .rulesnow .leadlabel { display: inline; margin: 0; }
 .rulesnow a { color: var(--gold); font-size: 13px; font-weight: 600; text-underline-offset: 2px; white-space: nowrap; }
+/* A game's page: its rule sets and players above the Play button, and the way to the rest. */
+.options.front { margin-top: 2px; }
+.rulesmore { margin: -2px 0 14px; text-align: right; }
+.rulesmore a { color: var(--gold); font-size: 14px; font-weight: 600; text-underline-offset: 2px; }
 /* What a game's page is, under its bar: how many play, against whom, and that it is free. */
 .lobby > .facts { margin: -6px 2px 12px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
