@@ -98,10 +98,10 @@
   }
   function lift(b, from, count) {
     const col = colOf(b, from);
-    if (!col) throw new Error('No such pile');
+    if (!col) throw new Error('No Such Pile');
     count = Number(count) || 1;
-    if (!Number.isInteger(count) || count < 1 || count > col.up.length) throw new Error('Those cards cannot be moved');
-    if (count > runLength(col)) throw new Error('Only a run in one suit moves together');
+    if (!Number.isInteger(count) || count < 1 || count > col.up.length) throw new Error('Those Cards Cannot Be Moved');
+    if (count > runLength(col)) throw new Error('Only a Run in One Suit Moves Together');
     return col.up.slice(-count);
   }
   function canMove(b, from, to, count) {
@@ -271,14 +271,14 @@
   function act(s, seat, a) {
     a = a || {};
     const b = s.boards[seat];
-    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
-    if (!b) throw new Error('You are not playing in this game');
-    if (b.out) throw new Error('You have stopped playing');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
+    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'move': {
         const from = String(a.from), to = String(a.to);
         const cards = lift(b, from, a.count);
-        if (!canMove(b, from, to, cards.length)) throw new Error('That card cannot go there');
+        if (!canMove(b, from, to, cards.length)) throw new Error('That Card Cannot Go There');
         colOf(b, from).up.splice(-cards.length, cards.length);
         colOf(b, to).up.push(...cards);
         const ops = [['m', from, to, cards.length]];
@@ -288,8 +288,8 @@
         return;
       }
       case 'deal': {
-        if (!b.stock.length) throw new Error('There are no cards left to deal');
-        if (!canDeal(b)) throw new Error('Fill every empty column before dealing');
+        if (!b.stock.length) throw new Error('There Are No Cards Left to Deal');
+        if (!canDeal(b)) throw new Error('Fill Every Empty Column Before Dealing');
         const ops = [['d']];
         for (const col of b.tab) col.up.push(b.stock.pop());
         for (let c = 0; c < COLS; c++) tidy(b, c, ops);
@@ -298,7 +298,7 @@
       }
       case 'undo': {
         const e = b.undo.pop();
-        if (!e) throw new Error('There is nothing to take back');
+        if (!e) throw new Error('There Is Nothing to Take Back');
         for (let i = e.ops.length - 1; i >= 0; i--) {
           const o = e.ops[i];
           if (o[0] === 'flip') { const col = b.tab[o[1]]; col.down.push(col.up.pop()); }
@@ -313,7 +313,7 @@
         return;
       }
       case 'hint': { // the computer's next move, from what the player can see (playing alone only)
-        if (s.n > 1) throw new Error('There are no hints in a race');
+        if (s.n > 1) throw new Error('There Are No Hints in a Race');
         b.hints = (b.hints || 0) + 1;
         const m = bot(s, seat);
         b.hint = m.type === 'move' ? { from: m.from, to: m.to, count: m.count } : m.type === 'deal' && canDeal(b) ? { deal: true } : { none: true };
@@ -327,7 +327,7 @@
         s.log.push(s.n > 1 ? `${s.names[seat]} Gave Up With ${runsText(runsOff(b))} Off` : `Given Up With ${runsText(runsOff(b))} Off`);
         settle(s);
         return;
-      default: throw new Error('Unknown move');
+      default: throw new Error('Unknown Move');
     }
   }
 

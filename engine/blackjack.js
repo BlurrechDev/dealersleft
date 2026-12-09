@@ -310,7 +310,7 @@
       sb.what = r.what; sb.won = back - sb.amount;
       s.chips[i] += back;
       s.round[i] += sb.won;
-      if (back) s.log.push(`${s.names[i]}'s Side Bet Won ${sb.won}: ${r.what}`);
+      if (back) s.log.push(`${s.names[i]}’s Side Bet Won ${sb.won}: ${r.what}`);
     }
   }
 
@@ -446,23 +446,23 @@
     rules(s);
     a = a || {};
     if (s.phase === 'bet') {
-      if (a.type !== 'bet') throw new Error('Place your bet first');
-      if (s.bets[seat] != null) throw new Error('Your bet is already down');
+      if (a.type !== 'bet') throw new Error('Place Your Bet First');
+      if (s.bets[seat] != null) throw new Error('Your Bet Is Already Down');
       const amount = Number(a.amount), side = a.side == null ? 0 : Number(a.side);
-      if (!Number.isInteger(amount) || amount < MIN || amount > MAX || amount % 10) throw new Error(`Bets are from ${MIN} to ${MAX}, in tens`);
-      if (side && s.opts.side === 'off') throw new Error('There are no side bets at this table');
-      if (!Number.isInteger(side) || side < 0 || side > SIDE_MAX || side % 10) throw new Error(`Side bets are from 10 to ${SIDE_MAX}, in tens`);
-      if (amount + side > s.chips[seat]) throw new Error('You do not have that many chips');
+      if (!Number.isInteger(amount) || amount < MIN || amount > MAX || amount % 10) throw new Error(`Bets Are From ${MIN} to ${MAX}, in Tens`);
+      if (side && s.opts.side === 'off') throw new Error('There Are No Side Bets at This Table');
+      if (!Number.isInteger(side) || side < 0 || side > SIDE_MAX || side % 10) throw new Error(`Side Bets Are From 10 to ${SIDE_MAX}, in Tens`);
+      if (amount + side > s.chips[seat]) throw new Error('You Do Not Have That Many Chips');
       s.bets[seat] = amount; s.last[seat] = amount;
       s.chips[seat] -= amount;
       if (side) { s.sides[seat] = { amount: side }; s.chips[seat] -= side; }
       if (s.bets.every((b) => b != null)) dealOut(s);
       return;
     }
-    if (a.type === 'bet') throw new Error('Your bet is already down');
+    if (a.type === 'bet') throw new Error('Your Bet Is Already Down');
     if (s.phase === 'early') {
-      if (a.type !== 'early') throw new Error('Say whether to surrender first');
-      if (!s.early.asked.includes(seat) || s.early.answers[seat] != null) throw new Error('You have already answered');
+      if (a.type !== 'early') throw new Error('Say Whether to Surrender First');
+      if (!s.early.asked.includes(seat) || s.early.answers[seat] != null) throw new Error('You Have Already Answered');
       const give = a.give === true;
       s.early.answers[seat] = give;
       if (give) {
@@ -473,10 +473,10 @@
       if (!pending(s).length) offer(s, 1);
       return;
     }
-    if (a.type === 'early') throw new Error('Surrender is not on offer now');
+    if (a.type === 'early') throw new Error('Surrender Is Not on Offer Now');
     if (s.phase === 'insure') {
-      if (a.type !== 'insure') throw new Error('Say whether to take insurance first');
-      if (!s.insure.asked.includes(seat) || s.insure.answers[seat] != null) throw new Error('You have already answered');
+      if (a.type !== 'insure') throw new Error('Say Whether to Take Insurance First');
+      if (!s.insure.asked.includes(seat) || s.insure.answers[seat] != null) throw new Error('You Have Already Answered');
       const hand = s.table[seat][0], take = a.take === true;
       s.insure.answers[seat] = take;
       if (hand.natural) {
@@ -490,14 +490,14 @@
       if (!pending(s).length) startPlay(s);
       return;
     }
-    if (a.type === 'insure') throw new Error('Insurance is not on offer now');
-    if (s.phase !== 'play' || seat !== s.turn) throw new Error('It is not your turn');
+    if (a.type === 'insure') throw new Error('Insurance Is Not on Offer Now');
+    if (s.phase !== 'play' || seat !== s.turn) throw new Error('It Is Not Your Turn');
     const hand = liveHand(s), can = legal(s), name = s.names[seat], P = isPontoon(s);
     const which = s.table[seat].length > 1 ? ` on the ${ORDINAL[s.hi]} Hand` : '';
     const trick = () => (hand.charlie ? `: ${P ? 'Five-Card Trick' : 'Five-Card Charlie'}` : '');
     switch (a.type) {
       case 'hit': {
-        if (!can.hit) throw new Error('This hand takes no more cards');
+        if (!can.hit) throw new Error('This Hand Takes No More Cards');
         const card = draw(s);
         hand.cards.push(card); hand.twisted = true;
         const t = drew(s, hand);
@@ -507,12 +507,12 @@
         break;
       }
       case 'stand':
-        if (!can.stand) throw new Error(`You may only ${P ? 'stick' : 'stand'} on ${s.opts.standMin} or more`);
+        if (!can.stand) throw new Error(`You May Only ${P ? 'Stick' : 'Stand'} on ${s.opts.standMin} or More`);
         hand.done = true;
         s.log.push(`${name} ${P ? 'Stuck' : 'Stood'} on ${total(hand.cards).total}${which}`);
         break;
       case 'buy': {
-        if (!can.buy) throw new Error('You cannot buy a card now');
+        if (!can.buy) throw new Error('You Cannot Buy a Card Now');
         const more = stakeOf(hand);
         s.chips[seat] -= more; hand.bet += more; hand.bought = (hand.bought || 0) + 1;
         const card = draw(s);
@@ -522,7 +522,7 @@
         break;
       }
       case 'double': {
-        if (!can.double) throw new Error('You cannot double this hand');
+        if (!can.double) throw new Error('You Cannot Double This Hand');
         const more = stakeOf(hand);
         if (can.freeDouble) { hand.free = (hand.free || 0) + more; hand.paidDouble = 0; }
         else { s.chips[seat] -= more; hand.bet += more; hand.paidDouble = more; }
@@ -537,13 +537,13 @@
         break;
       }
       case 'rescue': {
-        if (!can.rescue) throw new Error('Only a doubled hand can be rescued');
+        if (!can.rescue) throw new Error('Only a Doubled Hand Can Be Rescued');
         hand.rescued = true; hand.done = true;
         s.log.push(`${name} Rescued the Double${which}: Lost ${hand.bet - can.rescueBack}, Took Back ${can.rescueBack}`);
         break;
       }
       case 'split': {
-        if (!can.split) throw new Error('You cannot split this hand');
+        if (!can.split) throw new Error('You Cannot Split This Hand');
         const more = stakeOf(hand), aces = hand.cards[0][0] === 'A', like = hand.cards[0][0] === hand.cards[1][0];
         const second = { cards: [hand.cards.pop()], bet: can.freeSplit ? 0 : more, stake: more, done: false, split: true, aces };
         if (can.freeSplit) second.free = more;
@@ -558,11 +558,11 @@
         break;
       }
       case 'surrender':
-        if (!can.surrender) throw new Error('You cannot surrender this hand');
+        if (!can.surrender) throw new Error('You Cannot Surrender This Hand');
         hand.surrendered = true; hand.done = true;
         s.log.push(`${name} Surrendered for Half the Bet`);
         break;
-      default: throw new Error('Unknown move');
+      default: throw new Error('Unknown Move');
     }
     if (hand.charlie) s.log.push(`${name} Has ${charlieWord(s)}${which}`);
     // (Paid at once only where a player's 21 always wins; otherwise the dealer may still tie it.)

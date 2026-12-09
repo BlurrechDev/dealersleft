@@ -251,18 +251,18 @@
 
   function act(s, seat, a) {
     if (a.type === 'pass') {
-      if (s.phase !== 'pass' || s.passSel[seat]) throw new Error('You cannot pass cards now');
+      if (s.phase !== 'pass' || s.passSel[seat]) throw new Error('You Cannot Pass Cards Now');
       const cards = Array.from(new Set(a.cards || []));
       if (cards.length !== s.opts.passCount || !cards.every((c) => s.hands[seat].includes(c))) {
-        throw new Error(`Choose ${s.opts.passCount} cards to pass`);
+        throw new Error(`Choose ${s.opts.passCount} Cards to Pass`);
       }
       s.passSel[seat] = cards;
       if (s.passSel.every(Boolean)) exchange(s);
       return;
     }
     if (a.type === 'play') {
-      if (s.phase !== 'play' || s.turn !== seat) throw new Error('It is not your turn');
-      if (!legal(s, seat).includes(a.card)) throw new Error('You cannot play that card');
+      if (s.phase !== 'play' || s.turn !== seat) throw new Error('It Is Not Your Turn');
+      if (!legal(s, seat).includes(a.card)) throw new Error('You Cannot Play That Card');
       s.hands[seat].splice(s.hands[seat].indexOf(a.card), 1);
       s.trick.push({ seat, card: a.card });
       if (a.card[1] === 'H' && !s.heartsBroken) { s.heartsBroken = true; log(s, 'Hearts Are Broken'); }
@@ -277,7 +277,7 @@
     }
     if (a.type === 'claim') {
       // Every trick left, at once: only offered when it cannot fail. The claimer's hand goes face up.
-      if (!mayClaim(s, seat)) throw new Error('You cannot claim the rest yet');
+      if (!mayClaim(s, seat)) throw new Error('You Cannot Claim the Rest Yet');
       const left = s.hands[seat].length;
       s.claim = { seat, hand: s.hands[seat].slice(), tricks: left };
       for (let i = 0; i < s.n; i++) { s.taken[seat].push(...s.hands[i]); s.hands[i] = []; }
@@ -286,7 +286,7 @@
       scoreHand(s);
       return;
     }
-    throw new Error('Unknown action');
+    throw new Error('Unknown Action');
   }
 
   // A claim is offered on the claimer's lead (not on the first trick, which has its own rules), with

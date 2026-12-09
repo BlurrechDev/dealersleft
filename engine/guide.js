@@ -392,6 +392,9 @@
   const hubByPath = (path) => HUBS.find((x) => x.path === path) || null;
   // The pages of games for a number of players that a game is on, itself or as a way of playing it.
   const hubsOf = (id) => HUBS.filter((x) => x.games.some(([at]) => byPath(at).id === id));
+  // Those a game's page, or a way of playing's, links to: its game's, for no more players than can play
+  // it. (A daily game is for one: only the page for one, not those for two to four its game is on.)
+  const hubsFor = (g) => hubsOf(g.id).filter((x) => x.count <= g.players[1]);
   // "3 to 7 Players", "1 to 4 Players", "1 Player"
   const players = (g) => (g.players[0] === g.players[1] ? `${g.players[0]} Player${g.players[0] === 1 ? '' : 's'}` : `${g.players[0]} to ${g.players[1]} Players`);
   // A page's title, without the site's name: "Play Tripoley Online, Free".
@@ -422,7 +425,7 @@
       ['Your choices.', 'The name you last used, the game you last picked, and the rules and settings you last chose for each game.'],
       ['Your preferences at the table.', 'Which way round your hand is sorted, and whether the sound is on.'],
       ['Your results.', 'Your games against the computer and at private tables. The Results page can clear them.'],
-      ['A game in progress.', 'One unfinished game each of Solitaire, FreeCell, Spider, Pyramid and TriPeaks, so that you can pick it up again, and the running total of Vegas scoring at Solitaire.'],
+      ['Games in progress.', 'One unfinished game of each kind played alone or against the computer, from a deal of Solitaire to a rubber of Bridge, so that you can pick it up again (but not the daily deals), and the running total of Vegas scoring at Solitaire.'],
       ['Your best times.', 'Your fastest 52 Pickup, your best time on each day at each daily game, and which line of the day’s board is yours.'],
       ['Your seat.', 'A random key that lets you take your seat back if your connection drops, and, while the tab is open, a random mark for that tab at a table.'],
     ],
@@ -431,7 +434,7 @@
 
   // The long words, from engine/guidetext.js, put with each game and way of playing by its page's
   // address. text says whether they are here yet; onText, if the page has set it, is told when they arrive.
-  const api = { GAMES, VARIANTS, HUBS, FRIENDS, ABOUT, byId, byPath, variantsOf, hubByPath, hubsOf, players, title, names, akaText, text: false, onText: null };
+  const api = { GAMES, VARIANTS, HUBS, FRIENDS, ABOUT, byId, byPath, variantsOf, hubByPath, hubsOf, hubsFor, players, title, names, akaText, text: false, onText: null };
   api.addText = (words) => {
     for (const g of GAMES.concat(VARIANTS)) if (words[g.path]) Object.assign(g, words[g.path]);
     api.text = true;

@@ -44,7 +44,7 @@ async function main() {
     assert(texts(r).includes('Bob Is Now the Host'));
     r.handle('p2', { type: 'leave' });
     assert(r.closed, 'a table everyone has left is closed');
-    assert.throws(() => join(r, 'p3', 'Cy'), /closed/);
+    assert.throws(() => join(r, 'p3', 'Cy'), /closed/i);
   }
   { // closing the page in the lobby: the seat is kept for a moment, then freed
     const r = table('hearts');
@@ -59,12 +59,12 @@ async function main() {
     const r = table('hearts');
     join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
     r.setConnected('p2', false);
-    assert.throws(() => r.handle('p9', { type: 'join', name: 'bob', key: 'somebody-elses-key' }), /already called bob/, 'a name somebody here has is refused');
+    assert.throws(() => r.handle('p9', { type: 'join', name: 'bob', key: 'somebody-elses-key' }), /already called bob/i, 'a name somebody here has is refused');
     assert(!r.members.has('p9'), 'and the refused player is not at the table');
     r.handle('p9', { type: 'join', name: 'Rob', key: 'somebody-elses-key' });
     assert.strictEqual(r.seatOf('p9'), 2, 'another name, different browser: a seat of their own');
     r.handle('p9', { type: 'join', name: 'Rob', key: 'somebody-elses-key' }); // coming back as yourself is fine
-    assert.throws(() => r.handle('p9', { type: 'join', name: 'Ann', key: 'somebody-elses-key' }), /already called Ann/, 'nor can a seated player change to a taken name');
+    assert.throws(() => r.handle('p9', { type: 'join', name: 'Ann', key: 'somebody-elses-key' }), /already called Ann/i, 'nor can a seated player change to a taken name');
     join(r, 'p2b', 'Bob');
     assert.strictEqual(r.seatOf('p2b'), 1, 'same browser: the old seat');
     await sleep(120);
@@ -90,7 +90,7 @@ async function main() {
     assert(texts(r).includes('The Computer Is Playing for Bob'), 'everyone is told');
     assert(r.state.log.includes('The Computer Is Playing for Bob'), 'and it is in the log');
     assert(await drive(r, ['p1'], () => r.state.phase === 'handOver'), 'the hand is played out with the computer in the empty chair');
-    assert.throws(() => r.handle('p8', { type: 'join', name: 'Bob', key: 'not-bobs-key-at-all' }), /already called Bob/, 'the name of a player who is away is still theirs');
+    assert.throws(() => r.handle('p8', { type: 'join', name: 'Bob', key: 'not-bobs-key-at-all' }), /already called Bob/i, 'the name of a player who is away is still theirs');
     r.handle('p8', { type: 'join', name: 'Bobby', key: 'not-bobs-key-at-all' });
     assert.strictEqual(r.seatOf('p8'), -1, 'and a stranger does not take the seat');
     join(r, 'p2again', 'Bob');
@@ -161,7 +161,7 @@ async function main() {
     assert(r.game.pending(r.state).includes(1));
     assert.throws(() => r.handle('p1', { type: 'remove', seat: 0 }), 'a player who is here cannot be replaced');
     join(r, 'p5', 'Watcher');
-    assert.throws(() => r.handle('p5', { type: 'remove', seat: 1 }), /host/);
+    assert.throws(() => r.handle('p5', { type: 'remove', seat: 1 }), /host/i);
     r.handle('p1', { type: 'remove', seat: 1 });
     assert.strictEqual(r.seats[1].kind, 'bot');
     assert(seatView(r, 1).took);
@@ -379,7 +379,7 @@ async function main() {
     assert.strictEqual(r.gameId, 'rummy', 'alone at the table the host may change the game');
     r.handle('p1', { type: 'configure', gameId: 'hearts', options: {} });
     join(r, 'p2', 'Bob');
-    assert.throws(() => r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} }), /cannot be changed at a public table once other players have joined/);
+    assert.throws(() => r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} }), /cannot be changed at a public table once other players have joined/i);
     assert.strictEqual(r.gameId, 'hearts');
     const before = JSON.stringify(r.options);
     r.handle('p1', { type: 'configure', gameId: 'hearts', options: Object.assign({}, r.options, { style: r.options.style === 'british' ? 'american' : 'british' }) });
@@ -415,7 +415,7 @@ async function main() {
     let v = r.viewFor('p2');
     assert(v.windowIn > 100 && v.windowIn <= 200, 'everyone is told how long is left: ' + v.windowIn);
     assert.deepStrictEqual(v.game.challenge.can, []);
-    assert.throws(() => r.handle('p1', { type: 'game', action: { type: 'play', cards: ['KD'] } }), /not your turn/);
+    assert.throws(() => r.handle('p1', { type: 'game', action: { type: 'play', cards: ['KD'] } }), /not your turn/i);
     await sleep(100);
     assert(s.grace, 'the window is still open');
     await sleep(180);
@@ -505,7 +505,7 @@ async function main() {
     assert(v.windowIn > 200 && v.windowIn <= 300, 'everyone is told how long is left: ' + v.windowIn);
     assert.deepStrictEqual(v.clock, {}, 'no turn clock: anyone may bid');
     assert.deepStrictEqual(v.game.mayBid, { min: 1, max: s.chips[a] });
-    assert.throws(() => r.handle(pid(d), { type: 'game', action: { type: 'bid', amount: 3 } }), /not your turn/);
+    assert.throws(() => r.handle(pid(d), { type: 'game', action: { type: 'bid', amount: 3 } }), /not your turn/i);
     await sleep(200);
     r.handle(pid(b), { type: 'game', action: { type: 'bid', amount: 3 } });
     v = r.viewFor(pid(d));
@@ -741,7 +741,7 @@ async function main() {
     r.handle('me', { type: 'configure', options: { players: 4 } });
     r.handle('me', { type: 'start' });
     assert(!r.viewFor('me').canFinish, 'not while still playing');
-    assert.throws(() => r.handle('me', { type: 'finish' }), /only be finished/);
+    assert.throws(() => r.handle('me', { type: 'finish' }), /only be finished/i);
     // Put the player out by hand, as if their last card had gone.
     const s = r.state;
     if (s.phase === 'swap') for (let i = 0; i < 4; i++) if (!s.ready[i]) GAMES.shed.act(s, i, GAMES.shed.bot(s, i));
@@ -770,7 +770,7 @@ async function main() {
     if (s.turn === 0) s.turn = 1;
     r.changed();
     assert(!r.viewFor('p1').canFinish, 'Bob is still playing');
-    assert.throws(() => r.handle('p1', { type: 'finish' }), /only be finished/);
+    assert.throws(() => r.handle('p1', { type: 'finish' }), /only be finished/i);
     r.handle('p1', { type: 'leave' }); r.handle('p2', { type: 'leave' });
   }
   assert.strictEqual(Room.prototype.canFinish.call({ state: { phase: 'play' }, game: GAMES.hearts }), false, 'only a game that says who is still in it');

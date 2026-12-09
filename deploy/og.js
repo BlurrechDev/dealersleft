@@ -35,7 +35,7 @@ const VARIANT_CARDS = {
   'daily-pyramid': ['6S', '7H', 'KC'], // a pair making 13, and a King on its own
   'daily-tripeaks': ['5C', '6D', '7S', '6H'], // a run up and back down
   'daily-freecell': ['KH', 'QC', 'JD', 'TS'],
-  'daily-spider': ['KH', 'QH', 'JH', 'TH'], // a run in one suit
+  'daily-spider': ['4S', '3S', '2S', 'AS'], // the end of a run in spades, the one suit, about to leave
   'daily-scatter': ['QH', '2S', '8D', '5C', 'KD', 'AS', '9C'],
   'daily-flutter': ['AS', 'AH', 'AC', 'AD'], // the four Aces, the first cards of every suit, landed on top
   'pot-limit-omaha': ['AS', 'AH', 'KS', 'KH'], // four hole cards

@@ -123,18 +123,18 @@
   // The cards a move would carry, or an error.
   function lift(b, from, count) {
     if (from === 'waste') {
-      if (!b.waste.length) throw new Error('There is no card there');
+      if (!b.waste.length) throw new Error('There Is No Card There');
       return [top(b.waste)];
     }
     if (/^f[SHDC]$/.test(String(from))) {
       const pile = b.found[from[1]];
-      if (!pile.length) throw new Error('There is no card there');
+      if (!pile.length) throw new Error('There Is No Card There');
       return [top(pile)];
     }
     const col = colOf(b, from);
-    if (!col) throw new Error('No such pile');
+    if (!col) throw new Error('No Such Pile');
     count = Number(count) || 1;
-    if (!Number.isInteger(count) || count < 1 || count > col.up.length) throw new Error('Those cards cannot be moved');
+    if (!Number.isInteger(count) || count < 1 || count > col.up.length) throw new Error('Those Cards Cannot Be Moved');
     return col.up.slice(-count);
   }
 
@@ -398,7 +398,7 @@
   // with the move before it.
   function place(s, b, from, to, count, auto) {
     const cards = lift(b, from, count);
-    if (!canMove(b, from, to, count)) throw new Error('That card cannot go there');
+    if (!canMove(b, from, to, count)) throw new Error('That Card Cannot Go There');
     took(b, from, cards.length);
     if (to === 'f') b.found[cards[0][1]].push(cards[0]);
     else colOf(b, to).up.push(...cards);
@@ -459,9 +459,9 @@
   function act(s, seat, a) {
     a = a || {};
     const b = s.boards[seat];
-    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
-    if (!b) throw new Error('You are not playing in this game');
-    if (b.out) throw new Error('You have stopped playing');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
+    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'draw': {
         if (b.stock.length) {
@@ -470,8 +470,8 @@
           remember(b, ['d', n]);
           if (s.opts.auto && goHome(s, b)) b.idle = -1; // the card turned up went home: as good as a move
         } else {
-          if (!b.waste.length) throw new Error('There are no cards left to turn');
-          if (s.opts.passes && b.passes >= s.opts.passes) throw new Error('That was the last time through the stock');
+          if (!b.waste.length) throw new Error('There Are No Cards Left to Turn');
+          if (s.opts.passes && b.passes >= s.opts.passes) throw new Error('That Was the Last Time Through the Stock');
           b.stock = b.waste.reverse(); b.waste = [];
           b.passes++;
           remember(b, ['r', earn(b, s.opts.draw === 1 ? POINTS.recycle : 0)]);
@@ -488,7 +488,7 @@
         return;
       }
       case 'finish': { // every card on the columns is face up, and the rest can go home: it plays itself
-        if (!canFinish(b, s)) throw new Error('There are still cards to turn over');
+        if (!canFinish(b, s)) throw new Error('There Are Still Cards to Turn Over');
         playOut(s, b, (kind) => {
           if (kind === 'turn') { earn(b, s.opts.draw === 1 ? POINTS.recycle : 0); return; } // (turning the stock is no move of its own)
           b.homeAt = elapsed(s);
@@ -503,12 +503,12 @@
         // back as it was): what the No More Moves notice offers. A card that went home by itself is
         // taken back with whatever sent it, and is no move of the player's here.
         if (a.back === 'move') {
-          if (!b.undo.some((x) => x[0] === 'm' && !x[6])) throw new Error('There is no move to take back');
+          if (!b.undo.some((x) => x[0] === 'm' && !x[6])) throw new Error('There Is No Move to Take Back');
           let e;
           do { e = b.undo.filter((x) => !(x[0] === 'm' && x[6])).pop(); act(s, seat, { type: 'undo' }); } while (e[0] !== 'm');
           return;
         }
-        if (!b.undo.length) throw new Error('There is nothing to take back');
+        if (!b.undo.length) throw new Error('There Is Nothing to Take Back');
         b.idle = 0; // a new line of play: the stock must be gone through again before it is called stuck
         for (let e = b.undo.pop(); e; e = e[0] === 'm' && e[6] ? b.undo.pop() : null) takeBack(s, b, e);
         b.undos = (b.undos || 0) + 1;
@@ -516,7 +516,7 @@
         return;
       }
       case 'hint': { // the computer's next move, from what the player can see (playing alone only)
-        if (s.n > 1) throw new Error('There are no hints in a race');
+        if (s.n > 1) throw new Error('There Are No Hints in a Race');
         b.hints = (b.hints || 0) + 1;
         b.hint = hintFor(s, seat);
         return;
@@ -529,7 +529,7 @@
         s.log.push(s.n > 1 ? `${s.names[seat]} Gave Up With ${homeCount(b)} of 52 Cards Home` : `Given Up With ${homeCount(b)} of 52 Cards Home`);
         settle(s);
         return;
-      default: throw new Error('Unknown move');
+      default: throw new Error('Unknown Move');
     }
   }
 

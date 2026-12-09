@@ -998,7 +998,7 @@
       if ((g.phase === 'auction' || g.phase === 'swap' || g.phase === 'contract') && i === g.dealer) badges.push({ t: 'Dealer', title: 'Dealer', cls: 'word' });
       if (g.declarer === i) badges.push({ t: '★', title: 'Declarer', cls: 'gold' });
       if (g.dummy === i && g.phase !== 'auction') badges.push({ t: 'Dm', title: 'Dummy' });
-      if (sg && g.partner === i) badges.push({ t: 'Partner', title: "Declarer's Partner", cls: 'word gold' });
+      if (sg && g.partner === i) badges.push({ t: 'Partner', title: "Declarer’s Partner", cls: 'word gold' });
       let sub;
       if (sg) sub = g.phase === 'auction' || g.phase === 'swap' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '') + (g.mini && g.points ? ` · ${g.points[i]} Pts` : ''); // (Minibridge: the points announced)
@@ -4278,7 +4278,7 @@
       // The clock ran out on us. Nothing is played from here until we say we are back.
       out.play = null;
       out.prompt = myStatus === 'covered' ? 'The Computer Is Playing for You' : 'You Ran Out of Time: The Game Is Waiting for You';
-      out.controls = [button("I'm Back", () => ctx.send({ type: 'back' }), 'primary')];
+      out.controls = [button("I’m Back", () => ctx.send({ type: 'back' }), 'primary')];
       if (out.hand) out.hand.classList.add('inert');
     }
     // With replacement off the game waits for a player who has gone; the host can end the wait.

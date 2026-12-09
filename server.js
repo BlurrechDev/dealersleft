@@ -412,22 +412,22 @@ function readJson(req) {
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 32768) { reject(new Error('Request too large')); req.destroy(); } else chunks.push(c);
+      if (size > 32768) { reject(new Error('Request Too Large')); req.destroy(); } else chunks.push(c);
     });
     req.on('end', () => {
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch (e) { return reject(new Error('Bad JSON')); }
       // Every request is one object: anything else (null, a list, a number) is not one of ours.
-      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new Error('Bad request'));
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new Error('Bad Request'));
       resolve(body);
     });
     req.on('error', reject);
   });
 }
 
-// What went wrong, for whoever asked. The engines say why a move is refused with a plain Error ("It is
-// not your turn", "Wait for Go"), and so does this file ("Bad JSON"): those are meant for players and
-// go to them as they are. Anything else (a TypeError, an error from Node with a code) is a fault here:
+// What went wrong, for whoever asked. The engines say why a move is refused with a plain Error ("It Is
+// Not Your Turn", "Wait for Go"), and so does this file ("Bad JSON"): those are meant for players, in
+// Title Case as every toast is, and go to them as they are. Anything else (a TypeError, an error from Node with a code) is a fault here:
 // it goes in the log, and the player is told only that something went wrong.
 function failed(res, e) {
   const meant = e instanceof Error && Object.getPrototypeOf(e) === Error.prototype && !e.code;
@@ -455,7 +455,7 @@ const validPid = (pid) => typeof pid === 'string' && /^[\w-]{8,40}$/.test(pid);
 function findRoom(res, addr, code) {
   if (empty('miss', addr)) { slowDown(res); return null; }
   const entry = lookUp(addr, code);
-  if (!entry) { send(res, 404, { error: 'That table no longer exists' }); return null; }
+  if (!entry) { send(res, 404, { error: 'That Table No Longer Exists' }); return null; }
   return entry;
 }
 // The same for a page (an invitation's link, below), which is never refused: a code not found costs
@@ -483,9 +483,9 @@ async function api(req, res, url) {
   // request came from; one that says nothing (an old browser, a script, a test) is taken as before.
   const from = req.headers['sec-fetch-site'];
   if (req.method === 'POST') {
-    if (from && from !== 'same-origin' && from !== 'none') return send(res, 403, { error: 'Not from this site' });
+    if (from && from !== 'same-origin' && from !== 'none') return send(res, 403, { error: 'Not From This Site' });
     // Older browsers say it in Origin instead (and send that with every post): it must be this site.
-    if (req.headers.origin && !ownOrigin(req)) return send(res, 403, { error: 'Not from this site' });
+    if (req.headers.origin && !ownOrigin(req)) return send(res, 403, { error: 'Not From This Site' });
     // And every post is JSON, said so. A form on another site can post here without asking anyone,
     // but only as a form; JSON from another site needs a browser's permission first, which is never given.
     if (!/^application\/json\s*(?:;|$)/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { error: 'Send JSON' });
@@ -518,7 +518,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/result') { // one finished public game, for a shared link to it
     if (!allow('page', addr)) return slowDown(res);
     const r = results.find(String(url.searchParams.get('id') || ''));
-    return r ? send(res, 200, { result: r }) : send(res, 404, { error: 'That result is no longer kept' });
+    return r ? send(res, 200, { result: r }) : send(res, 404, { error: 'That Result Is No Longer Kept' });
   }
 
   if (url.pathname === '/api/daily') { // a day's board: each player's best time for the day's scatter, or with ?game=solitaire the day's deal, ?game=flutter the Flutter, ?game=freecell or ?game=spider theirs
@@ -538,8 +538,8 @@ async function api(req, res, url) {
   if (url.pathname === '/api/solo' && req.method === 'POST') { // "I am playing this game against the computer" (or, with no game, "I have stopped")
     if (!allow('beat', addr)) return slowDown(res);
     const body = (await readJson(req)) || {};
-    if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{12,40}$/.test(body.id)) return send(res, 400, { error: 'Bad mark' });
-    if (body.game != null && !(typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(GAMES, body.game))) return send(res, 400, { error: 'No such game' });
+    if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{12,40}$/.test(body.id)) return send(res, 400, { error: 'Bad Mark' });
+    if (body.game != null && !(typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(GAMES, body.game))) return send(res, 400, { error: 'No Such Game' });
     soloBeat(body.id, body.game || null, body.away === true);
     return send(res, 200, { ok: true });
   }
@@ -562,7 +562,7 @@ async function api(req, res, url) {
     const body = await readJson(req);
     const entry = findRoom(res, addr, body.room);
     if (!entry) return;
-    if (!validPid(body.pid)) return send(res, 400, { error: 'Bad player id' });
+    if (!validPid(body.pid)) return send(res, 400, { error: 'Bad Player ID' });
     try {
       entry.room.handle(body.pid, body.action);
       return send(res, 200, { ok: true });
@@ -577,7 +577,7 @@ async function api(req, res, url) {
     if (!entry) return;
     const pid = url.searchParams.get('pid');
     // Only someone who has joined the table (a seat, or watching) gets its updates.
-    if (!validPid(pid) || !entry.room.members.has(pid)) return send(res, 403, { error: 'Join the table first' });
+    if (!validPid(pid) || !entry.room.members.has(pid)) return send(res, 403, { error: 'Join the Table First' });
     // A player already holding as many streams as they may is far more often a page whose old
     // connections died without a word (a phone that changed network) than one open in that many
     // tabs, so the newest is kept and the player's oldest is closed to make way, never the new one
@@ -628,7 +628,7 @@ async function api(req, res, url) {
     return;
   }
 
-  send(res, 404, { error: 'Not found' });
+  send(res, 404, { error: 'Not Found' });
 }
 
 // ---------- the site's own files ----------
@@ -842,10 +842,11 @@ const cardTile = (c, i) => (c === 'XX' ? `<div class="card joker l${i + 1}" data
 const gameTile = (g) => `<a class="gamecard g-${g.id}" href="${g.path}"><span class="logo" aria-hidden="true">${g.cards.map(cardTile).join('')}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></a>`;
 const hubItem = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.lead)}</span></li>`;
 // The pages of games for a number of players: all of them, but one (the page they are listed on), or
-// those a game is on (on that game's page).
+// those a game or way of playing is on, for as many as can play it (on its page: a daily game, for one
+// player, is on the page for one only).
 // (None for a game on no such page: the app leaves the heading out then too.)
 const HUB_LIST = (at, but, game) => {
-  const list = game ? GUIDE.hubsOf(game.id) : GUIDE.HUBS.filter((x) => x !== but);
+  const list = game ? GUIDE.hubsFor(game) : GUIDE.HUBS.filter((x) => x !== but);
   return list.length ? `<h2>Card Games by Number of Players</h2>
 <ul class="glist">${list.map((x) => hubItem(x, at)).join('')}</ul>
 ` : '';
@@ -1084,18 +1085,21 @@ ${HUB_LIST('')}<h2 id="friends">Play With Friends</h2>
   const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
   const others = GUIDE.GAMES.filter((x) => x !== game);
   const tips = g.tips || game.tips || [], faq = g.faq || game.faq || []; // a way of playing without its own has its game's
+  // A daily game's page is the day's game: "Play the Daily Spider Online", and its button "Play Today’s
+  // Spider", as the app's says and as the line under it (pick) names it.
+  const heading = g.daily ? `Play the ${g.name} Online` : `Play ${g.name} Online`, play = g.daily ? `Play Today’s ${g.name.replace(/^Daily /, '')}` : `Play ${g.name}`;
   return retitle(html, origin, title, g.about, url)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
     .replace(LD, () => ldBlock(gameData(origin, g)) + (faq.length ? '\n' + ldBlock(faqData(faq)) : ''))
     .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby">
 ${HOME_BAR}
-<div class="gtop"><h1>Play ${esc(g.name)} Online</h1>
+<div class="gtop"><h1>${esc(heading)}</h1>
 <p class="lead">${esc(g.blurb)}</p></div>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
 <article class="guide">
 ${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
-<p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">Play ${esc(g.name)}</a></p>
+<p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">${esc(play)}</a></p>
 ${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
 ${tips.length ? `<h2>Tips for Winning at ${esc(g.name)}</h2>
@@ -1110,7 +1114,7 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}${own ? '' : `<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-`}${HUB_LIST('', null, game)}</article></div></main>`)
+`}${HUB_LIST('', null, g)}</article></div></main>`)
     .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
 }
 
@@ -1124,7 +1128,7 @@ const faqData = (faq) => ({ '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => 
 // DAILY_PAGES: the board each page shows, by its address.
 const DAILY_PAGES = Object.fromEntries(GUIDE.VARIANTS.filter((v) => v.daily).map((v) => [v.path, v.daily]));
 const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
-const secsTime = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
+const secsTime = (ms) => `${(ms / 1000).toFixed(1)} Seconds`;
 // What finishing each one is called on its page, and how its times are written, as the app has them.
 const DAY_WORDS = {
   solitaire: ['solved today’s deal', dayTime], pyramid: ['cleared today’s pyramid', dayTime], tripeaks: ['cleared today’s peaks', dayTime],
@@ -1271,11 +1275,11 @@ function originOf(req) {
 function notFound(req, res, url) {
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
   const page = (req.method === 'GET' || req.method === 'HEAD') && /^[^.]*$|\.html?$/.test(url.pathname.slice(url.pathname.lastIndexOf('/') + 1));
-  if (!page) { res.writeHead(404, plain); return res.end('Not found'); }
+  if (!page) { res.writeHead(404, plain); return res.end('Not Found'); }
   fileFor('/index.html').then((f) => {
-    if (!f) { res.writeHead(404, plain); return res.end('Not found'); }
+    if (!f) { res.writeHead(404, plain); return res.end('Not Found'); }
     return pageFor(f, originOf(req), MISSING).then((body) => sendFile(req, res, f, body, null, 404));
-  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
+  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not Found'); } });
 }
 
 const server = http.createServer((req, res) => {
@@ -1286,7 +1290,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
-  if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too many requests'); }
+  if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too Many Requests: Wait a Moment and Try Again'); }
   // Each page has one address. /Tripoley, /tripoley/ and /index.html are sent on to /tripoley and /,
   // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
   if (req.method === 'GET' || req.method === 'HEAD') {
@@ -1309,7 +1313,7 @@ const server = http.createServer((req, res) => {
         : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES().map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : days[p] || wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
       res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
       res.end(req.method === 'HEAD' ? undefined : text);
-    }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
+    }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not Found'); } });
   }
   if (!STATIC.test(rel) || (req.method !== 'GET' && req.method !== 'HEAD')) return notFound(req, res, url);
   fileFor(rel).then((f) => {
@@ -1320,7 +1324,7 @@ const server = http.createServer((req, res) => {
     const invite = !game && /^[A-Za-z]{4,8}$/.test(url.searchParams.get('t') || '') ? url.searchParams.get('t').toUpperCase() : null;
     if (invite) { const entry = lookUp(addressOf(req), invite); return tablePage(f, originOf(req), invite, entry && entry.room).then((body) => sendFile(req, res, f, body)); }
     return pageFor(f, originOf(req), game).then((body) => sendFile(req, res, f, body));
-  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
+  }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not Found'); } });
 });
 
 // Forget tables nobody has touched for a few hours.

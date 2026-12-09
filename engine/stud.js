@@ -231,12 +231,12 @@
   const completing = (s) => s.opts.style !== 'draw' && s.phase === 'third' && s.currentBet > 0 && P.fullBase(s) < s.small;
 
   function act(s, seat, a) {
-    if (s.turn !== seat) throw new Error('It is not your turn');
+    if (s.turn !== seat) throw new Error('It Is Not Your Turn');
     if (s.phase === 'draw') return draw(s, seat, a);
-    if (!BETTING.includes(s.phase)) throw new Error('It is not your turn');
+    if (!BETTING.includes(s.phase)) throw new Error('It Is Not Your Turn');
     const p = s.players[seat], name = s.names[seat];
     if (s.bringing) {
-      if (a.type === 'fold' || a.type === 'check') throw new Error('The bring-in has to be put in');
+      if (a.type === 'fold' || a.type === 'check') throw new Error('The Bring-In Has to Be Put In');
       if (a.type === 'bring' || a.type === 'call') {
         const paid = P.put(s, seat, s.bringIn);
         // (Short of the bring-in and all-in, the others still come in for the whole bring-in.)
@@ -253,7 +253,7 @@
       log(s, `${name} Folds`);
       p.did = 'Fold';
     } else if (a.type === 'check') {
-      if (toCall > 0) throw new Error('You cannot check, there is a bet to call');
+      if (toCall > 0) throw new Error('You Cannot Check, There Is a Bet to Call');
       log(s, `${name} Checks`);
       p.did = 'Check';
     } else if (a.type === 'call') {
@@ -262,8 +262,8 @@
       p.did = p.allIn ? 'All-In' : `Call ${paid}`;
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
-      if (!L.canRaise) throw new Error('You cannot raise here');
-      if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The bet is ${L.sizes.join(' or ')}` : `Raise must be between ${L.minTo} and ${L.maxTo}`);
+      if (!L.canRaise) throw new Error('You Cannot Raise Here');
+      if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The Bet Is ${L.sizes.join(' or ')}` : `Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
       const fixed = s.opts.limit === 'fixed', base = P.fullBase(s), third = completing(s) || s.bringing;
       const opening = s.currentBet === 0 && !s.bringing, nothingIn = s.currentBet === 0, size = to - base, allIn = to === p.bet + p.chips;
       // The open pair: a big bet or raise on fourth street makes it a big-bet round.
@@ -289,7 +289,7 @@
       p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
       s.bringing = false;
     } else {
-      throw new Error('Unknown action');
+      throw new Error('Unknown Action');
     }
     p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);
@@ -306,11 +306,11 @@
   // to deal from.
   function draw(s, seat, a) {
     const p = s.players[seat], name = s.names[seat];
-    if (!a || a.type !== 'draw' || !Array.isArray(a.cards)) throw new Error('Choose the cards to throw away, or none to stand pat');
+    if (!a || a.type !== 'draw' || !Array.isArray(a.cards)) throw new Error('Choose the Cards to Throw Away, or None to Stand Pat');
     const out = Array.from(new Set(a.cards));
-    if (!out.every((c) => p.cards.includes(c))) throw new Error('That card is not in your hand');
+    if (!out.every((c) => p.cards.includes(c))) throw new Error('That Card Is Not in Your Hand');
     const kept = p.cards.filter((c) => !out.includes(c));
-    if (out.length > drawLimit(s.opts, kept)) throw new Error(s.opts.drawMax === 'ace' ? 'You may draw three cards, or four keeping an Ace' : `You may draw at most ${drawLimit(s.opts, kept)} cards`);
+    if (out.length > drawLimit(s.opts, kept)) throw new Error(s.opts.drawMax === 'ace' ? 'You May Draw Three Cards, or Four Keeping an Ace' : `You May Draw at Most ${drawLimit(s.opts, kept)} Cards`);
     p.cards = kept; p.up = kept.map(() => false);
     p.threw = out.slice();
     for (let k = 0; k < out.length; k++) {

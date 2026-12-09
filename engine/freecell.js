@@ -130,14 +130,14 @@
   function lift(b, from, count) {
     const cell = cellOf(b, from);
     if (cell >= 0) {
-      if (!b.cells[cell]) throw new Error('There is no card there');
+      if (!b.cells[cell]) throw new Error('There Is No Card There');
       return [b.cells[cell]];
     }
     const col = colOf(b, from);
-    if (!col) throw new Error('No such pile');
+    if (!col) throw new Error('No Such Pile');
     count = Number(count) || 1;
-    if (!Number.isInteger(count) || count < 1 || count > col.length) throw new Error('Those cards cannot be moved');
-    if (count > runLength(col)) throw new Error('Only a run in order, alternating colours, moves together');
+    if (!Number.isInteger(count) || count < 1 || count > col.length) throw new Error('Those Cards Cannot Be Moved');
+    if (count > runLength(col)) throw new Error('Only a Run in Order, Alternating Colours, Moves Together');
     return col.slice(-count);
   }
 
@@ -481,16 +481,16 @@
   function act(s, seat, a) {
     a = a || {};
     const b = s.boards[seat];
-    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The game is over');
-    if (!b) throw new Error('You are not playing in this game');
-    if (b.out) throw new Error('You have stopped playing');
+    if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
+    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'move': {
         const from = String(a.from), to = String(a.to);
         const cards = lift(b, from, a.count);
         if (!canMove(b, from, to, cards.length)) {
           const col = colOf(b, to), fits = col && to !== from && (!col.length || fitsOn(top(col), cards[0]));
-          throw new Error(cards.length > 1 && fits ? 'Not enough free cells and empty columns to move that many' : 'That card cannot go there');
+          throw new Error(cards.length > 1 && fits ? 'Not Enough Free Cells and Empty Columns to Move That Many' : 'That Card Cannot Go There');
         }
         const dest = to === 'f' ? 'f' + cards[0][1] : to;
         shift(b, from, dest, cards.length);
@@ -503,7 +503,7 @@
         return;
       }
       case 'finish': { // every column in order: the rest goes home
-        if (!canFinish(b)) throw new Error('There are still cards in the way');
+        if (!canFinish(b)) throw new Error('There Are Still Cards in the Way');
         for (let more = true; more;) {
           more = false;
           for (let c = 0; c < b.cells.length && !more; c++) if (b.cells[c] && fitsFound(b, b.cells[c])) { shift(b, 'c' + c, 'f' + b.cells[c][1], 1); more = true; }
@@ -515,7 +515,7 @@
       }
       case 'undo': {
         const ops = b.undo.pop();
-        if (!ops) throw new Error('There is nothing to take back');
+        if (!ops) throw new Error('There Is Nothing to Take Back');
         for (let i = ops.length - 1; i >= 0; i--) shift(b, ops[i][1], ops[i][0], ops[i][2]);
         if (ops.some((o) => o[1][0] === 'f')) b.homeAt = elapsed(s);
         b.undos = (b.undos || 0) + 1;
@@ -523,7 +523,7 @@
         return;
       }
       case 'hint': { // the next move of a way through, found by the computer (playing alone only)
-        if (s.n > 1) throw new Error('There are no hints in a race');
+        if (s.n > 1) throw new Error('There Are No Hints in a Race');
         b.hints = (b.hints || 0) + 1;
         const plan = solve(b, { budget: 10000, tries: 4, auto: s.opts.auto });
         b.hint = plan && plan.length ? { from: plan[0].from, to: plan[0].to, count: plan[0].count } : { none: true };
@@ -537,7 +537,7 @@
         s.log.push(s.n > 1 ? `${s.names[seat]} Gave Up With ${homeCount(b)} of 52 Cards Home` : `Given Up With ${homeCount(b)} of 52 Cards Home`);
         settle(s);
         return;
-      default: throw new Error('Unknown move');
+      default: throw new Error('Unknown Move');
     }
   }
 

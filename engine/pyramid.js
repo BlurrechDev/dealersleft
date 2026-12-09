@@ -59,7 +59,7 @@
         b.turned = b.stock.pop();
         return ['d', had];
       }
-      if (!canDraw(s, b)) throw new Error(b.passes >= s.opts.passes ? 'That was the last time through the stock' : 'There are no cards left to turn');
+      if (!canDraw(s, b)) throw new Error(b.passes >= s.opts.passes ? 'That Was the Last Time Through the Stock' : 'There Are No Cards Left to Turn');
       // The waste (with the card just turned) becomes the stock again, its first card back on top.
       const had = b.turned ? 1 : 0;
       if (b.turned) b.waste.push(b.turned);
@@ -70,10 +70,10 @@
     if (a.type === 'move') {
       // cards: one place (a King) or two (a pair making 13).
       const where = Array.isArray(a.cards) ? a.cards.map(String) : [];
-      if (!where.length || where.length > 2 || (where.length === 2 && where[0] === where[1])) throw new Error('Choose a King, or two cards that make 13');
+      if (!where.length || where.length > 2 || (where.length === 2 && where[0] === where[1])) throw new Error('Choose a King, or Two Cards That Make 13');
       const cards = where.map((w) => cardAt(b, w));
-      if (cards.some((c) => !c)) throw new Error('That card is covered');
-      if (where.length === 1 ? cards[0][0] !== 'K' : !makes13(cards[0], cards[1])) throw new Error(where.length === 1 ? 'Only a King goes on its own' : 'Those two do not make 13');
+      if (cards.some((c) => !c)) throw new Error('That Card Is Covered');
+      if (where.length === 1 ? cards[0][0] !== 'K' : !makes13(cards[0], cards[1])) throw new Error(where.length === 1 ? 'Only a King Goes on Its Own' : 'Those Two Do Not Make 13');
       // Two pyramid cards where one lies over the other cannot both be uncovered, so nothing more to check.
       for (const w of where) {
         if (w === 't') b.turned = null;
@@ -82,7 +82,7 @@
       }
       return ['m', where.map((w, k) => [w, cards[k]])];
     }
-    throw new Error('Unknown move');
+    throw new Error('Unknown Move');
   }
 
   function undo(s, b, e) {

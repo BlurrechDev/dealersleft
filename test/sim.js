@@ -871,7 +871,7 @@ function run(game, s, check) {
   };
   // Calling your own card: not allowed unless the table says.
   let s = sing({});
-  assert.throws(() => B.act(s, 0, { type: 'partner', card: 'AS' }), /do not hold/, 'not allowed: a card you do not hold');
+  assert.throws(() => B.act(s, 0, { type: 'partner', card: 'AS' }), /do not hold/i, 'not allowed: a card you do not hold');
   s = sing({ self: true });
   assert.deepStrictEqual(B.bot(s, 0), { type: 'partner', card: 'AS' }, 'the computer, with tricks enough on its own, calls its own Ace');
   B.act(s, 0, { type: 'partner', card: 'AS' });
@@ -886,7 +886,7 @@ function run(game, s, check) {
   }
   assert(s.log.includes('Ann Called Their Own Card: They Play Alone') && B.view(s, 2).alone, 'told to everyone when it is played');
   for (let guard = 0; s.phase === 'play'; guard++) { assert(guard < 80); if (s.auto) { B.advance(s); continue; } B.act(s, s.turn, B.bot(s, s.turn)); }
-  assert(s.result.alone && s.result.self && s.log.includes('The A♠ Was Ann\'s Own Card'), 'scored as alone');
+  assert(s.result.alone && s.result.self && s.log.includes('The A♠ Was Ann’s Own Card'), 'scored as alone');
   assert.deepStrictEqual(s.result.winners, s.result.made ? [0] : [1, 2, 3]);
   // A weak bidder still calls a partner.
   s = sing({ self: true });
@@ -923,8 +923,8 @@ function run(game, s, check) {
         if (p[m.declarer] === p[m.dummy]) { firstSaid++; assert(((m.declarer - m.dealer + 4) % 4) < ((m.dummy - m.dealer + 4) % 4), 'level: the first to say'); }
         assert(m.auction.length === 0 && m.contract === null && B.pending(m)[0] === m.declarer);
         for (let i = 0; i < 4; i++) assert.deepStrictEqual(B.view(m, i).dummyHand, m.hands[m.dummy], 'dummy face up for everyone before the contract');
-        assert.throws(() => B.act(m, m.dummy, { type: 'contract', call: '3N' }), /Only the declarer/);
-        assert.throws(() => B.act(m, m.declarer, { type: 'contract', call: '8N' }), /Choose a contract/);
+        assert.throws(() => B.act(m, m.dummy, { type: 'contract', call: '3N' }), /Only the declarer/i);
+        assert.throws(() => B.act(m, m.declarer, { type: 'contract', call: '8N' }), /Choose a contract/i);
         const call = B.bot(m, m.declarer).call;
         assert(B.isBid(call));
         const lv = Number(call[0]);
@@ -1004,7 +1004,7 @@ function run(game, s, check) {
             break;
           }
         } else if (s.phase === 'play' && s.turn != null) {
-          assert.throws(() => G.act(clone(s), seat, { type: 'claim' }), /claim/);
+          assert.throws(() => G.act(clone(s), seat, { type: 'claim' }), /claim/i);
         }
         G.act(s, seat, G.bot(s, seat));
       }
@@ -1031,7 +1031,7 @@ function run(game, s, check) {
           pickup.advance(s);
           assert.strictEqual(s.phase, 'count', 'the cards land, then the count: 3, 2, 1, Go');
           assert.strictEqual(s.auto, pickup.COUNT_MS);
-          assert.throws(() => pickup.act(s, 0, { type: 'grab', card: s.cards[0].card }), /Wait for Go/);
+          assert.throws(() => pickup.act(s, 0, { type: 'grab', card: s.cards[0].card }), /Wait for Go/i);
           assert.strictEqual(s.t0, null, 'the clock waits for Go');
           pickup.advance(s);
           assert(s.phase === 'play' && s.t0 > 0);
@@ -1106,15 +1106,15 @@ function run(game, s, check) {
     assert(pickup.view(a, 0).flutter);
     pickup.advance(a); pickup.advance(a);
     assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['AC', 'AD', 'AH', 'AS']);
-    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2S' }), /Not That One/);
+    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2S' }), /Not That One/i);
     pickup.act(a, 0, { type: 'grab', card: 'AH' });
     assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['2H', 'AC', 'AD', 'AS'], 'every suit open at once');
-    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '3H' }), /Not That One/, 'but each in order');
+    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '3H' }), /Not That One/i, 'but each in order');
     pickup.act(a, 0, { type: 'grab', card: 'AS' });
     pickup.act(a, 0, { type: 'grab', card: '2H' });
     pickup.act(a, 0, { type: 'grab', card: '2S' });
     assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['3H', '3S', 'AC', 'AD'], 'the suits go along together, in any mix');
-    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2C' }), /Not That One/, 'no 2 before its Ace');
+    assert.throws(() => pickup.act(a, 0, { type: 'grab', card: '2C' }), /Not That One/i, 'no 2 before its Ace');
     for (const r of '3456789TJQK') pickup.act(a, 0, { type: 'grab', card: r + 'H' });
     assert.deepStrictEqual(pickup.flutterNext(a, 0).sort(), ['3S', 'AC', 'AD'], 'a suit done is out of it');
     while (a.phase === 'play') pickup.act(a, 0, pickup.bot(a, 0));
@@ -1295,7 +1295,7 @@ function run(game, s, check) {
           assert(T.view(s, p).passed && !T.view(s, p).mayPass && !T.pending(s).includes(p));
           const other = T.view(s, (p + 1) % n);
           assert(!('passes' in other) && other.passed === s.passes.includes((p + 1) % n), 'nobody else is told who passed');
-          assert.throws(() => T.act(s, p, { type: 'pass' }), /passed already/);
+          assert.throws(() => T.act(s, p, { type: 'pass' }), /passed already/i);
           manual++; passes++;
           continue;
         }
@@ -1352,7 +1352,7 @@ function run(game, s, check) {
       if (s.phase === 'auction') {
         assert(seat !== s.dealer && !s.sale.out.includes(seat) && seat !== s.sale.bidder, 'the dealer, those who passed and the high bidder are not asked');
         assert.deepStrictEqual(v.mayBid, { min: s.sale.high + 1, max: s.chips[seat] });
-        assert.throws(() => T.act(s, seat, { type: 'bid', amount: s.sale.high }), /Bid more/);
+        assert.throws(() => T.act(s, seat, { type: 'bid', amount: s.sale.high }), /Bid more/i);
       }
       if (s.phase === 'swap') assert.strictEqual(v.maySell, s.opts.spare === 'auction' && !s.sale);
       const move = T.bot(s, seat);
@@ -1361,7 +1361,7 @@ function run(game, s, check) {
       if (s.phase === 'bet' && move.type === 'raise' && s.opts.betting === 'limit') {
         limitBets++;
         assert(move.amount >= 1 && move.amount <= s.opts.limit);
-        assert.throws(() => T.act(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), seat, { type: 'raise', amount: s.opts.limit + 1 }), /1 to/);
+        assert.throws(() => T.act(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), seat, { type: 'raise', amount: s.opts.limit + 1 }), /1 to/i);
       }
       if (s.phase === 'bet' && move.type === 'raise' && s.opts.betting === 'nolimit') {
         // No limit: up to the shortest stack still in, and never more.
@@ -1369,7 +1369,7 @@ function run(game, s, check) {
         noLimitBets++;
         assert(move.amount >= 1 && move.amount <= cap, `a bet of ${move.amount} within ${cap}`);
         if (move.amount === cap) noLimitAllIn++;
-        assert.throws(() => T.act(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), seat, { type: 'raise', amount: cap + 1 }), /1 to/);
+        assert.throws(() => T.act(JSON.parse(JSON.stringify(Object.assign({}, s, { rng: null }))), seat, { type: 'raise', amount: cap + 1 }), /1 to/i);
       }
       assert(typeof T.say(s, seat, move) === 'string');
       T.act(s, seat, move);
@@ -1393,14 +1393,14 @@ function run(game, s, check) {
   {
     const s = T.create({ players: 4, deals: 4, spare: 'auction' }, names(4), C.seeded(21));
     const d = s.dealer, at = (k) => (d + k) % 4;
-    assert.throws(() => T.act(s, at(1), { type: 'sell' }), /Only the dealer/);
+    assert.throws(() => T.act(s, at(1), { type: 'sell' }), /Only the dealer/i);
     assert.strictEqual(T.say(s, d, { type: 'sell' }), 'Put the Spare Hand Up for Sale');
     T.act(s, d, { type: 'sell' });
     assert.strictEqual(s.phase, 'auction'); assert.deepStrictEqual(T.pending(s), [at(1)]);
     assert.deepStrictEqual(T.idleMove(s, at(1)), { type: 'pass' });
     T.act(s, at(1), { type: 'bid', amount: 3 });
-    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 3 }), /Bid more than 3/);
-    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 9999 }), /that many chips/);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 3 }), /Bid more than 3/i);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 9999 }), /that many chips/i);
     T.act(s, at(2), { type: 'pass' });
     T.act(s, at(3), { type: 'bid', amount: 5 });
     assert.deepStrictEqual(T.pending(s), [at(1)], 'round again to the first bidder, skipping the one who passed');
@@ -1420,7 +1420,7 @@ function run(game, s, check) {
     T.act(s, (d + 1) % 3, { type: 'pass' }); T.act(s, (d + 2) % 3, { type: 'pass' });
     assert.strictEqual(s.phase, 'swap', 'nobody bid: back to the dealer');
     assert(s.sale.unsold && !T.view(s, d).maySell, 'who may keep or swap, but not sell again');
-    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/);
+    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/i);
     T.act(s, d, { type: 'swap', take: true });
     assert.strictEqual(s.phase, 'hearts');
     assert.throws(() => T.act(T.create({ players: 3, deals: 4 }, names(3), C.seeded(22)), 0, { type: 'sell' }), 'not unless the table plays it');
@@ -1443,7 +1443,7 @@ function run(game, s, check) {
     const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(24));
     const d = s.dealer, at = (k) => (d + k) % 4;
     assert.strictEqual(T.view(s, d).maySell, false, 'nothing to sell: the dealer keeps or swaps');
-    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/);
+    assert.throws(() => T.act(s, d, { type: 'sell' }), /cannot be sold/i);
     T.act(s, d, { type: 'swap', take: false });
     assert.strictEqual(s.phase, 'bidding');
     assert(T.open(s) && s.turn === null && T.view(s, at(1)).open === false, 'anyone may bid: no turn, so no turn clock');
@@ -1452,17 +1452,17 @@ function run(game, s, check) {
     assert.strictEqual(w0.ms, 15000);
     assert.deepStrictEqual(T.view(s, at(2)).mayBid, { min: 1, max: s.chips[at(2)] });
     assert.strictEqual(T.view(s, d).mayBid, null);
-    assert.throws(() => T.act(s, d, { type: 'bid', amount: 2 }), /dealer/);
-    assert.throws(() => T.act(s, at(2), { type: 'pass' }), /Bid/);
-    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 0 }), /Bid more than 0/);
+    assert.throws(() => T.act(s, d, { type: 'bid', amount: 2 }), /dealer/i);
+    assert.throws(() => T.act(s, at(2), { type: 'pass' }), /Bid/i);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 0 }), /Bid more than 0/i);
     T.act(s, at(2), { type: 'bid', amount: 2 });
     const w1 = T.timed(s);
     assert(w1.id !== w0.id && w1.ms === 15000, 'a bid opens a fresh window');
     assert(!T.pending(s).includes(at(2)) && T.view(s, at(2)).mayBid === null, 'the high bidder does not bid against themself');
-    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /already the highest/);
-    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2 }), /Bid more than 2/);
-    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 9999 }), /that many chips/);
-    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2.5 }), /Bid more/);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /already the highest/i);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2 }), /Bid more than 2/i);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 9999 }), /that many chips/i);
+    assert.throws(() => T.act(s, at(3), { type: 'bid', amount: 2.5 }), /Bid more/i);
     T.act(s, at(3), { type: 'bid', amount: 4 });
     T.act(s, at(1), { type: 'bid', amount: 6 });
     T.act(s, at(3), { type: 'bid', amount: 7 });
@@ -1505,15 +1505,15 @@ function run(game, s, check) {
     const s = T.create({ players: 4, deals: 4, spare: 'bid' }, names(4), C.seeded(29));
     const d = s.dealer, at = (k) => (d + k) % 4;
     T.act(s, d, { type: 'swap', take: false });
-    assert.throws(() => T.act(s, d, { type: 'fold' }), /dealer/);
+    assert.throws(() => T.act(s, d, { type: 'fold' }), /dealer/i);
     T.act(s, at(1), { type: 'bid', amount: 3 });
-    assert.throws(() => T.act(s, at(1), { type: 'fold' }), /already the highest/);
+    assert.throws(() => T.act(s, at(1), { type: 'fold' }), /already the highest/i);
     const id = T.timed(s).id;
     T.act(s, at(2), { type: 'fold' });
     assert.strictEqual(s.log[s.log.length - 1], `${s.names[at(2)]} Folds`);
     assert.strictEqual(T.say(s, at(2), { type: 'fold' }), 'Folded on the Spare Hand');
     assert(!T.pending(s).includes(at(2)) && T.view(s, at(2)).mayBid === null, 'folded: no more bids');
-    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /folded/);
+    assert.throws(() => T.act(s, at(2), { type: 'bid', amount: 5 }), /folded/i);
     assert.strictEqual(T.timed(s).id, id, 'a fold does not start the time again');
     const before = s.chips.slice();
     T.act(s, at(3), { type: 'fold' });
@@ -1569,8 +1569,8 @@ function run(game, s, check) {
     const s = T.create({ players: 3, deals: 4, betting: 'limit', limit: 10 }, names(3), C.seeded(23));
     T.act(s, s.dealer, { type: 'swap', take: false }); T.advance(s);
     const a = s.turn, b = (a + 1) % 3, c = (a + 2) % 3;
-    assert.throws(() => T.act(s, a, { type: 'raise', amount: 11 }), /1 to 10/);
-    assert.throws(() => T.act(s, a, { type: 'raise', amount: 0 }), /1 to 10/);
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 11 }), /1 to 10/i);
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 0 }), /1 to 10/i);
     assert.strictEqual(T.say(s, a, { type: 'raise', amount: 7 }), 'Bet 7');
     T.act(s, a, { type: 'raise', amount: 7 });
     assert.strictEqual(s.bet.current, 7);
@@ -1579,7 +1579,7 @@ function run(game, s, check) {
     T.act(s, c, { type: 'raise', amount: 1 });
     assert.strictEqual(s.bet.current, 18);
     assert(!T.view(s, a).actions.canRaise, 'two raises at most');
-    assert.throws(() => T.act(s, a, { type: 'raise', amount: 1 }), /capped/);
+    assert.throws(() => T.act(s, a, { type: 'raise', amount: 1 }), /capped/i);
   }
 
   // After a stop the lead passes left to someone holding another suit; if nobody does, nobody goes
@@ -1637,7 +1637,7 @@ function run(game, s, check) {
     const before = s.chips.slice();
     assert.strictEqual(T.say(s, at(1), { type: 'corner', suit: 'S' }), 'Put a Chip on the A♠ Corner');
     T.act(s, d, { type: 'corner', suit: 'S' }); // the dealer first: no order
-    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'D' }), /answered already/);
+    assert.throws(() => T.act(s, d, { type: 'corner', suit: 'D' }), /answered already/i);
     assert(!T.view(s, d).mayCorner && T.view(s, at(1)).mayCorner);
     T.act(s, at(2), { type: 'corner', suit: 'D' });
     T.act(s, at(3), { type: 'corner', suit: null });
@@ -1682,9 +1682,9 @@ function run(game, s, check) {
     assert.strictEqual(T.normalise({ corners: true, cornerBet: 'one' }).cornerBet, 'one');
     const a = 0, b = 1, c = 2, d = 3, start = s.chips.slice();
     assert.deepStrictEqual(T.view(s, a).mayCorner, { min: 1, max: s.chips[a] });
-    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: s.chips[a] + 1 }), /Bet 1 to/);
-    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 0 }), /Bet 1 to/);
-    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 2.5 }), /Bet 1 to/);
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: s.chips[a] + 1 }), /Bet 1 to/i);
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 0 }), /Bet 1 to/i);
+    assert.throws(() => T.act(s, a, { type: 'corner', suit: 'H', amount: 2.5 }), /Bet 1 to/i);
     assert.deepStrictEqual(T.pending(s), [0, 1, 2, 3], 'a bet refused is no answer');
     assert.strictEqual(T.say(s, a, { type: 'corner', suit: 'H', amount: 7 }), 'Put 7 Chips on the A♥ Corner');
     T.act(s, a, { type: 'corner', suit: 'H', amount: 7 });
@@ -1699,7 +1699,7 @@ function run(game, s, check) {
       const t = T.create(Object.assign({ players: 4, deals: 4, corners: true }, opts), names(4), C.seeded(9));
       if (!opts) delete t.opts.cornerBet; // saved before the setting
       assert.deepStrictEqual(T.view(t, 0).mayCorner, { min: 1, max: 1 });
-      assert.throws(() => T.act(t, 0, { type: 'corner', suit: 'S', amount: 2 }), /one chip/);
+      assert.throws(() => T.act(t, 0, { type: 'corner', suit: 'S', amount: 2 }), /one chip/i);
       T.act(t, 0, { type: 'corner', suit: 'S', amount: 1 });
       assert.strictEqual(t.corners.S, 1);
       for (let k = 0; k < 20; k++) { const m = T.bot(t, 1); assert(!m.suit || m.amount === 1, 'the computer bets one chip too'); }
@@ -1804,8 +1804,8 @@ function run(game, s, check) {
     assert(s.log.includes(`${s.names[p(1)]} Plays the J♥: Takes the Jack of Hearts (${stakes.JH} Chips)`), s.log.slice(-2).join(' / '));
     assert.deepStrictEqual([s.turn, s.next.card], [p(1), 'QH'], 'the next card waits for its holder');
     assert.strictEqual(T.view(s, p(1)).mustPlay, 'QH');
-    assert.throws(() => T.act(s, p(1), { type: 'play', card: 'KH' }), /Play the Q♥/);
-    assert.throws(() => T.act(s, p(2), { type: 'play', card: 'AH' }), /not your turn/);
+    assert.throws(() => T.act(s, p(1), { type: 'play', card: 'KH' }), /Play the Q♥/i);
+    assert.throws(() => T.act(s, p(2), { type: 'play', card: 'AH' }), /not your turn/i);
     const id = T.timed(s).id;
     assert.strictEqual(T.say(s, p(1), { type: 'play', card: 'QH' }), 'Played Q♥');
     T.act(s, p(1), { type: 'play', card: 'QH' });
@@ -1844,8 +1844,8 @@ function run(game, s, check) {
     const v0 = T.view(s, 0), v1 = T.view(s, 1);
     assert.deepStrictEqual([v0.turn, v0.wanted, v0.mustPlay, v0.leads], [null, 'TH', null, null], 'the others see only which card is wanted');
     assert.deepStrictEqual([v1.turn, v1.mustPlay, v1.leads], [1, 'TH', ['TH']]);
-    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['TH', 'QH'] }), /follow on/, 'in sequence, nothing skipped');
-    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['JH', 'QH'] }), /Play the 10♥/);
+    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['TH', 'QH'] }), /follow on/i, 'in sequence, nothing skipped');
+    assert.throws(() => T.act(s, 1, { type: 'play', cards: ['JH', 'QH'] }), /Play the 10♥/i);
     assert.deepStrictEqual(T.bot(s, 1), { type: 'play', cards: ['TH', 'JH', 'QH', 'KH'] }, 'the computer plays all it can');
     assert.strictEqual(T.say(s, 1, { type: 'play', cards: ['TH', 'JH', 'QH'] }), 'Played 10♥ J♥ Q♥');
     T.act(s, 1, { type: 'play', cards: ['TH', 'JH', 'QH'] });
@@ -2016,7 +2016,7 @@ function run(game, s, check) {
   const short = (seat + 1) % 4;
   s.chips[0 === short ? 1 : 0] += s.chips[short] - 4; s.chips[short] = 4;
   assert.strictEqual(T.view(s, seat).actions.max, 4);
-  assert.throws(() => T.act(s, seat, { type: 'raise', amount: 10 }), /1 to 4/);
+  assert.throws(() => T.act(s, seat, { type: 'raise', amount: 10 }), /1 to 4/i);
   T.act(s, seat, { type: 'raise', amount: 4 }); T.act(s, short, { type: 'call' });
   assert.strictEqual(s.chips[short], 0, 'a call never takes a player below nought');
   // No limit: a player with no chips at the start of the betting sits it out, and the others still bet.
@@ -2038,7 +2038,7 @@ function run(game, s, check) {
   s = T.create({ players: 3, corners: true, chips: 100 }, names(3), C.seeded(7));
   s.chips[1] += s.chips[0]; s.chips[0] = 0;
   assert.strictEqual(T.view(s, 0).mayCorner, null);
-  assert.throws(() => T.act(s, 0, { type: 'corner', suit: 'S', amount: 1 }), /no chips/);
+  assert.throws(() => T.act(s, 0, { type: 'corner', suit: 'S', amount: 1 }), /no chips/i);
   // The ante, and the cards left in the rummy: a player short pays what they have.
   s = T.create({ players: 3, deals: 4, play: 'auto', spare: 'none' }, names(3), C.seeded(8));
   toEnd(s);
@@ -2122,7 +2122,7 @@ function run(game, s, check) {
     }
     if (!(tr.phase === 'rummy' && T.open(tr) && tr.turn != null)) continue;
     const holder = tr.turn, passes = tr.passes.slice();
-    assert.throws(() => T.act(tr, holder, { type: 'pass' }), /play it/);
+    assert.throws(() => T.act(tr, holder, { type: 'pass' }), /play it/i);
     assert.deepStrictEqual(tr.passes, passes, 'the run goes on');
     tried++;
   }
@@ -2602,11 +2602,11 @@ function run(game, s, check) {
     assert(s.players.every((p) => p.hole.length === 3) && s.currentBet === 20 && s.turn == null, 'three cards each, the blinds in, nobody to bet yet');
     const v = poker.view(s, 1);
     assert(v.players[1].toss && v.players[0].hole === null && v.actions === null, 'each sees only their own cards, and has a card to throw');
-    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[0].hole[0] }), /Choose one of your cards/);
-    assert.throws(() => poker.act(s, 1, { type: 'call' }), /Choose one of your cards/);
+    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[0].hole[0] }), /Choose one of your cards/i);
+    assert.throws(() => poker.act(s, 1, { type: 'call' }), /Choose one of your cards/i);
     const gone = s.players[1].hole[2];
     poker.act(s, 1, { type: 'discard', card: gone });
-    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[1].hole[0] }), /already thrown/);
+    assert.throws(() => poker.act(s, 1, { type: 'discard', card: s.players[1].hole[0] }), /already thrown/i);
     assert.deepStrictEqual([s.players[1].hole.length, s.players[1].hole.includes(gone), poker.pending(s)], [2, false, [0, 2, 3]]);
     for (const i of [0, 2, 3]) poker.act(s, i, poker.bot(s, i));
     assert.strictEqual(s.phase, 'preflop');
@@ -2701,8 +2701,8 @@ function run(game, s, check) {
 
   // Equal or higher; a 2 and a 10 go on anything; a 2 lets anything follow.
   s = table({}, ['5S', 'KS', '2S', 'TS'], ['9C']);
-  assert.throws(() => play(s, '5S'), /too low/);
-  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /can play/, 'a player who can play has to');
+  assert.throws(() => play(s, '5S'), /too low/i);
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /can play/i, 'a player who can play has to');
   play(s, '2S'); assert.strictEqual(s.turn, 1); assert(S.canPlay(s, '4D'), 'anything follows a 2');
   s = table({}, ['TS', '4S'], ['AC', 'KC']);
   play(s, 'TS');
@@ -2713,7 +2713,7 @@ function run(game, s, check) {
   // Four of a kind burns, whoever laid them.
   s = table({}, ['9S', '9H', 'KD'], ['4C', '9C', '9D']);
   play(s, '9S', '9H'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0]);
-  assert.throws(() => play(table({}, ['9S', 'KH'], ['4C']), '9S', 'KH'), /same rank/);
+  assert.throws(() => play(table({}, ['9S', 'KH'], ['4C']), '9S', 'KH'), /same rank/i);
 
   // House rules. 8: the next player misses a go, one for each 8.
   s = table({}, ['8S', '8H', 'KD'], ['4C'], 4);
@@ -2770,12 +2770,12 @@ function run(game, s, check) {
   // Standard rules: none of those cards do anything, and the pile may be picked up by choice.
   s = table({ style: 'standard' }, ['8S', 'JS', '7S', '3S'], ['4C'], 4);
   play(s, '8S'); assert.strictEqual(s.turn, 1);
-  assert.throws(() => S.act(table({ style: 'standard' }, ['3S', 'KD'], ['4C']), 0, { type: 'play', cards: ['3S'] }), /too low/);
+  assert.throws(() => S.act(table({ style: 'standard' }, ['3S', 'KD'], ['4C']), 0, { type: 'play', cards: ['3S'] }), /too low/i);
   s = table({ style: 'standard' }, ['KS', 'AS'], ['4C', '5C']);
   assert(S.view(s, 0).my.mayTake);
   S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0].length, s.turn], [4, 1]);
   s = table({ style: 'standard' }, ['KS', 'AS'], []);
-  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /nothing to pick up/);
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /nothing to pick up/i);
   s = table({ mustPlay: false }, [], ['4C']); s.up[0] = ['5S', '9H'];
   S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0], s.up[0].length], [['4C'], 2], 'picking up by choice takes the pile alone');
 
@@ -2788,17 +2788,17 @@ function run(game, s, check) {
   play(s, '5S', '5H'); assert.deepStrictEqual([s.hands[0].length, s.stock.length], [3, 1]);
   // Face-up cards: played once the hand is gone; stuck, the cards tried come up with the pile.
   s = table({}, [], ['KC']); s.up[0] = ['5S', '5H', '6S'];
-  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /Choose a card/);
-  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S', '6S'] }), /same rank/);
+  assert.throws(() => S.act(s, 0, { type: 'pickup' }), /Choose a card/i);
+  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S', '6S'] }), /same rank/i);
   S.act(s, 0, { type: 'pickup', cards: ['5S', '5H'] });
   assert.deepStrictEqual([s.hands[0].sort(), s.up[0], s.turn], [['5H', '5S', 'KC'], ['6S'], 1]);
   s = table({ takeUp: false }, [], ['KC']); s.up[0] = ['5S', '5H', '6S'];
   S.act(s, 0, { type: 'pickup' }); assert.deepStrictEqual([s.hands[0], s.up[0].length], [['KC'], 3]);
   s = table({}, [], ['6C']); s.up[0] = ['5S', '9H'];
-  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S'] }), /can play/);
+  assert.throws(() => S.act(s, 0, { type: 'pickup', cards: ['5S'] }), /can play/i);
   // Face-down cards: turned over unseen; one that will not go comes up with the pile.
   s = table({}, [], ['KC']); s.down[0] = ['5S', 'AS'];
-  assert.throws(() => S.act(s, 0, { type: 'play', cards: ['AS'] }), /face-down/);
+  assert.throws(() => S.act(s, 0, { type: 'play', cards: ['AS'] }), /face-down/i);
   S.act(s, 0, { type: 'flip', i: 0 });
   assert.deepStrictEqual([s.hands[0].sort(), s.down[0], s.turn], [['5S', 'KC'], ['AS'], 1]);
   s = table({}, [], ['KC']); s.down[0] = ['5S', 'AS'];
@@ -2844,9 +2844,9 @@ function run(game, s, check) {
   assert.deepStrictEqual(S.timed(s), { id: 1, ms: 10000 }, 'ten seconds, timed by the table');
   assert.deepStrictEqual(S.view(s, 1).challenge, { can: [], from: 'hand' });
   assert.strictEqual(S.view(s, 2).challenge, null); assert.deepStrictEqual(S.view(s, 2).grace.waiting, [1]);
-  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['4H'] }), /not your turn/, 'the next player waits');
-  assert.throws(() => S.act(s, 0, { type: 'pass' }), /not your turn/);
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /challenge/, 'nothing to challenge with');
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['4H'] }), /not your turn/i, 'the next player waits');
+  assert.throws(() => S.act(s, 0, { type: 'pass' }), /not your turn/i);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /challenge/i, 'nothing to challenge with');
   assert.deepStrictEqual(S.idleMove(s, 1), { type: 'pass' });
   S.act(s, 1, { type: 'pass' });
   assert.deepStrictEqual([s.turn, s.grace, S.timed(s)], [2, null, null], 'let go: the miss stands');
@@ -2856,7 +2856,7 @@ function run(game, s, check) {
   s = ch({}, ['8S', 'KD', 'KH']); s.hands[1] = ['8D', '5D', '3D'];
   play(s, '8S');
   assert.deepStrictEqual(S.view(s, 1).challenge.can, ['8D', '3D']);
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['5D'] }), /Only an 8 or a 3/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['5D'] }), /Only an 8 or a 3/i);
   S.act(s, 1, { type: 'play', cards: ['8D'] });
   assert.deepStrictEqual(s.pile.slice(-2), ['8S', '8D']);
   assert(/Bob Challenges With 8♦: .* Misses a Go/.test(s.log[s.log.length - 1]), s.log[s.log.length - 1]);
@@ -2870,7 +2870,7 @@ function run(game, s, check) {
   s = ch({ three: 'value' }, ['8S', 'KD', 'KH']); s.hands[1] = ['3D', '5D', '6D'];
   play(s, '8S');
   assert.deepStrictEqual(S.view(s, 1).challenge.can, [], 'a 3 that copies the value only does not challenge');
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['3D'] }), /Play an 8 to challenge/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['3D'] }), /Play an 8 to challenge/i);
 
   // Two 8s skip two players, and either may challenge; play carries on from the challenger.
   s = ch({}, ['8S', '8H', 'KD']); s.hands[2] = ['8D', '5H', '6H'];
@@ -3004,14 +3004,14 @@ function run(game, s, check) {
   s = table({ eight: 'see' }, ['8S', '8H', 'KD'], ['4C', '8C', '8D']);
   play(s, '8S', '8H'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'four 8s burn');
   s = table({ eight: false }, ['8S', 'KD'], ['4C', 'KC']);
-  assert.throws(() => play(s, '8S'), /too low/, 'Ordinary: just an 8');
+  assert.throws(() => play(s, '8S'), /too low/i, 'Ordinary: just an 8');
 
   // Sevens, lower than 7.
   s = table({ seven: 'under' }, ['7S', 'KD'], ['4C']);
   play(s, '7S');
   assert(S.canPlay(s, '6D') && !S.canPlay(s, '7D') && !S.canPlay(s, '8D') && S.canPlay(s, 'TD') && S.canPlay(s, '2D'));
   s.turn = 1; s.hands[1] = ['7D', 'KD'];
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['7D'] }), /lower than a 7/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['7D'] }), /lower than a 7/i);
   assert.strictEqual(S.view(s, 1).lower, true);
 
   // Change direction on nines, or not at all.
@@ -3033,7 +3033,7 @@ function run(game, s, check) {
     assert.strictEqual(S.canPlay(s, 'TS'), ok, `a 10 on ${pile.join(' ')}`);
   }
   s = table({ ten: 'notFace' }, ['TS', '4S'], ['KC']);
-  assert.throws(() => play(s, 'TS'), /picture card/);
+  assert.throws(() => play(s, 'TS'), /picture card/i);
   assert.deepStrictEqual(S.view(s, 0).my.can, [], 'so nothing will go');
   s = table({ ten: 'notFace' }, ['TS', '4S'], ['9C', 'AC']);
   play(s, 'TS'); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'on an Ace it still burns');
@@ -3081,7 +3081,7 @@ function run(game, s, check) {
   s = S.create({ players: 8, dealt: 4 }, names(8), C.seeded(3));
   assert.deepStrictEqual([all(s).length, s.stock.length], [104, 8]);
   s = S.create({ players: 4, dealt: 4, swap: true }, names(4), C.seeded(3));
-  assert.throws(() => S.act(s, 0, { type: 'ready', up: s.hands[0].slice(0, 3) }), /four of your cards/);
+  assert.throws(() => S.act(s, 0, { type: 'ready', up: s.hands[0].slice(0, 3) }), /four of your cards/i);
   S.act(s, 0, { type: 'ready', up: s.hands[0].slice() });
   assert.strictEqual(S.bot(s, 1).up.length, 4);
   s = table({ dealt: 4 }, ['5S', '6S'], ['4C']); s.stock = ['AC', 'AD', 'AH', 'KC'];
@@ -3102,9 +3102,9 @@ function run(game, s, check) {
   assert.strictEqual(S.bot(s, 1), null, 'a computer player whose turn it is waits for the time to run');
   assert.strictEqual(S.idleMove(s, 1).type, 'play', 'but a move played for a player out of time is made');
   assert.deepStrictEqual(S.idleMove(s, 2), { type: 'pass' });
-  assert.throws(() => S.act(s, 3, { type: 'play', cards: ['6D'] }), /not your turn/);
-  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['9H'] }), /Only a 6/);
-  assert.throws(() => S.act(s, 2, { type: 'pickup' }), /Jump in with a 6/);
+  assert.throws(() => S.act(s, 3, { type: 'play', cards: ['6D'] }), /not your turn/i);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['9H'] }), /Only a 6/i);
+  assert.throws(() => S.act(s, 2, { type: 'pickup' }), /Jump in with a 6/i);
   assert.strictEqual(S.say(s, 2, { type: 'play', cards: ['6H'] }), 'Jumped In With 6♥');
   S.act(s, 2, { type: 'play', cards: ['6H'] });
   assert.deepStrictEqual([s.turn, s.jump, s.last.jump, s.pile], [3, null, true, ['4C', '6S', '6H']], 'play carries on from Cy: Bob loses his go');
@@ -3119,12 +3119,12 @@ function run(game, s, check) {
   // A move refused for the player whose turn it is leaves the chance open; no turn clock runs meanwhile.
   s = jt(['6S', 'KD'], ['4C']); s.hands[2] = ['6H', '9H', 'KH']; s.hands[1] = ['4D', '9D'];
   play(s, '6S'); assert.strictEqual(S.open(s), true, 'no clock on a plate to say who holds a 6');
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /too low/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['4D'] }), /too low/i);
   assert.deepStrictEqual(s.jump && s.jump.can, [2], 'a refused move closes nothing');
   // A jump that arrives after its chance is refused, never played as the player's turn.
-  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j0' }), /Too Late/);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j0' }), /Too Late/i);
   S.act(s, 1, { type: 'play', cards: ['9D'] }); assert.strictEqual(S.open(s), false);
-  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j1' }), /Too Late/);
+  assert.throws(() => S.act(s, 2, { type: 'play', cards: ['6H'], jump: 'j1' }), /Too Late/i);
   assert.deepStrictEqual(s.hands[2], ['6H', '9H', 'KH']);
   s = jt(['9S', 'KD'], ['4C']); play(s, '9S'); assert.strictEqual(s.jump, null, 'nobody holding a 9: no wait at all');
   s = jt(['6S', 'KD'], ['4C']); s.hands[1] = ['6D', '9D']; play(s, '6S');
@@ -3241,13 +3241,13 @@ function run(game, s, check) {
   };
   { // Rummy: the turn, the card taken, going out and the score
     const s = setup(R, { players: 3 }, [['4C', '5C', '9D', 'KS'], ['2H', 'KH', 'QD'], ['AS', '3S', '8D']], '6C', ['2D', '9S', 'JH']);
-    assert.throws(() => R.act(s, 1, { type: 'draw', from: 'stock' }), /not your turn/);
-    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KS' }), /Draw a card first/);
+    assert.throws(() => R.act(s, 1, { type: 'draw', from: 'stock' }), /not your turn/i);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KS' }), /Draw a card first/i);
     R.act(s, 0, { type: 'draw', from: 'discard' });
-    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'stock' }), /already drawn/);
-    assert.throws(() => R.act(s, 0, { type: 'discard', card: '6C' }), /just taken/);
-    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['4C', '5C', '9D'] }), /do not make/);
-    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['4C', '5C', '7C'] }), /do not hold/);
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'stock' }), /already drawn/i);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: '6C' }), /just taken/i);
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['4C', '5C', '9D'] }), /do not make/i);
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['4C', '5C', '7C'] }), /do not hold/i);
     R.act(s, 0, { type: 'meld', cards: ['4C', '5C', '6C'] });
     assert(R.view(s, 0).canUndo && !R.view(s, 1).canUndo);
     R.act(s, 0, { type: 'undo' });
@@ -3259,10 +3259,10 @@ function run(game, s, check) {
     assert.strictEqual(JSON.stringify(R.view(s, 1)).includes('9D'), false, 'nobody else sees a hand');
     R.act(s, 1, { type: 'draw', from: 'stock' });
     assert.strictEqual(R.view(s, 1).drew, 'JH'); assert.strictEqual(R.view(s, 0).drew, null);
-    assert.throws(() => R.act(s, 1, { type: 'layoff', cards: ['KH'], meld: 0 }), /does not go there/);
+    assert.throws(() => R.act(s, 1, { type: 'layoff', cards: ['KH'], meld: 0 }), /does not go there/i);
     R.act(s, 1, { type: 'discard', card: 'KH' });
     R.act(s, 2, { type: 'draw', from: 'stock' });
-    assert.throws(() => R.act(s, 2, { type: 'layoff', cards: ['3S'], meld: 0 }), /does not go there/);
+    assert.throws(() => R.act(s, 2, { type: 'layoff', cards: ['3S'], meld: 0 }), /does not go there/i);
   }
   { // the same, cleanly: laying off, going out, and what the winner scores
     const s = setup(R, { players: 3 }, [['4C', '5C', '6C', '9D'], ['2H', 'KH', 'QD'], ['AS', '3C', '7C']], 'JD', ['2D', '9S', '8H']);
@@ -3271,14 +3271,14 @@ function run(game, s, check) {
     R.act(s, 0, { type: 'discard', card: '9D' });
     R.act(s, 1, { type: 'draw', from: 'stock' }); R.act(s, 1, { type: 'discard', card: '9S' });
     R.act(s, 2, { type: 'draw', from: 'stock' });
-    assert.throws(() => R.act(s, 2, { type: 'layoff', cards: ['AS'], meld: 0 }), /does not go there/);
+    assert.throws(() => R.act(s, 2, { type: 'layoff', cards: ['AS'], meld: 0 }), /does not go there/i);
     R.act(s, 2, { type: 'layoff', cards: ['3C'], meld: 0 });
     R.act(s, 2, { type: 'layoff', cards: ['7C'], meld: 0 });
     assert.deepStrictEqual(s.melds[0].cards, ['3C', '4C', '5C', '6C', '7C']);
     R.act(s, 2, { type: 'discard', card: '2D' });
     R.act(s, 0, { type: 'draw', from: 'discard' });
-    assert.throws(() => R.act(s, 0, { type: 'discard', card: '2D' }), /just taken/);
-    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['2D'], meld: 0 }), /does not go there/);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: '2D' }), /just taken/i);
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['2D'], meld: 0 }), /does not go there/i);
   }
   { // going out on a lay-off or a discard; rummy doubles; first to the target
     const s = setup(R, { players: 2, target: 50 }, [['4C', '5C', '6C', '7C'], ['2H', 'KH', 'QD', 'AS']], 'JD', ['2D', '9S', '9H']);
@@ -3296,7 +3296,7 @@ function run(game, s, check) {
     const u = setup(R, { players: 2, target: 50, double: false, lastDiscard: true }, [['4C', '5C', '6C', '9D', '9S', '9H'], ['2H', 'KH', 'QD', 'AS']], 'JD', ['2D', '7C']);
     R.act(u, 0, { type: 'draw', from: 'stock' });
     R.act(u, 0, { type: 'meld', cards: ['4C', '5C', '6C', '7C'] });
-    assert.throws(() => R.act(u, 0, { type: 'meld', cards: ['9D', '9S', '9H'] }), /Keep one card back/);
+    assert.throws(() => R.act(u, 0, { type: 'meld', cards: ['9D', '9S', '9H'] }), /Keep one card back/i);
     const p = setup(R, { players: 3, scoring: 'penalty', target: 50, ace: 'both' }, [['9D'], ['AH', 'KH'], ['2S']], 'JD', ['3D']);
     p.scores = [0, 30, 49]; p.down = [true, true, true];
     R.act(p, 0, { type: 'draw', from: 'stock' }); R.act(p, 0, { type: 'discard', card: '3D' }); // not out: 9D is left
@@ -3323,15 +3323,15 @@ function run(game, s, check) {
     const s = setup(K, { players: 2 }, [hand, ['2H', '3H', '8D']], '4S', ['2D', '6H', '5C']);
     assert.deepStrictEqual([s.opts.lastDiscard, s.opts.scoring, s.opts.open], [true, 'penalty', 40]);
     K.act(s, 0, { type: 'draw', from: 'discard' });
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5H' }), /only be taken to meld it at once/);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5H' }), /only be taken to meld it at once/i);
     assert(K.view(s, 0).canUndo);
     K.act(s, 0, { type: 'undo' });
     assert.deepStrictEqual([s.phase, s.discard, s.hands[0].length], ['draw', ['4S'], 13], 'the discard goes back');
     K.act(s, 0, { type: 'draw', from: 'stock' });
     K.act(s, 0, { type: 'meld', cards: ['2C', '3C', '4C', '5C'] });
     assert.strictEqual(s.turnPts, 14);
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5H' }), /must come to 40 or more: these come to 14/);
-    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['5H'], meld: 0 }), /worth 40 or more first/);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5H' }), /must come to 40 or more: these come to 14/i);
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['5H'], meld: 0 }), /worth 40 or more first/i);
     K.act(s, 0, { type: 'meld', cards: ['7S', '7D', '7C'] });
     assert.strictEqual(K.view(s, 0).open, false);
     K.act(s, 0, { type: 'undo' });
@@ -3346,14 +3346,14 @@ function run(game, s, check) {
     K.act(s, 1, { type: 'draw', from: 'stock' });
     K.act(s, 1, { type: 'layoff', cards: ['9C', '9H'], meld: 1 });
     assert.deepStrictEqual([s.melds[1].cards, s.loose, s.hands[1].includes(J)], [['9S', '9D', '9C', '9H'], 1, true]);
-    assert.throws(() => K.act(s, 1, { type: 'discard', card: '6H' }), /Joker you took/);
+    assert.throws(() => K.act(s, 1, { type: 'discard', card: '6H' }), /Joker you took/i);
     K.act(s, 1, { type: 'layoff', cards: [J], meld: 0 });
     assert.strictEqual(s.loose, 0);
     assert.deepStrictEqual(s.melds[0], { kind: 'run', suit: 'H', lo: 11, cards: [J, 'QH', 'KH', 'AH'], by: 0 }, 'nothing above the ace, so the Joker goes below');
-    assert.throws(() => K.act(s, 1, { type: 'layoff', cards: ['6H'], meld: 0 }), /does not go there/);
-    assert.throws(() => K.act(s, 1, { type: 'meld', cards: [] }), /do not hold/);
+    assert.throws(() => K.act(s, 1, { type: 'layoff', cards: ['6H'], meld: 0 }), /does not go there/i);
+    assert.throws(() => K.act(s, 1, { type: 'meld', cards: [] }), /do not hold/i);
     // Going out is on a discard, and everyone else takes what they hold as penalty points.
-    assert.throws(() => K.act(s, 1, { type: 'layoff', cards: ['6H'], meld: 1 }), /does not go there/);
+    assert.throws(() => K.act(s, 1, { type: 'layoff', cards: ['6H'], meld: 1 }), /does not go there/i);
     K.act(s, 1, { type: 'discard', card: '6H' });
     assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.clean], ['handOver', 1, true], 'nothing down before this turn: a Kalooki');
     assert.deepStrictEqual(s.scores, [2 * (7 + 7 + 7 + 2 + 3 + 4 + 5), 0], 'and it counts double');
@@ -3379,8 +3379,8 @@ function run(game, s, check) {
     K.act(s, 0, { type: 'draw', from: 'stock' });
     assert.deepStrictEqual([s.phase, s.turn], ['buy', 1], 'the player on the drawer\'s left who can use it is asked first');
     assert(K.view(s, 1).mayBuy && !K.view(s, 0).mayBuy && K.view(s, 0).buy.card === '9D');
-    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'stock' }), /not your turn/);
-    assert.throws(() => K.act(s, 1, { type: 'discard', card: '5H' }), /Buy the discard or let it go/);
+    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'stock' }), /not your turn/i);
+    assert.throws(() => K.act(s, 1, { type: 'discard', card: '5H' }), /Buy the discard or let it go/i);
     assert.strictEqual(K.idleMove(s, 1).take, false, 'a quiet player does not buy');
     K.act(s, 1, { type: 'buy', take: false });
     assert.deepStrictEqual([s.phase, s.turn], ['buy', 2], 'then the next who can use it');
@@ -3405,8 +3405,8 @@ function run(game, s, check) {
     s.opened = [true, true, true]; s.down = [true, true, true]; s.scores = [0, 80, 100];
     K.act(s, 0, { type: 'draw', from: 'stock' });
     K.act(s, 0, { type: 'meld', cards: ['QH', 'KH', 'AH'] });
-    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['TH', 'JH'] }), /do not make/);
-    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['JH'], meld: 0 }) || K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }), /Keep one card back/);
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['TH', 'JH'] }), /do not make/i);
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['JH'], meld: 0 }) || K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }), /Keep one card back/i);
     K.act(s, 0, { type: 'discard', card: 'TH' });
     assert.deepStrictEqual([s.phase, s.scores, s.winners], ['gameOver', [0, 111, 102], [0]], 'Joker 15, ace 11; 100 itself is not past the limit, 111 is');
     const t = setup(K, { players: 3, ending: 'last', limit: 100 }, [['QH', 'KH', 'AH', 'JH'], [J, 'AS', '5D'], ['2C']], '4S', ['2D', '6H', 'TH']);
@@ -3560,12 +3560,12 @@ function run(game, s, check) {
     s.melds = [{ kind: 'run', suit: 'C', lo: 4, cards: ['4C', '5C', '6C'], by: 1 }];
     R.act(s, 0, { type: 'draw', from: 'stock' });
     assert.strictEqual(R.view(s, 0).open, false);
-    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/);
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/i);
     R.act(s, 0, { type: 'meld', cards: ['8D', '8S', '8H'] });
     R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 });
     assert.deepStrictEqual(s.melds[0].cards, ['4C', '5C', '6C', '7C'], 'after a meld of your own, in the same turn');
     R.act(s, 0, { type: 'undo' });
-    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/, 'taken back, the meld does not count');
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['7C'], meld: 0 }), /meld of your own first/i, 'taken back, the meld does not count');
     const t = setup(R, { players: 2 }, [['7C', 'KD'], ['2H', 'KH', 'QD']], '2D', ['3S', '9D']);
     t.melds = [{ kind: 'run', suit: 'C', lo: 4, cards: ['4C', '5C', '6C'], by: 1 }];
     R.act(t, 0, { type: 'draw', from: 'stock' }); R.act(t, 0, { type: 'layoff', cards: ['7C'], meld: 0 });
@@ -3617,7 +3617,7 @@ function run(game, s, check) {
     K.act(s, 0, { type: 'draw', from: 'stock' });
     K.act(s, 0, { type: 'layoff', cards: ['8H'], meld: 0 });
     K.act(s, 0, { type: 'layoff', cards: ['9H'], meld: 0 });
-    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }), /Two cards at most/);
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['TH'], meld: 0 }), /Two cards at most/i);
     K.act(s, 0, { type: 'layoff', cards: ['4H'], meld: 0 });
     assert.deepStrictEqual([s.melds[0].cards, K.view(s, 0).ends], [['4H', '5H', '6H', '7H', '8H', '9H'], { '0hi': 2, '0lo': 1 }], 'the other end is open');
     K.act(s, 0, { type: 'undo' });
@@ -3651,7 +3651,7 @@ function run(game, s, check) {
     K.act(s, 1, { type: 'draw', from: 'stock' }); K.act(s, 1, { type: 'discard', card: '8H' });
     K.act(s, 0, { type: 'draw', from: 'stock' });
     s.hands[0] = ['5C']; // as if the rest had been laid off
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5C' }), /did not call/, 'barred from going out');
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: '5C' }), /did not call/i, 'barred from going out');
     assert.deepStrictEqual(K.idleMove(s, 0), { type: 'undo', idle: true });
     s.hands[0] = ['5C', 'QC'];
     assert.strictEqual(K.bot(s, 0).type, 'discard');
@@ -3752,14 +3752,14 @@ function run(game, s, check) {
   {
     const s = setup('liverpool', 0, [['7C', '7D', '7S', '9H', '9S', '9D', '4H', '5H', '6H', '7H', 'KC'], ['2H', '3S', 'QD', 'JC'], ['2S', '3C', 'QH', 'JD']], 'KS');
     K.act(s, 0, { type: 'draw', from: 'stock' });
-    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /two sets, with no run in it/);
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /two sets, with no run in it/i);
     K.act(s, 0, { type: 'meld', cards: ['7C', '7D', '7S'] });
     assert.deepStrictEqual([K.view(s, 0).fresh, K.view(s, 0).met], [1, false]);
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'KC' }), /lay all of it, or take your cards back/);
-    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['7H'], meld: 0 }), /Lay down your contract first: two sets/);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'KC' }), /lay all of it, or take your cards back/i);
+    assert.throws(() => K.act(s, 0, { type: 'layoff', cards: ['7H'], meld: 0 }), /Lay down your contract first: two sets/i);
     K.act(s, 0, { type: 'meld', cards: ['9H', '9S', '9D'] });
     assert.strictEqual(K.view(s, 0).met, true);
-    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /only lay off/, 'no more melds once the contract is down');
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] }), /only lay off/i, 'no more melds once the contract is down');
     K.act(s, 0, { type: 'layoff', cards: ['7H'], meld: 0 });
     assert.strictEqual(s.melds[0].cards.length, 4, 'laying off in the same turn');
     K.act(s, 0, { type: 'undo' });
@@ -3771,11 +3771,11 @@ function run(game, s, check) {
     const t = setup('liverpool', 0, [['7C', '7D', '7S', '7H', '7C', '7D', 'KC'], ['2H', '3S'], ['2S', '3C']], 'KS');
     K.act(t, 0, { type: 'draw', from: 'stock' });
     K.act(t, 0, { type: 'meld', cards: ['7C', '7D', '7S'] });
-    assert.throws(() => K.act(t, 0, { type: 'meld', cards: ['7H', '7C', '7D'] }), /different ranks/);
+    assert.throws(() => K.act(t, 0, { type: 'meld', cards: ['7H', '7C', '7D'] }), /different ranks/i);
 
     const u = setup('shanghai', 7, [['3C', '3D', '3S', '2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'KC'], ['2S', '4D'], ['2D', '4C']], 'KS');
     K.act(u, 0, { type: 'draw', from: 'stock' });
-    assert.throws(() => K.act(u, 0, { type: 'meld', cards: ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H'] }), /10 cards or more/);
+    assert.throws(() => K.act(u, 0, { type: 'meld', cards: ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H'] }), /10 cards or more/i);
     K.act(u, 0, { type: 'meld', cards: ['2H', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH'] });
     K.act(u, 0, { type: 'meld', cards: ['3C', '3D', '3S'] });
     assert.strictEqual(K.view(u, 0).met, true, 'Shanghai: a set and a run of ten');
@@ -3789,9 +3789,9 @@ function run(game, s, check) {
     K.act(s, 0, { type: 'draw', from: 'stock' }); // the 5♠: thirteen cards, three runs
     K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] });
     K.act(s, 0, { type: 'meld', cards: ['8C', '9C', 'TC', 'JC'] });
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /lay all of it/);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /lay all of it/i);
     K.act(s, 0, { type: 'meld', cards: ['2S', '3S', '4S', '5S'] });
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /go out all at once, with no discard/, 'the contract down, but a card left over');
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: 'QC' }), /go out all at once, with no discard/i, 'the contract down, but a card left over');
     K.act(s, 0, { type: 'layoff', cards: ['QC'], meld: 1 });
     assert.deepStrictEqual([s.phase, s.handResult.winner, s.handResult.gained[0]], ['gameOver', 0, 0], 'out with every card, and the last deal ends the game');
     assert.deepStrictEqual(s.handResult.gained.slice(1), [5, 5], 'the others count their cards');
@@ -3812,15 +3812,15 @@ function run(game, s, check) {
     K.act(s, 0, { type: 'draw', from: 'stock' });
     K.act(s, 0, { type: 'meld', cards: ['8D', '8S', '8C'] });
     K.act(s, 0, { type: 'meld', cards: ['4H', '5H', '6H', '7H'] });
-    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['9H', 'TH', 'JH', 'QH'] }), /runs of one contract must be in different suits/);
+    assert.throws(() => K.act(s, 0, { type: 'meld', cards: ['9H', 'TH', 'JH', 'QH'] }), /runs of one contract must be in different suits/i);
     K.act(s, 0, { type: 'meld', cards: ['2C', '3C', '4C', '5C'] });
     K.act(s, 0, { type: 'meld', cards: ['9H', 'TH', 'JH', 'QH'] });
     assert.strictEqual(s.melds.length, 4, 'Jamaica: more melds once the contract is down');
-    assert.throws(() => K.act(s, 0, { type: 'discard', card: J }), /A Joker cannot be discarded/);
+    assert.throws(() => K.act(s, 0, { type: 'discard', card: J }), /A Joker cannot be discarded/i);
     K.act(s, 0, { type: 'discard', card: 'KD' });
     s.bought = true; K.act(s, 1, { type: 'draw', from: 'stock' }); K.act(s, 1, { type: 'discard', card: '2H' });
     s.bought = true; K.act(s, 2, { type: 'draw', from: 'stock' }); K.act(s, 2, { type: 'discard', card: '2D' });
-    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'discard' }), /draw from the stock/);
+    assert.throws(() => K.act(s, 0, { type: 'draw', from: 'discard' }), /draw from the stock/i);
     assert.strictEqual(K.view(s, 0).open, true);
   }
 
@@ -3915,16 +3915,16 @@ function run(game, s, check) {
   // Taking from deep in the pile: the card and every card above it, the deepest to be used at once.
   {
     const s = setup([['7H', '8H', 'KC', '2D'], ['3C', '4C', '5C']], ['9S', '6H', 'QD', 'JS', '4D']);
-    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 0 }), /9♠ has to go straight into a meld/, 'a card that would go nowhere cannot be taken');
-    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 7 }), /no such card/);
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 0 }), /9♠ has to go straight into a meld/i, 'a card that would go nowhere cannot be taken');
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard', at: 7 }), /no such card/i);
     assert.deepStrictEqual(R.view(s, 0).pileCards, ['9S', '6H', 'QD', 'JS', '4D'], 'the whole pile can be seen, oldest first');
     assert.strictEqual(R.canTake(s.hands[0], s.discard, 1, s.melds, s.opts), true);
     assert.strictEqual(R.canTake(s.hands[0], s.discard, 4, s.melds, s.opts), false, 'the 4♦ alone would go nowhere');
     R.act(s, 0, { type: 'draw', from: 'discard', at: 1 });
     assert.deepStrictEqual([s.discard, s.hands[0].length, s.took, s.owe, R.view(s, 0).taken, R.view(s, 0).canUndo], [['9S'], 8, '6H', true, 4, true]);
     assert.match(s.log[s.log.length - 1], /Takes the 6♥ and the 3 Cards Above It/);
-    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KC' }), /6♥ you took has to go straight into a meld/);
-    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['QD', 'JS', 'KC'] }), /Those cards do not make/);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KC' }), /6♥ you took has to go straight into a meld/i);
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['QD', 'JS', 'KC'] }), /Those cards do not make/i);
     // Put back: the cards go back where they were, in order.
     R.act(s, 0, { type: 'undo' });
     assert.deepStrictEqual([s.discard, s.hands[0], s.phase], [['9S', '6H', 'QD', 'JS', '4D'], ['7H', '8H', 'KC', '2D'], 'draw']);
@@ -3945,8 +3945,8 @@ function run(game, s, check) {
     s.melds = [{ kind: 'run', suit: 'S', lo: 8, cards: ['8S', '9S', 'TS'], by: 1, own: [1, 1, 1] }];
     s.hands[0].push('5H');
     R.act(s, 0, { type: 'draw', from: 'discard', at: 1 }); // the 7♠ goes on the 8 9 10 of spades
-    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['5S', '5D', '5H'] }), /Meld the 7♠ first/);
-    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['KD'], meld: 0 }), /Use the 7♠ first/);
+    assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['5S', '5D', '5H'] }), /Meld the 7♠ first/i);
+    assert.throws(() => R.act(s, 0, { type: 'layoff', cards: ['KD'], meld: 0 }), /Use the 7♠ first/i);
     R.act(s, 0, { type: 'layoff', cards: ['7S'], meld: 0 });
     assert.deepStrictEqual([s.melds[0].cards, s.melds[0].own, R.view(s, 1).melded], [['7S', '8S', '9S', 'TS'], [0, 1, 1, 1], [7, 27]], 'the card laid off scores for whoever laid it off');
     R.act(s, 0, { type: 'meld', cards: ['5S', '5D', '5H'] });
@@ -3955,13 +3955,13 @@ function run(game, s, check) {
   // The top card alone: under the default it must be used at once too; where it may be kept, it may not be thrown back.
   {
     const s = setup([['7H', '9C', 'KC'], ['3C']], ['2S', 'QD']);
-    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard' }), /Q♦ has to go straight into a meld/);
+    assert.throws(() => R.act(s, 0, { type: 'draw', from: 'discard' }), /Q♦ has to go straight into a meld/i);
     const t = setup([['7H', '9C', 'KC'], ['3C']], ['2S', 'QD'], { topCard: 'free' });
     R.act(t, 0, { type: 'draw', from: 'discard' });
     assert.deepStrictEqual([t.owe, R.view(t, 0).canUndo], [false, false]);
-    assert.throws(() => R.act(t, 0, { type: 'discard', card: 'QD' }), /cannot discard the card you have just taken/);
+    assert.throws(() => R.act(t, 0, { type: 'discard', card: 'QD' }), /cannot discard the card you have just taken/i);
     R.act(t, 0, { type: 'discard', card: 'KC' });
-    assert.throws(() => R.act(t, 1, { type: 'draw', from: 'discard', at: 0 }), /2♠ has to go straight/, 'deeper than the top, the card must be used, whatever the setting');
+    assert.throws(() => R.act(t, 1, { type: 'draw', from: 'discard', at: 0 }), /2♠ has to go straight/i, 'deeper than the top, the card must be used, whatever the setting');
   }
   // A Joker once melded stays: no swapping it out.
   {
@@ -3990,11 +3990,11 @@ function run(game, s, check) {
     const t = setup([['7H', '8H', '9H'], ['KC']], ['4D'], { lastDiscard: true });
     R.act(t, 0, { type: 'draw', from: 'stock' });
     t.hands[0] = ['7H', '8H', '9H'];
-    assert.throws(() => R.act(t, 0, { type: 'meld', cards: ['7H', '8H', '9H'] }), /Keep one card back/);
+    assert.throws(() => R.act(t, 0, { type: 'meld', cards: ['7H', '8H', '9H'] }), /Keep one card back/i);
     // (8 December 2026) So a discard that could only go down with the last cards held is not on offer.
     const u = setup([['5S', '6S'], ['KC', 'KD'], ['3C', '9H']], ['2D', '7S'], { lastDiscard: true });
     assert.deepStrictEqual([R.canTake(u.hands[0], u.discard, 1, u.melds, u.opts), R.bot(u, 0)], [false, { type: 'draw', from: 'stock' }]);
-    assert.throws(() => R.act(u, 0, { type: 'draw', from: 'discard' }), /a card kept back for your discard/);
+    assert.throws(() => R.act(u, 0, { type: 'draw', from: 'discard' }), /a card kept back for your discard/i);
     u.hands[0].push('9D');
     assert.strictEqual(R.canTake(u.hands[0], u.discard, 1, u.melds, u.opts), true, 'with a card to spare it is');
   }
@@ -4121,7 +4121,7 @@ function run(game, s, check) {
   s = table({}, ['7H', '7H', 'KD'], ['4C']);
   play(s, ['7H', '7H']); assert.deepStrictEqual([s.hands[0], s.pile.slice(-2)], [['KD'], ['7H', '7H']]);
   s = table({}, ['7H', 'KD'], ['4C']);
-  assert.throws(() => play(s, ['7H', '7H']), /do not hold/, 'one 7♥ cannot be played twice');
+  assert.throws(() => play(s, ['7H', '7H']), /do not hold/i, 'one 7♥ cannot be played twice');
   // Four of a kind is any four of a rank in a row, the same card twice included; and with eight of a rank, more.
   s = table({}, ['9H', '9H', 'KD'], ['4C', '9C', '9C']);
   play(s, ['9H', '9H']); assert.deepStrictEqual([s.pile.length, s.turn], [0, 0], 'four 9s burn, two of them the same card');
@@ -4162,7 +4162,7 @@ function run(game, s, check) {
   assert.deepStrictEqual([s.up[0], s.hands[0].sort()], [['TS', 'TS', 'TS'], ['2C', '3C', '4C']], 'three of the same card face up');
   s = S.create({ players: 3, decks: 2 }, names(3), C.seeded(9));
   s.hands[1] = ['TS', '2C', '3C']; s.up[1] = ['TS', '4C', 'TS'];
-  assert.throws(() => S.act(s, 1, { type: 'ready', up: ['2C', '2C', '3C'] }), /three of your cards/, 'a card held once cannot be chosen twice');
+  assert.throws(() => S.act(s, 1, { type: 'ready', up: ['2C', '2C', '3C'] }), /three of your cards/i, 'a card held once cannot be chosen twice');
   S.act(s, 1, { type: 'swap', hand: '2C', up: 'TS', upAt: 2 });
   assert.deepStrictEqual([s.up[1], s.hands[1]], [['TS', '4C', '2C'], ['TS', 'TS', '3C']], 'the face-up card tapped is the one swapped');
 
@@ -4209,9 +4209,9 @@ function run(game, s, check) {
     return t;
   };
   let t = turn(['7H', '2C', 'KD'], '7H');
-  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/, 'not even holding another');
+  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/i, 'not even holding another');
   t = turn(['2C', 'KD', '4S'], '7H');
-  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/);
+  assert.throws(() => R.act(t, 0, { type: 'discard', card: '7H' }), /just taken/i);
   // Unless the hand is nothing but that card and its twin: there is no other way out of the turn.
   t = turn(['7H'], '7H');
   R.act(t, 0, { type: 'discard', card: '7H' }); assert.deepStrictEqual([t.hands[0], t.turn], [['7H'], 1], 'a hand of the card alone may throw it back');
@@ -4220,7 +4220,7 @@ function run(game, s, check) {
   t = turn(['5H', '6H', '7H', '6H', '8H', '9C'], '4C');
   R.act(t, 0, { type: 'meld', cards: ['5H', '6H', '7H'] });
   R.act(t, 0, { type: 'layoff', cards: ['8H'], meld: 0 });
-  assert.throws(() => R.act(t, 0, { type: 'layoff', cards: ['6H', '6H'], meld: 0 }), /do not hold|do not go/, 'the 6♥ held once is not two');
+  assert.throws(() => R.act(t, 0, { type: 'layoff', cards: ['6H', '6H'], meld: 0 }), /do not hold|do not go/i, 'the 6♥ held once is not two');
   assert.deepStrictEqual(t.hands[0].sort(), ['4C', '6H', '9C']);
 
   let rg = 0, rh = 0;
@@ -4300,13 +4300,13 @@ function run(game, s, check) {
   const H0 = '2S 3S 4S 5H 5D 5C 9C TC JC KD', H1 = 'AH 2H 3H 7S 7D 8H 9D QS KH KS';
   { // The upcard: the non-dealer, then the dealer, then the non-dealer draws from the stock.
     const s = setup({}, [H0, H1], '6D');
-    assert.throws(() => G.act(s, 0, { type: 'pass' }), /not your turn/);
-    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'stock' }), /Take the upcard or pass/);
+    assert.throws(() => G.act(s, 0, { type: 'pass' }), /not your turn/i);
+    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'stock' }), /Take the upcard or pass/i);
     G.act(s, 1, { type: 'pass' });
     assert.deepStrictEqual([s.phase, s.turn], ['offer', 0], 'then the dealer is offered it');
     G.act(s, 0, { type: 'pass' });
     assert.deepStrictEqual([s.phase, s.turn, s.firstDraw], ['draw', 1, true]);
-    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'discard' }), /draw from the stock/);
+    assert.throws(() => G.act(s, 1, { type: 'draw', from: 'discard' }), /draw from the stock/i);
     G.act(s, 1, { type: 'draw', from: 'stock' });
     assert.strictEqual(s.hands[1].length, 11);
     assert.strictEqual(G.view(s, 1).drew, s.drew); assert.strictEqual(G.view(s, 0).drew, null);
@@ -4317,8 +4317,8 @@ function run(game, s, check) {
     const t = setup({}, [H0, H1], '6D');
     G.act(t, 1, { type: 'pass' });
     G.act(t, 0, { type: 'draw', from: 'discard' });
-    assert.throws(() => G.act(t, 0, { type: 'discard', card: '6D' }), /just taken/);
-    assert.throws(() => G.act(t, 0, { type: 'draw', from: 'stock' }), /already drawn/);
+    assert.throws(() => G.act(t, 0, { type: 'discard', card: '6D' }), /just taken/i);
+    assert.throws(() => G.act(t, 0, { type: 'draw', from: 'stock' }), /already drawn/i);
     G.act(t, 0, { type: 'discard', card: 'KD' });
     assert.deepStrictEqual([t.turn, t.phase, t.taken[0]], [1, 'draw', ['6D']], 'and the non-dealer plays on');
   }
@@ -4328,8 +4328,8 @@ function run(game, s, check) {
     const s = setup({}, ['2S 3S 4S 5H 5D 5C 9C TC JC 2D', 'AH 2H 3H 7S 7D 8H 5S QS KH KS'], '4D');
     G.act(s, 1, { type: 'pass' });
     G.act(s, 0, { type: 'draw', from: 'discard' });
-    assert.throws(() => G.act(s, 0, { type: 'knock', card: '4D' }), /just taken/);
-    assert.throws(() => G.act(s, 0, { type: 'knock', card: '9C' }), /would come to 26: you can knock with 10 or less/);
+    assert.throws(() => G.act(s, 0, { type: 'knock', card: '4D' }), /just taken/i);
+    assert.throws(() => G.act(s, 0, { type: 'knock', card: '9C' }), /would come to 26: you can knock with 10 or less/i);
     G.act(s, 0, { type: 'knock', card: '2D' });
     const r = s.handResult;
     assert.deepStrictEqual([s.phase, r.kind, r.counts, r.laid.map((x) => x.card), r.winner, r.points, s.scores, s.won],
@@ -4356,23 +4356,23 @@ function run(game, s, check) {
     G.act(s, 0, { type: 'knock', card: '8D' });
     const r = s.handResult;
     assert.deepStrictEqual([r.kind, r.counts, r.laid, r.bonus, r.points], ['gin', [0, 31], [], 25, 56], 'the 7♠ 7♦ 8♥ 9♦ count: nothing goes on the clubs');
-    assert.throws(() => G.act(playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC QC KC', H1]), 0, { type: 'knock', big: true }), /does not play Big Gin/);
+    assert.throws(() => G.act(playing({}, ['2S 3S 4S 5H 5D 5C 9C TC JC QC KC', H1]), 0, { type: 'knock', big: true }), /does not play Big Gin/i);
     const b = playing({ bigGin: true }, ['2S 3S 4S 5H 5D 5C 9C TC JC QC KC', 'AH 2H 3H 7S 7D 8H 9D KD KH KS']);
     assert.deepStrictEqual(G.bot(b, 0), { type: 'knock', big: true }, 'the computer goes Big Gin when it can');
     G.act(b, 0, { type: 'knock', big: true });
     assert.deepStrictEqual([b.handResult.kind, b.handResult.points, b.hands[0].length], ['bigGin', 31 + 31, 11]);
-    assert.throws(() => G.act(playing({ bigGin: true }, ['2S 3S 4S 5H 5D 5C 9C TC JC QC 2D', H1]), 0, { type: 'knock', big: true }), /all eleven/);
+    assert.throws(() => G.act(playing({ bigGin: true }, ['2S 3S 4S 5H 5D 5C 9C TC JC QC 2D', H1]), 0, { type: 'knock', big: true }), /all eleven/i);
   }
   { // Oklahoma: the upcard sets the knock, an ace means gin only, and a spade doubles the hand.
     const hand = '2S 3S 4S 5H 5D 5C 9C TC JC 7C 2D'; // discarding the 2♦ leaves 7, the 7♣ leaves 2
-    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], '6H'), 0, { type: 'knock', card: '2D' }), /knock with 6 or less/);
+    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], '6H'), 0, { type: 'knock', card: '2D' }), /knock with 6 or less/i);
     const s = playing({ oklahoma: true }, [hand, H1], '7S');
     assert.deepStrictEqual([s.limit, s.double], [7, true]);
     G.act(s, 0, { type: 'knock', card: '2D' });
     assert.deepStrictEqual([s.handResult.points, s.handResult.double], [(G.deadwood(H1.split(' ')) - 7) * 2, true], 'doubled for the spade');
     assert.strictEqual(playing({ oklahoma: true }, [hand, H1], 'KH').limit, 10, 'a picture card: 10');
     assert.strictEqual(playing({}, [hand, H1], '2C').limit, 10, 'and without Oklahoma always 10');
-    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], 'AD'), 0, { type: 'knock', card: '7C' }), /gin only/);
+    assert.throws(() => G.act(playing({ oklahoma: true }, [hand, H1], 'AD'), 0, { type: 'knock', card: '7C' }), /gin only/i);
     const g = G.create({ oklahoma: true }, names(2), C.seeded(11));
     assert.strictEqual(g.limit, G.knockLimit(g.upcard, g.opts), 'a dealt hand takes its limit from its upcard');
   }
@@ -4503,10 +4503,10 @@ function run(game, s, check) {
   s = go(hand({}, 100, '5S', 'TH', '6D', '7C', 'TD'), 'double');
   assert.strictEqual(s.chips[0], 1200, 'a double wins twice the bet');
   assert.strictEqual(s.table[0][0].cards.length, 3);
-  assert.throws(() => go(hand({ double: '9-11' }, 100, '5S', 'TH', '3D', '7C'), 'double'), /cannot double/);
+  assert.throws(() => go(hand({ double: '9-11' }, 100, '5S', 'TH', '3D', '7C'), 'double'), /cannot double/i);
   s = hand({}, 100, '5S', 'TH', '6D', '7C', '2D');
   B.act(s, 0, { type: 'hit' });
-  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/, 'only on the first two cards');
+  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/i, 'only on the first two cards');
 
   // A pair of eights split against a six: 18 and 18, and the dealer makes 21.
   s = hand({}, 100, '8S', '6H', '8D', 'TC', 'TS', 'TD', '5C');
@@ -4533,16 +4533,16 @@ function run(game, s, check) {
   assert.strictEqual(go(hand({ soft17: 'stand' }, 100, 'TS', 'AH', '8D', '6C', '5H'), 'stand').dealer.cards.length, 2, 'the dealer stands on a soft 17');
   assert.strictEqual(go(hand({ soft17: 'hit' }, 100, 'TS', 'AH', '8D', '6C', 'TD'), 'stand').dealer.cards.length, 3, 'or hits it');
   assert.strictEqual(go(hand({ surrender: true }, 100, 'TS', 'TH', '6D', '7C'), 'surrender').chips[0], 950);
-  assert.throws(() => go(hand({}, 100, 'TS', 'TH', '6D', '7C'), 'surrender'), /cannot surrender/);
+  assert.throws(() => go(hand({}, 100, 'TS', 'TH', '6D', '7C'), 'surrender'), /cannot surrender/i);
   assert.strictEqual(go(hand({}, 100, 'TS', 'TH', '8D', '8C'), 'stand').chips[0], 1000, 'equal totals push');
 
   s = B.create({ players: 1 }, ['Ann'], C.seeded(2));
-  for (const amount of [5, 15, 510, 1.5, 'x']) assert.throws(() => B.act(s, 0, { type: 'bet', amount }), /Bets are/);
+  for (const amount of [5, 15, 510, 1.5, 'x']) assert.throws(() => B.act(s, 0, { type: 'bet', amount }), /Bets are/i);
   s.chips[0] = 40;
-  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 50 }), /that many chips/);
-  assert.throws(() => B.act(s, 0, { type: 'hit' }), /bet first/);
+  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 50 }), /that many chips/i);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /bet first/i);
   B.act(s, 0, { type: 'bet', amount: 40 });
-  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 10 }), /not your turn|already down|bet first/);
+  assert.throws(() => B.act(s, 0, { type: 'bet', amount: 10 }), /not your turn|already down|bet first/i);
   // Out of chips: staked again for the next hand, and the new stake counts against them.
   s = go(hand({}, 100, 'TS', 'TH', '6D', 'TC', '9D'), 'hit');
   s.chips[0] = 0;
@@ -4553,7 +4553,7 @@ function run(game, s, check) {
   s = hand({ insurance: true }, 100, 'TS', 'AH', '9D', 'KC');
   assert.strictEqual(s.phase, 'insure', 'an Ace on show stops for insurance before the dealer looks');
   assert.deepStrictEqual(B.pending(s), [0]);
-  assert.throws(() => B.act(s, 0, { type: 'hit' }), /insurance/);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /insurance/i);
   B.act(s, 0, { type: 'insure', take: true });
   assert.strictEqual(s.chips[0], 850, 'insurance costs half the bet');
   assert.strictEqual(s.phase, 'dealer', 'then the dealer looks, and a blackjack ends the hand');
@@ -4581,7 +4581,7 @@ function run(game, s, check) {
   B.act(s, 0, { type: 'bet', amount: 50 }); B.act(s, 1, { type: 'bet', amount: 50 });
   assert.deepStrictEqual(B.pending(s), [0, 1]);
   B.act(s, 1, { type: 'insure', take: false });
-  assert.throws(() => B.act(s, 1, { type: 'insure', take: true }), /already answered/);
+  assert.throws(() => B.act(s, 1, { type: 'insure', take: true }), /already answered/i);
   B.act(s, 0, { type: 'insure', take: true });
   assert.strictEqual(s.phase, 'play');
 
@@ -4676,7 +4676,7 @@ function run(game, s, check) {
   s = hand({ das: false }, 100, '8S', '6H', '8D', 'TC', '3S');
   B.act(s, 0, { type: 'split' });
   assert(!B.view(s, 0).can.double, 'not where doubling after a split is not allowed');
-  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/);
+  assert.throws(() => B.act(s, 0, { type: 'double' }), /cannot double/i);
 
   // Splitting up to four hands: each new hand is played straight after the one it came from, and
   // the hands are named in order.
@@ -4704,7 +4704,7 @@ function run(game, s, check) {
   s = hand({ splitTo: 4, splitAces: 'resplit' }, 100, 'AS', '6H', 'AD', 'TC', 'AC', '9S', '8D', '7C');
   B.act(s, 0, { type: 'split' });
   assert.deepStrictEqual([s.phase, s.hi, B.view(s, 0).can.split, B.view(s, 0).can.hit], ['play', 0, true, false], 'another Ace: split again, or keep it, but no more cards');
-  assert.throws(() => B.act(s, 0, { type: 'hit' }), /no more cards/);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /no more cards/i);
   B.act(s, 0, { type: 'split' });
   finish(s);
   assert.deepStrictEqual(s.table[0].map((x) => x.cards.join()), ['AS,9S', 'AC,8D', 'AD,7C'], 'three hands of an Ace and one card');
@@ -4737,8 +4737,8 @@ function run(game, s, check) {
   // Side bets: Perfect Pairs and 21+3, placed with the bet and settled at the deal.
   assert.deepStrictEqual(['8S 8S', '8H 8D', '8H 8C', '8H 9H'].map((x) => B.pairBet(x.split(' ')).pays), [25, 12, 6, 0]);
   assert.deepStrictEqual(['7H 7H 7H', '7H 8H 9H', '7H 7D 7C', '2C 3H AD', 'QC KH AD', 'KC AH 2D', '2H 9H KH', '2H 9D KH'].map((x) => B.threeBet(x.split(' ')).pays), [100, 40, 30, 10, 10, 0, 5, 0]);
-  assert.throws(() => B.act(B.create({ players: 1 }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 10 }), /no side bets/);
-  assert.throws(() => B.act(B.create({ players: 1, side: 'pairs' }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 15 }), /Side bets/);
+  assert.throws(() => B.act(B.create({ players: 1 }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 10 }), /no side bets/i);
+  assert.throws(() => B.act(B.create({ players: 1, side: 'pairs' }, ['Ann'], C.seeded(5)), 0, { type: 'bet', amount: 50, side: 15 }), /Side bets/i);
   s = B.create({ players: 1, side: 'pairs' }, ['Ann'], C.seeded(5));
   s.shoe = s.shoe.filter((c) => !['8S', '9H', 'TC'].includes(c)).concat(['8S', '9H', '8S', 'TC'].reverse());
   B.act(s, 0, { type: 'bet', amount: 100, side: 10 });
@@ -4759,7 +4759,7 @@ function run(game, s, check) {
   // Early surrender: before the dealer looks, so half comes back even against a blackjack.
   s = hand({ surrender: 'early' }, 100, 'TS', 'AH', '6D', 'KC');
   assert.deepStrictEqual([s.phase, B.pending(s)], ['early', [0]]);
-  assert.throws(() => B.act(s, 0, { type: 'hit' }), /surrender/);
+  assert.throws(() => B.act(s, 0, { type: 'hit' }), /surrender/i);
   B.act(s, 0, { type: 'early', give: true });
   finish(s);
   assert.deepStrictEqual([s.chips[0], s.table[0][0].result], [950, 'surrender']);
@@ -4802,7 +4802,7 @@ function run(game, s, check) {
   s = pon(100, 'TS', '7H', '3D', '9C', '5C', '4C');
   assert.deepStrictEqual(B.view(s, 0).dealer.cards, [null, null], 'neither of the banker’s cards is seen');
   assert.strictEqual(B.view(s, 0).dealer.total, 0);
-  assert.throws(() => B.act(s, 0, { type: 'stand' }), /only stick on 15/, 'no sticking on 13');
+  assert.throws(() => B.act(s, 0, { type: 'stand' }), /only stick on 15/i, 'no sticking on 13');
   assert.deepStrictEqual(B.idleMove(s), { type: 'hit' });
   B.act(s, 0, { type: 'hit' });
   assert(s.log.includes('Ann Twisted and Drew 5♣: 18'), s.log.slice(-1));
@@ -4883,7 +4883,7 @@ function run(game, s, check) {
   finish(s);
   assert.deepStrictEqual([s.table[0][0].result, s.table[0][0].won, s.chips[0], s.dealer.cards.length], ['rescue', -100, 900, 2], 'the first bet lost and the double taken back; the dealer does not draw');
   assert(s.log.includes('Ann Rescued the Double: Lost 100, Took Back 100'));
-  assert.throws(() => B.act(sp(100, 'KS', '9H', '4D', '7C'), 0, { type: 'rescue' }), /Only a doubled hand/);
+  assert.throws(() => B.act(sp(100, 'KS', '9H', '4D', '7C'), 0, { type: 'rescue' }), /Only a doubled hand/i);
   s = sp(100, 'KS', '9H', '4D', '7C', 'QS');
   B.act(s, 0, { type: 'double' });
   assert.strictEqual(s.phase, 'dealer', 'a doubled hand gone bust is not rescued');
@@ -5093,18 +5093,18 @@ function run(game, s, check) {
   };
   const move = (st, from, to, count, seat) => S.act(st, seat || 0, { type: 'move', from, to, count: count || 1 });
   s = lay({}, [[[], ['7S']], [[], ['6H']], [[], ['6C']], [['2D'], ['KH']], [[], []]]); b = s.boards[0];
-  assert.throws(() => move(s, 't2', 't0'), /cannot go there/, 'black does not go on black');
+  assert.throws(() => move(s, 't2', 't0'), /cannot go there/i, 'black does not go on black');
   move(s, 't1', 't0');
   assert.deepStrictEqual(b.tab[0].up, ['7S', '6H']);
-  assert.throws(() => move(s, 't2', 't4'), /cannot go there/, 'only a King fills an empty column');
+  assert.throws(() => move(s, 't2', 't4'), /cannot go there/i, 'only a King fills an empty column');
   move(s, 't3', 't4');
   assert.deepStrictEqual([b.tab[4].up, b.tab[3].up, b.tab[3].down], [['KH'], ['2D'], []], 'the card left on top is turned over');
-  assert.throws(() => move(s, 't3', 'f'), /cannot go there/, 'a foundation starts with its Ace');
+  assert.throws(() => move(s, 't3', 'f'), /cannot go there/i, 'a foundation starts with its Ace');
   s = lay({}, [[[], ['AD']], [[], ['2D']], [[], ['2H']], [['9C'], ['8H', '7S', '6D']], [[], ['9S']], [[], ['3S']]]); b = s.boards[0];
   move(s, 't0', 'f'); move(s, 't1', 'f');
-  assert.throws(() => move(s, 't2', 'f'), /cannot go there/, 'a foundation takes one suit');
+  assert.throws(() => move(s, 't2', 'f'), /cannot go there/i, 'a foundation takes one suit');
   assert.deepStrictEqual(S.view(s, 0).found.map((f) => f.n), [0, 0, 2, 0]);
-  assert.throws(() => move(s, 't3', 't4', 2), /cannot go there/);
+  assert.throws(() => move(s, 't3', 't4', 2), /cannot go there/i);
   const before = shape(b);
   move(s, 't3', 't4', 3);
   assert.deepStrictEqual([b.tab[4].up, b.tab[3].up], [['9S', '8H', '7S', '6D'], ['9C']]);
@@ -5123,7 +5123,7 @@ function run(game, s, check) {
   assert.deepStrictEqual([b.stock, b.waste, b.passes], [['2C', '3C', '4C', '5C'], [], 1]);
   s = lay({ passes: 1 }, [], { stock: ['2C'] });
   S.act(s, 0, { type: 'draw' });
-  assert.throws(() => S.act(s, 0, { type: 'draw' }), /last time through/);
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /last time through/i);
   assert(!S.view(s, 0).canDraw);
 
   // Everything face up and nothing in the stock: the game finishes itself.
@@ -5133,7 +5133,7 @@ function run(game, s, check) {
   assert(S.canFinish(b));
   S.act(s, 0, { type: 'finish' });
   assert.deepStrictEqual([s.phase, b.out, s.winners, b.moves, S.view(s, 0).won], ['gameOver', 'won', [0], 52, true]);
-  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/);
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/i);
   s = lay({}, solvable);
   S.act(s, 0, { type: 'giveUp' });
   assert.deepStrictEqual([s.phase, s.winners], ['gameOver', []], 'alone, giving up ends the game with nobody the winner');
@@ -5151,13 +5151,13 @@ function run(game, s, check) {
         for (const to of S.targets(b, from, count)) options.push({ type: 'move', from, to, count });
       }
       const a = options[Math.floor(rnd() * options.length)];
-      try { S.act(s, 0, a); made++; } catch (e) { assert(/no cards left/.test(e.message), e.message); }
+      try { S.act(s, 0, a); made++; } catch (e) { assert(/no cards left/i.test(e.message), e.message); }
       whole(s);
     }
     if (s.phase === 'play') {
       for (let i = 0; i < made; i++) S.act(s, 0, { type: 'undo' });
       assert.strictEqual(shape(b), start);
-      assert.throws(() => S.act(s, 0, { type: 'undo' }), /nothing to take back/);
+      assert.throws(() => S.act(s, 0, { type: 'undo' }), /nothing to take back/i);
     }
   }
 
@@ -5203,14 +5203,14 @@ function run(game, s, check) {
   assert.deepStrictEqual([s.phase, s.winners, s.boards.map((x) => x.out)], ['gameOver', [2], [null, null, 'won']]);
   assert.deepStrictEqual(S.view(s, 0).race.map((r) => r.home), [0, 2, 52]);
   assert(s.boards[2].ms >= 0 && s.ms >= 0);
-  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/);
+  assert.throws(() => S.act(s, 0, { type: 'draw' }), /over/i);
 
   // Nobody finishing: the most cards home wins, as soon as it is settled.
   s = lay({ players: 3 }, aces);
   move(s, 't0', 'f', 1, 0);
   S.act(s, 1, { type: 'giveUp' });
   assert.deepStrictEqual([s.phase, S.pending(s)], ['play', [0, 2]], 'one player stopping leaves the others racing');
-  assert.throws(() => S.act(s, 1, { type: 'draw' }), /stopped playing/);
+  assert.throws(() => S.act(s, 1, { type: 'draw' }), /stopped playing/i);
   S.act(s, 2, { type: 'giveUp' });
   assert.deepStrictEqual([s.phase, s.winners], ['gameOver', [0]], 'the last one going, already ahead, has won');
   s = lay({ players: 3 }, aces);
@@ -5333,7 +5333,7 @@ function run(game, s, check) {
     // Taking back the last move turns the stock back as it was before that move, and the move with it.
     {
       const s = S.create({ draw: 1 }, ['A'], C.seeded(3)), b = s.boards[0];
-      assert.throws(() => S.act(s, 0, { type: 'undo', back: 'move' }), /no move to take back/);
+      assert.throws(() => S.act(s, 0, { type: 'undo', back: 'move' }), /no move to take back/i);
       let moved = null;
       for (let k = 0; k < 200 && !moved; k++) { const m = S.bot(s, 0, () => 0.5); if (m.type === 'move') moved = JSON.stringify([b.tab, b.found, b.stock, b.waste]); S.act(s, 0, m); }
       const before = JSON.stringify([b.tab, b.found, b.stock, b.waste]);
@@ -5557,28 +5557,28 @@ function run(game, s, check) {
   const move = (st, from, to, count, seat) => F.act(st, seat || 0, { type: 'move', from, to, count: count || 1 });
   // Building down in alternating colours; runs as far as the free cells and empty columns allow.
   s = lay({ cells: 2 }, [['KC', 'QH', 'JC', 'TD', '9S'], ['KS'], ['QD'], ['2H'], ['6S', '3H'], ['4H'], ['5H'], ['9C']]); b = s.boards[0];
-  assert.throws(() => move(s, 't7', 't0'), /cannot go there/, 'black does not go on black');
-  assert.throws(() => move(s, 't6', 't1'), /cannot go there/, 'nor anything but the rank below');
+  assert.throws(() => move(s, 't7', 't0'), /cannot go there/i, 'black does not go on black');
+  assert.throws(() => move(s, 't6', 't1'), /cannot go there/i, 'nor anything but the rank below');
   assert.strictEqual(F.capacity(b, false), 3, '(free cells + 1), doubled for each empty column');
-  assert.throws(() => move(s, 't0', 't1', 4), /Not enough free cells/, 'four cards need more room than two free cells');
-  assert.throws(() => move(s, 't0', 't1', 5), /cannot go there/);
+  assert.throws(() => move(s, 't0', 't1', 4), /Not enough free cells/i, 'four cards need more room than two free cells');
+  assert.throws(() => move(s, 't0', 't1', 5), /cannot go there/i);
   move(s, 't0', 't2', 3);
   assert.deepStrictEqual([b.tab[0], b.tab[2]], [['KC', 'QH'], ['QD', 'JC', 'TD', '9S']]);
-  assert.throws(() => move(s, 't2', 't1', 3), /cannot go there/, 'a run moves only where its top card fits');
+  assert.throws(() => move(s, 't2', 't1', 3), /cannot go there/i, 'a run moves only where its top card fits');
   move(s, 't3', 'c0'); move(s, 'c0', 'c1');
   assert.deepStrictEqual([b.cells, b.tab[3], F.capacity(b, false), F.capacity(b, true)], [[null, '2H'], [], 4, 2], 'an empty column doubles it, but not for cards going into it');
   move(s, 't4', 'c0');
   assert(!F.targets(b, 't5', 1).some((t) => t[0] === 'c'), 'a full free cell takes nothing');
-  assert.throws(() => move(s, 't2', 't3', 2), /Not enough free cells/, 'no free cell: one card at a time into an empty column');
+  assert.throws(() => move(s, 't2', 't3', 2), /Not enough free cells/i, 'no free cell: one card at a time into an empty column');
   move(s, 't2', 't3', 1);
   assert.deepStrictEqual([F.targets(b, 'c1', 1), F.sendTo(b, 'c1', 1)], [[], []], 'a card with nowhere to go goes nowhere');
   // The foundations: Ace up, one suit each; nothing comes back off.
   s = lay({}, [['AS'], ['2S'], ['AH'], ['3H'], ['KD']]); b = s.boards[0];
-  assert.throws(() => move(s, 't1', 'f'), /cannot go there/, 'a foundation starts with its Ace');
+  assert.throws(() => move(s, 't1', 'f'), /cannot go there/i, 'a foundation starts with its Ace');
   move(s, 't0', 'f'); move(s, 't1', 'f'); move(s, 't2', 'f');
-  assert.throws(() => move(s, 't3', 'f'), /cannot go there/, 'and goes up one rank at a time');
+  assert.throws(() => move(s, 't3', 'f'), /cannot go there/i, 'and goes up one rank at a time');
   assert.deepStrictEqual(F.view(s, 0).found.map((f) => [f.suit, f.n, f.top]), [['S', 2, '2S'], ['H', 1, 'AH'], ['D', 0, null], ['C', 0, null]]);
-  assert.throws(() => move(s, 'fS', 't4'), /No such pile/, 'cards never come back off the foundations');
+  assert.throws(() => move(s, 'fS', 't4'), /No such pile/i, 'cards never come back off the foundations');
   // Where a tap sends a card: home, else the one column that takes it, else a free cell (a run: an empty column).
   s = lay({}, [['8H'], ['9S'], ['9C'], ['KD', '7C'], ['AD'], ['QS', 'JH', 'TC'], ['5S'], ['6D']]); b = s.boards[0];
   assert.deepStrictEqual([F.sendTo(b, 't4', 1), F.sendTo(b, 't3', 1), F.sendTo(b, 't0', 1).length, F.sendTo(b, 't6', 1)], [['f'], ['t0'], 6, ['t7']], 'home; the one column; a choice of two columns (with the cells lit too)');
@@ -5594,7 +5594,7 @@ function run(game, s, check) {
   assert.strictEqual(b.moves, 1, 'what goes home by itself is not a move of the player\'s');
   F.act(s, 0, { type: 'undo' });
   assert.strictEqual(shape(b), before, 'taking the move back takes back what went home with it');
-  assert.throws(() => F.act(s, 0, { type: 'undo' }), /nothing to take back/);
+  assert.throws(() => F.act(s, 0, { type: 'undo' }), /nothing to take back/i);
   s = lay({}, [['5D', 'AS'], ['2S']]); move(s, 't0', 'c0');
   assert.deepStrictEqual(s.boards[0].found.S, [], 'by hand, nothing goes by itself');
   // Every column in order: the rest plays itself out.
@@ -5606,7 +5606,7 @@ function run(game, s, check) {
   assert.deepStrictEqual([s.phase, b.out, s.winners, F.homeCount(b), F.view(s, 0).won], ['gameOver', 'won', [0], 52, true]);
   s = lay({}, [['2S', 'AS', '3S']]);
   assert(!F.canFinish(s.boards[0]));
-  assert.throws(() => F.act(s, 0, { type: 'finish' }), /in the way/);
+  assert.throws(() => F.act(s, 0, { type: 'finish' }), /in the way/i);
 
   // Any run of moves can be taken back to the deal, safe cards gone home and all.
   for (let k = 0; k < 20; k++) {
@@ -5690,7 +5690,7 @@ function run(game, s, check) {
   s = F.create({ number: 11982 }, ['Ann']);
   F.act(s, 0, { type: 'hint' });
   assert.deepStrictEqual(s.boards[0].hint, { none: true }, 'deal 11982 has no way through');
-  assert.throws(() => F.act(F.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+  assert.throws(() => F.act(F.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/i);
 
   let fcWins = 0, fcGames = 0;
   for (let k = 0; k < Math.max(20, GAMES / 2); k++) {
@@ -5800,15 +5800,15 @@ function run(game, s, check) {
   assert.deepStrictEqual(b.tab[0].up, ['9H', '8S'], 'a card goes on the rank above, in any suit');
   move(s, 't2', 't0', 2);
   assert.deepStrictEqual([b.tab[0].up, b.tab[2].up, b.tab[2].down], [['9H', '8S', '7H', '6H'], ['5H'], []], 'a run in one suit moves together; the card left on top is turned over');
-  assert.throws(() => move(s, 't0', 't3', 3), /run in one suit/, 'cards of two suits do not move together');
-  assert.throws(() => move(s, 't2', 't3'), /cannot go there/);
+  assert.throws(() => move(s, 't0', 't3', 3), /run in one suit/i, 'cards of two suits do not move together');
+  assert.throws(() => move(s, 't2', 't3'), /cannot go there/i);
   move(s, 't2', 't4');
   assert.deepStrictEqual([b.tab[4].up, b.tab[2].up], [['5H'], []], 'any card fills an empty column');
   assert.deepStrictEqual([S.sendTo(b, 't4', 1), S.sendTo(b, 't0', 2)], [['t0'], ['t1', 't2']], 'a tap: the same suit first, then any suit, then an empty column (two: a choice)');
   // Dealing: a card onto every column, but not while one is empty.
   s = lay({}, [[[], ['9S', '8S']], [[], []]], { stock: S.deck(1).slice(0, 20) }); b = s.boards[0];
   assert(!S.canDeal(b) && !S.view(s, 0).canDeal);
-  assert.throws(() => S.act(s, 0, { type: 'deal' }), /Fill every empty column/);
+  assert.throws(() => S.act(s, 0, { type: 'deal' }), /Fill every empty column/i);
   move(s, 't0', 't1');
   S.act(s, 0, { type: 'deal' });
   assert.deepStrictEqual([b.stock.length, b.tab.map((c) => c.up.length)], [10, Array(10).fill(2)], 'a card onto every column, once the empty one is filled');
@@ -6068,7 +6068,7 @@ function run(game, s, check) {
     T.act(s, opener, { type: 'raise', amount: s.small });
     while (s.phase !== 'draw') { if (s.auto) T.advance(s); else T.act(s, T.pending(s)[0], { type: 'call' }); }
     const drawer = T.pending(s)[0];
-    assert.throws(() => T.act(s, drawer, { type: 'draw', cards: s.players[drawer].cards.slice(0, 4) }), /at most 3/);
+    assert.throws(() => T.act(s, drawer, { type: 'draw', cards: s.players[drawer].cards.slice(0, 4) }), /at most 3/i);
     while (s.phase === 'draw') T.act(s, T.pending(s)[0], { type: 'draw', cards: [] });
     assert.strictEqual(s.phase, 'after');
     assert.strictEqual(T.pending(s)[0], opener, 'after the draw the opener speaks first');
@@ -6078,7 +6078,7 @@ function run(game, s, check) {
     const s = T.create({ style: 'razz' }, names(3), C.seeded(12));
     const b = T.pending(s)[0];
     assert.strictEqual(b, s.bringSeat);
-    assert.throws(() => T.act(s, b, { type: 'fold' }), /bring-in/);
+    assert.throws(() => T.act(s, b, { type: 'fold' }), /bring-in/i);
     const L = T.view(s, b).actions;
     assert.deepStrictEqual([L.bringIn, L.minTo, L.maxTo], [s.bringIn, s.small, s.small], 'bring it in, or complete to the small bet');
     T.act(s, b, { type: 'bring' });
@@ -6126,7 +6126,7 @@ function run(game, s, check) {
     // A bring-in player all-in from the ante: the next who can bet brings it in.
     const a = rig(3, 2, (s) => s.log[s.log.length - 1].startsWith('Ann Is All-In From the Ante'));
     assert(a.bringing && a.bringSeat !== 0 && a.turn === a.bringSeat, 'the bring-in passes on');
-    assert.throws(() => T.act(a, a.turn, { type: 'check' }), /bring-in/);
+    assert.throws(() => T.act(a, a.turn, { type: 'check' }), /bring-in/i);
     // The open pair: after a small bet, a raise by the small or the big bet; after a big one, by the big bet.
     let pairs = 0;
     const toFourth = (s) => { while (s.phase === 'third' || s.auto) { if (s.auto) { T.advance(s); continue; } T.act(s, s.turn, s.bringing ? { type: 'bring' } : { type: 'call' }); } };
@@ -6218,7 +6218,7 @@ function run(game, s, check) {
   assert.deepStrictEqual([s.phase, b.out, b.moves, S.homeCount(b), b.undo], ['gameOver', 'won', 2, 52, []], 'the stock played out home, a move for each card');
   s = lay({ draw: 3 }, [], { found: rest, stock: ['KS', 'QS'] });
   assert(!S.view(s, 0).canFinish && !S.canFinish(s.boards[0], s), 'Draw Three, the King turned up over the Queen: no Finish, however often round');
-  assert.throws(() => S.act(s, 0, { type: 'finish' }), /cards to turn over/);
+  assert.throws(() => S.act(s, 0, { type: 'finish' }), /cards to turn over/i);
   s = lay({}, [[['2H'], ['3S']]], { found: { S: upTo('S', 2), H: upTo('H', 1), D: upTo('D', 13), C: upTo('C', 13) }, stock: ['4S', '5S', '6S', '7S', '8S', '9S', 'TS', 'JS', 'QS', 'KS', '3H', '4H', '5H', '6H', '7H', '8H', '9H', 'TH', 'JH', 'QH', 'KH'] });
   assert(!S.view(s, 0).canFinish, 'not while a card is face down');
   // Round the stock with no limit, the waste turned over as it must be; standard points pay for each turn as by hand.
@@ -6243,7 +6243,7 @@ function run(game, s, check) {
   s = lay({}, [], { found: rest, stock: ['QS', 'KS'] });
   S.act(s, 0, { type: 'hint' });
   assert.deepStrictEqual(s.boards[0].hint, { finish: true }, 'where the rest can play itself out, the hint is Finish');
-  assert.throws(() => S.act(S.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+  assert.throws(() => S.act(S.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/i);
 
   // Cards Go Home: by hand unless chosen, always by hand on the day's deal.
   assert.deepStrictEqual([S.normalise({}).auto, S.normalise({ auto: true }).auto, S.normalise({ auto: true, daily: true }).auto, S.normalise({ auto: 'yes' }).auto], [false, true, false, false]);
@@ -6289,7 +6289,7 @@ function run(game, s, check) {
   b = byItself.boards[0];
   assert(F.homeCount(byHand.boards[0]) === 0 && F.homeCount(b) >= 1, `deal ${deal}: the Ace showing at the deal is home at once`);
   assert.deepStrictEqual([b.moves, b.undo, byItself.t0, F.view(byItself, 0).canUndo], [0, [], null, false], 'no move, nothing to take back, the clock not started');
-  assert.throws(() => F.act(byItself, 0, { type: 'undo' }), /nothing to take back/);
+  assert.throws(() => F.act(byItself, 0, { type: 'undo' }), /nothing to take back/i);
   const r3 = F.create({ number: deal, players: 3 }, ['A', 'B', 'C']);
   assert.strictEqual(new Set(r3.boards.map((x) => JSON.stringify([x.tab, x.found]))).size, 1, 'a race: the same for everyone');
   // A run that would fit but for its length says how many cards could go.
@@ -6312,7 +6312,7 @@ function run(game, s, check) {
     P.act(s, 0, h.from ? { type: 'move', from: h.from, to: h.to, count: h.count } : { type: 'deal' });
     assert.deepStrictEqual([b.hint, P.view(s, 0).hints], [null, 1], 'it goes once a move is made; the count stays');
   }
-  assert.throws(() => P.act(P.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/);
+  assert.throws(() => P.act(P.create({ players: 2 }, ['A', 'B'], C.seeded(1)), 0, { type: 'hint' }), /no hints in a race/i);
 
   // A daily deal played with a hint stays off the day's board, whichever of the three it is.
   const nearly = {
@@ -6479,7 +6479,7 @@ function run(game, s, check) {
   s.hands[1] = ['6D', '7D', '8D'];
   play(s, '6S');
   assert(s.grace && s.grace.missed[0] === 1, 'a 6 that skips can be challenged');
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D'] }), /a 6/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D'] }), /a 6/i);
   S.act(s, 1, { type: 'play', cards: ['6D'] });
   assert(s.grace && s.grace.missed[0] === 2, 'with a 6: the miss passes on to the next player, who may challenge in turn');
   // The table is told: a view says which card does what.
@@ -6530,7 +6530,7 @@ function run(game, s, check) {
   assert.deepStrictEqual([S.canPlay(s, '7D'), S.canPlay(s, '6D'), S.view(s, 1).lowerOnly], [true, true, false], 'after a 7, a 7 or lower');
   s = table(both, ['6S', 'KD'], ['3C'], 4); play(s, '6S');
   assert.deepStrictEqual([S.canPlay(s, '6D'), S.canPlay(s, '5D'), S.view(s, 1).lowerOnly], [false, true, true], 'after a 6, lower than a 6');
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['6D'] }), /lower than a 6/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['6D'] }), /lower than a 6/i);
   // An effect on several ranks: 5s and 10s burn, 2s and Queens go on anything, 6s and 8s skip, and the computer plays them all.
   const many = { ranks: 'r--bs-s-b-r--', style: 'custom' };
   s = table(many, ['5S', 'KD'], ['KC']); play(s, '5S');
@@ -6540,7 +6540,7 @@ function run(game, s, check) {
   s.hands[1] = ['8D', '6D', '6H'];
   play(s, '6S');
   assert.deepStrictEqual(S.bot(s, 1).cards, ['6D', '6H'], 'challenged with either skipping rank, one rank at a time: the one held most of');
-  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D', '6D'] }), /same rank/);
+  assert.throws(() => S.act(s, 1, { type: 'play', cards: ['8D', '6D'] }), /same rank/i);
   for (let k = 0; k < 40; k++) {
     const codes = [...C.RANKS].map(() => (pick() < 0.5 ? '-' : 'rbclusvd'[Math.floor(pick() * 8)])).join('');
     if (S.checkRanks(codes)) continue;
@@ -6674,9 +6674,9 @@ function run(game, s, check) {
   const k = kalooki.create({ players: 2, twoEnds: true }, ['Ann', 'Bob'], C.seeded(5));
   k.melds = [{ kind: 'run', suit: 'S', lo: 5, cards: ['5S', '6S', '7S'], by: 1 }];
   k.opened = [true, true]; k.phase = 'play'; k.hands[k.turn] = ['8S', '9S', 'TS', '2C', '3D']; k.snap = { hand: k.hands[k.turn].slice(), melds: JSON.parse(JSON.stringify(k.melds)), opened: true };
-  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['8S', '9S', 'TS'], meld: 0 }), /Two cards at most/);
+  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['8S', '9S', 'TS'], meld: 0 }), /Two cards at most/i);
   kalooki.act(k, k.turn, { type: 'layoff', cards: ['8S', '9S'], meld: 0 });
-  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['TS'], meld: 0 }), /Two cards at most/);
+  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['TS'], meld: 0 }), /Two cards at most/i);
   console.log('rummy    ok  several cards laid off on one meld at once: runs at both ends, sets, Rummy 500 scoring them, Kalooki\'s two an end');
 }
 // Poker, Stud and Draw: what each player did last this betting round, the main and side pots while
@@ -6730,8 +6730,8 @@ function run(game, s, check) {
       if (s.result.passedOut) continue;
       deals++;
       const who = s.names[s.declarer];
-      assert(s.result.text.startsWith(`${who}'s ${s.contract.level}`), `the result is declarer's contract: ${s.result.text}`);
-      assert(s.log.some((l) => l.startsWith(`Contract: ${who}'s `)), 'and so is the contract when it is settled');
+      assert(s.result.text.startsWith(`${who}’s ${s.contract.level}`), `the result is declarer's contract: ${s.result.text}`);
+      assert(s.log.some((l) => l.startsWith(`Contract: ${who}’s `)), 'and so is the contract when it is settled');
       assert(!s.log.some((l) => /^(Contract: )?\d\S+( Doubled| Redoubled)? by /.test(l)), 'no "3♦ Doubled by Bertie" left: it read as if Bertie had doubled');
       const v = bridge.view(s, 0);
       assert.strictEqual(v.dealt.length, s.n, 'every hand, once the deal is over');
@@ -6763,7 +6763,7 @@ function run(game, s, check) {
     s.contract = { level: 3, strain: 'D', doubled: 1 }; s.trump = 'D'; s.declarer = 1; s.dummy = 3;
     s.hands = [[], [], [], []]; s.trick = []; s.tricks = [3, 8, 0, 1]; s.trickWinner = 1; // (the last trick, to declarer, makes 10)
     s.auto = 1300; bridge.advance(s);
-    assert.strictEqual(s.result.text, "Bertie's 3♦ Doubled: Made With 1 Overtrick");
+    assert.strictEqual(s.result.text, "Bertie’s 3♦ Doubled: Made With 1 Overtrick");
     const p = bridge.scoreParts(3, 'D', 1, s.vul[1], 10);
     assert.deepStrictEqual([p.trick, p.over, p.insult], [120, s.vul[1] ? 200 : 100, 50], 'the parts the end of the deal lists');
   }

@@ -197,13 +197,13 @@
   }
   // The contract as declarer's: "Bertie's 3♦ Doubled". (Put "3♦ Doubled by Bertie", it read as if
   // Bertie had doubled.)
-  const declared = (s) => `${s.names[s.declarer]}'s ${contractText(s)}`;
+  const declared = (s) => `${s.names[s.declarer]}’s ${contractText(s)}`;
 
   function act(s, seat, a) {
     const name = s.names[seat];
     if (a.type === 'call') {
-      if (s.phase !== 'auction' || s.turn !== seat) throw new Error('It is not your turn to call');
-      if (!legalCalls(s).includes(a.call)) throw new Error('That call is not allowed');
+      if (s.phase !== 'auction' || s.turn !== seat) throw new Error('It Is Not Your Turn to Call');
+      if (!legalCalls(s).includes(a.call)) throw new Error('That Call Is Not Allowed');
       s.auction.push({ seat, call: a.call });
       const lb = lastBid(s);
       let passes = 0;
@@ -231,7 +231,7 @@
       return;
     }
     if (a.type === 'swap') {
-      if (s.phase !== 'swap' || s.turn !== seat) throw new Error('There is no hand for you to swap');
+      if (s.phase !== 'swap' || s.turn !== seat) throw new Error('There Is No Hand for You to Swap');
       if (a.take) { // the old hand becomes the face-down one, and nobody else may swap
         const old = s.hands[seat];
         s.hands[seat] = s.spare; s.spare = old; s.swapped = seat; s.offers = [];
@@ -248,10 +248,10 @@
       return;
     }
     if (a.type === 'partner') {
-      if (s.phase !== 'partner' || s.declarer !== seat) throw new Error('Only the declarer calls a partner');
+      if (s.phase !== 'partner' || s.declarer !== seat) throw new Error('Only the Declarer Calls a Partner');
       // Where the table allows it, the bidder may call a card of their own: they play alone, though
       // nobody else knows until they play it.
-      if (!C.deck().includes(a.card) || (s.hands[seat].includes(a.card) && s.opts.self !== true)) throw new Error('Call a card you do not hold');
+      if (!C.deck().includes(a.card) || (s.hands[seat].includes(a.card) && s.opts.self !== true)) throw new Error('Call a Card You Do Not Hold');
       s.partnerCard = a.card;
       const holder = s.hands.findIndex((h) => h.includes(a.card));
       s.selfCall = holder === seat;
@@ -265,15 +265,15 @@
       return;
     }
     if (a.type === 'play') {
-      if (s.phase !== 'play' || s.turn == null || actor(s) !== seat) throw new Error('It is not your turn');
-      if (!legalPlays(s).includes(a.card)) throw new Error('You cannot play that card');
+      if (s.phase !== 'play' || s.turn == null || actor(s) !== seat) throw new Error('It Is Not Your Turn');
+      if (!legalPlays(s).includes(a.card)) throw new Error('You Cannot Play That Card');
       const who = s.turn;
       s.hands[who].splice(s.hands[who].indexOf(a.card), 1);
       s.trick.push({ seat: who, card: a.card });
       s.played.push(a.card);
       if (s.dummy != null) s.dummyShown = true; // dummy goes down after the opening lead
       if (s.trump && a.card[1] === s.trump) s.trumpBroken = true;
-      if (a.card === s.partnerCard) { s.partnerRevealed = true; log(s, s.selfCall ? `${s.names[who]} Called Their Own Card: They Play Alone` : `${s.names[who]} Is ${s.names[s.declarer]}'s Partner`); }
+      if (a.card === s.partnerCard) { s.partnerRevealed = true; log(s, s.selfCall ? `${s.names[who]} Called Their Own Card: They Play Alone` : `${s.names[who]} Is ${s.names[s.declarer]}’s Partner`); }
       if (s.trick.length === s.n) {
         s.trickWinner = C.trickWinner(s.trick, s.trump).seat;
         s.turn = null; s.auto = 1300;
@@ -284,8 +284,8 @@
     }
     if (a.type === 'contract') {
       // Minibridge: declarer, having seen dummy, names the contract.
-      if (s.phase !== 'contract' || s.declarer !== seat) throw new Error('Only the declarer chooses the contract');
-      if (!isBid(String(a.call))) throw new Error('Choose a contract');
+      if (s.phase !== 'contract' || s.declarer !== seat) throw new Error('Only the Declarer Chooses the Contract');
+      if (!isBid(String(a.call))) throw new Error('Choose a Contract');
       const level = Number(a.call[0]), strain = a.call[1];
       s.contract = { level, strain, doubled: 0 };
       s.trump = strain === 'N' ? null : strain;
@@ -297,7 +297,7 @@
     if (a.type === 'claim') {
       // Every trick left, at once: only offered when it cannot fail. The hand on lead goes face up
       // (declarer claims with dummy's cards when dummy is on lead).
-      if (!mayClaim(s, seat)) throw new Error('You cannot claim the rest yet');
+      if (!mayClaim(s, seat)) throw new Error('You Cannot Claim the Rest Yet');
       const who = s.turn, left = s.hands[who].length;
       s.claim = { seat: who, by: seat, hand: s.hands[who].slice(), tricks: left };
       for (let i = 0; i < s.n; i++) { s.played.push(...s.hands[i]); s.hands[i] = []; }
@@ -307,7 +307,7 @@
       const got = s.tricks[s.declarer] + (s.partner == null ? 0 : s.tricks[s.partner]);
       return scoreSingapore(s, got >= 6 + s.contract.level);
     }
-    throw new Error('Unknown action');
+    throw new Error('Unknown Action');
   }
 
   // A claim is offered on the claimer's lead, with at least two tricks left, when the cards on lead
@@ -519,7 +519,7 @@
     const text = `${declared(s)}${alone ? ' Alone' : ' With ' + s.names[s.partner]}: ${made ? 'Made' : 'Defeated'}`;
     s.result = { declarer: s.declarer, partner: s.partner, alone, made, winners: side, text, self: !!s.selfCall };
     s.partnerRevealed = true;
-    if (alone) log(s, s.selfCall ? `The ${C.label(s.partnerCard)} Was ${s.names[s.declarer]}'s Own Card` : `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
+    if (alone) log(s, s.selfCall ? `The ${C.label(s.partnerCard)} Was ${s.names[s.declarer]}’s Own Card` : `The ${C.label(s.partnerCard)} Was in the Face-Down Hand`);
     log(s, text);
     endDeal(s);
   }

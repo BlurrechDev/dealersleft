@@ -388,13 +388,13 @@
   function act(s, seat, a) {
     if (s.phase === 'discard') {
       const p = s.players[seat];
-      if (!p || !p.toss) throw new Error('You have already thrown away a card');
-      if (!a || a.type !== 'discard' || !p.hole.includes(a.card)) throw new Error('Choose one of your cards to throw away');
+      if (!p || !p.toss) throw new Error('You Have Already Thrown Away a Card');
+      if (!a || a.type !== 'discard' || !p.hole.includes(a.card)) throw new Error('Choose One of Your Cards to Throw Away');
       p.hole.splice(p.hole.indexOf(a.card), 1); p.toss = false;
       if (!s.players.some((q) => q.toss)) endDiscard(s);
       return;
     }
-    if (s.turn !== seat || !STREETS.includes(s.phase)) throw new Error('It is not your turn');
+    if (s.turn !== seat || !STREETS.includes(s.phase)) throw new Error('It Is Not Your Turn');
     const p = s.players[seat], name = s.names[seat];
     const toCall = Math.max(0, s.currentBet - p.bet);
     if (a.type === 'call' && toCall === 0) a = { type: 'check' };
@@ -402,7 +402,7 @@
       p.folded = true; log(s, `${name} Folds`);
       p.did = 'Fold';
     } else if (a.type === 'check') {
-      if (toCall > 0) throw new Error('You cannot check, there is a bet to call');
+      if (toCall > 0) throw new Error('You Cannot Check, There Is a Bet to Call');
       log(s, `${name} Checks`);
       p.did = 'Check';
     } else if (a.type === 'call') {
@@ -411,8 +411,8 @@
       p.did = p.allIn ? 'All-In' : `Call ${paid}`;
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
-      if (!L.canRaise) throw new Error('You cannot raise here');
-      if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`Raise must be between ${L.minTo} and ${L.maxTo}`);
+      if (!L.canRaise) throw new Error('You Cannot Raise Here');
+      if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
       // (A fixed-limit raise is always a full one, the straddle's two big blinds before the flop included.
       // Fixed-limit, an all-in of half a bet or more counts as a whole bet or raise, as Robert's Rules have it.)
       const fixed = s.opts.limit === 'fixed', allIn = to === p.bet + p.chips, base = fullBase(s);
@@ -433,7 +433,7 @@
       log(s, `${name} ${how[0]} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
     } else {
-      throw new Error('Unknown action');
+      throw new Error('Unknown Action');
     }
     p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);
