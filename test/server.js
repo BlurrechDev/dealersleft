@@ -587,6 +587,14 @@ async function main() {
     assert(aboutText.includes('<a href="https://example.com/tip" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>'), 'and has the tip link');
     assert(mapText.includes('<loc>https://cards.example/about</loc>'), 'the about page is in the sitemap');
     assert.strictEqual((await fetch(B + '/About/', { redirect: 'manual' })).headers.get('location'), '/about');
+    // Daily Deals: every daily game on one page, written by the server for searching and drawn over by
+    // the app, in the sitemap.
+    const daily = await fetch(B + '/daily'), dailyText = await daily.text();
+    assert.strictEqual(daily.status, 200);
+    assert(dailyText.includes('<title>Daily Card Games: a New Deal Every Day · Dealer\'s Left</title>') && dailyText.includes('rel="canonical" href="https://cards.example/daily"') && dailyText.includes('<h1>Daily Deals</h1>'));
+    for (const at of ['daily-solitaire', 'daily-freecell', 'daily-spider', 'daily-pyramid', 'daily-tripeaks', 'daily-scatter', 'daily-flutter']) assert(dailyText.includes(`<h2><a href="${at}">`), 'Daily Deals links to ' + at);
+    assert(dailyText.includes('"@type":"CollectionPage"') && /<script src=/.test(dailyText), 'a collection, and the app to draw it');
+    assert(mapText.includes('<loc>https://cards.example/daily</loc>'), 'Daily Deals is in the sitemap');
     for (const text of [html, tripText]) assert(/<footer class="foot"><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a> · <a href="https:\/\/example\.com\/tip"/.test(text), 'a foot with About and Privacy, Results and the tip link');
     assert(html.includes('<meta property="og:title" content="Dealer\'s Left: Free Card Games Online, No Sign-Up">'), 'the game list\'s preview title');
     assert.strictEqual((await (await fetch(B + '/api/result?id=abc123def456')).json()).result.players[1].score, 268);

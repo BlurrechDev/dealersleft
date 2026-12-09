@@ -135,7 +135,7 @@ h1[tabindex="-1"]:focus { outline: none; }
    with today's time (see todayStrip in js/app.js). On a phone one row of small tiles that scrolls
    sideways, out to the edges of the screen; on anything wider, rows of them. */
 .today { margin: -6px -14px 16px; }
-.tstrip { list-style: none; margin: 0; padding: 2px 14px 4px; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 14px; scrollbar-width: none; }
+.tstrip { list-style: none; margin: 0; padding: 4px 14px 6px; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 14px; scrollbar-width: none; }
 .tstrip::-webkit-scrollbar { display: none; }
 .tstrip li { flex: none; display: flex; scroll-snap-align: start; }
 /* (Positioned, so that the words for screen readers, .vh, stay inside the row rather than widening the page.) */
@@ -155,6 +155,8 @@ h1[tabindex="-1"]:focus { outline: none; }
   .today { margin: -6px 0 16px; }
   .tstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 12px; overflow: visible; padding: 0; } /* (five across lines up with the games below) */
   .ttile { width: auto; flex: 1; }
+  /* (The daily games are on the home row on a phone only; wider, they have the Daily Deals page.) */
+  .tstrip li.tday, .today.daysonly { display: none; }
 }
 /* A player's record at a game (see recordLine), under the facts on its page. */
 .lobby > .record { margin: -6px 2px 12px; color: var(--muted); font-size: 12.5px; }
@@ -166,6 +168,18 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* A daily game's run of days, beside its name. */
 .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dhead .dstreak { font: 600 12.5px var(--sans); color: var(--gold); }
+/* Daily Deals: a card for each daily game, one column on a phone, two or three across on wider screens */
+.dlead { margin: -4px 0 14px; }
+.dgrid { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.dgrid .dcard { margin: 0; display: flex; flex-direction: column; }
+.dcard.done { border-color: rgba(228, 184, 92, .45); }
+.dcard .dhead { margin-bottom: 2px; }
+.dstat { margin: 0 0 6px; font-weight: 600; font-size: 14px; }
+.dstat .tick, .dstat .dstreak { color: var(--gold); }
+.dcard .dboard { margin: 4px 0 0; color: var(--ink); }
+.dbtns { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+.dbtns > * { flex: 1 1 0; text-align: center; }
+.dcard .hint { margin: 0; }
 /* The pair of cards on each game's tile. */
 .logo { position: relative; width: 74px; height: 70px; flex: none; }
 .logo .card { --w: 44px; position: absolute; top: 4px; }

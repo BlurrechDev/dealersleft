@@ -819,6 +819,8 @@ function gameData(origin, g) {
 }
 // The page at /path: a game's, a way of playing one, a page of games for a number of players, or About and Privacy.
 const ABOUT_PAGE = { path: 'about' };
+// The Daily Deals page (/daily): every daily game on one page, which the app draws at the same address.
+const DAILY_HUB = { path: 'daily' };
 // Other names people type or link to for a page that is here under its own: sent on to it, for good.
 // /results and /privacy have no page of their own to search for, only a place in the app or on /about.
 const ALIASES = {
@@ -839,9 +841,9 @@ const ALIASES = {
   privacy: 'about', 'about-us': 'about', results: '#/results',
 };
 const aliasOf = (word) => (ALIASES[word] ? '/' + ALIASES[word] : null);
-const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at) || (at === ABOUT_PAGE.path ? ABOUT_PAGE : null);
+const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at) || (at === ABOUT_PAGE.path ? ABOUT_PAGE : at === DAILY_HUB.path ? DAILY_HUB : null);
 // Every page there is for search engines, by address ('' is the game list).
-const SITE_PAGES = () => ['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path), ...GUIDE.HUBS.map((g) => g.path), ABOUT_PAGE.path];
+const SITE_PAGES = () => ['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path), ...GUIDE.HUBS.map((g) => g.path), DAILY_HUB.path, ABOUT_PAGE.path];
 // A page's own link-preview picture (og/tripoley.png, drawn by deploy/og.js), or the site's.
 const picture = (origin, g) => (g && fs.existsSync(path.join(ROOT, 'og', g.path + '.png')) ? `${origin}/og/${g.path}.png` : `${origin}/og.png`);
 // A page's own title, description and address, in the page's head and its link-preview tags. url: null
@@ -950,6 +952,37 @@ ${hub.count === 1 ? '' : `<h2>Play With Friends</h2>
 <ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}`);
 }
 
+// The Daily Deals page (/daily): each daily game's own page in a line, with what it is, for searching
+// and for a browser without scripts; the app draws over it each game's time today, its streak and the
+// day's fastest, with a button to play it. Its scripts stay, as on a game's page.
+const DAILY_ABOUT = 'Free daily card game challenges: a new Solitaire, FreeCell, Spider, Pyramid, TriPeaks and 52 Pickup deal every day, the same for everyone, against the clock.';
+function dailyHubPage(html, origin, own) {
+  const url = `${origin}/daily`, home = `${origin}/`, days = GUIDE.VARIANTS.filter((v) => v.daily);
+  const data = {
+    '@graph': [
+      siteData(home),
+      {
+        '@type': 'CollectionPage', '@id': url + '#page', url, name: 'Daily Deals', description: DAILY_ABOUT, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
+        mainEntity: { '@type': 'ItemList', itemListElement: days.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${origin}/${g.path}` })) },
+      },
+      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, 'Daily Deals']].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
+    ],
+  };
+  return retitle(html, origin, 'Daily Card Games: a New Deal Every Day', DAILY_ABOUT, url)
+    .replace(LD, () => ldBlock(data))
+    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
+<p class="crumb"><a href="./">Dealer's Left</a></p>
+<h1>Daily Deals</h1>
+<p class="lead">A New Deal Every Day, the Same for Everyone</p>
+<p>Each daily game deals the same cards to everyone on the day, played alone against the clock after a count down of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.</p>
+${days.map((g) => `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
+<p>${esc(g.about)}</p>`).join('\n')}
+${own ? '' : `<h2>All Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}
+</article></main>`)
+    .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
+}
+
 // The page that says there is no such page, sent with that status, with a way to every page there is.
 function missingPage(html, origin) {
   return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer's Left is listed here.", null).replace(LD, ''), '/', `<h1>Page Not Found</h1>
@@ -966,6 +999,7 @@ ${HUB_LIST('/')}`);
 function guidePage(html, origin, g, own) {
   if (g === MISSING) return missingPage(html, origin);
   if (g === ABOUT_PAGE) return aboutPage(html, origin, own);
+  if (g === DAILY_HUB) return dailyHubPage(html, origin, own);
   if (g && g.games) return hubPage(html, origin, g, own);
   if (!g) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
@@ -1218,7 +1252,7 @@ const server = http.createServer((req, res) => {
   fileFor(rel).then((f) => {
     if (!f) return notFound(req, res, url);
     if (rel !== '/index.html') return sendFile(req, res, f, f.body, url.searchParams.get('v'));
-    const shared = !(game && (game.games || game === ABOUT_PAGE)) && /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
+    const shared = !(game && (game.games || game === ABOUT_PAGE || game === DAILY_HUB)) && /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
     if (shared) return resultPage(f, originOf(req), shared).then((body) => sendFile(req, res, f, body));
     const invite = !game && /^[A-Za-z]{4,8}$/.test(url.searchParams.get('t') || '') ? url.searchParams.get('t').toUpperCase() : null;
     if (invite) { const entry = lookUp(addressOf(req), invite); return tablePage(f, originOf(req), invite, entry && entry.room).then((body) => sendFile(req, res, f, body)); }

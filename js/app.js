@@ -385,7 +385,7 @@
       { key: 'scoring', label: 'Scoring', choices: [['none', 'Time'], ['streaks', 'Streaks']], when: (o) => o.players === 1,
         hint: 'Streaks: each card in a run from the peaks scores one more than the last (1, 2, 3 and on), each card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last of the three 30.' },
       { key: 'undoTurn', label: 'Undo a Stock Turn', choices: [[false, 'Not Allowed'], [true, 'Allowed']],
-        hint: 'Not allowed: a card turned from the stock stays turned, and the moves before it can no longer be taken back either, so nobody can turn the stock to see what is coming and then undo it for free. Allowed: Undo takes the turn back, with its points and streak. Always not allowed on the Daily TriPeaks.' },
+        hint: 'Not allowed: a card turned from the stock stays turned, and the moves before it can no longer be taken back either, so nobody can turn the stock to see what is coming and then undo it for free. Allowed: Undo takes the turn back, with its points and streak. The Daily TriPeaks never allows it.' },
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: as soon as no card on show goes on the waste, or on any card left in the stock, you are told, and can take back your last move or give up. Always on for the Daily TriPeaks.' },
     ],
@@ -1330,12 +1330,13 @@
   // homePath is the page's address without either: the game list's.
   const pathGame = () => { const m = /\/([a-z0-9-]+)$/.exec(location.pathname); return (m && GUIDE.byPath(m[1])) || null; };
   const pathAbout = () => /\/about$/.test(location.pathname);
-  const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : pathAbout() ? location.pathname.slice(0, -5) : location.pathname; };
+  const pathDaily = () => /\/daily$/.test(location.pathname); // the Daily Deals page (both five letters long, below)
+  const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : pathAbout() || pathDaily() ? location.pathname.slice(0, -5) : location.pathname; };
   // A way of playing this game with a page of its own (/british-hearts), when that is the page we are on.
   const pathWay = (id) => { const g = pathGame(); return g && g.id === id && g !== GUIDE.byId(id) ? g : null; };
   // Whether pages have addresses of their own (/hearts, /about): with the server behind the page they do;
   // opened from disk, or from plain file hosting, they are '#/hearts' and '#/about'.
-  const ownAddresses = () => !!(app.server || pathGame() || pathAbout());
+  const ownAddresses = () => !!(app.server || pathGame() || pathAbout() || pathDaily());
 
   // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '/?t=ABCDEF' (or, from older links,
   // '#ABCDEF') an invitation to a table. '#/hearts/play' is a game against the computer: opened again
@@ -1351,6 +1352,7 @@
     if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
     else if (!hash && invite && CODE.test(invite) && app.server) app.joinCode = invite.toUpperCase();
     else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
+    else if (hash === '/daily' || (!hash && pathDaily())) { app.page = 'daily'; Object.keys(DAILY).forEach((k) => loadDaily(k)); }
     else if (day && DAILY[day[1]]) {
       const D = DAILY[day[1]], own = pathGame() && pathGame().id === D.game;
       app.page = 'game'; app.gameId = D.game; dailiesOf(D.game).forEach((k) => loadDaily(k));
@@ -1376,7 +1378,8 @@
     if (app.page === 'result') return home + '?r=' + app.res.sharedId;
     if (g && ownAddresses()) return siteDir() + g.path + plainSearch();
     if (app.page === 'about' && ownAddresses()) return siteDir() + 'about' + plainSearch();
-    const hash = { game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page];
+    if (app.page === 'daily' && ownAddresses()) return siteDir() + 'daily' + plainSearch();
+    const hash = { game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about', daily: '#/daily' }[app.page];
     return home + plainSearch() + (hash || '');
   };
   // A page's own address, for a link to it: a real link, so it can be opened in a new tab and followed by
@@ -1384,6 +1387,7 @@
   const gameUrl = (g) => (ownAddresses() ? siteDir() + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
   const resultsUrl = () => homePath() + plainSearch() + '#/results';
   const aboutUrl = () => (ownAddresses() ? siteDir() + 'about' + plainSearch() : homePath() + plainSearch() + '#/about');
+  const dailyUrl = () => (ownAddresses() ? siteDir() + 'daily' + plainSearch() : homePath() + plainSearch() + '#/daily');
   const homeUrl = () => homePath() + plainSearch() || './';
 
   // Moving between pages. Each entry the page adds to the browser's history notes how deep it is and the
@@ -1403,6 +1407,7 @@
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
     if (page === 'game') dailiesOf(app.gameId).forEach((k) => loadDaily(k));
+    if (page === 'daily') Object.keys(DAILY).forEach((k) => loadDaily(k));
     app.newPage = true;
     render();
   }
@@ -1895,6 +1900,7 @@
       brand(),
       h('nav', { class: 'quick', 'aria-label': 'More' },
         app.server ? h('button', { type: 'button', onclick: toCode }, 'Join With a Code') : null,
+        pageLink('Daily Deals', dailyUrl(), () => nav('daily')),
         pageLink('Results', resultsUrl(), toResults),
         pageLink('About and Privacy', aboutUrl(), () => nav('about'))),
       todayStrip(),
@@ -1932,23 +1938,56 @@
       .map((sv) => ({ id: sv.gameId, title: `Resume ${GAMES[sv.gameId].name}`,
         lines: sv.kind === 'table' ? tableText(sv).split(' \u00b7 ').slice(1).slice(-2) : [savedFar(sv), sv.at ? `Left ${agoText(sv.at)}` : null],
         go: () => resumeGame(sv.gameId) }));
-    // (A game already there to resume is not offered again as a new one.)
+    // (A game already there to resume is not offered again as a new one.) Then, on a phone only, every
+    // daily game with today's time or Not Played Yet and its streak: wider, they have their own page
+    // (Daily Deals, linked above) and the row is only for carrying on (css: .tstrip li.tday).
     const last = lastPlayed(), again = last && !going.some((x) => x.id === last) ? last : null;
-    const dailies = Object.keys(DAILY).map((id) => {
+    const dailies = DAILY_ORDER.filter((id) => DAILY[id]).map((id) => {
       const D = DAILY[id], times = UI.dailyTimes(D.best);
       return { id, D, best: times[day] > 0 ? times[day] : 0, streak: UI.dailyStreak(D.best, day), ever: Object.keys(times).some((d) => times[d] > 0) };
     });
-    if (!going.length && !again && !dailies.some((x) => x.ever)) return null;
-    const tile = (cls, title, lines, go) => h('li', null,
+    const carry = going.length > 0 || !!again, daysToo = dailies.some((x) => x.ever);
+    if (!carry && !daysToo) return null;
+    const tile = (cls, title, lines, go, li) => h('li', { class: li || null },
       h('button', { type: 'button', class: 'ttile' + (cls ? ' ' + cls : ''), onclick: go }, h('b', null, title), lines));
-    return h('section', { class: 'today', 'aria-label': 'Continue and Today' },
+    return h('section', { class: 'today' + (carry ? '' : ' daysonly'), 'aria-label': 'Carry On and Today' },
       h('ul', { class: 'tstrip' },
         going.map((x) => tile('go', x.title, x.lines.filter(Boolean).map((t) => h('small', null, t)), x.go)),
         again ? tile('go', 'Play Again', rulesLine(again, app.opts[again]).split(' · ').map((t) => h('small', null, t)), () => { app.gameId = again; playLocal(); }) : null,
-        dailies.map(({ id, D, best, streak }) => tile(best ? 'done' : '', D.name, [
-          best ? h('small', { class: 'tdone' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓ '), h('span', { class: 'vh' }, 'Played Today: '), D.short(best)) : h('small', null, 'Not Played Yet'),
+        daysToo ? dailies.map(({ id, D, best, streak }) => tile(best ? 'done' : '', D.name, [
+          best ? h('small', { class: 'tdone' }, h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713 '), h('span', { class: 'vh' }, 'Played Today: '), D.short(best)) : h('small', null, 'Not Played Yet'),
           streak > 1 ? h('small', { class: 'tstreak' }, `${streak}-Day Streak`) : null,
-        ], () => playDaily(id)))));
+        ], () => playDaily(id), 'tday')) : null));
+  }
+
+  // Daily Deals (/daily): every daily game on one page, each with today's time or not yet, the run of
+  // days it has been played, the day's fastest and how many have played, a button to play it and a
+  // link to its own page (its rules, previous days and the whole board).
+  const DAILY_ORDER = ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks', 'pickup', 'flutter'];
+  function dailyScreen() {
+    const day = UI.localDay(), ids = DAILY_ORDER.filter((id) => DAILY[id]).concat(Object.keys(DAILY).filter((id) => !DAILY_ORDER.includes(id)));
+    const played = ids.filter((id) => UI.dailyTimes(DAILY[id].best)[day] > 0).length;
+    return h('div', { class: 'screen home lobby wide' },
+      h('header', { class: 'bar' },
+        UI.backButton('All Games', () => nav('home')),
+        h('h1', { class: 'title', tabindex: '-1' }, 'Daily Deals')),
+      h('p', { class: 'hint dlead' }, 'A new deal of each every day, the same for everyone, against the clock. Your best time of the day goes on that game\u2019s board.',
+        played ? ` You have played ${played} of ${ids.length} today.` : ''),
+      h('ul', { class: 'dgrid' }, ids.map((id) => {
+        const D = DAILY[id], times = UI.dailyTimes(D.best), best = times[day] > 0 ? times[day] : 0, streak = UI.dailyStreak(D.best, day);
+        const page = GUIDE.VARIANTS.find((v) => v.daily === id), d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null;
+        const top = d && d.top && d.top[0];
+        return h('li', { class: 'sheet dcard' + (best ? ' done' : '') },
+          h('h2', { class: 'dhead' }, D.name),
+          h('p', { class: 'dstat' },
+            best ? [h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713 '), `Played Today: ${D.short(best)}`] : 'Not Played Yet',
+            streak > 1 ? [' \u00b7 ', h('span', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
+          h('p', { class: 'hint' }, D.lead),
+          app.server ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          h('div', { class: 'dbtns' },
+            h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${D.today}${best ? ' Again' : ''}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
+            page ? h('a', { class: 'btn', href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
+      })));
   }
 
   // What the site is, and exactly what it does and does not keep, in the words of engine/guide.js (the
@@ -2294,6 +2333,7 @@
         return r && won.length ? `${won.join(' and ')} Won at ${GAMES[r.game] ? GAMES[r.game].name : r.game} · ${site}` : `Result · ${site}`;
       }
       case 'about': return `About and Privacy · ${site}`;
+      case 'daily': return `Daily Deals · ${site}`;
       default: return `${site}: Free Card Games Online, No Sign-Up`;
     }
   }
@@ -2753,6 +2793,7 @@
     else if (app.page === 'results') screen = resultsScreen();
     else if (app.page === 'result') screen = sharedScreen();
     else if (app.page === 'about') screen = aboutScreen();
+    else if (app.page === 'daily') screen = dailyScreen();
     else if (app.page === 'new') screen = newGameScreen();
     else if (app.page === 'game') screen = gameScreen();
     else screen = homeScreen();

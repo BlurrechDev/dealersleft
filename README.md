@@ -103,15 +103,23 @@ at Blackjack, the lowest score where low wins and the highest where high does; P
 Shed have none. The same line is on each game's page, under its facts. It counts the games this
 browser keeps (the latest 200), and says so once there are that many.
 
-**Continue and Today.** On the front page, under the row of links, someone who has played before
-sees a row of small tiles: a game in progress to resume (for now the patience games kept for one),
-**Play Again** with the last game played against the computer and its rules, and every daily game
-with today's best time (a tick) or Not Played Yet, and its streak. On a phone the row scrolls
-sideways; wider, the tiles sit five across, in line with the games. A first visit has no row.
+**Carry On and Today.** On the front page, under the row of links, someone who has played before
+sees a row of small tiles: every game in progress to resume, and **Play Again** with the last game
+played against the computer and its rules; on a phone, every daily game too, with today's best time
+(a tick) or Not Played Yet, and its streak, the row scrolling sideways. Wider, the dailies are left
+to the Daily Deals page and the row is only for carrying on. A first visit has no row.
+
+**Daily Deals** (`/daily`, linked in the row of links on the front page). Every daily game on one
+page, a card each: today's best time (a tick) or Not Played Yet, its streak, the day's fastest and
+how many have played, **Play**, and **Past Days** (the game's own daily page, with the whole board
+and earlier days). One column on a phone, two or three wider. The server writes the same address as
+a page of its own for searching (each daily game's page linked, with what it is), in the sitemap.
+Added 9 December 2026 at the owner's request; on a phone the dailies stay on the front page's row
+as well, where the owner found them handy.
 
 **Daily streaks.** Each daily game counts the days running it has been played on the day, on this
 device, to today or, while today's is still to play, to yesterday: "5-Day Streak" beside its name
-on the game's page and on its tile. A previous day caught up from its list keeps its time but is a
+on the game's page and on Daily Deals. A previous day caught up from its list keeps its time but is a
 gap in the run. The share line of a daily says the place on today's board and the streak:
 "Daily Solitaire, 9 Dec 2026: I got every card home in 3:41.2 and 120 moves, 4th of 27 on today's
 board, on a 5-day streak. It is the same deal for everyone today. Beat that."
