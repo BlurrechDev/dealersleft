@@ -12,12 +12,12 @@ export OBS_LOG="$WORK/observe.log"
 ulimit -Sn 20000 2>/dev/null || true   # thousands of connections at once; Node also raises its own limit
 
 if curl -s -o /dev/null "$URL/api/info"; then echo "Something is already listening on port $TPORT: stop it, or set TPORT."; rm -rf "$WORK"; exit 1; fi
-PORT=$TPORT HOST=127.0.0.1 DATA_DIR="$WORK/data" TRUST_PROXY=1 node --expose-gc --require "$HERE/observe.js" "$ROOT/server.js" > "$WORK/server.out" 2>&1 &
+PORT=$TPORT HOST=127.0.0.1 DATA_DIR="$WORK/data" TRUST_PROXY=1 STATUS_TOKEN=load-test-status-token node --expose-gc --require "$HERE/observe.js" "$ROOT/server.js" > "$WORK/server.out" 2>&1 &
 export SERVER_PID=$!
 trap 'kill $SERVER_PID 2>/dev/null; rm -rf "$WORK"' EXIT
 for i in $(seq 1 50); do grep -q 'is running' "$WORK/server.out" 2>/dev/null && break; sleep 0.2; done
 grep -q 'is running' "$WORK/server.out" || { echo "The server did not start:"; cat "$WORK/server.out"; exit 1; }
-status() { curl -s -H 'X-Forwarded-For: 10.240.0.1' "$URL/api/status"; echo; }
+status() { curl -s -H 'X-Forwarded-For: 10.240.0.1' -H 'Authorization: Bearer load-test-status-token' "$URL/api/status"; echo; }
 
 echo "== first visit, bytes on the wire"
 FILES="/ $(grep -oE '(src|href)="[^"]+\.(js|css|svg)"' "$ROOT/index.html" | sed -E 's/.*="([^"]+)"/\/\1/')"

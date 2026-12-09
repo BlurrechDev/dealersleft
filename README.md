@@ -1573,6 +1573,19 @@ The game engines are the single source of truth for the rules. A `Room` wraps on
 computer players and timing; it runs inside the page for solo play and inside the server for shared
 tables, so both behave identically. The server only ever sends a player what that seat may see.
 
+What the server takes from anyone (security review of 9 December 2026):
+
+- One address may have 20 tables open at once (its own deserted one makes way for a new one, as on
+  a full server), 40 event streams, and 4 streams for one player at one table.
+- Posts must be JSON, said in `Content-Type`, and from the site itself (`Sec-Fetch-Site`, or `Origin`
+  in older browsers); a request body must be one object.
+- A move refused is told to the player in the game's words; a fault in the server (a TypeError, say)
+  is logged, and the player is told only "Something Went Wrong: Try Again".
+- `/api/status` answers `{"ok":true}`; the numbers (tables, connections, memory, uptime) only with
+  `Authorization: Bearer` and the `STATUS_TOKEN` setting.
+- The service runs walled in by systemd (`deploy/dealersleft.service`): no privileges, no devices,
+  network sockets only, the system calls of an ordinary service, writing only to its own folder.
+
 ```bash
 npm test        # hand rankings, scoring tables, a few thousand simulated hands, then the server checks
 npm run load    # not a check: five minutes of measuring a throwaway server under a crowd (test/load/)
