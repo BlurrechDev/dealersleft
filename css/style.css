@@ -40,6 +40,8 @@ code { background: rgba(0, 0, 0, .3); padding: 1px 6px; border-radius: 5px; font
   background: rgba(255, 255, 255, .08); border: 1px solid var(--line); color: var(--ink);
   font-weight: 600; white-space: nowrap;
 }
+/* A link drawn as a button (one that can also open in a new tab). */
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 /* Hover colours are for pointers that can hover. On a touch screen a hover sticks after a tap and lights up
    under a finger that is only scrolling, so there the same colour shows while the thing is pressed. */
 @media (hover: hover) { .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .15); } }
@@ -96,6 +98,20 @@ input[type=text] {
 @media (min-width: 520px) { .brand svg { margin: 0 0 0 -2.5px; } }
 .brand .tagline { margin: 8px 0 0; text-align: center; color: var(--muted); font-size: clamp(12.5px, 3.7vw, 14.5px); }
 @media (min-width: 520px) { .brand .tagline { text-align: left; } }
+.brand .tagline + .tagline { margin-top: 2px; color: var(--ink); }
+/* A page's heading takes the focus when the page opens (see render in js/app.js), for screen readers:
+   it is not something to press, so it shows no ring. */
+h1[tabindex="-1"]:focus { outline: none; }
+/* Under the tagline: joining by code, the Results page and About and Privacy, a row of small links. */
+.quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; margin: -6px 0 16px; }
+@media (min-width: 520px) { .quick { justify-content: flex-start; } }
+.quick a, .quick button {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border-radius: 16px;
+  border: 1px solid var(--line); background: none; color: var(--gold); font: 600 13px var(--sans); text-decoration: none; cursor: pointer;
+}
+@media (hover: hover) { .quick a:hover, .quick button:hover { border-color: var(--gold); } }
+.quick a:active, .quick button:active { border-color: var(--gold); }
+@media (max-width: 419px) { .quick { gap: 6px; } .quick a, .quick button { padding: 4px 10px; font-size: 12.5px; } }
 /* The pair of cards on each game's tile. */
 .logo { position: relative; width: 74px; height: 70px; flex: none; }
 .logo .card { --w: 44px; position: absolute; top: 4px; }
@@ -209,6 +225,14 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 .gamecard b { font-family: var(--serif); font-size: 22px; }
 .gamecard small { color: var(--muted); font-size: 13px; line-height: 1.3; }
 .gcounts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+/* On a phone the tiles are shorter, so the list is not screens long: smaller cards, and the line under
+   the name kept to one line (the game's page says the rest). */
+@media (max-width: 419px) {
+  .gamecard { min-height: 0; padding: 10px 12px 12px; gap: 2px; }
+  .gamecard .logo { zoom: .68; margin-bottom: 4px; }
+  .gamecard b { font-size: 19px; }
+  .gamecard small { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 .opencount, .solocount { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 10px; white-space: nowrap; }
 .opencount { background: var(--gold); border: 1px solid var(--gold); color: #1d1608; }
 .solocount { border: 1px solid var(--gold); color: var(--gold); }
@@ -358,7 +382,21 @@ input.slide { width: 100%; height: 34px; margin: 0; accent-color: var(--gold); }
 .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 .hint + .field { margin-top: 16px; }
 .hint.lead { margin: -6px 0 12px; }
+.hint.center { text-align: center; }
+/* A short line in Title Case under a heading (the players and the game's line, the rules a game will be
+   dealt with, a game in progress, a table): a label, not a hint, so not drawn as one. */
+.leadlabel { display: block; margin: -6px 0 12px; color: var(--gold); font: 600 14px/1.35 var(--sans); }
+.leadlabel.aka { margin-top: -8px; color: var(--muted); font-weight: 400; font-size: 13px; }
+.rulesnow { margin: -6px 0 12px; }
+.rulesnow .leadlabel { display: inline; margin: 0; }
+.rulesnow a { color: var(--gold); font-size: 13px; font-weight: 600; text-underline-offset: 2px; white-space: nowrap; }
+/* What a game's page is, under its bar: how many play, against whom, and that it is free. */
+.lobby > .facts { margin: -6px 2px 12px; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .foot { text-align: center; color: var(--muted); font-size: 12px; }
+.sitefoot { margin-top: 22px; font-size: 13px; }
+.sitefoot p { margin: 0; }
+.sitefoot a { color: var(--gold); }
+.guide .foot { margin-top: 32px; }
 .tip { display: block; width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--gold); font-size: 14px; font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .tip:hover, .tip:active { border-color: var(--gold); } }
 a.tip { color: var(--gold); font-weight: 600; }
@@ -407,7 +445,12 @@ a.tip { color: var(--gold); font-weight: 600; }
   padding-top: env(safe-area-inset-top); background: var(--chrome); border-bottom: 1px solid var(--line);
 }
 .bar .title { font: 600 16px/1.25 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-.bar h1.title { margin: 0; } /* a game's page: its name in the bar is the page's heading */
+.bar h1.title { margin: 0; } /* a page's name in the bar is its heading */
+/* On a game's page the way back is the chevron and the site's logo together. */
+.icon.back.homelink { display: inline-flex; align-items: center; width: auto; padding: 0 8px 0 0; color: var(--ink); text-decoration: none; }
+.icon.back.homelink svg { margin: 0; }
+.icon.back.homelink .barlogo svg { display: block; height: 26px; width: auto; stroke: none; stroke-width: 1; }
+@media (max-width: 380px) { .icon.back.homelink .barlogo svg { height: 22px; } }
 .bar .info { flex: 1; display: flex; justify-content: flex-end; gap: 12px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .tag { border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; }
 .lobby .bar { margin: 0 -14px 14px; }

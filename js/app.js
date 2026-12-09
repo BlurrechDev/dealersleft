@@ -1102,54 +1102,89 @@
   function myName() { return (app.name || '').trim() || 'Player'; }
 
   // The name is only asked for when it matters: on hosting or joining a shared table.
-  function askName(title, cta, then, note) { app.ask = { title, cta, then, note }; render(); }
+  // line: what is being joined, in a line (see tableLine); note: a word of explanation.
+  function askName(title, cta, then, note, line) { app.ask = { title, cta, then, note, line }; render(); }
 
   const CODE = /^[A-Za-z]{4,8}$/; // table codes are six letters; the server can be set to use 4 to 8
 
   // A game's own page, /hearts: the server sends it with that game's words written in, for search
-  // engines. homePath is the page's address without it: the game list's.
+  // engines. The About and Privacy page is at /about, written by the server as a plain page too.
+  // homePath is the page's address without either: the game list's.
   const pathGame = () => { const m = /\/([a-z0-9-]+)$/.exec(location.pathname); return (m && GUIDE.byPath(m[1])) || null; };
-  const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : location.pathname; };
+  const pathAbout = () => /\/about$/.test(location.pathname);
+  const homePath = () => { const g = pathGame(); return g ? location.pathname.slice(0, -g.path.length) : pathAbout() ? location.pathname.slice(0, -5) : location.pathname; };
   // A way of playing this game with a page of its own (/british-hearts), when that is the page we are on.
   const pathWay = (id) => { const g = pathGame(); return g && g.id === id && g !== GUIDE.byId(id) ? g : null; };
+  // Whether pages have addresses of their own (/hearts, /about): with the server behind the page they do;
+  // opened from disk, or from plain file hosting, they are '#/hearts' and '#/about'.
+  const ownAddresses = () => !!(app.server || pathGame() || pathAbout());
 
-  // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '#ABCD' an invitation to a table.
+  // Pages: '' is the game list, '/hearts' or '#/hearts' a game's page, '/?t=ABCDEF' (or, from older links,
+  // '#ABCDEF') an invitation to a table. '#/hearts/play' is a game against the computer: opened again
+  // (the page reloaded), it is that game's page, since the game itself went with the page.
   function route() {
-    const hash = location.hash.slice(1);
-    const game = /^\/(\w+)(\/new)?$/.exec(hash), at = !hash && pathGame();
-    const shared = new URLSearchParams(location.search).get('r');
+    const hash = location.hash.slice(1), q = new URLSearchParams(location.search);
+    const game = /^\/(\w+)(\/new|\/play)?$/.exec(hash), at = !hash && pathGame();
+    const shared = q.get('r'), invite = q.get('t');
     app.joinCode = null;
     if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
+    else if (!hash && invite && CODE.test(invite) && app.server) app.joinCode = invite.toUpperCase();
     else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
-    else if (game && GAMES[game[1]]) { app.page = game[2] ? 'new' : 'game'; app.gameId = game[1]; dailiesOf(game[1]).forEach((k) => loadDaily(k)); }
-    else if (hash === '/results') { app.page = 'results'; loadResults(); }
-    else if (hash === '/about') app.page = 'about';
+    else if (game && GAMES[game[1]]) {
+      app.page = game[2] === '/new' ? 'new' : 'game'; app.gameId = game[1]; dailiesOf(game[1]).forEach((k) => loadDaily(k));
+      if (game[2] === '/play') history.replaceState(Object.assign({}, history.state, { table: false }), '', pageUrl());
+    } else if (hash === '/results') { app.page = 'results'; loadResults(); }
+    else if (hash === '/about' || (!hash && pathAbout())) app.page = 'about';
     else if (CODE.test(hash) && app.server) app.joinCode = hash.toUpperCase();
     else app.page = 'home';
+    if (app.joinCode) loadTable(app.joinCode);
   }
   // The address of the page we are on (the game list has none).
-  // (A shared result is the page's address with ?r= and its id; every other page drops that.)
-  const plainSearch = () => { const q = new URLSearchParams(location.search); q.delete('r'); const t = q.toString(); return t ? '?' + t : ''; };
-  // (A game's page is at its own address when the server is behind the page; opened from disk, or from
-  // plain file hosting, it is '#/hearts'.)
+  // (A shared result is the page's address with ?r= and its id, an invitation the site's with ?t= and
+  // the table's code; every other page drops those.)
+  const plainSearch = () => { const q = new URLSearchParams(location.search); q.delete('r'); q.delete('t'); const t = q.toString(); return t ? '?' + t : ''; };
+  // The folder the site is in: '/' on the server, wherever index.html is when opened from disk.
+  const siteDir = () => homePath().replace(/[^/]*$/, '');
   const pageUrl = () => {
     const home = homePath(), g = app.page === 'game' && GUIDE.byId(app.gameId);
     if (app.page === 'result') return home + '?r=' + app.res.sharedId;
-    if (g && (app.server || pathGame())) return home.replace(/[^/]*$/, '') + g.path + plainSearch();
+    if (g && ownAddresses()) return siteDir() + g.path + plainSearch();
+    if (app.page === 'about' && ownAddresses()) return siteDir() + 'about' + plainSearch();
     const hash = { game: '#/' + app.gameId, new: '#/' + app.gameId + '/new', results: '#/results', about: '#/about' }[app.page];
     return home + plainSearch() + (hash || '');
   };
-  // A game's own address, for its tile on the game list: a real link, so it can be opened in a new tab and followed by search engines.
-  const gameUrl = (g) => (app.server || pathGame() ? homePath().replace(/[^/]*$/, '') + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
+  // A page's own address, for a link to it: a real link, so it can be opened in a new tab and followed by
+  // search engines. A game's (for its tile on the game list), the Results page's, About and Privacy's, the game list's.
+  const gameUrl = (g) => (ownAddresses() ? siteDir() + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
+  const resultsUrl = () => homePath() + plainSearch() + '#/results';
+  const aboutUrl = () => (ownAddresses() ? siteDir() + 'about' + plainSearch() : homePath() + plainSearch() + '#/about');
+  const homeUrl = () => homePath() + plainSearch() || './';
+
+  // Moving between pages. Each entry the page adds to the browser's history notes how deep it is and the
+  // address before it. Going to that same address (the All Games chevron on a game's page opened from the
+  // game list) steps back through history rather than adding to it, so that the browser's own Back button
+  // then leaves the site, as expected, instead of returning to the page just left. (The popstate listener
+  // in boot draws the page stepped back to.)
+  function go(url) {
+    const st = history.state;
+    if (st && st.d > 0 && st.prev === new URL(url, location.href).href) return history.back();
+    history.pushState({ d: ((st && st.d) || 0) + 1, prev: location.href }, '', url);
+  }
   function nav(page, gameId) {
     app.page = page; app.ask = null; app.ui.sharing = null; app.res.menu = false;
     if (gameId) { app.gameId = gameId; saveSetup(); }
-    history.pushState(null, '', pageUrl());
+    go(pageUrl());
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
     if (page === 'game') dailiesOf(app.gameId).forEach((k) => loadDaily(k));
+    app.newPage = true;
     render();
   }
+  // A link that opens its page in place when clicked, and the browser's way (in a new tab, say) with a
+  // key held or the middle button.
+  const inPlace = (then) => (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); then(e); };
+  const pageLink = (label, href, then, cls) => h('a', { href, class: cls || null, onclick: inPlace(then) }, label);
+  const toResults = () => { app.res.game = 'all'; nav('results'); };
 
   // The daily games: two of 52 Pickup a day, the Scatter and the Flutter, and one deal of Solitaire,
   // each the same for everyone, alone against the clock. `game` is the game it is played at, and
@@ -1262,8 +1297,24 @@
     return startLocal(saved.options, saved);
   }
 
+  // Sitting down at a table adds an entry to the browser's history, at the table's own address, so
+  // that the browser's Back button (a phone's above all) has somewhere to go that is still this page:
+  // the popstate listener in boot puts the entry back and asks whether to leave (confirmLeave). A table
+  // taking the place of another (a new game straight after one) takes its entry too.
+  function sitDown(url) {
+    app.tableUrl = url;
+    const st = history.state;
+    if (st && st.table) history.replaceState(st, '', url);
+    else history.pushState({ d: ((st && st.d) || 0) + 1, prev: location.href, table: true }, '', url);
+  }
+  // A table's address: the site's with ?t= and its code, the link that is shared (see shareUrl), or for
+  // a game against the computer '#/hearts/play'.
+  const tableUrl = (code) => siteDir() + '?t=' + code;
+  const localUrl = (gameId) => homePath() + plainSearch() + '#/' + gameId + '/play';
+
   async function startLocal(opts, saved) {
     app.conn = localConn(app.gameId, opts);
+    sitDown(localUrl(app.gameId));
     try {
       await app.conn.send({ type: 'join', name: (app.name || '').trim() || 'You' });
       if (app.gameId === 'poker') {
@@ -1287,10 +1338,39 @@
     });
   }
 
-  function joinTable(code) {
+  // What the server says of a table, for an invitation: { code, gameId, style, host, players, seats,
+  // started, over }; null if there is no such table; undefined if it could not say (asked too often, or
+  // out of reach), in which case joining finds out.
+  async function tableFacts(code) {
+    try {
+      const res = await fetch('api/table?code=' + encodeURIComponent(code));
+      if (res.status === 404) return null;
+      const data = res.ok ? await res.json() : null;
+      return data && GAMES[data.gameId] ? data : undefined;
+    } catch (e) { return undefined; }
+  }
+  // An invitation's table, for the page it opens (joinScreen): app.invite is { code, facts, asked }.
+  async function loadTable(code) {
+    if (app.invite && app.invite.code === code) return;
+    app.invite = { code, facts: undefined, asked: false };
+    const facts = await tableFacts(code);
+    if (!app.invite || app.invite.code !== code) return;
+    app.invite.facts = facts; app.invite.asked = true;
+    if (app.joinCode === code && !app.view) render();
+  }
+  // How a table reads in a line: "Hearts, American · Paul's Table · 2 of 4 Seated · In Play".
+  const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}'s Table`, `${t.players} of ${t.seats} Seated`,
+    t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
+  const joinTitle = (t, code) => (t ? `Join ${t.host ? t.host + "'s" : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
+
+  // A code typed in, or a table picked from the list: a code that is no table is said at once, before
+  // a name is asked for.
+  async function joinTable(code) {
     code = String(code || '').trim().toUpperCase();
     if (!CODE.test(code)) return toast('A Table Code Is Six Letters');
-    askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code));
+    const t = await tableFacts(code);
+    if (t === null) return toast('There Is No Table With That Code');
+    askName(joinTitle(t, code), t && t.started ? 'Go to the Table' : 'Take a Seat', () => enterTable(code), null, t ? tableLine(t) : null);
   }
 
   async function enterTable(code) {
@@ -1298,18 +1378,21 @@
     const conn = netConn(code);
     try {
       await conn.send({ type: 'join', name: myName(), key: seatKey() });
-      app.conn = conn; app.joinCode = null;
-      history.replaceState(null, '', '#' + code);
+      app.conn = conn; app.joinCode = null; app.invite = null;
+      sitDown(tableUrl(code));
       conn.open();
     } catch (e) {
       fail(e);
       // A name somebody at the table already has: ask again, for the same table.
       if (/already called/.test(e.message)) return askName(`Join Table ${code}`, 'Take a Seat', () => enterTable(code), 'Somebody at that table already has the name you gave. Choose another.');
-      app.joinCode = null; history.replaceState(null, '', pageUrl()); render();
+      app.joinCode = null; history.replaceState(history.state, '', pageUrl()); render();
     }
   }
 
-  function leave() {
+  // stay: another table is about to take this one's place (a new game straight after one), and its
+  // entry in the browser's history with it.
+  function leave(stay) {
+    stay = stay === true; // (not an event, when leave is a button's own handler)
     // Tell the table we are going, so the seat is dealt with now instead of after a wait.
     if (app.conn && !app.conn.local && app.view) app.conn.send({ type: 'leave' }).catch(() => {});
     if (app.conn) app.conn.close();
@@ -1321,12 +1404,16 @@
     if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = 'game'; }
     app.conn = null; app.view = null; app.down = false; app.seen = null; app.rulesSeen = null;
     app.ui = { sel: [], drawer: false };
-    history.replaceState(null, '', pageUrl());
+    // The table's entry in the browser's history is stepped back out of, so that Back from the game's
+    // page goes where it went before the table; the entry stepped back to becomes the game's page (see
+    // the popstate listener in boot).
+    const st = history.state;
+    if (!stay && st && st.table && st.d > 0) { app.leftTo = pageUrl(); history.back(); } else if (!stay) history.replaceState(st && st.table ? null : st, '', pageUrl());
     soloBeat();
     refreshRooms();
+    app.newPage = !stay;
     render();
   }
-
   // Asked in the page itself: browser confirm() dialogs are suppressed in embedded views.
   function confirmLeave() {
     const g = app.view && app.view.game;
@@ -1348,7 +1435,8 @@
     }
     return `${location.protocol}//${host}/`;
   }
-  const shareUrl = (code) => `${siteBase()}#${code}`;
+  // The link to a table: the server writes its preview (whose table, which game), and the page opens the invitation.
+  const shareUrl = (code) => `${siteBase()}?t=${code}`;
   // A game's own page, for a link to the game: /hearts with the server behind the page, otherwise #/hearts.
   const gameLink = (id, base) => (app.server && GUIDE.byId(id) ? `${base}${GUIDE.byId(id).path}` : `${base}#/${id}`);
 
@@ -1439,9 +1527,27 @@
   function brand() {
     // The logo is the heading. Its name is in it as words, unseen, for screen readers and for search
     // engines, which read a heading's words and may pass over a drawing's label; the drawing is left out.
-    const head = h('h1', { innerHTML: logoMarkup() }, h('span', { class: 'vh' }, "Dealer's Left"));
+    const head = h('h1', { innerHTML: logoMarkup(), tabindex: '-1' }, h('span', { class: 'vh' }, "Dealer's Left"));
     head.firstChild.setAttribute('aria-hidden', 'true');
-    return h('div', { class: 'brand' }, head, h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'));
+    return h('div', { class: 'brand' }, head,
+      h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'),
+      h('p', { class: 'tagline' }, 'Free, nothing to install. Play the computer, or send friends a link to your table.'));
+  }
+
+  // The way home from a game's page: the chevron and the site's logo together, one link to the game
+  // list, so that somebody arriving from a search sees whose site this is.
+  function homeLink() {
+    const logo = h('span', { class: 'barlogo', innerHTML: logoMarkup() });
+    logo.firstChild.setAttribute('aria-hidden', 'true');
+    return h('a', { class: 'icon back homelink', href: homeUrl(), 'aria-label': "All Games: Dealer's Left", title: 'All Games', onclick: inPlace(() => nav('home')) },
+      UI.backButton('').firstChild, logo);
+  }
+
+  // The foot of the game list and of each game's page: About and Privacy, the Results page, and the tip link.
+  function siteFoot() {
+    return h('footer', { class: 'foot sitefoot' },
+      h('p', null, pageLink('About and Privacy', aboutUrl(), () => nav('about')), ' · ', pageLink('Results', resultsUrl(), toResults)),
+      tipLine());
   }
 
   function roomList(rooms, emptyText) {
@@ -1455,10 +1561,12 @@
   // "Buy Me a Coffee": written, but shown only once the server has been given the link (TIP_URL).
   // The lead-in sits on a line of its own above the link, so the link itself never has to wrap.
   // The footer's version: the question and the ask together in one button, on one line.
+  // The cup is a picture, not words, and a screen reader is told the link opens a new tab.
+  const coffee = (label) => [label, ' ', h('span', { 'aria-hidden': 'true' }, '\u2615'), h('span', { class: 'vh' }, ' (opens in a new tab)')];
   function tipLine() {
     const url = app.server && app.server.tip;
     if (!url || !/^https:\/\//.test(url)) return null;
-    return h('a', { class: 'tip line', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Enjoying the games? Show your appreciation \u2615');
+    return h('a', { class: 'tip line', href: url, target: '_blank', rel: 'noopener noreferrer' }, coffee('Enjoying the Games? Buy Me a Coffee'));
   }
 
   function tipLink(lead, label) {
@@ -1466,7 +1574,7 @@
     if (!url || !/^https:\/\//.test(url)) return null;
     return h('span', { class: 'tipwrap' },
       lead ? h('span', { class: 'tiplead' }, lead) : null,
-      h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, label || 'Show Your Appreciation: Buy Me a Coffee \u2615'));
+      h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, coffee(label || 'Show Your Appreciation: Buy Me a Coffee')));
   }
 
   // The box a table code is typed into. A code is not a word: no correcting, completing, suggesting
@@ -1516,8 +1624,16 @@
   function homeScreen() {
     // Each tile takes two of the grid's tracks, so a short last row can start half a tile in and sit centred.
     const count = GAME_LIST.length, cols = gridColumns(count), over = count % cols;
+    // Under the tagline, the ways in that are not a game, which on a phone are otherwise screens of
+    // tiles away: joining a friend's table by its code (the box further down), the Results page, and
+    // About and Privacy.
+    const toCode = () => { const box = root.querySelector('.codejoin input'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } };
     return h('div', { class: 'screen home wide' },
       brand(),
+      h('nav', { class: 'quick', 'aria-label': 'More' },
+        app.server ? h('button', { type: 'button', onclick: toCode }, 'Join With a Code') : null,
+        pageLink('Results', resultsUrl(), toResults),
+        pageLink('About and Privacy', aboutUrl(), () => nav('about'))),
       h('div', { class: 'gamegrid', style: { gridTemplateColumns: `repeat(${cols * 2}, 1fr)` } }, GAME_LIST.map((g, i) => {
         const open = app.rooms.filter((r) => r.gameId === g.id).length, alone = Math.max(0, Math.floor(Number(app.solo[g.id]) || 0));
         // A link (a click with a key held, or the middle button, opens it the browser's way).
@@ -1537,54 +1653,88 @@
         hubLinks(GUIDE.HUBS),
         h('h2', null, 'Play With Friends'),
         h('p', { class: 'howto' }, GUIDE.FRIENDS)),
-      h('div', { class: 'more' }, button('Results', () => { app.res.game = 'all'; nav('results'); }), button('About and Privacy', () => nav('about'))),
-      tipLine() ? h('p', { class: 'foot' }, tipLine()) : null);
+      siteFoot());
   }
 
-  // What the site is, and exactly what it does and does not keep.
+  // What the site is, and exactly what it does and does not keep, in the words of engine/guide.js (the
+  // server writes the same words into /about as a plain page).
   function aboutScreen() {
-    const sheet = (title, ...body) => h('div', { class: 'sheet prose' }, h('h2', null, title), body);
-    const list = (...items) => h('ul', null, items.map((x) => h('li', null, x)));
+    const A = GUIDE.ABOUT, sheet = (title, ...body) => h('div', { class: 'sheet prose' }, h('h2', null, title), body);
+    const kept = (list) => h('ul', null, list.map(([what, text]) => h('li', null, h('b', null, what + ' '), text)));
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
-        h('div', { class: 'title' }, 'About and Privacy')),
+        h('h1', { class: 'title', tabindex: '-1' }, 'About and Privacy')),
       sheet("About Dealer's Left",
-        h('p', null, 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there are no accounts and no adverts, and chips and points are play money with no value.'),
-        app.server && app.server.tip ? [h('p', null, "I make Dealer's Left in my spare time on my own dime. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation."), tipLink(null, 'Buy Me a Coffee \u2615')] : null),
-      sheet('What the Site Does Not Do',
-        list('No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.')),
-      sheet('What the Server Keeps',
-        list(
-          [h('b', null, 'Your name at a table. '), 'The name you type is shown to the other people at that table, and to anyone looking at the list of open public tables. Use any name you like.'],
-          [h('b', null, 'Results of public games. '), 'When a game at a public table with two or more people finishes, the names and scores are kept and shown to everyone on the Results page. The newest 2,000 games are kept.'],
-          [h('b', null, 'The daily boards. '), 'When you clear the day\u2019s 52 Pickup scatter or solve the day\u2019s Solitaire, FreeCell or Spider, the name you gave and your best time that day are shown to everyone on that game\u2019s board. Boards are kept for three weeks.'],
-          [h('b', null, 'Tables in play. '), 'A table is held while its game lasts, and saved briefly so that a game carries on if the site is updated. A table is forgotten when everyone leaves it.'],
-          [h('b', null, 'That somebody is playing the computer. '), 'A game against the computer is played in your browser. While one is on your screen your browser tells the server which game it is every half minute, and once more as you switch away from it, so the list of games can show how many people are playing; after ten minutes without a touch or a key it stops, until you play on. Nothing about you goes with it, it is not written down, and the server forgets it within about a minute of you stopping, or a few minutes after you switch away.'],
-          [h('b', null, 'Your network address. '), 'Used only for a few minutes, in memory, to stop one visitor flooding the site. It is not written down.']),
-        h('p', null, 'Other games at private tables and against the computer are never listed, and their results are not kept by the server.')),
-      sheet('What Your Browser Keeps',
-        h('p', null, 'Kept on your own device, and sent nowhere except as needed to play:'),
-        list('The name you last used and the rules you last chose.', 'Your results against the computer and at private tables (the Results page can clear them).', 'Your best 52 Pickup times.', 'A random key that lets you take your seat back if your connection drops.'),
-        h('p', null, 'Clearing this site’s data in your browser removes all of it.')));
+        h('p', null, A.lead),
+        app.server && app.server.tip ? [h('p', null, A.tip), tipLink(null, 'Buy Me a Coffee')] : null),
+      sheet('What the Site Does Not Do', h('ul', null, A.not.map((x) => h('li', null, x)))),
+      sheet('What the Server Keeps', kept(A.server), h('p', null, A.serverNote)),
+      sheet('What Your Browser Keeps', h('p', null, A.browserLead), kept(A.browser), h('p', null, A.browserNote)));
   }
 
-  // Step two, for one game: sit down at an open table, or set up a new one.
+  // The words the server wrote into this game's own page, read before the app draws over them: how to
+  // play, tips, questions and the rules a host can set. They stand in for engine/guidetext.js, which
+  // arrives after the page is drawn (see said), so the page drawn first already says them.
+  const written = (() => {
+    const art = root.querySelector('article.guide'), g = pathGame();
+    if (!art || !g) return null;
+    const out = { path: g.path, how: [], tips: [], faq: [], settings: null };
+    let part = null;
+    for (const el of art.children) {
+      const tag = el.tagName, text = el.textContent;
+      if (tag === 'H2') part = /^How to Play /.test(text) ? 'how' : /^Tips for Winning /.test(text) ? 'tips' : /^Questions About /.test(text) ? 'faq' : text === 'Set Your Own Rules' ? 'settings' : null;
+      else if (part === 'how' && tag === 'P') out.how.push(text);
+      else if (part === 'tips' && tag === 'UL') out.tips = Array.from(el.children, (li) => li.textContent);
+      else if (part === 'faq' && tag === 'H3') out.faq.push([text, '']);
+      else if (part === 'faq' && tag === 'P' && out.faq.length) out.faq[out.faq.length - 1][1] = text;
+      else if (part === 'settings' && tag === 'P') out.settings = text;
+    }
+    return out;
+  })();
+  // One of a page's long words (engine/guidetext.js): how, tips, faq or settings. A way of playing
+  // without tips or questions of its own has its game's, and the rules a host can set are the game's.
+  // Until the file has arrived, what the server wrote into this page, if it is this page; else nothing.
+  function said(shown, game, key) {
+    if (GUIDE.text) return key === 'settings' ? game.settings : key === 'how' ? shown.how : shown[key] || game[key];
+    return written && written.path === shown.path && (written[key] && written[key].length) ? written[key] : null;
+  }
+
+  // What the Play button on a game's page says, and on the New Game page.
+  const playText = (id, opts) => (alonePatience(id) && opts.players === 1 ? 'Deal the Cards' : alonePatience(id) ? 'Race the Computer'
+    : id === 'blackjack' ? 'Play Against the Dealer' : id === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer');
+  // The rules a game would be dealt with from its page, in a line: "Hearts, American · 4 Players".
+  function rulesLine(id, opts) {
+    const many = id === 'poker' ? plural(Math.max(1, Math.min(GAMES.poker.seats(opts) - 1, app.bots)), 'Computer Player') : opts.players ? plural(opts.players, 'Player') : null;
+    return [variantName(id, opts), many].filter(Boolean).join(' · ');
+  }
+
+  // Step two, for one game: play the computer at once with the rules last chosen, change them first, host
+  // a table, or sit down at an open one.
   function gameScreen() {
     const game = GAME_LIST.find((g) => g.id === app.gameId), way = pathWay(game.id), shown = way || game;
     // Opened from disk there are no tables to join, so go straight to setting up a game.
     if (!app.server && (app.booted || !location.protocol.startsWith('http'))) return newGameScreen();
     const kept = resumeSheet(); // a patience game for one left unfinished on this device
+    // On a way of playing's own page (/british-hearts), its rules; on the game's, the rules last chosen.
+    const opts = way && way.options ? Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]) : app.opts[game.id];
+    const take = () => { app.opts[game.id] = opts; saveSetup(); };
+    const solo = alonePatience(game.id) && opts.players === 1, alone = shown.players[1] === 1;
+    const how = said(shown, game, 'how');
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        UI.backButton('All Games', () => nav('home')),
-        h('h1', { class: 'title' }, shown.name),
+        homeLink(),
+        h('h1', { class: 'title', tabindex: '-1' }, shown.name),
         h('div', { class: 'info' }), shareButton()),
+      h('p', { class: 'facts' }, `${GUIDE.players(shown)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account`),
       kept,
       h('div', { class: 'sheet' },
         h('h2', null, 'New Game'),
-        h('p', { class: 'hint lead' }, alonePatience(game.id) ? 'Play Alone, or Race Friends or the Computer on the Same Deal' : 'Play Against the Computer, or Host a Table for Friends'),
-        h('div', { class: 'cta' }, button('Start a New Game', () => { if (way && way.options) app.opts[game.id] = Object.entries(way.options).reduce((o, [k, v]) => applyOption(game.id, o, k, v), app.opts[game.id]); nav('new'); }, kept ? 'big' : 'primary big'))),
+        h('p', { class: 'rulesnow' }, h('span', { class: 'leadlabel' }, rulesLine(game.id, opts)), ' ',
+          pageLink('Change Rules', homePath() + plainSearch() + '#/' + game.id + '/new', () => { take(); nav('new'); })),
+        h('div', { class: 'cta' },
+          button(playText(game.id, opts), () => { take(); playLocal(); }, kept ? 'big' : 'primary big'),
+          solo ? null : button('Host a Table for Friends', () => { take(); hostTable(); }, 'big'))),
       game.id === 'freecell' ? dealSheet() : null,
       dailiesOf(game.id).map(dailySheet),
       h('div', { class: 'sheet' },
@@ -1594,11 +1744,12 @@
       // The same words the server writes into this game's own page (/hearts) for search engines.
       h('div', { class: 'sheet' },
         h('h2', null, `How to Play ${shown.name}`),
-        h('p', { class: 'hint lead' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
-        shown.aka ? h('p', { class: 'hint' }, GUIDE.akaText(shown)) : null,
-        shown.how.map((line) => h('p', { class: 'howto' }, rich(line)))),
+        h('p', { class: 'leadlabel' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
+        shown.aka ? h('p', { class: 'leadlabel aka' }, GUIDE.akaText(shown)) : null,
+        how ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : h('p', { class: 'hint' }, 'Loading…')),
       guideSheets(game, shown),
-      h('div', { class: 'more' }, button(`${game.name} Results`, () => { app.res.game = game.id; nav('results'); })));
+      h('div', { class: 'more' }, pageLink(`${game.name} Results`, resultsUrl(), () => { app.res.game = game.id; nav('results'); }, 'btn')),
+      siteFoot());
   }
 
   // The rest of what the server writes into a game's page (see guidePage in server.js): tips, questions,
@@ -1607,7 +1758,7 @@
   // says all the same things and links to all the same pages. A way of playing (/british-hearts)
   // without tips or questions of its own has its game's.
   function guideSheets(game, shown) {
-    const alone = shown.players[1] === 1, tips = shown.tips || game.tips, faq = shown.faq || game.faq;
+    const alone = shown.players[1] === 1, tips = said(shown, game, 'tips'), faq = said(shown, game, 'faq'), settings = said(shown, game, 'settings');
     const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== shown);
     return [
       tips && tips.length ? h('div', { class: 'sheet' },
@@ -1619,7 +1770,7 @@
       alone ? null : h('div', { class: 'sheet' },
         h('h2', null, 'Play With Friends'),
         h('p', { class: 'howto' }, GUIDE.FRIENDS),
-        game.settings ? [h('h2', null, 'Set Your Own Rules'), h('p', { class: 'howto' }, rich(game.settings))] : null),
+        settings ? [h('h2', null, 'Set Your Own Rules'), h('p', { class: 'howto' }, rich(settings))] : null),
       h('div', { class: 'sheet' },
         ways.length ? [h('h2', null, `More Ways to Play ${game.name}`), pageLinks(ways)] : null,
         h('h2', null, 'More Card Games'),
@@ -1633,21 +1784,19 @@
   function hubLinks(list) {
     if (!(app.server || pathGame()) || !list.length) return null;
     return [h('h2', null, 'Card Games by Number of Players'), h('ul', { class: 'glist' }, list.map((x) => h('li', null,
-      h('a', { href: homePath().replace(/[^/]*$/, '') + x.path }, x.name), ' ', h('span', null, x.lead))))];
+      h('a', { href: siteDir() + x.path }, x.name), ' ', h('span', null, x.lead))))];
   }
   // Links to the site's pages for games and ways of playing: real links, so they can be opened in a
   // new tab and followed by search engines, that open in place when clicked.
   function pageLinks(list) {
-    return h('ul', { class: 'glist' }, list.map((x) => h('li', null,
-      h('a', { href: gameUrl(x), onclick: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; e.preventDefault(); openPage(x); } }, x.name),
-      ' ', h('span', null, x.blurb))));
+    return h('ul', { class: 'glist' }, list.map((x) => h('li', null, pageLink(x.name, gameUrl(x), () => openPage(x)), ' ', h('span', null, x.blurb))));
   }
   // A game's page, or a way of playing one at its own address.
   function openPage(x) {
     app.ask = null; app.ui.sharing = null; app.res.menu = false;
     app.gameId = x.id; saveSetup();
-    history.pushState(null, '', gameUrl(x));
-    route(); window.scrollTo(0, 0); render();
+    go(gameUrl(x));
+    route(); window.scrollTo(0, 0); app.newPage = true; render();
   }
 
   // Solitaire for one, left unfinished on this device.
@@ -1665,7 +1814,7 @@
     if (!sv) return null;
     return h('div', { class: 'sheet' },
       h('h2', null, 'Your Game in Progress'),
-      h('p', { class: 'hint lead' }, savedText(sv)),
+      h('p', { class: 'leadlabel' }, savedText(sv)),
       h('div', { class: 'cta' }, button('Resume Your Game', resumeGame, 'primary big')),
       h('p', { class: 'hint' }, 'Kept on this device only. A new game for one player takes its place once you make a move in it.'));
   }
@@ -1732,6 +1881,10 @@
   }
 
   const clockText = (ms) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  // How long a game took: "45 Sec", "12 Min", "2 Hr 47 Min".
+  const tookText = (secs) => { if (secs < 90) return `${secs} Sec`; const mins = Math.round(secs / 60); return mins < 60 ? `${mins} Min` : `${Math.floor(mins / 60)} Hr${mins % 60 ? ` ${mins % 60} Min` : ''}`; };
+  // What a score is counted in, said for that many: "1 Pt", "2 Pts", "1 Chip". (The server has the same, in server.js.)
+  const unitWord = (unit, n) => { const u = unit || 'Pts'; return Math.abs(n) === 1 && /[^s]s$/.test(u) ? u.slice(0, -1) : u; };
   // One finished game, as a card: the game and when, the players in the order they finished with
   // their place and score, and, where the game ran to several hands, its score sheet behind a button.
   function resultRow(r, mine) {
@@ -1741,13 +1894,13 @@
     // A winner is first; anyone else is one place behind everybody who did better. Level scores share a place.
     const better = (a, b) => (r.low ? a.score < b.score : a.score > b.score);
     const place = (p) => (p.won ? 1 : 1 + order.filter((q) => q.won || better(q, p)).length);
-    const took = r.secs ? `Took ${r.secs < 90 ? `${r.secs} Sec` : `${Math.round(r.secs / 60)} Min`}` : null;
+    const took = r.secs ? `Took ${tookText(r.secs)}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
     const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
       : alonePatience(r.game) && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
     const scoreText = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : placeText(p.score) + ' Out')
       : r.game === 'blackjack' || r.unit === 'Net Chips' ? (p.score > 0 ? `${p.score.toLocaleString()} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString()} Behind` : 'Level')
-        : `${p.score.toLocaleString()} ${r.unit || 'Pts'}`);
+        : `${p.score.toLocaleString()} ${unitWord(r.unit, p.score)}`);
     const rounds = alone ? null : sheetOf(r), open = !!R.open[r.id];
     // A public game has a page of its own to link to; one played here or at a private table goes as words and the game's link.
     const linked = !mine || r.where === 'public';
@@ -1807,7 +1960,7 @@
   function pageTitle() {
     const site = "Dealer's Left", R = app.res;
     if (app.view) return `${variantName(app.view.gameId, app.view.options)} · ${site}`;
-    if (app.joinCode) return `Join a Table · ${site}`;
+    if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode) : 'Join a Table'} · ${site}`; }
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
     switch (app.page) {
       case 'game': case 'new': { const way = app.page === 'game' && pathWay(app.gameId); return way ? `${GUIDE.title(way)} · ${site}` : game ? `${GUIDE.title(game)} · ${site}` : site; }
@@ -1846,7 +1999,7 @@
     if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 8 suits off at Spider Solitaire at Dealer's Left.`;
     if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
     const names = won.map((p) => p.name).join(' and ');
-    const score = r.unit === 'Place' || r.game === 'blackjack' ? '' : r.unit === 'Net Chips' ? ` ${first.score.toLocaleString()} chips ahead` : ` with ${first.score.toLocaleString()} ${(r.unit || 'Pts').toLowerCase().replace('pts', 'points')}`;
+    const score = r.unit === 'Place' || r.game === 'blackjack' ? '' : r.unit === 'Net Chips' ? ` ${first.score.toLocaleString()} chips ahead` : ` with ${first.score.toLocaleString()} ${unitWord(r.unit, first.score).toLowerCase().replace(/^pts$/, 'points').replace(/^pt$/, 'point')}`;
     return won.length ? `${names} won a game of ${name}${won.length === 1 ? score : ''} at Dealer's Left.` : `A game of ${name} at Dealer's Left.`;
   }
   const resultLink = (r, linked) => (!location.protocol.startsWith('http') || onLan() ? '' : linked ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(r.game, location.origin + homePath().replace(/[^/]*$/, '')));
@@ -1858,7 +2011,7 @@
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
-        h('div', { class: 'title' }, 'Result')),
+        h('h1', { class: 'title', tabindex: '-1' }, 'Result')),
       !r ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.sharedFailed ? 'That result is no longer kept. Only the most recent public games are.' : 'Loading…'))
         : h('ul', { class: 'results' }, resultRow(r, false)),
       h('div', { class: 'more' },
@@ -1886,7 +2039,7 @@
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton('All Games', () => nav('home')),
-        h('div', { class: 'title' }, 'Results')),
+        h('h1', { class: 'title', tabindex: '-1' }, 'Results')),
       h('div', { class: 'rfilter' },
         app.server ? pick('Show', 'rtabs', [['public', 'Public Games'], ['mine', 'Your Games']], tab, (v) => { R.tab = v; render(); }) : null,
         dropdown('Game', games, R.game, R.menu, (open) => { R.menu = open; render(); }, (v) => { R.menu = false; R.game = v; R.list = null; loadResults(); render(); }),
@@ -1907,11 +2060,11 @@
     const setOpts = (next) => { app.opts[app.gameId] = next; saveSetup(); render(); };
     const solo = alonePatience(app.gameId) && opts.players === 1; // one player and nobody else: no table to host
     const kept = solo ? resumeSheet() : null;
-    const playLabel = solo ? 'Deal the Cards' : alonePatience(app.gameId) ? 'Race the Computer' : app.gameId === 'blackjack' ? 'Play Against the Dealer' : app.gameId === 'pickup' && opts.players === 1 ? 'Play Against the Clock' : 'Play Against the Computer';
+    const playLabel = playText(app.gameId, opts);
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
         UI.backButton(app.server ? `Back to ${game.name}` : 'All Games', () => nav(app.server ? 'game' : 'home')),
-        h('div', { class: 'title' }, `New ${game.name} Game`)),
+        h('h1', { class: 'title', tabindex: '-1' }, `New ${game.name} Game`)),
       kept,
       h('div', { class: 'sheet' },
         optionsPanel(app.gameId, opts, setOpts, false),
@@ -1945,16 +2098,27 @@
       h('div', { class: 'row' }, box, h('button', { class: 'btn', type: 'submit' }, 'Play This Deal')));
   }
 
-  // Arriving by an invitation link.
+  // Arriving by an invitation link: what the table is (its game, whose it is, how many are seated) as
+  // soon as the server has said, and what the site is, for a friend who has never heard of it. A table
+  // that has gone is said at once, before a name is asked for.
   function joinScreen() {
+    const code = app.joinCode, inv = app.invite && app.invite.code === code ? app.invite : null, t = inv && inv.facts;
+    const gone = !!inv && inv.asked && t === null;
     return h('div', { class: 'screen home' },
       brand(),
-      h('form', { class: 'sheet', onsubmit: (e) => { e.preventDefault(); enterTable(app.joinCode); } },
-        h('h2', null, `Join Table ${app.joinCode}`),
-        nameField(),
-        h('div', { class: 'cta' },
-          h('button', { class: 'btn primary big', type: 'submit' }, 'Take a Seat'),
-          button('Not Now', () => nav('home'), 'big'))));
+      gone ? h('div', { class: 'sheet' },
+        h('h2', null, 'That Table Has Closed'),
+        h('p', { class: 'hint first' }, `There is no table ${code} now: everyone may have left it, or the link may be mistyped. You can still play any game against the computer, or host a table of your own.`),
+        h('div', { class: 'cta' }, pageLink('See All Games', homeUrl(), () => nav('home'), 'btn primary big')))
+        : h('form', { class: 'sheet', onsubmit: (e) => { e.preventDefault(); enterTable(code); } },
+          h('h2', null, joinTitle(t, code)),
+          t ? h('p', { class: 'leadlabel' }, tableLine(t)) : h('p', { class: 'hint lead' }, inv && !inv.asked ? 'Finding the table…' : `Table code ${code}.`),
+          t && t.over ? h('p', { class: 'hint lead' }, 'The game at this table has finished. You can still go in, and the host can deal another.') : null,
+          nameField(),
+          h('div', { class: 'cta' },
+            h('button', { class: 'btn primary big', type: 'submit' }, t && t.started ? 'Go to the Table' : 'Take a Seat'),
+            button('Not Now', () => nav('home'), 'big'))),
+      h('p', { class: 'hint center' }, "Dealer's Left: traditional card games in the browser, free, with nothing to install and no account. Play the computer, or with friends at a table like this one."));
   }
 
   function nameModal() {
@@ -1967,6 +2131,7 @@
     return h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ask = null; render(); } } },
       h('form', { class: 'box', role: 'dialog', 'aria-label': app.ask.title, onsubmit: done },
         h('h2', null, app.ask.title),
+        app.ask.line ? h('p', { class: 'leadlabel' }, app.ask.line) : null,
         nameField(),
         app.ask.note ? h('p', { class: 'hint' }, app.ask.note) : null,
         h('div', { class: 'cta' },
@@ -2095,7 +2260,7 @@
       screen = UI.renderTable(app.view, {
         ui: app.ui, local: app.conn.local, get seen() { return app.seen; }, set seen(v) { app.seen = v; },
         act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
-        newGame: () => { leave(); playLocal(); }, shareHere: canShareHere() ? shareHere : null,
+        newGame: () => { leave(true); playLocal(); }, shareHere: canShareHere() ? shareHere : null,
         tip: () => (app.server && /^https:\/\//.test(app.server.tip || '') ? app.server.tip : null),
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
         title: (v) => variantName(v.gameId, v.options),
@@ -2171,6 +2336,7 @@
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
+    const headHeld = !!document.activeElement && document.activeElement.tagName === 'H1' && root.contains(document.activeElement), focusWhereWas = focusWhere;
     root.replaceChildren(screen);
     if (app.view && app.view.started) UI.keepSeatsIn();
     const box = root.querySelector('.modal');
@@ -2184,6 +2350,15 @@
       focusOpener = null;
     } else if (where === focusWhere) focusRestore(focused);
     focusWhere = where;
+    // A new page (gone to, or stepped back or forward to) takes the focus to its heading, as a page
+    // loaded afresh would start there: a screen reader says where it now is, and Tab goes on from the
+    // top of the page, not from wherever the focus had fallen.
+    // (And a page drawn again, with new figures say, keeps it there.)
+    if ((app.newPage && !app.view) || (headHeld && where === focusWhereWas)) {
+      app.newPage = false;
+      const head = !box && root.querySelector('h1');
+      if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+    }
     // A row of cards (a hand, a column, the table) is one stop for Tab, and the arrow keys move
     // along it: the stop is the card that has the focus, or else the first that can be pressed.
     const rows = new Map();
@@ -2218,8 +2393,28 @@
     };
     window.addEventListener('pointerdown', stir);
     window.addEventListener('keydown', stir);
-    // Back and forward move between the game list, a game's page and an invitation.
-    window.addEventListener('popstate', () => { if (!app.conn) { app.ask = null; app.ui.sharing = null; route(); render(); } });
+    // How to play each game, and the rest of the long words, arrive after the page is drawn (see
+    // engine/guidetext.js): the page is drawn again with them, unless a box is being typed in.
+    GUIDE.onText = () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render(); };
+    // Back and forward move between the game list, a game's page and an invitation. At a table they do
+    // not leave it unasked: the table's entry is put back (see sitDown) and the player is asked, in the
+    // page, whether to leave. Leaving steps back out of that entry (see leave), and the page stepped
+    // back to becomes the game's page; or, if the entry before it is that page already, it steps back
+    // once more, to it, so that the game's page is not in the history twice running.
+    window.addEventListener('popstate', () => {
+      if (app.conn) {
+        const st = history.state;
+        history.pushState({ d: ((st && st.d) || 0) + 1, prev: location.href, table: true }, '', app.tableUrl || location.href);
+        return confirmLeave();
+      }
+      if (app.leftTo) {
+        const to = new URL(app.leftTo, location.href).href, st = history.state;
+        app.leftTo = null;
+        if (st && st.d > 0 && st.prev === to && location.href !== to) return history.back();
+        history.replaceState(st, '', to);
+      }
+      app.ask = null; app.ui.sharing = null; app.newPage = true; route(); render();
+    });
     route();
     render();
     // Is there a server behind this page? "No such address" means static hosting (or a file opened
