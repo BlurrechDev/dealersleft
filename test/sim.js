@@ -6489,6 +6489,138 @@ function run(game, s, check) {
   console.log(`advanced ok  saved games as they were; Shed's effects on any ranks, several to an effect (${games} games, ${skipped} skips, ${burnt} burns, ${reversed} turns), Hearts' own points on any card (${games2} games), the checks on both, Custom at a table`);
 }
 
+// ---------- the table review (9 December 2026) ----------
+// Rummy: several cards laid off on one meld at once, wherever they go on it one after another.
+{
+  const run = { kind: 'run', suit: 'H', lo: 2, cards: ['2H', '3H', '4H', '5H'], by: 1 };
+  const both = rummy.place(run, ['AH', '6H'], rummy.normalise({}));
+  assert.deepStrictEqual([both.meld.lo, both.meld.cards, both.ends], [1, ['AH', '2H', '3H', '4H', '5H', '6H'], { lo: 1, hi: 1 }], 'rummy: an Ace and a 6 onto 2 to 5');
+  assert.deepStrictEqual(rummy.place(run, ['7H', '6H'], rummy.normalise({})).meld.cards, ['2H', '3H', '4H', '5H', '6H', '7H'], 'rummy: a 7 that goes on once the 6 has');
+  assert.strictEqual(rummy.place(run, ['7H', '8H'], rummy.normalise({})), null, 'rummy: but not a 7 and 8 with nothing to join them');
+  assert.strictEqual(rummy.place({ kind: 'set', rank: '7', cards: ['7H', '7S', '7D'], by: 1 }, ['7C', '7C'], rummy.normalise({ decks: 2 })), null, 'rummy: a set of four at most');
+  assert(contract.place({ kind: 'set', rank: '7', cards: ['7H', '7S', '7D'], by: 1 }, ['7C', '7D'], contract.normalise({})), 'contract rummy: two more on a set');
+  // Played: the cards leave the hand, the log names both, and Rummy 500 scores them to the player.
+  const s = rummy500.create({ players: 2 }, ['Ann', 'Bob'], C.seeded(4));
+  s.melds = [{ kind: 'run', suit: 'H', lo: 2, cards: ['2H', '3H', '4H', '5H'], by: 1, own: [1, 1, 1, 1] }];
+  s.hands[s.turn] = ['AH', '6H', '9C', 'KD']; s.phase = 'play'; s.snap = { hand: s.hands[s.turn].slice(), melds: JSON.parse(JSON.stringify(s.melds)), opened: true, owe: false };
+  const me = s.turn;
+  rummy500.act(s, me, { type: 'layoff', cards: ['AH', '6H'], meld: 0 });
+  assert.deepStrictEqual([s.hands[me], s.melds[0].cards, s.melds[0].own], [['9C', 'KD'], ['AH', '2H', '3H', '4H', '5H', '6H'], [me, 1, 1, 1, 1, me]]);
+  assert.strictEqual(s.log[s.log.length - 1], `${s.names[me]} Lays Off the ${C.label('AH')} and ${C.label('6H')}`);
+  // Kalooki with two cards an end: both on one end at once counts as two.
+  const k = kalooki.create({ players: 2, twoEnds: true }, ['Ann', 'Bob'], C.seeded(5));
+  k.melds = [{ kind: 'run', suit: 'S', lo: 5, cards: ['5S', '6S', '7S'], by: 1 }];
+  k.opened = [true, true]; k.phase = 'play'; k.hands[k.turn] = ['8S', '9S', 'TS', '2C', '3D']; k.snap = { hand: k.hands[k.turn].slice(), melds: JSON.parse(JSON.stringify(k.melds)), opened: true };
+  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['8S', '9S', 'TS'], meld: 0 }), /Two cards at most/);
+  kalooki.act(k, k.turn, { type: 'layoff', cards: ['8S', '9S'], meld: 0 });
+  assert.throws(() => kalooki.act(k, k.turn, { type: 'layoff', cards: ['TS'], meld: 0 }), /Two cards at most/);
+  console.log('rummy    ok  several cards laid off on one meld at once: runs at both ends, sets, Rummy 500 scoring them, Kalooki\'s two an end');
+}
+// Poker, Stud and Draw: what each player did last this betting round, the main and side pots while
+// someone is all-in, the cards that play at a showdown, and (Stud) what the up cards show.
+{
+  const stud = require('../engine/stud.js');
+  const seen = { poker: new Set(), stud: new Set() };
+  let sides = 0, lit = 0, showing = 0;
+  for (const [E, opts, key] of [[poker, { chips: 300 }, 'poker'], [poker, { style: 'omaha', chips: 300 }, 'poker'], [stud, { style: 'stud', chips: 300 }, 'stud'], [stud, { style: 'razz', chips: 300 }, 'stud'], [stud, { style: 'draw', chips: 300 }, 'stud']]) {
+    const s = E.create(opts, names(4), C.seeded(3));
+    for (let g = 0; g < 4000 && s.phase !== 'gameOver'; g++) {
+      if (s.auto) E.advance(s); else if (s.phase === 'handOver') E.next(s); else { const p = E.pending(s)[0]; E.act(s, p, E.bot(s, p)); }
+      const v = E.view(s, 0);
+      v.players.forEach((p) => { if (p.did) seen[key].add(p.did.replace(/ \d+$/, '')); if (p.showing) showing++; });
+      if (v.pots) { sides++; assert(v.pots.length > 1 && v.pots.reduce((a, b) => a + b, 0) <= v.pot, 'the pots are within the total'); }
+      if (v.lit) for (const i of Object.keys(v.lit)) { lit++; assert.strictEqual(v.lit[i].length, 5, 'five cards play'); for (const c of v.lit[i]) assert(s.board.includes(c) || (s.players[i].hole || s.players[i].cards).includes(c), 'from the board or the hand'); }
+      if (s.phase === 'handOver' || s.phase === 'gameOver') assert(!v.pots, 'no side pots once the hand has a result');
+    }
+  }
+  for (const word of ['Check', 'Call', 'Bet', 'Raise to', 'All-In', 'Fold']) assert(seen.poker.has(word) && seen.stud.has(word), `${word} said at a seat`);
+  assert(seen.stud.has('Bring-In') && seen.stud.has('Complete to'), 'the bring-in and completing it');
+  assert(sides && lit && showing, 'side pots, the cards that play and what the up cards show, all seen');
+  // Cleared each betting round.
+  const s = poker.create({ chips: 1000 }, names(3), C.seeded(9));
+  while (s.phase === 'preflop') { const p = poker.pending(s)[0]; if (p == null) break; poker.act(s, p, { type: 'call' }); }
+  poker.advance(s);
+  assert(poker.view(s, 0).players.every((p) => p.did === null), 'a new street: nobody has done anything yet');
+  // Up cards only: a pair of Jacks showing reads so, and Razz names its low.
+  const t = stud.create({ style: 'stud' }, names(2), C.seeded(1));
+  t.players[1].cards = ['2C', '3D', 'JS', 'JH']; t.players[1].up = [false, false, true, true];
+  assert.strictEqual(stud.view(t, 0).players[1].showing, 'Pair of Jacks');
+  assert.strictEqual(stud.view(t, 0).players[1].cards.filter(Boolean).length, 2, 'its down cards still hidden');
+  console.log(`poker    ok  the table review: the last action at each seat (${[...seen.poker].join(', ')}), side pots, the five cards that play, what Stud's up cards show`);
+}
+
+// The table review, second part (9 December 2026): Bridge says whose contract it is ("Bertie's 3♦
+// Doubled"), and once a deal is over shows every hand as it was played; Hearts says what each
+// player took, at the table's own card points.
+{
+  const playDeal = (s) => {
+    for (let g = 0; g < 2000 && s.phase !== 'handOver' && s.phase !== 'gameOver'; g++) {
+      if (s.auto) { bridge.advance(s); continue; }
+      const p = bridge.pending(s)[0]; bridge.act(s, p, bridge.bot(s, p));
+    }
+  };
+  let deals = 0;
+  for (const opts of [{ scoring: 'duplicate', deals: 4 }, { scoring: 'rubber' }, { mini: true, deals: 4 }, { style: 'singapore', players: 3, deals: 4 }, { style: 'singapore', deals: 4 }]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = bridge.create(opts, names(opts.players || 4), C.seeded(seed));
+      playDeal(s);
+      if (s.result.passedOut) continue;
+      deals++;
+      const who = s.names[s.declarer];
+      assert(s.result.text.startsWith(`${who}'s ${s.contract.level}`), `the result is declarer's contract: ${s.result.text}`);
+      assert(s.log.some((l) => l.startsWith(`Contract: ${who}'s `)), 'and so is the contract when it is settled');
+      assert(!s.log.some((l) => /^(Contract: )?\d\S+( Doubled| Redoubled)? by /.test(l)), 'no "3♦ Doubled by Bertie" left: it read as if Bertie had doubled');
+      const v = bridge.view(s, 0);
+      assert.strictEqual(v.dealt.length, s.n, 'every hand, once the deal is over');
+      v.dealt.forEach((h, i) => assert.strictEqual(h.length, 13, 'each as dealt: ' + i));
+    }
+  }
+  assert(deals > 20, 'enough deals played: ' + deals);
+  { // Not before: nobody sees the others' hands while the deal is played.
+    const s = bridge.create({ deals: 4 }, names(4), C.seeded(2));
+    assert.strictEqual(bridge.view(s, 0).dealt, null);
+  }
+  { // Three-handed Singapore: a player who swaps is shown with the hand they played.
+    let swaps = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = bridge.create({ style: 'singapore', players: 3, deals: 4 }, names(3), C.seeded(seed));
+      if (s.phase !== 'swap') continue;
+      bridge.act(s, s.turn, { type: 'swap', take: true });
+      const who = s.swapped, held = s.hands[who].slice(), log = s.log.length;
+      playDeal(s);
+      if (s.swapped !== who || s.log.slice(log).some((l) => /Dealing Again|Passed Out|Thrown In/.test(l))) continue; // (dealt again: another hand)
+      swaps++;
+      assert.deepStrictEqual(bridge.view(s, 0).dealt[who].slice().sort(), held.sort());
+    }
+    assert(swaps, 'a swap tried');
+  }
+  { // Doubled: "Bertie's 3♦ Doubled: Made With 1 Overtrick".
+    const s = bridge.create({ scoring: 'duplicate', deals: 4 }, ['Ada', 'Bertie', 'Clara', 'Dot'], C.seeded(5));
+    s.phase = 'play'; s.auction = [{ seat: 1, call: '3D' }, { seat: 2, call: 'X' }];
+    s.contract = { level: 3, strain: 'D', doubled: 1 }; s.trump = 'D'; s.declarer = 1; s.dummy = 3;
+    s.hands = [[], [], [], []]; s.trick = []; s.tricks = [3, 8, 0, 1]; s.trickWinner = 1; // (the last trick, to declarer, makes 10)
+    s.auto = 1300; bridge.advance(s);
+    assert.strictEqual(s.result.text, "Bertie's 3♦ Doubled: Made With 1 Overtrick");
+    const p = bridge.scoreParts(3, 'D', 1, s.vul[1], 10);
+    assert.deepStrictEqual([p.trick, p.over, p.insult], [120, s.vul[1] ? 200 : 100, 50], 'the parts the end of the deal lists');
+  }
+  // Hearts: once the hand is scored, the cards each player took that count, and what each was worth.
+  for (const opts of [{ style: 'american' }, { style: 'custom', jack: true, ten: true, spades: true }]) {
+    const s = hearts.create(opts, names(4), C.seeded(4));
+    for (let g = 0; g < 4000 && s.phase !== 'handOver' && s.phase !== 'gameOver'; g++) {
+      assert.strictEqual(hearts.view(s, 0).took, null, 'nothing said before the hand is scored');
+      if (s.auto) { hearts.advance(s); continue; }
+      const p = hearts.pending(s)[0]; hearts.act(s, p, hearts.bot(s, p));
+    }
+    const v = hearts.view(s, 0), worth = hearts.pointsOf(s.opts);
+    v.took.forEach((cards, i) => {
+      for (const [c, p] of cards) { assert(s.taken[i].includes(c), 'a card they took'); assert.strictEqual(p, worth[c] || 0, 'at its worth here'); }
+      assert.strictEqual(cards.reduce((t, x) => t + x[1], 0), s.taken[i].reduce((t, c) => t + (worth[c] || 0), 0), 'every card that counts');
+    });
+  }
+  console.log(`bridge   ok  the table review: "Bertie's 3♦ Doubled", every hand shown once a deal is over (${deals} deals); Hearts says what each player took`);
+}
+
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.
 const room = new Room({ gameId: 'pickup', options: { players: 4, rounds: 1, pace: 'fast' }, speed: 0.002 });
 room.onUpdate = (r) => {

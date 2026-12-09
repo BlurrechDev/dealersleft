@@ -186,11 +186,31 @@
   // Putting cards from the hand onto a meld that is already down. One card is laid off (on the end
   // of a run, or as the next suit of a set), or takes the place of a Joker in a run, which comes
   // back to the hand. Two cards onto a three-card set that has a Joker complete it and free the Joker.
+  // Several cards may be laid off on one meld at once, where they go on it one after another (A♥ and
+  // 6♥ on 2–5♥, or 6♥ and 7♥): then `ends` says how many went on the low and the high end of a run.
   // Returns { how: 'layoff' | 'swap', meld } with the meld as it would then be, or null.
   // (Rummy 500: a Joker once melded stands for its card for good, so there is no swapping.)
   function place(m, cards, o) {
-    const r = placeAny(m, cards, o);
+    const r = placeAny(m, cards, o) || (cards.length > 1 ? placeMany(m, cards, o) : null);
     return r && r.how === 'swap' && scoresMelds(o) ? null : r;
+  }
+  // Cards laid off one by one on the same meld, in whatever order lets every one of them go on (none
+  // taking a Joker's place). Tried every way, as a Joker may go at either end; hands are short.
+  function placeMany(m, cards, o) {
+    let tries = 0;
+    const go = (meld, left, ends) => {
+      if (!left.length) return { how: 'layoff', meld, ends };
+      if (++tries > 5000) return null;
+      for (let i = 0; i < left.length; i++) {
+        if (left.indexOf(left[i]) !== i) continue; // (two of the same card: once is enough)
+        const r = placeAny(meld, [left[i]], o);
+        if (!r || r.how !== 'layoff') continue;
+        const more = go(r.meld, left.slice(0, i).concat(left.slice(i + 1)), r.end ? Object.assign({}, ends, { [r.end]: ends[r.end] + 1 }) : ends);
+        if (more) return more;
+      }
+      return null;
+    };
+    return go(m, cards, { lo: 0, hi: 0 });
   }
   function placeAny(m, cards, o) {
     const cr = rulesOf(o);
@@ -674,7 +694,7 @@
         const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
         if (!rest || !cards.length) throw new Error('You do not hold those cards');
         if (!m) throw new Error('There is no such meld');
-        if (r5 && s.owe && !(cards.length === 1 && cards[0] === s.took)) throw new Error(`Use the ${label(s.took)} first: a card taken from the discard pile is used at once`);
+        if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Use the ${label(s.took)} first: a card taken from the discard pile is used at once`);
         if (!isOpen(s, seat)) {
           throw new Error(con ? `Lay down your contract first: ${contractText(contractOf(s)).toLowerCase()}`
             : kal ? `Lay down melds of your own worth ${o.open} or more first` : 'Lay down a meld of your own first');
@@ -683,21 +703,28 @@
         if (!r) throw new Error(cards.length > 1 ? 'Those cards do not go there' : 'That card does not go there');
         const end = r.end && o.twoEnds === true ? a.meld + r.end : null;
         if (end && (s.ends || {})[end] >= 2) throw new Error('Two cards at most go on one end of a run in a turn');
+        // (Several at once: each end of the run counted as if they had gone on one by one.)
+        if (r.ends && o.twoEnds === true && ['lo', 'hi'].some((e) => ((s.ends || {})[a.meld + e] || 0) + r.ends[e] > 2)) throw new Error('Two cards at most go on one end of a run in a turn');
         if (r.how === 'swap') rest.push(JOKER);
         if (o.lastDiscard && !rest.length) throw new Error('Keep one card back: you go out by discarding your last card');
         if (!rest.length && barred(s, seat)) throw new Error(NOT_CALLED);
         if (end) { s.ends = s.ends || {}; s.ends[end] = (s.ends[end] || 0) + 1; }
+        if (r.ends && o.twoEnds === true) { s.ends = s.ends || {}; for (const e of ['lo', 'hi']) if (r.ends[e]) s.ends[a.meld + e] = (s.ends[a.meld + e] || 0) + r.ends[e]; }
         s.hands[seat] = rest;
         // (Rummy 500: the card laid off is the player's own, wherever it goes.)
-        if (r5) { r.meld.own = r.end === 'lo' ? [seat].concat(m.own) : m.own.concat(seat); s.owe = false; }
+        if (r5 && r.ends) {
+          const low = r.ends.lo;
+          r.meld.own = new Array(low).fill(seat).concat(m.own, new Array(cards.length - low).fill(seat));
+          s.owe = false;
+        } else if (r5) { r.meld.own = r.end === 'lo' ? [seat].concat(m.own) : m.own.concat(seat); s.owe = false; }
         s.melds[a.meld] = r.meld; s.dirty = true;
         s.opened[seat] = true;
         if (r.how === 'swap') {
           s.loose++;
           log(s, `${name} Swaps ${cards.length > 1 ? 'the ' + labels(cards) : 'the ' + label(cards[0])} for a Joker`);
         } else {
-          if (isJoker(cards[0])) s.loose = Math.max(0, s.loose - 1);
-          log(s, `${name} Lays Off the ${label(cards[0])}`);
+          s.loose = Math.max(0, s.loose - cards.filter(isJoker).length);
+          log(s, `${name} Lays Off the ${labels(cards)}`);
         }
         if (!rest.length) goOut(s, seat);
         return;
@@ -1334,7 +1361,7 @@
       if (a.type === 'draw' && r5 && a.from === 'discard' && a.at != null && s.discard && a.at < s.discard.length - 1) return 'Took From Deep in the Discards';
       if (a.type === 'draw') return a.from === 'discard' ? 'Took the Top Discard' : 'Drew a Card';
       if (a.type === 'meld') return 'Melded ' + labels(a.cards || []);
-      if (a.type === 'layoff') return 'Laid Off the ' + label((a.cards || [a.card])[0]);
+      if (a.type === 'layoff') return 'Laid Off the ' + labels(a.cards || [a.card]);
       if (a.type === 'discard') return 'Discarded the ' + label(a.card);
       // (A turn that ran out of time with cards down that could not stay: taken back and played out.)
       if (a.type === 'undo' && a.idle) return 'Took Their Cards Back and Played the Turn Out';

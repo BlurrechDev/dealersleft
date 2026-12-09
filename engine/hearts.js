@@ -430,6 +430,9 @@
       // Where the table plays it that way: the penalty cards each player has taken this hand, face up.
       takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0 || (c === 'TC' && s.opts.ten))) : null,
       handResult: s.handResult, lastTrick: s.lastTrick, winners: s.winners || null,
+      // Once the hand is scored: the cards worth something that each player took, with what each was
+      // worth at this table (the 10♣, where it doubles, as 0), for the result to say who took what.
+      took: s.handResult ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0 || (c === 'TC' && s.opts.ten)).map((c) => [c, points(s, c)])) : null,
       log: s.log.slice(-40),
     };
   }
