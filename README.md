@@ -180,21 +180,31 @@ Each game has presets, and every rule behind a preset can be changed on its own.
 ### Customising the Rules, and Advanced Rules (8 December 2026)
 
 The new-game page (and the host's Change Rules in the lobby, which is the same panel) shows a game
-with rule sets as its **Rules** and its **Players**; everything else is under **Customise the
-Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
+with rule sets as its **Rules** and its **Players**, and a game without them its players, decks and
+which game it is (Solitaire's Draw and Spider's Suits too); everything else is under **Customise
+the Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
+
+- **Rule sets.** Each set says in a line what it is (Pontoon, Razz, Black Maria), under its name
+  (`about`). Custom is not a button: rules that match no set show Custom lit after the sets.
+- **A chosen choice** is cream, as the pills are; gold is kept for the buttons that start a game.
 
 - **What has changed.** The heading counts the settings that differ from the rule set chosen
   ("Customise the Rules · 2 Changes"), or for Custom rules from the rule set they are nearest
   ("Custom Rules · 3 Changes From House Rules"). Inside, a box lists them, with **Back to House
   Rules** (or American Rules, and so on), which puts every rule back as that set has it and keeps
-  the players and decks. A game without rule sets says under its settings how many differ from its
-  usual rules, with **Back to the Usual Rules**. The players and the decks are not counted as
+  the players and decks, and a small gold dot marks each setting that differs. A game without rule
+  sets lists its changes the same way, with **Back to the Usual Rules**. Shed's cards and Hearts'
+  card points are listed by what changed only ("What 5s Do: Next Player Misses a Go", "K♠: 7
+  Points, Was 0"; `advancedDiff`). The players and the decks are not counted as
   changes (except Blackjack's decks, a rule of its shoe), nor is help at the table (Penalty Cards
   Taken, Hands Guide, Your Own Hand), which changes no rule, nor which game it is where a setting
   says so (Singapore Bridge, Shanghai Rummy, Rummoli), which Back to keeps (`changesFrom`,
   `resetRules`). A setting hidden by another (Hearts' moon rules with the moon off) never stops
   the rules matching their set. Draw, Stud and Razz are measured against their own usual rules.
-- **Headings.** The longer lists (Poker, Hearts, Shed, Blackjack, Tripoley) are under headings:
+- **Any target.** Hearts' Play To has Other, which opens steps of 5 and 50 from 10 to 1,000.
+- **In the lobby.** The host's changes show at once and go to the table once they stop for a
+  moment, so quick taps on a stepper all count and the players are not shown every step.
+- **Headings.** The longer lists (Poker, Hearts, Shed, Blackjack, Tripoley, Rummy) are under headings:
   Shed's The Cards, What the Cards Do and Play, for instance (`GROUPS`).
 - **Shorter hints.** A hint of more than a couple of lines shows its first sentence and a **More**
   button for the rest; one opened stays open.
@@ -206,15 +216,19 @@ Rules**, shut until wanted (`optionsPanel` in `js/app.js`):
   rule set it is not playing: the room makes it so whatever it is sent (`fit` and `styleOf` in
   `engine/room.js`), as the engine does (`normalise`).
 
-**Advanced Rules** sits at the foot of Customise the Rules, shut, for Shed and Hearts. What is set
+**Shed's cards** are a grid under What the Cards Do, open with the rest of Customise the Rules, and
+**Advanced Rules** sits at the foot of Customise the Rules, shut, for Hearts' card points. What is set
 there goes to the game as options, which the game checks (`checkRanks`, `checkPoints`): a table set
 up by anyone plays only what can be played, and options that cannot be are dropped, leaving the
 everyday settings. A rule set chosen takes them away; settings that the everyday ones can say as
 well are put their way (`canon`), so that the rules can match a rule set again. A game saved
 before them has none, and plays card for card as it did (`test/sim.js`).
 
-- **Shed: Card Effects.** Every rank, 2 to Ace, is shown as a card with what it does under it, each
-  power in a colour of its own. Choosing a card opens what it can do instead: Ordinary, Goes on
+- **Shed: What the Cards Do.** Every rank, 2 to Ace, is shown as a card with what it does under it, each
+  power in a colour of its own (the everyday Threes, Sevens, Eights and Change Direction are this grid
+  now). Each power in a card's list says which other cards have it ("Also on 10s"), and a power the
+  game needs that only one card has can be moved in one tap (Move Here). On a phone each power is a
+  line, and only the one chosen says what it means. Choosing a card opens what it can do instead: Ordinary, Goes on
   Anything, Burns the Pile, Copies the Card Beneath, Next Player Goes the Same or Lower, Next Player
   Goes Lower Only, Next Player Misses a Go, See-Through or Changes Direction, each with a line saying
   what it means. The two lowering powers are set card by card, so 7s may take a 7 or lower at a
@@ -229,11 +243,15 @@ before them has none, and plays card for card as it did (`test/sim.js`).
   Card and What It Does, or The Card Only). The everyday Threes, Sevens, Eights and Change Direction give way while
   effects are set; Tens becomes The Burning Card, and Threes in Four of a Kind, Copying Cards in Four
   of a Kind. The table names each card's effect under it, the prompts say "Queen or Lower" or
-  "Challenge With a 6 or an 8", and the computer plays the effects wherever they are. **Put Each
-  Effect on Its Usual Card** goes back.
-- **Hearts: Card Points.** The whole deck is shown suit by suit, each card with its points under it,
-  penalties in red and bonuses in green. Choosing a card opens what it is worth, any whole number
-  from −50 to 50, by steps or at once (−10, −5, 0, 1, 2, 5, 10, 13, 25): more than nothing is a
+  "Challenge With a 6 or an 8", and the computer plays the effects wherever they are. **Back to the
+  Usual Cards** goes back.
+- **Hearts: Card Points.** The whole deck is shown suit by suit (on a phone a suit at a time, by
+  suit pills that show each suit's points), each card with its points under it, penalties in red
+  and bonuses in green; a 2 left out for three or five players is shown Out and counts for nothing.
+  Choosing a card opens what it is worth under the deck, any whole number from −50 to 50, by steps
+  or at once (−50, −10, −5, 0, 1, 2, 5, 7, 10, 13, 25, 50). Once points are set, the Points and The
+  Moon headings say where the everyday ones went. A set moon has steps of 1 and 10 and quick values
+  (26, 50, 100, 200): more than nothing is a
   penalty card, less a bonus, as the J♦ often is (`points`, each card worth something and its
   points, as "QS13,JD-10"; tables set up when only seventeen cards could score, as seventeen numbers,
   are read as they were). All the Hearts sets them One Each, at Face Value or to Nothing at once. At
@@ -245,8 +263,8 @@ before them has none, and plays card for card as it did (`test/sim.js`).
   one card, and a game could go round for ever. With points of the table's own a moon always goes
   to everyone else, as bonus cards can leave a hand worth little; a set moon is worth at least
   enough to outweigh the bonus cards, and where the shooter may take it off their own score (the
-  everyday points), no more than the hand's penalties. Play To can be any score from 10 to 1,000 on
-  a slider (the Play To setting then shows it lit after its usual choices). Heart Values, Spade
+  everyday points), no more than the hand's penalties. Play To can be any score from 10 to 1,000 under
+  Play To's Other (steps of 5 and 50). Heart Values, Spade
   Penalties and Jack of Diamonds give way while points are set. The computer passes the costliest
   cards, keeps bonus cards, leads and throws by what each card is worth, keeps high cards over a big
   penalty card still out, and does not try for the moon. **Back to the Usual Points** goes back.

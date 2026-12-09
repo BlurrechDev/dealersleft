@@ -671,6 +671,6 @@
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 5, defaults, PRESETS, PASS_MODES, THREE_PASS, FIVE_PASS, fitPass, passOff, normalise,
     seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, allPen, say, handName,
-    PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, textOf, canon, ADVANCED, bespoke,
+    PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, textOf, dealtDeck, canon, ADVANCED, bespoke,
   };
 });
