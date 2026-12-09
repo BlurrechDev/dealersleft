@@ -17,8 +17,8 @@
   const GAMES = [
     {
       id: 'poker', path: 'poker', name: 'Poker', players: [2, 8],
-      title: "Play Texas Hold'em Poker Online, Free",
-      blurb: "Hold'em, Omaha, Stud, Draw and More",
+      title: "Play Texas Hold’em Poker Online, Free",
+      blurb: "Hold’em, Omaha, Stud, Draw and More",
       cards: ['AS', 'KS'],
     },
     {
@@ -33,18 +33,18 @@
     },
     {
       id: 'rummy', path: 'rummy', name: 'Rummy', players: [2, 8],
-      blurb: 'Sets and Runs. First Out of Cards Wins the Hand.',
+      blurb: 'Sets and Runs, First Out of Cards Wins the Hand',
       cards: ['4H', '5H', '6H', '7H', '9S', '9D', '9C'], // a run of four and a set of three
     },
     {
       id: 'shed', path: 'shed', name: 'Shed', aka: ['Shithead', 'Palace', 'Karma'], players: [2, 8],
       title: 'Play Shed (Shithead) Online, Free',
-      blurb: 'Lose Your Cards First. House Rules or Your Own.',
+      blurb: 'Lose Your Cards First, House Rules or Your Own',
       cards: ['TD', '2S', '3H'],
     },
     {
       id: 'blackjack', path: 'blackjack', name: 'Blackjack', aka: ['Twenty-One'], players: [1, 5],
-      blurb: 'Beat the Dealer to 21. Hit, Stand, Double or Split.',
+      blurb: 'Beat the Dealer to 21: Hit, Stand, Double or Split',
       cards: ['AS', 'JC'], // an Ace and a black Jack
     },
     {
@@ -74,7 +74,7 @@
     {
       id: 'spider', path: 'spider-solitaire', name: 'Spider', aka: ['Spider Solitaire'], players: [1, 4],
       title: 'Play Spider Solitaire Online, Free',
-      blurb: 'Two Packs, Ten Columns, One, Two or Four Suits',
+      blurb: 'Two Decks, Ten Columns, One, Two or Four Suits',
       cards: ['KS', 'QS', 'JS', 'TS'], // a run in one suit
     },
     {
@@ -86,7 +86,7 @@
     {
       id: 'kalooki', path: 'kalooki', name: 'Kalooki', aka: ['Kaluki', 'Kalookie'], players: [2, 5],
       title: 'Play Kalooki (Kaluki) Online, Free',
-      blurb: 'Two Packs, Two Jokers and a First Meld of 40',
+      blurb: 'Two Decks, Two Jokers and a First Meld of 40',
       cards: ['QS', 'XX', 'AS'], // a Joker standing in for the King
     },
     {
@@ -98,17 +98,17 @@
     {
       id: 'rummy500', path: 'rummy-500', name: 'Rummy 500', aka: ['500 Rum', 'Pinochle Rummy'], players: [2, 8],
       title: 'Play Rummy 500 (500 Rum) Online, Free',
-      blurb: 'Melds Score. Take From Deep in the Pile.',
+      blurb: 'Melds Score, Take From Deep in the Pile',
       cards: ['9C', '4H', 'KS', '7D', '5H'], // the discard pile, spread so every card shows
     },
     {
       id: 'gin', path: 'gin-rummy', name: 'Gin Rummy', aka: ['Gin'], players: [2, 2],
-      blurb: 'Ten Cards Each. Knock or Go Gin.',
+      blurb: 'Ten Cards Each, Knock or Go Gin',
       cards: ['5S', '6S', '7S', 'QD', 'QC', 'QH'], // a run and a set, kept in the hand
     },
     {
       id: 'pickup', path: '52-pickup', name: '52 Pickup', players: [1, 6],
-      blurb: 'The Deck Hits the Floor. Grab What You Can.',
+      blurb: 'The Deck Hits the Floor, Grab What You Can',
       cards: ['7D', 'KS', '3C', '9H', 'AC', '4D', 'JS'], // a deck on the floor
     },
   ];
@@ -169,7 +169,7 @@
       id: 'blackjack', path: 'pontoon', name: 'Pontoon', players: [1, 5],
       options: { style: 'pontoon', decks: 1 },
       blurb: 'British Twenty-One: Twist, Stick or Buy',
-      cards: ['2C', '3H', '4S', '5D', '6C'], // a five card trick
+      cards: ['2C', '3H', '4S', '5D', '6C'], // a five-card trick
     },
     {
       id: 'blackjack', path: 'spanish-21', name: 'Spanish 21', aka: 'Spanish Blackjack', players: [1, 5],
@@ -212,9 +212,9 @@
       blurb: 'Seven-Card Stud for the Lowest Hand',
     },
     {
-      id: 'poker', path: 'short-deck-poker', name: 'Short-Deck Poker', aka: "Six-Plus Hold'em", players: [2, 8],
+      id: 'poker', path: 'short-deck-poker', name: 'Short-Deck Poker', aka: "Six-Plus Hold’em", players: [2, 8],
       options: { style: 'shortdeck' },
-      blurb: "Six-Plus Hold'em: 36 Cards, a Flush Beats a Full House",
+      blurb: "Six-Plus Hold’em: 36 Cards, a Flush Beats a Full House",
     },
     {
       id: 'poker', path: 'omaha-hi-lo', name: 'Omaha Hi-Lo', aka: ['Omaha Eight or Better', 'Omaha/8', 'PLO8'], players: [2, 8],
@@ -257,7 +257,7 @@
         ['pyramid-solitaire', 'Take away pairs that make 13, a King on its own, until the pyramid is gone. Three times through the stock, with Undo, a hint when you are stuck, and a new Daily Pyramid every day.'],
         ['tripeaks', 'Clear three peaks one card higher or lower than the last, in long runs. Quick to learn, with streak scoring if you like, Undo, a hint, and a new Daily TriPeaks every day.'],
         ['freecell', 'Every card face up from the start, four free cells to work with, and nearly every deal can be won: a game of thinking ahead rather than luck. Play Microsoft’s numbered deals, or the Daily FreeCell.'],
-        ['spider-solitaire', 'Two packs in ten columns, built down into runs of one suit from King to Ace. One suit to learn, then two or four; the Daily Spider is one suit, the same deal for everyone.'],
+        ['spider-solitaire', 'Two decks in ten columns, built down into runs of one suit from King to Ace. One suit to learn, then two or four; the Daily Spider is one suit, the same deal for everyone.'],
         ['52-pickup', 'The deck hits the floor and you pick it up against the clock. The Daily Scatter throws it to the same places for everyone each day; the Daily Flutter has you pick up every suit in order, Ace to King, all four suits at once.'],
         ['blackjack', 'You against the dealer, as at a casino table, but with chips worth nothing. Hit, stand, double or split, and try to leave with more than you sat down with.'],
         ['hearts', 'Three computer players pass to you, lead to you and try to leave you with the Q♠. A good way to learn the game, or the British rules, before playing friends.'],
@@ -275,14 +275,14 @@
         ['gin-rummy', 'The classic card game for two. Ten cards each, melds kept in your hand, and a knock once your loose cards count 10 or less, or gin with none at all. Play to 100 against the computer or a friend.'],
         ['rummy', 'Basic Rummy for two: ten cards each, sets and runs laid down on the table as you make them, the melds there open to both of you, and the first out of cards wins the hand.'],
         ['rummy-500', 'A favourite for two: thirteen cards each, the whole discard pile spread out where either of you can dig into it, and the melds you lay down scoring for you, all the way to 500.'],
-        ['kalooki', 'Rummy’s bigger cousin: two packs, two Jokers, thirteen cards each, and 40 points of melds before you can lay anything down. With two, every card you throw away is one your opponent may take.'],
+        ['kalooki', 'Rummy’s bigger cousin: two decks, two Jokers, thirteen cards each, and 40 points of melds before you can lay anything down. With two, every card you throw away is one your opponent may take.'],
         ['shed', 'Shithead for two: three face-down cards, three face-up and a hand of three each, and a race to be rid of them. With only two of you, every card you play is the one the other has to beat.'],
         ['poker', 'Heads-up Texas Hold’em, Pot-Limit Omaha or Short-Deck: one opponent, a blind from each of you every hand, and nowhere to hide. Play far more hands than you would at a full table.'],
         ['solitaire-race', 'Both dealt the same Klondike deal and playing it side by side, at the same time. The bars show who has more cards home, and nobody can blame the cards.'],
         ['freecell', 'A FreeCell race: both dealt the same numbered deal, every card face up, and the first to get all 52 home wins. Nothing is hidden, so it comes down to who sees the way through first.'],
         ['52-pickup', 'The deck is thrown across the table and you both grab at once. Whoever picks up more wins, and where cards score their value, a King is worth thirteen Aces.'],
         ['blackjack', 'Two seats against the dealer. You are not playing each other, but you will both see who leaves with more chips.'],
-        ['hearts', 'Hearts is for three or four, but two of you can play with the computer in the empty seats, passing, ducking and hunting the Q♠ together.'],
+        ['hearts', 'Hearts is for three to five, but two of you can play with the computer in the empty seats, passing, ducking and hunting the Q♠ together.'],
         ['bridge', 'Sit opposite each other as partners, North and South, and let the computer take East and West. A gentle way to learn to bid together.'],
       ],
     },
@@ -298,7 +298,7 @@
         ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, for three to seven. With three, the deck is dealt to the players and one spare hand, so everyone holds thirteen cards.'],
         ['rummy', 'Seven cards each with three players. Melds go down on the table as you make them, and anyone can add to them on their own turn.'],
         ['rummy-500', 'Seven cards each with three. Every card thrown stays in sight in the discard pile, and any of it can be taken, as deep as you dare, so long as the deepest card goes straight into a meld.'],
-        ['kalooki', 'Thirteen cards each from two packs and two Jokers. With three, watch what the others pick up from the discards: it tells you what they are collecting.'],
+        ['kalooki', 'Thirteen cards each from two decks and two Jokers. With three, watch what the others pick up from the discards: it tells you what they are collecting.'],
         ['contract-rummy', 'Liverpool, Shanghai or Jamaican Kalooki, with a contract of sets and runs to meet in every deal. With three, a discard passed over can be bought by only one player: the one who did not throw it.'],
         ['shed', 'Three hands of three, three cards face up and three face down each. The first out of cards wins, and the last one left holding cards is the Shed.'],
         ['poker', 'Three-handed Hold’em, Omaha or Short-Deck, where the blinds come round every third hand and waiting for perfect cards costs more than at a full table.'],
@@ -319,8 +319,8 @@
         ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, with chips changing hands at each. Four players and a spare hand that the dealer may swap for.'],
         ['rummy', 'Seven cards each with four players, melds that anyone can add to, and the first out of cards wins the hand.'],
         ['rummy-500', 'Seven cards each from one deck, a discard pile anyone can take from deep in, and every card you meld or lay off scoring for you. The first to 500 wins.'],
-        ['kalooki', 'Thirteen cards each from two packs and two Jokers, a first meld of 40, and the cards left in your hand when someone goes out count against you.'],
-        ['contract-rummy', 'Liverpool as it is usually played, by four: two packs and four Jokers, seven deals each with its own contract, and plenty of buying whenever someone passes over a discard.'],
+        ['kalooki', 'Thirteen cards each from two decks and two Jokers, a first meld of 40, and the cards left in your hand when someone goes out count against you.'],
+        ['contract-rummy', 'Liverpool as it is usually played, by four: two decks and four Jokers, seven deals each with its own contract, and plenty of buying whenever someone passes over a discard.'],
         ['poker', 'Four-handed Hold’em, Omaha or Short-Deck: enough players for a good pot, few enough that you play plenty of hands.'],
         ['solitaire-race', 'Four players on the same Klondike deal at once, the most that can race. First to get all 52 cards home wins.'],
       ],
@@ -339,8 +339,8 @@
         ['52-pickup', 'Up to six grabbing at the same deck at once. Loud, quick and over in seconds, then thrown again.'],
         ['shed', 'Up to eight, each with three cards in hand, three face up and three face down; six or more play with two decks shuffled together. The last one left holding cards is the Shed.'],
         ['hearts', 'Five-handed Hearts: the 2♦ and the 2♣ come out so the deck divides by five, everyone has ten cards, and the 3♣ leads. Cards are passed one or two places to the left or the right, and the Q♠ still counts 13.'],
-        ['kalooki', 'Up to five, thirteen cards each from two packs and two Jokers: 106 cards in all, so there are enough to go round.'],
-        ['contract-rummy', 'Up to eight at Liverpool, Shanghai or Jamaican Kalooki: three packs for five or six, four for seven or eight, so the stock lasts. Every discard passed over goes round the whole table to be bought.'],
+        ['kalooki', 'Up to five, thirteen cards each from two decks and two Jokers: 106 cards in all, so there are enough to go round.'],
+        ['contract-rummy', 'Up to eight at Liverpool, Shanghai or Jamaican Kalooki: three decks for five or six, four for seven or eight, so the stock lasts. Every discard passed over goes round the whole table to be bought.'],
         ['blackjack', 'Up to five seats against one dealer, each player with their own chips and their own hands.'],
       ],
     },

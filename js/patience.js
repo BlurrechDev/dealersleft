@@ -98,7 +98,7 @@
           : [`${g.home} of ${total} Cleared`, h('br'), h('span', { class: 'gold' }, 'It Can Be Cleared: Have Another Go')]),
         board);
       out.controls = endControls(T, null, g.won ? `${W.daily}, ${dayText(g.day)}: I cleared it in ${UI.dayTime(g.ms)} and ${g.moves} moves. ${g.past ? 'Anyone can play that day’s deal again.' : 'It is the same deal for everyone today.'} Beat that.` : null);
-      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Back to Lobby'));
+      if (out.controls) out.controls = out.controls.filter((b) => !(b && b.textContent === 'Change Players or Rules'));
     } else if (over) {
       out.prompt = g.won ? 'Cleared' : 'Game Over';
       out.panel = h('div', { class: 'panel' }, h('h2', null, g.won ? 'Cleared' : 'Game Over'),
@@ -121,7 +121,7 @@
       } else if (live) {
         // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
         out.controls = [
-          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Take Back the Last Move (Z)'),
+          keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button('Hint', hintNow), 'The Computer’s Next Move (H)') : null,
           button(ui.patQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.patQuit) return send({ type: 'giveUp' }); ui.patQuit = true; ctx.rerender(); }, ui.patQuit ? 'danger' : ''),
         ];

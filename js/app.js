@@ -17,7 +17,7 @@
   // Every rule a host can set. A field with `preset` switches a whole set of the others at once.
   const SCHEMA = {
     poker: [
-      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold'em"], ['limit', "Limit Hold'em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['omahahilo', 'Omaha Hi-Lo'], ['pineapple', 'Pineapple'], ['crazypineapple', 'Crazy Pineapple'], ['draw', 'Five-Card Draw'], ['stud', 'Seven-Card Stud'], ['razz', 'Razz']], old: { custom: 'Custom' },
+      { key: 'style', label: 'Rules', preset: true, choices: [['holdem', "Texas Hold’em"], ['limit', "Limit Hold’em"], ['omaha', 'Pot-Limit Omaha'], ['omaha5', '5-Card Omaha'], ['omaha6', '6-Card Omaha'], ['shortdeck', 'Short-Deck'], ['omahahilo', 'Omaha Hi-Lo'], ['pineapple', 'Pineapple'], ['crazypineapple', 'Crazy Pineapple'], ['draw', 'Five-Card Draw'], ['stud', 'Seven-Card Stud'], ['razz', 'Razz']], old: { custom: 'Custom' },
         about: {
           holdem: 'Two cards each and five shared on the board: your best five of the seven. No-limit betting.',
           limit: 'Hold\u2019em with fixed bets: a small bet before the flop and on it, a big bet on the turn and the river.',
@@ -139,7 +139,12 @@
       { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
         hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
       { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style === 'contract', pairs: true,
-        hint: 'Duplicate: each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score. Chicago style: vulnerability goes round in fours, nobody, the dealer\u2019s side twice, then both. By board: dealer and vulnerability as on duplicate boards 1 to 16. Chicago: the same fours, but part scores carry towards game within each set of four, a game is worth 300 or 500 as it is made, a part score on the fourth deal 100, and a deal passed out is dealt again. Rubber: games of 100 below the line, a side with a game is vulnerable, and the first side to two games wins 700, or 500 if the other side has one.' },
+        about: {
+          chicago: 'Each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score, and vulnerability goes round in fours: nobody, the dealer\u2019s side twice, then both.',
+          duplicate: 'Each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score, with dealer and vulnerability as on duplicate boards 1 to 16.',
+          four: 'Vulnerability goes round in fours (nobody, the dealer\u2019s side twice, then both) and part scores carry towards game within each four. A game is worth 300 or 500 as it is made, a part score on the fourth deal 100, and a deal passed out is dealt again.',
+          rubber: 'Games of 100 below the line. A side with a game is vulnerable, and the first side to two games wins 700, or 500 if the other side has one.',
+        } },
       { key: 'honours', label: 'Honours', choices: [[true, 'Counted'], [false, 'Not Counted']], when: (o) => o.style === 'contract' && (o.scoring === 'rubber' || o.scoring === 'four'),
         hint: 'Counted: four of the top five trumps in one hand score 100 for that side, all five 150, and all four Aces at no-trumps 150, whichever side played the deal. Many tables leave them out.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style !== 'contract' || o.scoring !== 'rubber' },
@@ -206,7 +211,7 @@
       { key: 'jokers', label: 'Jokers', choices: [[false, 'None'], [true, 'Two, Wild']], hint: 'Two: a Joker stands for any card in a set or a run. Whoever holds the card it stands for in a run may swap it in and take the Joker, which must go into a meld that same turn. Left in the hand a Joker counts 15.' },
     ],
     kalooki: [
-      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills. Everyone is dealt 13 cards, from two packs and two Jokers.' },
+      { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills. Everyone is dealt 13 cards, from two decks and two Jokers.' },
       { key: 'limit', label: 'Limit', choices: [[100, '100'], [150, '150'], [300, '300']], hint: 'Cards left in your hand count against you: a Joker 15, an ace 11, tens and face cards 10, the rest their number.' },
       { key: 'ending', label: 'The Game Ends', choices: [['first', 'When a Player Passes the Limit'], ['last', 'When One Player Is Left']],
         hint: 'Either the lowest score wins as soon as someone goes past the limit, or a player who goes past it is out and the others play on.' },
@@ -227,7 +232,7 @@
       { key: 'contracts', label: 'Contracts', choices: [['liverpool', 'Liverpool (7 Deals)'], ['shanghai', 'Shanghai (10 Deals)'], ['jamaica', 'Jamaican Kalooki (9 Deals)']],
         hint: 'Liverpool: two sets, then a set and a run, and so on to three runs in the seventh deal, which must take every card at once. Shanghai: eleven cards every deal, and the last three deals ask for a run of ten, then runs of five. Jamaican Kalooki: three sets in the first deal up to four runs in the ninth, nine cards rising to sixteen, and Jokers count 50.' },
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']],
-        hint: 'The computer takes any seat nobody fills. Up to four play with two packs and four Jokers, five or six with three packs and six Jokers, seven or eight with four packs and eight.' },
+        hint: 'The computer takes any seat nobody fills. Up to four play with two decks and four Jokers, five or six with three decks and six Jokers, seven or eight with four decks and eight.' },
     ],
     rummy500: [
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']],
@@ -255,7 +260,7 @@
       { key: 'style', label: 'Rules', preset: true, choices: [['house', 'House Rules'], ['standard', 'Standard']], old: { custom: 'Custom' },
         about: {
           house: '2s go on anything, 10s burn the pile, 3s copy the card beneath, 7s send the next player lower, 8s make them miss a go, and Jacks change direction.',
-          standard: 'The game as most often written up online: only the 2s, which go on anything, and the 10s, which burn the pile, do anything.',
+          standard: 'The game as most often written up: only 2s (on anything) and 10s (burn the pile) are special.',
         },
         hint: 'Four of a kind always burns the pile. Change what any card does under What the Cards Do.' },
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7'], [8, '8']], hint: 'The computer takes any seat nobody fills.' },
@@ -302,7 +307,7 @@
       { key: 'style', label: 'Rules', preset: true, choices: [['casino', 'Casino Blackjack'], ['pontoon', 'Pontoon'], ['freebet', 'Free Bet Blackjack'], ['spanish', 'Spanish 21']], old: { custom: 'Custom' },
         about: {
           casino: 'As most casinos deal it: the dealer stands on soft 17 and looks for blackjack, blackjack pays 3 to 2, and you may double on any two cards and split once.',
-          pontoon: 'The British game: the banker wins ties and keeps both cards face down, you buy cards instead of doubling and stick only on 15 or more, and a pontoon or a five card trick pays 2 to 1.',
+          pontoon: 'The British game: the banker wins ties and keeps both cards face down, you buy cards instead of doubling and stick only on 15 or more, and a pontoon or a five-card trick pays 2 to 1.',
           freebet: 'Doubling on 9 to 11 and most splits are free, but a dealer\u2019s 22 is a push.',
           spanish: 'The 10s are taken out of the decks, but your 21 always wins, you may double on any number of cards and rescue a double, and a 21 of five cards or more, a 6-7-8 or a 7-7-7 pays a bonus.',
         } },
@@ -324,7 +329,7 @@
         hint: 'May split again: another Ace dealt to a split Ace can be split in turn, up to four hands where Splitting allows it.' },
       { key: 'splitTens', label: 'Splitting Tens', choices: [['any', 'Any Two Tens'], ['same', 'Same Rank Only']], hint: 'Same rank only: two Kings may be split, a King and a Queen may not.' },
       { key: 'charlie', label: 'Five-Card Charlie', choices: [[false, 'Off'], [true, 'On, Paid Evens'], ['2:1', 'On, Paid 2 to 1']],
-        hint: 'On: five cards without going over 21 win at once, whatever the dealer makes, unless the dealer has blackjack. Pontoon calls it a five card trick.' },
+        hint: 'On: five cards without going over 21 win at once, whatever the dealer makes, unless the dealer has blackjack. Pontoon calls it a five-card trick.' },
       { key: 'always21', label: 'Your 21', choices: [[false, 'Beats a Lower Total'], [true, 'Always Wins']],
         hint: 'Always wins, as in Spanish 21: any 21 of yours wins, even against the dealer’s 21, except against a dealer blackjack; and your blackjack beats the dealer’s blackjack.' },
       { key: 'bonuses', label: 'Bonuses on 21', choices: [[false, 'Off'], [true, 'On']],
@@ -352,7 +357,12 @@
       { key: 'auto', label: 'Cards Go Home', choices: [[false, 'By Hand'], [true, 'By Themselves']],
         hint: 'By hand: every card is played by you. By themselves: a card no card still out could need (an Ace or a 2, or a card whose two cards of the other colour a rank below are home) goes home at once, as in FreeCell. The Daily Solitaire is always by hand.' },
       { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['standard', 'Standard Points'], ['vegas', 'Vegas'], ['running', 'Vegas, Running Total']], when: (o) => o.players === 1, pairs: true,
-        hint: 'Time: how long it takes. Standard points, as Windows scored them: 10 for a card home, 5 for a card from the waste to a column or a card turned over, 15 off for a card taken back from a foundation, 100 off each time through the stock in Draw One, 2 off for every 10 seconds, and a bonus for a game solved in 30 seconds or more. Vegas: the deal costs $52 and every card home wins $5 back; Vegas is usually played Once through the stock in Draw One, three times in Draw Three. Running total: the dollars add up from game to game on this device.' },
+        about: {
+          time: 'Scored by how long the game takes.',
+          standard: 'As Windows scored it: 10 for a card home, 5 for a card from the waste to a column or a card turned over, 15 off for a card taken back from a foundation, 100 off each time through the stock in Draw One, 2 off for every 10 seconds, and a bonus for a game solved in 30 seconds or more.',
+          vegas: 'The deal costs $52 and every card home wins $5 back. Vegas is usually played once through the stock in Draw One, three times in Draw Three.',
+          running: 'Vegas, with the dollars adding up from game to game on this device.',
+        } },
 
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: once you have turned through the whole stock with nothing moved, and nothing in it or on the columns can be played, you are told, and can take back your last move or give up. Always on for the Daily Solitaire.' },
@@ -393,7 +403,7 @@
         hint: 'One plays alone. Two or more race on the same deal, each with their own cards; the computer takes any seat nobody fills (it plays one suit well, two or four suits poorly).',
         sharedHint: 'A race: everyone is dealt the same cards and plays their own. The computer takes any seat nobody fills.' },
       { key: 'suits', label: 'Suits', front: true, choices: [[1, 'One'], [2, 'Two'], [4, 'Four']],
-        hint: 'One: eight runs of spades, and most deals can be won. Two: spades and hearts. Four: the two packs as they are; hard, and many deals cannot be won. The Daily Spider is always one suit.' },
+        hint: 'One: eight runs of spades, and most deals can be won. Two: spades and hearts. Four: the two decks as they are; hard, and many deals cannot be won. The Daily Spider is always one suit.' },
       { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['points', 'Points']], when: (o) => o.players === 1,
         hint: 'Time: how long it takes. Points, as Windows Spider scores them: 500 to start, a point off for every move and deal, and 100 for each suit completed. Taking a move back does not give its point back.' },
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
@@ -1672,8 +1682,8 @@
     const head = h('h1', { innerHTML: logoMarkup(), tabindex: '-1' }, h('span', { class: 'vh' }, "Dealer's Left"));
     head.firstChild.setAttribute('aria-hidden', 'true');
     return h('div', { class: 'brand' }, head,
-      h('p', { class: 'tagline' }, 'Traditional card games. No accounts, no nonsense.'),
-      h('p', { class: 'tagline' }, 'Free, nothing to install. Play the computer, or send friends a link to your table.'));
+      h('p', { class: 'tagline' }, 'Free Card Games Online, No Sign-Up'),
+      h('p', { class: 'tagline' }, 'Play against the computer, or host a table and share its link with friends.'));
   }
 
   // The way home from a game's page: the chevron and the site's logo together, one link to the game
@@ -1885,7 +1895,7 @@
       dailiesOf(game.id).map(dailySheet),
       h('div', { class: 'sheet' },
         h('h2', null, 'Join a Table'),
-        roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. Private tables are joined with their code.`),
+        roomList(app.rooms.filter((r) => r.gameId === app.gameId), `No open ${game.name} tables right now. ${solo ? 'Join' : 'Host one above, or join'} a private table with its code below.`),
         codeJoin()),
       // The same words the server writes into this game's own page (/hearts) for search engines.
       h('div', { class: 'sheet' },
@@ -2193,7 +2203,8 @@
         h('p', { class: 'hint' }, mine ? 'Your games against the computer and at private tables. Kept in this browser only: nobody else can see them.'
           : 'Finished games at public tables with two or more people. Games at private tables are never listed.')),
       !shown ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.failed ? 'The results could not be loaded. Try again in a moment.' : 'Loading…'))
-        : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`))
+        : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`),
+          h('div', { class: 'more' }, pageLink('Choose a Game to Play', homeUrl(), () => nav('home'), 'btn')))
           : days.map((d) => [
             h('h3', { class: 'rday' }, d.day, h('small', null, plural(d.list.length, 'Game'))),
             h('ul', { class: 'results' }, d.list.map((r) => resultRow(r, mine)))]),
@@ -2318,7 +2329,7 @@
         h('ul', { class: 'seats' }, v.seats.map((s, i) =>
           h('li', { class: s.kind },
             h('span', { class: 'dot' }),
-            s.kind === 'empty' ? h('span', { class: 'who' }, fills ? 'Open Seat (Computer Plays if Nobody Joins)' : 'Open Seat')
+            s.kind === 'empty' ? h('span', { class: 'who' }, fills ? 'Open Seat (Computer Plays If Nobody Joins)' : 'Open Seat')
               : h('span', { class: 'who' }, h('b', null, s.name), s.kind === 'bot' ? ' · Computer' : '', s.host ? ' · Host' : '', i === v.you ? ' · You' : '', s.connected ? '' : ' · Away'),
             v.host && s.kind === 'bot' ? button('Remove', () => send({ type: 'removeBot', seat: i }), 'small') : null))),
         v.watchers ? h('p', { class: 'hint' }, `Watching: ${v.watchers}`) : null,
