@@ -2540,9 +2540,10 @@
       h('div', { class: 'sheet' },
         h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}'s Table`),
         // For friends in the same room: the code large enough to read out, and the link as a QR code
-        // for a phone's camera.
+        // for a phone's camera. (A screen reader is given the code a letter at a time: whole, it is
+        // read as a word, or not one.)
         h('div', { class: 'invite' },
-          h('p', { class: 'tcode' }, h('span', { class: 'flabel' }, 'Table Code'), h('b', null, v.code)),
+          h('p', { class: 'tcode' }, h('span', { class: 'flabel' }, 'Table Code'), h('b', { 'aria-hidden': 'true' }, v.code), h('span', { class: 'vh' }, String(v.code).split('').join(' '))),
           qrCode(url)),
         h('p', { class: 'hint' }, `Point a phone’s camera at the square, or type the code under Have a Table Code? on the game list. ${onLan() ? 'Anyone on the same network can open the link.' : 'Anyone with the link can join.'}`),
         // On a phone, Share Link is the main button: it brings up the phone's own share sheet.
