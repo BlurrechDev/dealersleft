@@ -96,10 +96,12 @@
       }
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
       if (!step) return;
-      const row = el.closest('[data-keys]') || el.parentElement, all = Array.from(row.querySelectorAll('[data-press]'));
-      const next = all[all.indexOf(el) + step];
+      // (The card the key was pressed on, which is not always el: a redraw keeps the focused card
+      // on the page and gives it this drawing's listeners. See keepFocus in app.js.)
+      const me = e.currentTarget, row = me.closest('[data-keys]') || me.parentElement, all = Array.from(row.querySelectorAll('[data-press]'));
+      const next = all[all.indexOf(me) + step];
       e.preventDefault();
-      if (next) { el.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+      if (next) { me.tabIndex = -1; next.tabIndex = 0; next.focus(); }
     });
     return el;
   }
@@ -1782,6 +1784,7 @@
         };
         el.addEventListener('pointerdown', (e) => { e.preventDefault(); grab(); });
         pressable(el, cardName(c.down ? null : c.card), grab);
+        el.dataset.renew = ''; // (grab acts on el itself: a redraw draws it afresh, see keepFocus in app.js)
       }
       out.felt.push(el);
     }
