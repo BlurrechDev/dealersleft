@@ -374,9 +374,27 @@ const validPid = (pid) => typeof pid === 'string' && /^[\w-]{8,40}$/.test(pid);
 // A table by its code. Guessing codes runs the "miss" bucket dry, after which every lookup is refused.
 function findRoom(res, addr, code) {
   if (empty('miss', addr)) { slowDown(res); return null; }
-  const entry = rooms.get(String(code || '').toUpperCase());
-  if (!entry) { allow('miss', addr); send(res, 404, { error: 'That table no longer exists' }); return null; }
+  const entry = lookUp(addr, code);
+  if (!entry) { send(res, 404, { error: 'That table no longer exists' }); return null; }
   return entry;
+}
+// The same for a page (an invitation's link, below), which is never refused: a code not found costs
+// one from the bucket, and once it is dry the page goes out without looking.
+function lookUp(addr, code) {
+  if (empty('miss', addr)) return null;
+  const entry = rooms.get(String(code || '').toUpperCase());
+  if (!entry) allow('miss', addr);
+  return entry || null;
+}
+// What an invitation says about its table: the game, whose table it is, how many are seated of how
+// many seats, and whether its game has started or finished. Nothing about anyone but the host's name,
+// which anyone with the link sees at the table anyway.
+function tableFacts(room) {
+  const sum = room.summary();
+  return {
+    code: room.code, gameId: room.gameId, style: sum.style, host: sum.host, players: sum.players, seats: sum.seats,
+    started: sum.started, over: !!room.state && room.state.phase === 'gameOver', public: !!room.public,
+  };
 }
 
 async function api(req, res, url) {
@@ -418,6 +436,13 @@ async function api(req, res, url) {
     const today = GAMES.pickup.today(), day = url.searchParams.get('day');
     const game = ['solitaire', 'flutter', 'pyramid', 'tripeaks', 'freecell', 'spider'].includes(url.searchParams.get('game')) ? url.searchParams.get('game') : 'pickup';
     return send(res, 200, Object.assign({ today, game }, daily[game].top(/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : today, 50)));
+  }
+
+  if (url.pathname === '/api/table') { // a table by its code, for an invitation: its game, its host, how many are seated
+    if (!allow('page', addr)) return slowDown(res);
+    const entry = findRoom(res, addr, url.searchParams.get('code'));
+    if (!entry) return;
+    return send(res, 200, tableFacts(entry.room));
   }
 
   if (url.pathname === '/api/solo' && req.method === 'POST') { // "I am playing this game against the computer" (or, with no game, "I have stopped")
@@ -589,7 +614,7 @@ async function pageFor(f, origin, game) {
   const html = guidePage(await pageHtml(f, origin), origin, game);
   let body = f.pages.get(key);
   if (body && body.html === html) return body;
-  const keep = f.pages.size < 8 * (GUIDE.GAMES.length + GUIDE.VARIANTS.length + GUIDE.HUBS.length + 2);
+  const keep = f.pages.size < 8 * (SITE_PAGES().length + 1);
   body = pack(Buffer.from(html), keep);
   body.html = html;
   if (keep) f.pages.set(key, body);
@@ -663,8 +688,11 @@ function gameData(origin, g) {
     ],
   };
 }
-// The page at /path: a game's, a way of playing one, or a page of games for a number of players.
-const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at);
+// The page at /path: a game's, a way of playing one, a page of games for a number of players, or About and Privacy.
+const ABOUT_PAGE = { path: 'about' };
+const sitePage = (at) => GUIDE.byPath(at) || GUIDE.hubByPath(at) || (at === ABOUT_PAGE.path ? ABOUT_PAGE : null);
+// Every page there is for search engines, by address ('' is the game list).
+const SITE_PAGES = () => ['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((g) => g.path), ...GUIDE.HUBS.map((g) => g.path), ABOUT_PAGE.path];
 // A page's own link-preview picture (og/tripoley.png, drawn by deploy/og.js), or the site's.
 const picture = (origin, g) => (g && fs.existsSync(path.join(ROOT, 'og', g.path + '.png')) ? `${origin}/og/${g.path}.png` : `${origin}/og.png`);
 // A page's own title, description and address, in the page's head and its link-preview tags. url: null
@@ -687,14 +715,52 @@ function retitle(html, origin, title, about, url) {
 // at: "/" for a page that can be at any depth, so that its style sheet and icon are found from there.
 const MISSING = { path: ':404' };
 const LOGO = require('./js/logo.js').CT.logo.svg;
-function plainPage(html, at, body) {
+function plainPage(html, at, body, here) {
   return html
-    .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<script src="[^"]*"><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
+    .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- How to play[^>]*-->\n/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
     .replace(/(href=")((?:css|js)\/|favicon\.svg)/g, (all, attr, name) => attr + at + name)
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
 <div class="brand"><a href="${at || './'}">${LOGO}</a></div>
 ${body}
+${footer(at, here)}
 </article></main>`);
+}
+// The foot of every page the server writes, as the app draws it on the game list and each game's page:
+// About and Privacy (but on that page itself), the Results page, and the tip link once there is one.
+// at: as for plainPage.
+const footer = (at, here) => `<footer class="foot">${[
+  here === ABOUT_PAGE ? null : `<a href="${at}about">About and Privacy</a>`,
+  `<a href="${at || './'}#/results">Results</a>`,
+  TIP_URL ? `<a href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>` : null,
+].filter(Boolean).join(' · ')}</footer>`;
+
+// The About and Privacy page (/about): what the site is and exactly what it keeps, in the words of
+// engine/guide.js, which the app draws at the same address. A plain page, like the pages of games for a
+// number of players: there is nothing on it to play.
+function aboutPage(html, origin) {
+  const A = GUIDE.ABOUT, url = `${origin}/about`, home = `${origin}/`;
+  const kept = (list) => `<ul>${list.map(([what, text]) => `<li><b>${esc(what)}</b> ${esc(text)}</li>`).join('')}</ul>`;
+  const data = {
+    '@graph': [
+      { '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", url: home },
+      { '@type': 'AboutPage', '@id': url + '#page', url, name: 'About and Privacy', inLanguage: 'en', isPartOf: { '@id': home + '#site' } },
+    ],
+  };
+  return plainPage(retitle(html, origin, 'About and Privacy', "What Dealer's Left is, and exactly what it keeps: no accounts, no cookies, no adverts and no tracking. Free card games in the browser.", url)
+    .replace(LD, () => ldBlock(data)), '', `<h1>About and Privacy</h1>
+<h2>About Dealer's Left</h2>
+<p>${esc(A.lead)}</p>
+${TIP_URL ? `<p>${esc(A.tip)} <a href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a></p>\n` : ''}<h2>What the Site Does Not Do</h2>
+<ul>${A.not.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+<h2>What the Server Keeps</h2>
+${kept(A.server)}
+<p>${esc(A.serverNote)}</p>
+<h2>What Your Browser Keeps</h2>
+<p>${esc(A.browserLead)}</p>
+${kept(A.browser)}
+<p>${esc(A.browserNote)}</p>
+<h2>Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`, ABOUT_PAGE);
 }
 
 // A page of the games that suit a number of players (/card-games-for-two): how each plays with that
@@ -736,6 +802,7 @@ ${HUB_LIST('/')}`);
 
 function guidePage(html, origin, g) {
   if (g === MISSING) return missingPage(html, origin);
+  if (g === ABOUT_PAGE) return aboutPage(html, origin);
   if (g && g.games) return hubPage(html, origin, g);
   if (!g) {
     const list = { '@type': 'ItemList', name: 'Card Games', itemListElement: GUIDE.GAMES.concat(GUIDE.VARIANTS).map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: `${origin}/${x.path}` })) };
@@ -750,6 +817,7 @@ function guidePage(html, origin, g) {
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x)).join('')}</ul>
 ${HUB_LIST('')}<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
+${footer('')}
 </article></main>`);
   }
   const game = GUIDE.byId(g.id), variant = game !== g, alone = g.players[1] === 1;
@@ -782,7 +850,8 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-${HUB_LIST('', null, game)}</article></main>`);
+${HUB_LIST('', null, game)}${footer('')}
+</article></main>`);
 }
 
 // The questions on a game's page, as structured data.
@@ -805,12 +874,46 @@ ${d.top.length ? `<p class="facts">${d.count === 1 ? 'One player has' : `${d.cou
 `;
 }
 
-// The day the pages' words last changed: the page itself, or engine/guide.js, where the words are.
-// (A deployment rewrites only the files that changed, so their dates are when they were changed.)
+// The day any page's words last changed: the page itself, or engine/guide.js and engine/guidetext.js,
+// where the words are. (A deployment rewrites only the files that changed, so their dates are when they
+// were changed.) Each page's own day is worked out below; this is where a page with no record starts.
 function wordsChanged() {
   let at = 0;
-  for (const name of ['index.html', 'engine/guide.js']) { try { at = Math.max(at, fs.statSync(path.join(ROOT, name)).mtimeMs); } catch (e) { /* not there */ } }
+  for (const name of ['index.html', 'engine/guide.js', 'engine/guidetext.js']) { try { at = Math.max(at, fs.statSync(path.join(ROOT, name)).mtimeMs); } catch (e) { /* not there */ } }
   return new Date(at || Date.now()).toISOString().slice(0, 10);
+}
+
+// The day each page's own words last changed, for the sitemap. What a page says (its title, its
+// description and what is written where the app goes, but not the fingerprints of its files, which
+// change with every deployment) is boiled down to a fingerprint, kept in DATA_DIR with the day it was
+// first seen; a page that still says the same keeps its day, and one that says something new has
+// today's. The first time, with nothing kept, every page has the day its words' files last changed.
+// Worked out when the sitemap is asked for, once for each version of the page. (The Daily Solitaire's
+// page says something new every day, and the sitemap says so: it is left out.)
+const DATES_FILE = path.join(DATA_DIR, 'page-dates.json');
+let datesFrom = null, datesKept = null; // the version of the page they were worked out from, and { path: day }
+function pageDates(f) {
+  if (datesKept && datesFrom === f.mtime) return datesKept;
+  let kept = null;
+  try { const d = JSON.parse(fs.readFileSync(DATES_FILE, 'utf8')); if (d && d.v === 1 && d.pages && typeof d.pages === 'object') kept = d.pages; } catch (e) { /* none kept yet */ }
+  const today = new Date().toISOString().slice(0, 10), start = kept ? today : wordsChanged(), raw = f.body.raw.toString();
+  const next = {}, days = {};
+  let changed = !kept;
+  for (const p of SITE_PAGES()) {
+    if (DAILY_PAGES[p]) continue;
+    const html = guidePage(raw, '', p ? sitePage(p) : null);
+    const words = [/<title>[^<]*<\/title>/, /<meta name="description" content="[^"]*"/, /<main id="app">[\s\S]*<\/main>/].map((re) => (re.exec(html) || [''])[0]).join('\n');
+    const mark = crypto.createHash('sha256').update(words).digest('hex').slice(0, 16), was = kept && kept[p];
+    next[p] = was && was.mark === mark && /^\d{4}-\d\d-\d\d$/.test(was.day) ? was : { mark, day: start };
+    if (next[p] !== was) changed = true;
+    days[p] = next[p].day;
+  }
+  if (changed && results.saving) {
+    try { fs.writeFileSync(DATES_FILE + '.tmp', JSON.stringify({ v: 1, pages: next })); fs.renameSync(DATES_FILE + '.tmp', DATES_FILE); }
+    catch (e) { console.error(`Could not keep the pages' dates (${e.code || e.message})`); }
+  }
+  datesFrom = f.mtime; datesKept = days;
+  return days;
 }
 
 // A shared result (/?r=id): the same page, with the link preview saying who won and with what, and
@@ -825,6 +928,24 @@ async function resultPage(f, origin, r) {
     .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(about.text)}"`)
     .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?r=${esc(r.id)}"`)), false);
 }
+// An invitation to a table (/?t=CODE, the link a host shares): the same page, with the link preview
+// saying whose table it is and at which game, and kept out of search engines; the app opens the table's
+// invitation. A code that is no table (or any code, once one address has looked up too many that were
+// not: see lookUp) has a preview saying only that it is an invitation, so codes cannot be guessed here.
+async function tablePage(f, origin, code, room) {
+  const html = await pageHtml(f, origin), t = room && tableFacts(room), game = t && GUIDE.byId(t.gameId);
+  const title = t ? `Join ${t.host ? t.host + "'s" : 'a'} ${NAMES[t.gameId] || t.gameId} Table` : 'Join a Table';
+  const text = (t ? `${NAMES[t.gameId] || t.gameId} at Dealer's Left, ${t.players} of ${t.seats} seated${t.over ? ', the game finished' : t.started ? ', in play' : ''}. ` : '')
+    + 'Free card games in the browser: nothing to install, no account.';
+  return pack(Buffer.from(html
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
+    .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(text)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(t ? title : "Join a Table at Dealer's Left")}"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(text)}"`)
+    .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, game)}"`)
+    .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => (game ? `${start}${esc(game.name)}: ${esc(game.blurb)}, on a green card table"` : all))
+    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?t=${esc(code)}"`)), false);
+}
 // What a result says in a link preview: "Bertie Won at Tripoley", and everyone's score.
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 function resultWords(r) {
@@ -834,9 +955,11 @@ function resultWords(r) {
   // (Blackjack, and Poker bought back into, are scored by how far ahead or behind the stake each player ended.)
   const score = (p) => (r.unit === 'Place' ? (p.score === r.players.length ? 'The Shed' : ordinal(p.score) + ' Out')
     : r.game === 'blackjack' || r.unit === 'Net Chips' ? (p.score > 0 ? `${p.score.toLocaleString('en-GB')} Ahead` : p.score < 0 ? `${(-p.score).toLocaleString('en-GB')} Behind` : 'Level')
-    : `${p.score.toLocaleString('en-GB')} ${r.unit || 'Pts'}`);
+    : `${p.score.toLocaleString('en-GB')} ${unitWord(r.unit, p.score)}`);
   return { title: `${who} at ${name}`, text: order.map((p) => `${p.name}: ${score(p)}`).join(' · ') };
 }
+// What a score is counted in, said for that many: "1 Pt", "2 Pts", "1 Chip". (The page has the same, in js/app.js.)
+const unitWord = (unit, n) => { const u = unit || 'Pts'; return Math.abs(n) === 1 && /[^s]s$/.test(u) ? u.slice(0, -1) : u; };
 const NAMES = Object.fromEntries(GUIDE.GAMES.map((g) => [g.id, g.name]));
 
 // version: the ?v= the browser asked with, if any (see pageFor). status: 404 for the page that says
@@ -910,10 +1033,11 @@ const server = http.createServer((req, res) => {
   // playing one and each page of games for a number of players), and when their words last changed.
   if ((rel === '/sitemap.xml' || rel === '/robots.txt') && (req.method === 'GET' || req.method === 'HEAD')) {
     const origin = originOf(req);
-    return fileFor('/robots.txt').then((f) => {
+    return Promise.all([fileFor('/robots.txt'), rel === '/sitemap.xml' ? fileFor('/index.html') : null]).then(([f, page]) => {
+      const days = page ? pageDates(page) : {};
       const text = rel === '/robots.txt'
         ? (f ? f.body.raw.toString() : 'User-agent: *\nDisallow: /api/\n').trimEnd() + (origin ? `\n\nSitemap: ${origin}/sitemap.xml\n` : '\n')
-        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...GUIDE.GAMES, ...GUIDE.VARIANTS, ...GUIDE.HUBS].map((g) => g.path || '').map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
+        : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES().map((p) => `  <url><loc>${esc(origin)}/${p}</loc><lastmod>${DAILY_PAGES[p] ? GAMES.pickup.today() : days[p] || wordsChanged()}</lastmod>${DAILY_PAGES[p] ? '<changefreq>daily</changefreq>' : ''}</url>\n`).join('')}</urlset>\n`;
       res.writeHead(200, Object.assign({}, plain, { 'Content-Type': rel === '/robots.txt' ? 'text/plain; charset=utf-8' : 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }));
       res.end(req.method === 'HEAD' ? undefined : text);
     }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
@@ -922,8 +1046,10 @@ const server = http.createServer((req, res) => {
   fileFor(rel).then((f) => {
     if (!f) return notFound(req, res, url);
     if (rel !== '/index.html') return sendFile(req, res, f, f.body, url.searchParams.get('v'));
-    const shared = !(game && game.games) && /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
+    const shared = !(game && (game.games || game === ABOUT_PAGE)) && /^[a-z0-9]{6,40}$/.test(url.searchParams.get('r') || '') ? results.find(url.searchParams.get('r')) : null;
     if (shared) return resultPage(f, originOf(req), shared).then((body) => sendFile(req, res, f, body));
+    const invite = !game && /^[A-Za-z]{4,8}$/.test(url.searchParams.get('t') || '') ? url.searchParams.get('t').toUpperCase() : null;
+    if (invite) { const entry = lookUp(addressOf(req), invite); return tablePage(f, originOf(req), invite, entry && entry.room).then((body) => sendFile(req, res, f, body)); }
     return pageFor(f, originOf(req), game).then((body) => sendFile(req, res, f, body));
   }).catch(() => { if (!res.headersSent) { res.writeHead(404, plain); res.end('Not found'); } });
 });
