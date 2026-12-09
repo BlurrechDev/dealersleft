@@ -3525,12 +3525,13 @@
     return { pad, gap, cw, ch, room };
   }
   // The steps down the columns, the same for every column so that their cards line up: face-up
-  // cards spread out to .45 of a card where the felt allows, and close up as far as `least` of a
-  // card (still readable) to keep the longest column on it; then face-down cards close up too.
+  // cards show .3 of a card (the corner, rank and suit, is the top quarter), as a table of real
+  // cards does, rather than spreading out to fill a tall screen; they close up as far as `least` of a
+  // card (still readable) to keep the longest column on the felt; then face-down cards close up too.
   // cols: [{ down, up }], counts of each. over: a column still runs past the felt, which scrolls.
   function patienceSteps(ch, cols, room, least) {
     const tall = (c, d, u) => ch + c.down * d + Math.max(0, c.up - 1) * u;
-    let down = Math.round(ch * 0.14), up = Math.round(ch * 0.45);
+    let down = Math.round(ch * 0.11), up = Math.round(ch * 0.3);
     for (const c of cols) if (c.up > 1 && tall(c, down, up) > room) up = Math.min(up, Math.floor((room - ch - c.down * down) / (c.up - 1)));
     up = Math.max(Math.round(ch * least), up);
     for (const c of cols) if (c.down && tall(c, down, up) > room) down = Math.min(down, Math.floor((room - ch - Math.max(0, c.up - 1) * up) / c.down));

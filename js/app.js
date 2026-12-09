@@ -1961,7 +1961,7 @@
     const played = ids.filter((id) => UI.dailyTimes(DAILY[id].best)[day] > 0).length;
     return h('div', { class: 'screen home lobby wide' },
       h('header', { class: 'bar' },
-        UI.backButton('All Games', () => nav('home')),
+        homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'Daily Deals')),
       h('p', { class: 'hint dlead' }, 'A new deal of each every day, the same for everyone, against the clock. Your best time of the day goes on that game\u2019s board.',
         played ? ` You have played ${played} of ${ids.length} today.` : ''),
@@ -1989,7 +1989,7 @@
     const kept = (list) => h('ul', null, list.map(([what, text]) => h('li', null, h('b', null, what + ' '), text)));
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        UI.backButton('All Games', () => nav('home')),
+        homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'About and Privacy')),
       sheet("About Dealer's Left",
         h('p', null, A.lead),
@@ -2366,7 +2366,7 @@
     const game = r && GAMES[r.game];
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        UI.backButton('All Games', () => nav('home')),
+        homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'Result')),
       !r ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, R.sharedFailed ? 'That result is no longer kept. Only the most recent public games are.' : 'Loading…'))
         : h('ul', { class: 'results' }, resultRow(r, false)),
@@ -2394,7 +2394,7 @@
     }
     return h('div', { class: 'screen home lobby' },
       h('header', { class: 'bar' },
-        UI.backButton('All Games', () => nav('home')),
+        homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'Results')),
       h('div', { class: 'rfilter' },
         app.server ? pick('Show', 'rtabs', [['public', 'Public Games'], ['mine', 'Your Games']], tab, (v) => { R.tab = v; render(); }) : null,
