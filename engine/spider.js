@@ -456,8 +456,10 @@
       tab: null,
     };
     if (!b) return v;
+    // Counting down: the cards on show go face down, each in its place (see DOWN in engine/cards.js).
+    const shown = s.phase === 'count' ? C.hide : (cards) => cards.slice();
     return Object.assign(v, {
-      tab: b.tab.map((col) => ({ down: col.down.length, up: col.up.slice() })),
+      tab: b.tab.map((col) => ({ down: col.down.length, up: shown(col.up) })),
       stock: b.stock.length, deals: Math.ceil(b.stock.length / COLS), off: b.off.slice(),
       moves: b.moves, out: b.out, won: b.out === 'won', home: runsOff(b), doneMs: b.ms,
       canUndo: s.phase === 'play' && !b.out && b.undo.length > 0, canDeal: s.phase === 'play' && !b.out && canDeal(b),

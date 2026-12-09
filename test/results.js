@@ -376,7 +376,7 @@ async function main() {
   const solve = (() => {
     const S = GAMES.solitaire;
     for (let go = 1; go <= 400; go++) {
-      const x = S.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      const x = S.create({ daily: true }, ['A']), chance = C.seeded(go), moves = []; S.advance(x); // (Go: the day's deal counts down first)
       for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = S.bot(x, 0, chance); moves.push(m); S.act(x, 0, m); }
       if (x.boards[0].out === 'won') return moves;
     }
@@ -387,7 +387,7 @@ async function main() {
   const clears = Object.fromEntries(['pyramid', 'tripeaks'].map((id) => {
     const G = GAMES[id];
     for (let go = 1; go <= 400; go++) {
-      const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+      const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = []; G.advance(x);
       for (let guard = 0; guard < 400 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
       if (x.boards[0].out === 'won') return [id, moves];
     }
@@ -489,7 +489,7 @@ async function main() {
     for (const [id, file, minMs, maxMs] of [['freecell', 'daily-freecell.jsonl', 20000, 60 * 60000], ['spider', 'daily-spider.jsonl', 30000, 2 * 60 * 60000]]) {
       const G = GAMES[id], ways = [];
       for (let go = 1; go <= 40 && !ways.length; go++) {
-        const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = [];
+        const x = G.create({ daily: true }, ['A']), chance = C.seeded(go), moves = []; G.advance(x);
         for (let guard = 0; guard < 3000 && x.phase === 'play'; guard++) { const m = G.bot(x, 0, chance); moves.push(m); G.act(x, 0, m); }
         if (x.boards[0].out === 'won') ways.push(moves);
       }
@@ -618,7 +618,7 @@ async function main() {
       await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'join', name: 'Cy', key: 'key-cy-daily' } });
       const cy = watch(made.code, 'pid-daily-sol');
       await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'start' } });
-      for (let i = 0; !(cy.view && cy.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
+      for (let i = 0; !(cy.view && cy.view.game && cy.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
       for (const m of solve) await post('/api/action', { room: made.code, pid: 'pid-daily-sol', action: { type: 'game', action: m } });
       for (let i = 0; !(cy.view && cy.view.result && cy.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no Solitaire result arrived'); await sleep(20); }
       assert.deepStrictEqual([cy.view.seats.length, cy.view.game.day, cy.view.game.won], [1, b.today, true], 'a table of one on the server, dealt the day\'s deal');
@@ -634,7 +634,7 @@ async function main() {
         await post('/api/action', { room: t.code, pid, action: { type: 'join', name: 'Eve', key: 'key-eve-' + id } });
         const eve = watch(t.code, pid);
         await post('/api/action', { room: t.code, pid, action: { type: 'start' } });
-        for (let i = 0; !(eve.view && eve.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
+        for (let i = 0; !(eve.view && eve.view.game && eve.view.game.phase === 'play'); i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
         for (const m of clears[id]) await post('/api/action', { room: t.code, pid, action: { type: 'game', action: m } });
         for (let i = 0; !(eve.view && eve.view.result && eve.view.game.phase === 'gameOver'); i++) { assert(i < 200, `no ${id} result arrived`); await sleep(20); }
         assert.deepStrictEqual([eve.view.seats.length, eve.view.game.day, eve.view.game.won], [1, b.today, true], id + ': a table of one, the day\'s deal, cleared');
@@ -656,6 +656,7 @@ async function main() {
         for (let i = 0; !(di.view && di.view.game); i++) { assert(i < 200, 'no deal arrived'); await sleep(20); }
         assert.strictEqual(di.view.game.day, other, 'dealt the day where the player is');
         assert.deepStrictEqual([(await board('?game=solitaire&day=' + other)).day, (await board('?day=' + other)).day], [other, other], 'and that day\'s board is the one given');
+        for (let i = 0; di.view.game.phase !== 'play'; i++) { assert(i < 300, 'no Go'); await sleep(20); } // the count down, 3, 2, 1
         await post('/api/action', { room: far.code, pid, action: { type: 'game', action: { type: 'giveUp' } } });
         for (let i = 0; di.view.game.phase !== 'gameOver'; i++) { assert(i < 200, 'the deal was not given up'); await sleep(20); }
         await post('/api/action', { room: far.code, pid, action: { type: 'again', day: at(0) } });

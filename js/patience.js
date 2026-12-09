@@ -157,7 +157,7 @@
     const step = Math.round(Math.max(ch * 0.52, Math.min(ch * 0.62, (room - ch) / 6))), unit = cw + gap;
     // What may be taken, and with what.
     const open = [];
-    g.lay.forEach((c, i) => { if (c && E.OVER[i].every((j) => g.lay[j] == null)) open.push([String(i), c]); });
+    g.lay.forEach((c, i) => { if (c && c !== CT.cards.DOWN && E.OVER[i].every((j) => g.lay[j] == null)) open.push([String(i), c]); }); // (face down while counting down)
     if (g.turned) open.push(['t', g.turned]);
     if (g.waste.length) open.push(['w', g.waste[g.waste.length - 1]]);
     const cardOf = (w) => (open.find((x) => x[0] === w) || [])[1] || null;
@@ -259,7 +259,7 @@
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, `Stock, ${plural(g.stock, 'Card')}: Turn One`, () => send({ type: 'draw' })); }
     const shown = g.waste.slice(-3);
     const waste = h('div', { class: 'spot waste' }, shown.map((c, k) => cardEl(c, k === shown.length - 1 ? (T.isNew(`tpw${g.deal}${g.wasteCount}`) ? 'enter' : '') : 'under')));
-    if (wtop) pressable(waste, `Waste: ${cardName(wtop)}`, null);
+    if (wtop && wtop !== DOWN) pressable(waste, `Waste: ${cardName(wtop)}`, null);
     const sc = g.score;
     const run = g.streak > 1 ? h('div', { class: 'tstreak' + (g.streak >= 5 ? ' hot' : '') }, `Run of ${g.streak}`) : null;
     const base = h('div', { class: 'tbase', style: { '--bw': big + 'px' } }, stock, waste, h('div', { class: 'tside' }, run, sc ? h('div', { class: 'tpts' }, points(sc.total)) : null));
