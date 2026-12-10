@@ -417,7 +417,7 @@
       let odd = pot.amount - share * order.length;
       for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); odd--; }
       result.pots.push({ amount: pot.amount, winners, returned: false });
-      const how = showdown && pot.eligible.length > 1 ? ` With ${result.hands[winners[0]]}` : '';
+      const how = showdown && pot.eligible.length > 1 ? ` With ${P.aHand(result.hands[winners[0]])}` : '';
       log(s, `${winners.map((i) => s.names[i]).join(' and ')} ${winners.length > 1 ? 'Split' : 'Wins'} ${pot.amount}${how}`);
     });
     s.result = result;

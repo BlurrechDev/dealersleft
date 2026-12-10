@@ -1052,6 +1052,8 @@
         // setting another has forced off would stick when the host changed something else.)
         rules: pid === this.hostPid ? this.options : undefined,
         host: pid === this.hostPid, hostName: host ? host.name : null, you: seat, watchers,
+        // Nobody else is at this table (those who have left it do not count): it closes when this one leaves.
+        alone: this.hosted && ![...this.members].some(([id, m]) => id !== pid && !m.gone),
         seats: this.seats.map((s) => ({
           kind: s.kind, name: s.name || null, host: s.kind === 'human' && s.pid === this.hostPid,
           connected: s.kind !== 'human' || this.isConnected(s.pid) || this.isFresh(s.pid), // (somebody who has just asked to join is on their way: not shown as lost)

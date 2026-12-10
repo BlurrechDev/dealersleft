@@ -719,7 +719,7 @@ more tricks to go. `test/sim.js` plays each claim offered out against random def
   (not vulnerable or vulnerable); undertricks 50 or 100 each undoubled, and doubled 100, 200, 200
   then 300 each not vulnerable, 200 then 300 each vulnerable, twice that redoubled. **Scoring** is
   a setting, with four choices:
-  - **Duplicate, Chicago Style** (the default, and how every table was scored before the others
+  - **Duplicate, in Fours** (the default, and how every table was scored before the others
     were added; its stored value is still `chicago`): each deal on its own, a trick score of 100
     or more earning 300 for a game (500 vulnerable) and less 50 for a part score. Vulnerability
     goes round in fours: nobody, the dealer's side, the dealer's side, both. A deal passed out

@@ -44,6 +44,24 @@ assert.deepStrictEqual(many.slice(-2), ['F', 'Choose 3 Cards to Pass']);
 assert.deepStrictEqual(plan(['West Played 7♥', 'North Played 8♣', 'East Played 9♦: North Misses a Go']),
   ['West 7♥, North 8♣', 'East Played 9♦: North Misses a Go']);
 assert.deepStrictEqual(plan(['The Q♠ Breaks Hearts']), ['The Q♠ Breaks Hearts']);
+// (Shed's log is in the present, as every game's is; a game kept from before has lines in the past.)
+assert.deepStrictEqual(plan(['West Plays 7♥', 'North Plays 8♣, Unseen', 'East Plays 9♦: North Misses a Go']),
+  ['West Plays 7♥', 'North Plays 8♣, Unseen', 'East Plays 9♦: North Misses a Go']);
+assert.deepStrictEqual(plan(['West Plays 7♥', 'North Plays 8♣']), ['West 7♥, North 8♣']);
+
+// A line as it is heard (spoken, in js/app.js): a card by its name, and a Bridge contract as a bid,
+// in the bidding and in the result alike, never as the 2 of Spades.
+{
+  const at = app.indexOf('  function spoken('), end = app.indexOf('\n  }\n', at);
+  assert(at > 0 && end > at, 'spoken was not found in js/app.js');
+  const UI = { bidName: (n, su) => 'BID(' + n + su + ')', cardName: (c) => 'CARD(' + c + ')' };
+  const spoken = new Function('UI', 'SUIT_WORD', app.slice(at, end + 4) + '; return spoken;')(UI, { '♠': 'Spades', '♥': 'Hearts', '♦': 'Diamonds', '♣': 'Clubs' });
+  assert.strictEqual(spoken('West Plays the 2♠'), 'West Plays the CARD(2S)');
+  assert.strictEqual(spoken('Ada’s 2♠: Made Exactly (+110)'), 'Ada’s BID(2S): Made Exactly (+110)');
+  assert.strictEqual(spoken('Bertie’s 1♦ Doubled: Down 1'), 'Bertie’s BID(1D) Doubled: Down 1');
+  assert.strictEqual(spoken('Clara’s 3NT Redoubled: Made With 1 Overtrick'), 'Clara’s BID(3N) Redoubled: Made With 1 Overtrick');
+  assert.strictEqual(spoken('Contract: 4♥ by North'), 'Contract: BID(4H) by North');
+}
 
 // Lines about one player, one after another, go together; about another, apart; and not a name
 // that only begins a word.

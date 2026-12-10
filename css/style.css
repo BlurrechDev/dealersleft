@@ -672,7 +672,14 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Hearts: a seat still choosing the cards it passes. */
 .psub .choosing { animation: pulse 1.6s infinite; }
 .plate.vul .pbox { border-color: rgba(255, 138, 128, .75); }
-.plate.folded { opacity: .45; }
+/* Folded: the seat falls back, its name and chips still to be read (dimmed as a whole, at 45%, they were not). */
+.plate.folded .pbox { background: rgba(5, 22, 16, .5); border-color: rgba(255, 255, 255, .1); }
+.plate.folded .pname { color: rgba(244, 240, 227, .72); }
+.plate.folded .holes { opacity: .45; }
+/* Two seats one above the other on a felt too short for both (keepSeatsIn in js/ui.js): the backs of
+   the cards are tucked under the name, which is drawn over them. */
+.felt.tight > .plate .pbox { z-index: 1; background: rgb(9, 37, 28); }
+.felt.tight > .plate .holes { margin-top: -12px; }
 /* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
 .plate.covered .pbox { border: 1px dashed #7cc7ff; background: #12324a; }
 .plate.away .pbox { border: 1px dashed var(--gold); }
@@ -846,7 +853,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tsteps .now { color: #1d1608; background: var(--gold); border-color: var(--gold); box-shadow: 0 0 14px rgba(228, 184, 92, .45); }
 .tsteps .now i { background: rgba(0, 0, 0, .2); }
 .tsteps .now.enter { animation: stepin .5s ease-out both; }
-.tsteps .done { opacity: .6; }
+.tsteps .done { opacity: .85; border-style: dashed; }
 @keyframes stepin { from { transform: scale(1.35); box-shadow: 0 0 30px 6px rgba(228, 184, 92, .9); } }
 .trun { position: absolute; left: 50%; top: 67%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: flex-start; justify-content: center; gap: 3px; max-width: 78%; flex-wrap: wrap; }
 .trun.low { top: auto; bottom: 6px; transform: translateX(-50%); z-index: 3; max-width: 92%; padding: 4px 6px; border-radius: 10px; background: rgba(5, 22, 16, .72); } /* a phone: at the foot, over the board's rim */
@@ -1236,7 +1243,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sheap .card.enter { animation: trin .22s ease-out both; }
 .sheap.burnt .card { opacity: .38; filter: grayscale(.7); }
 .sneed { padding: 2px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgba(0, 0, 0, .3); color: var(--gold); }
-.slast { font-size: 12px; color: var(--muted); text-align: center; }
+.slast { font-size: 12px; color: var(--muted-felt); text-align: center; }
+.slast .sH, .slast .sD { color: #ffd9d5; } /* (a red suit on bare felt: lighter, to be read there) */
 .stable { display: flex; justify-content: center; gap: 3px; padding-top: 4px; }
 .plate .stable { --mw: 26px; }
 .sslot { position: relative; }
@@ -1501,8 +1509,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .rleft .pen { margin-left: 0; }
 /* Rummy 500: the whole discard pile, oldest first, each card overlapping the last with its corner showing.
    On your draw the cards that may be taken are lit; one tapped lifts, ringed, with every card above it. */
-.rpile { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; padding: 5px 0 0 8px; row-gap: 5px; }
-.rpc { padding: 0; margin-left: -8px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; transition: transform .12s; }
+.rpile { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; padding: 5px 0 0 6px; row-gap: 5px; }
+.rpc { padding: 0; margin-left: -6px; /* (24 pixels of each to press, the least a pointer should be asked to hit) */ border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; transition: transform .12s; }
 .rpc .pen { margin-left: 0; align-items: flex-start; padding-left: 3px; }
 .rpc.ok { cursor: pointer; }
 .rpc.ok .pen { box-shadow: 0 0 0 1px rgba(228, 184, 92, .9), 0 1px 3px rgba(0, 0, 0, .45); }
@@ -1621,7 +1629,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .spot { position: relative; display: flex; }
 .spot.stock.live, .sol .card[data-card], .scol.place .card.slot { cursor: pointer; }
 .scount { position: absolute; right: 3px; bottom: 3px; font-size: 11px; font-weight: 700; line-height: 16px; padding: 0 5px; border-radius: 8px; color: #fff; background: rgba(0, 0, 0, .55); font-variant-numeric: tabular-nums; }
-.sol .card.slot.again, .sol .card.slot.suit { display: flex; align-items: center; justify-content: center; font-size: calc(var(--sw) * .5); color: rgba(255, 255, 255, .22); }
+.sol .card.slot.again, .sol .card.slot.suit { display: flex; align-items: center; justify-content: center; font-size: calc(var(--sw) * .5); color: rgba(255, 255, 255, .7); }
 .sol .card.slot.again { color: rgba(255, 255, 255, .55); }
 .waste .card + .card { margin-left: calc(var(--sw) * -.72); }
 .scol { position: relative; width: var(--sw); flex: none; }
@@ -1825,7 +1833,12 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
    would win over it) are 44 pixels tall too: the links under the game list, the Quick Values in the
    rules, and Sort, Score Sheet and Show the Hands. */
 @media (pointer: coarse) {
-  .quick a, .quick button, .rsort { min-height: 44px; }
+  .quick a, .quick button, .rsort, .bid, .dropbtn { min-height: 44px; } /* (and Bridge's levels and suits, and the Results page's list of games) */
+  /* The bet slider: as tall to the finger, in the same room, reaching into the gaps above and below it. */
+  .raise input { height: 44px; margin: -5px 0; }
+  /* The links at the foot of a page, and Change Rules on a game's page: words in a line, given a finger's height. */
+  .sitefoot p a, .rulesnow a { display: inline-block; padding: 13px 4px; margin: 0 -4px; }
+  .tip, .tip.line { padding-top: 12px; padding-bottom: 12px; min-height: 44px; box-sizing: border-box; }
   /* The More that runs on in a hint's sentence keeps its place in the line, and takes a finger for
      44 pixels round it. The links under the game list (More Ways to Play) each stand 44 tall. */
   .hint .more { position: relative; }

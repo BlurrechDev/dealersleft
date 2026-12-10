@@ -116,7 +116,7 @@
         out.prompt = 'No More Moves';
         out.panel = h('div', { class: 'panel low' }, h('h2', null, 'No More Moves'),
           h('p', null, `${g.home} of ${total} Cleared`, h('br'), h('span', { class: 'gold' }, extra.stuckLine)),
-          h('p', { class: 'dimtx' }, g.canUndoMove ? 'Take back your last move to try another way, or give up.' : 'There is no move to take back: give up and deal again.'));
+          h('p', { class: 'dimtx' }, g.canUndoMove ? 'Take back your last move to try another way, or give up.' : (g.opts && g.opts.daily ? 'There is no move to take back: give up and start the same deal again.' : 'There is no move to take back: give up and deal again.')));
         out.controls = [
           g.canUndoMove ? keyTip(button('Undo Last Move', () => send({ type: 'undo', back: 'move' })), 'Undo Last Move (Z)') : null,
           button('Give Up', () => send({ type: 'giveUp' }), 'primary'),
@@ -126,7 +126,7 @@
         out.controls = [
           keyTip(button('Undo', () => send({ type: 'undo' }), '', !g.canUndo), 'Undo Last Move (Z)'),
           hintOn ? keyTip(button(hints ? `Hint (${hints})` : 'Hint', hintNow, 'hintb'), 'The Computer’s Next Move (H)') : null,
-          button(ui.patQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.patQuit) return send({ type: 'giveUp' }); ui.patQuit = true; ctx.rerender(); }, ui.patQuit ? 'danger' : ''),
+          button(ui.patQuit ? 'Really Give Up?' : 'Give Up', () => { if (ui.patQuit) return send({ type: 'giveUp' }); ui.patQuit = true; ctx.say('Really Give Up? Press Again to Give Up'); ctx.rerender(); }, ui.patQuit ? 'danger' : ''),
         ];
       }
     }
@@ -205,7 +205,7 @@
     // The stock and the card turned from it in the top left corner, the waste in the top right:
     // the pyramid leaves those corners empty.
     const stockTitle = g.stock ? plural(g.stock, 'Card') + ' in the Stock' : g.canDraw ? 'Turn the Waste Over' : 'The Stock Is Used Up';
-    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' chint' : ''), title: stockTitle + (live && g.canDraw ? ' (Space or D)' : ''), style: { left: '0px', top: '0px' } },
+    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' chint' : ''), title: stockTitle + (live && g.canDraw ? K.keyWords(' (Space or D)') : ''), style: { left: '0px', top: '0px' } },
       g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot again' }, g.canDraw ? '↻' : ''));
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, g.stock ? `Stock, ${plural(g.stock, 'Card')}: Turn One` : 'Turn the Waste Over', () => send({ type: 'draw' })); }
     const turned = h('div', { class: 'spot turned', style: { left: unit + 'px', top: '0px' } },
@@ -263,7 +263,7 @@
 
     // The stock and the waste below the peaks, larger, where a thumb reaches.
     const big = Math.round(Math.min(cw * 1.5, Math.max(cw, 76)));
-    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' chint' : ''), title: (g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'The Stock Is Used Up') + (live && g.canDraw ? ' (Space or D)' : '') },
+    const stock = h('div', { class: 'spot stock' + (live && g.canDraw ? ' live' : '') + (hint && hint.type === 'draw' ? ' chint' : ''), title: (g.stock ? plural(g.stock, 'Card') + ' in the Stock' : 'The Stock Is Used Up') + (live && g.canDraw ? K.keyWords(' (Space or D)') : '') },
       g.stock ? [cardEl(null), h('span', { class: 'scount' }, String(g.stock))] : h('div', { class: 'card slot' }));
     if (live && g.canDraw) { stock.addEventListener('click', () => send({ type: 'draw' })); pressable(stock, `Stock, ${plural(g.stock, 'Card')}: Turn One`, () => send({ type: 'draw' })); }
     const shown = g.waste.slice(-3);

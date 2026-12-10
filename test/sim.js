@@ -2316,7 +2316,9 @@ function run(game, s, check) {
     }
     return { s, chips };
   };
-  const was = { holdem: 'a36e5ee23bbb9ce1 29', limit: '1f9b4b7bdf6e9c42 14', omaha: '3704730c4d37be80 61', shortdeck: '5c9cfc916f8f00f6 39', custom: '0940c1d8cd151bfd 18' };
+  // (10 December 2026: the marks taken again for the wording of a winning hand, "With a Pair of Jacks"; with
+  // the article taken out of those lines, each game's mark was the one it had before.)
+  const was = { holdem: 'fa4637a788b3be7c 29', limit: 'f87389e362415eec 14', omaha: 'b3c1431ebc33588b 61', shortdeck: '123583398a659daa 39', custom: '44be224d64ab57ec 18' };
   const sets = { holdem: { style: 'holdem' }, limit: { style: 'limit' }, omaha: { style: 'omaha' }, shortdeck: { style: 'shortdeck' }, custom: { style: 'custom', hole: 5, ante: 1, limit: 'no', blindsUp: 8 } };
   for (const k of Object.keys(was)) {
     const { s, chips } = playOut(Object.assign({ chips: 500, sb: 25 }, sets[k]), 4, 77);
@@ -2561,7 +2563,7 @@ function run(game, s, check) {
   {
     const s = showdown(2, [['AS', '2S', 'KS', '9D'], ['KD', 'QH', 'JC', 'TC']], ['3S', '4S', '8S', 'KH', 'QD']);
     assert.deepStrictEqual(s.result.pots.map((p) => [p.amount, p.winners, !!p.scoop]), [[20, [0], true]], 'the nut flush and the low: a scoop');
-    assert(s.log.includes(`${s.names[0]} Scoops 20 With Flush, Ace High and 8-4-3-2-A Low`));
+    assert(s.log.includes(`${s.names[0]} Scoops 20 With a Flush, Ace High and 8-4-3-2-A Low`));
     const q = showdown(3, [['KS', 'KD', 'QH', 'JC'], ['AS', '2D', '9H', '9C'], ['AH', '2C', 'TH', 'TS']], ['KH', '3C', '7D', '8S', 'JD']);
     assert.deepStrictEqual(q.result.pots.map((p) => [p.amount, p.winners, p.half]), [[15, [0], 'high'], [15, [1, 2], 'low']], 'two equal lows share the low half');
     assert.strictEqual(total(q), 3000);
@@ -3067,7 +3069,7 @@ function run(game, s, check) {
   play(s, 'XX');
   assert.deepStrictEqual([s.dir, s.turn], [-1, 3]);
   assert(S.canPlay(s, 'AD') && !S.canPlay(s, 'QD'), 'the King beneath is what to beat');
-  assert(/Ann Played Joker: Play Changes Direction/.test(lastLog(s)), lastLog(s));
+  assert(/Ann Plays Joker: Play Changes Direction/.test(lastLog(s)), lastLog(s));
   s = table({ jokers: 'reverse', jack: false }, ['XX', 'XX', '4S'], ['4C'], 4);
   play(s, 'XX', 'XX'); assert.deepStrictEqual([s.dir, s.turn], [1, 1], 'two together change it back, with the Jacks off');
   // Next player takes the pile and misses their go; the Joker is out of the game.
@@ -3075,10 +3077,10 @@ function run(game, s, check) {
   play(s, 'XX');
   assert.deepStrictEqual([s.pile, s.hands[1].length, s.turn, s.dir, s.burnt], [[], 5, 2, 1, 1]);
   assert(!s.hands[1].includes('XX'), 'the Joker is not handed on');
-  assert.strictEqual(lastLog(s), 'Ann Played Joker: Bob Takes the Pile (2 Cards)');
+  assert.strictEqual(lastLog(s), 'Ann Plays Joker: Bob Takes the Pile (2 Cards)');
   assert.deepStrictEqual([s.picked.seat, s.picked.from], [1, 'joker']);
   s = table({ jokers: 'take' }, ['XX', '4S'], [], 4);
-  play(s, 'XX'); assert.deepStrictEqual([s.turn, lastLog(s)], [2, 'Ann Played Joker: Bob Misses a Go'], 'on an empty pile there is nothing to take');
+  play(s, 'XX'); assert.deepStrictEqual([s.turn, lastLog(s)], [2, 'Ann Plays Joker: Bob Misses a Go'], 'on an empty pile there is nothing to take');
   s = table({ jokers: 'take' }, ['XX', '4S'], ['4C'], 2);
   play(s, 'XX'); assert.deepStrictEqual([s.hands[1].length, s.turn], [4, 0], 'with two players it comes back round');
   s = table({ jokers: 'take' }, ['XX'], ['4C'], 3); s.down[0] = [];
@@ -6380,6 +6382,8 @@ function run(game, s, check) {
 // once the fixes made alongside it were in (Shed: four of a kind with copying 3s, skips that went
 // round to the player who made them, and a see-through 8 that changed direction; Hearts: the
 // computer and the J♦, and the moon planned on a forced first card), which change some games.
+// (10 December 2026: Shed's marks taken again, its log now in the present, "Plays" for "Played"; with
+// those words put back, each game's mark was the one it had before.)
 {
   const mark = (x) => require('crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
   const playOut = (G, opts, n, seed) => {
@@ -6402,13 +6406,13 @@ function run(game, s, check) {
   // (10 December 2026: Shed's log says ": The Pile Is Burned" with a capital, and a mark takes in the
   // log, so Shed's marks were taken again; with that line as it was they are the old marks, card for card.)
   const SHED = {
-    house: [{ style: 'house' }, 4, 'c71ddc1492e09f96 a489f6798816f7b1 d36f265492d405fa'],
-    standard: [{ style: 'standard' }, 3, 'c12dd9cc0f406378 663cd7f24b562339 2ba0214e4c159ef3'],
-    mix1: [{ style: 'custom', seven: 'under', eight: 'see', jack: '9', three: 'value', ten: 'notFace' }, 4, 'd622b95e38fa3725 5f7ece111e34e056 527406638a11960e'],
-    mix2: [{ style: 'custom', jokers: 'reverse', jump: 'same', dealt: 4, threeBurn: true }, 5, '9e548251d77a5981 0fabe69e30f2824f 474d44c0cbf5fd70'],
-    mix3: [{ style: 'custom', jokers: 'take', stack: false, challenge: false, first: 'lowest', mustPlay: false }, 6, '2b95bb2c75130b56 8072e7c5434586e9 b619cfd387011d0c'],
-    two: [{ style: 'house', decks: 2 }, 3, 'ca3662b0cd3e18c1 dfaae12101617576 eee3aa574bb77ff2'],
-    saved: [{}, 4, 'c71ddc1492e09f96 a489f6798816f7b1 d36f265492d405fa'],
+    house: [{ style: 'house' }, 4, 'f9e7acd2a7d6fc48 dd1f2e85b0b255fe d3508f42a7dc9c22'],
+    standard: [{ style: 'standard' }, 3, '46dfd1b10893972e 89b0b7c471ead5a9 34be79854add86de'],
+    mix1: [{ style: 'custom', seven: 'under', eight: 'see', jack: '9', three: 'value', ten: 'notFace' }, 4, '3d786f603989d46c ced8ef42200a25c6 d901d3739bd68de1'],
+    mix2: [{ style: 'custom', jokers: 'reverse', jump: 'same', dealt: 4, threeBurn: true }, 5, 'd794ad8acdb99a44 5cfc456a8dcba2b1 77a20712d2dc6b00'],
+    mix3: [{ style: 'custom', jokers: 'take', stack: false, challenge: false, first: 'lowest', mustPlay: false }, 6, '7580364885da9bad 6de6e916e6d64c20 1ef262a0d92a4bdf'],
+    two: [{ style: 'house', decks: 2 }, 3, '8ebca16b368cc7a3 c9aca42bd4670904 bb1941a2e36c5fa7'],
+    saved: [{}, 4, 'f9e7acd2a7d6fc48 dd1f2e85b0b255fe d3508f42a7dc9c22'],
   };
   const HEARTS = {
     american: [{ style: 'american' }, 4, '25e94b46f4042518 2744879b4c6a9f6b'],
@@ -6531,9 +6535,9 @@ function run(game, s, check) {
   }
   // Skips never come round to the player who made them.
   s = table({}, ['8S', '8H', 'KD'], ['4C'], 2); play(s, '8S', '8H');
-  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Played 8♠ and 8♥: Bob Misses a Go, and Ann Plays Again']);
+  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Plays 8♠ and 8♥: Bob Misses a Go, and Ann Plays Again']);
   s = table({}, ['8S', '8H', '8D', 'KD'], ['4C'], 3); play(s, '8S', '8H', '8D');
-  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Played 8♠, 8♥ and 8♦: Bob and Cy Miss a Go, and Ann Plays Again']);
+  assert.deepStrictEqual([s.turn, s.log[s.log.length - 1]], [0, 'Ann Plays 8♠, 8♥ and 8♦: Bob and Cy Miss a Go, and Ann Plays Again']);
   // A see-through 8 with no card changing direction leaves the direction alone.
   s = table({ eight: 'see', jack: false, style: 'custom' }, ['8S', '9S'], ['5C'], 4); play(s, '8S');
   assert.deepStrictEqual([s.dir, s.turn], [1, 1]);

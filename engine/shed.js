@@ -405,7 +405,7 @@
     if (s.picked && s.picked.seat === seat) s.picked = null;
     const what = how === 'challenge' ? `${s.names[seat]} Challenges With ${labels(cards)}`
       : how === 'jump' ? `${s.names[seat]} Jumps In With ${labels(cards)}`
-        : `${s.names[seat]} Played ${labels(cards)}${src === 'down' ? ', Unseen' : ''}`;
+        : `${s.names[seat]} Plays ${labels(cards)}${src === 'down' ? ', Unseen' : ''}`;
     if (burn) { s.burnt += s.pile.length; s.pile = []; }
     goOut(s, seat);
     if (s.phase === 'gameOver') return;
@@ -577,7 +577,7 @@
       s.jump = null;
       if (extra.length) take(s, seat, 'up', extra, a.at);
       const took = takePile(s, seat, extra, src);
-      log(s, `${s.names[seat]} ${extra.length ? `Tried ${labels(extra)} and ` : ''}Picked Up ${cardsText(took)}`);
+      log(s, `${s.names[seat]} ${extra.length ? `Tries ${labels(extra)} and ` : ''}Picks Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
       return;
     }
@@ -591,7 +591,7 @@
       const card = s.down[seat].splice(i, 1)[0];
       if (canPlay(s, card)) { s.pile.push(card); return resolve(s, seat, [card], 'down'); }
       const took = takePile(s, seat, [card], 'down');
-      log(s, `${s.names[seat]} Turned Over ${label(card)} and Picked Up ${cardsText(took)}`);
+      log(s, `${s.names[seat]} Turns Over ${label(card)} and Picks Up ${cardsText(took)}`);
       s.turn = onFrom(s, seat, 1).seat;
       return;
     }

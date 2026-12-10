@@ -68,6 +68,19 @@ async function tables() {
     assert.strictEqual(r.hostPid, 'b2', 'the next to have joined, though their page is a newer one than Cat\'s');
     r.close();
   }
+  // ---------- the last one at a table is told so (the Leave box says it closes) ----------
+  {
+    const r = table('hearts');
+    arrive(r, 'a', 'Ann');
+    r.handle('a', { type: 'start' });
+    assert.strictEqual(r.viewFor('a').alone, true, 'nobody else is at the table');
+    arrive(r, 'w', 'Wyn');
+    assert.deepStrictEqual([r.viewFor('a').alone, r.viewFor('w').alone, r.viewFor('w').you], [false, false, -1], 'somebody watching is somebody');
+    r.handle('w', { type: 'leave' });
+    assert.strictEqual(r.viewFor('a').alone, true, 'and one who has left is not');
+    assert.strictEqual(new Room({ gameId: 'hearts' }).viewFor('me').alone, false, 'a game against the computer is not a table that closes');
+    r.close();
+  }
   // ---------- "You" ----------
   {
     const r = table('hearts');

@@ -65,7 +65,7 @@ async function main() {
     assert(html.includes(`rel="canonical" href="${A}/"`));
     // The top of the game list as the app draws it, so that nothing moves when the app takes over: the
     // logo as the heading, and a tile for each game, a link to its page.
-    assert(/<main id="app"><div class="screen home wide">\n<div class="brand"><h1><svg aria-hidden="true" [^]*<span class="vh">Dealer's Left<\/span><\/h1>/.test(html), 'the logo, as the heading');
+    assert(/<main id="app"><div class="screen home wide">\n<div class="brand"><h1><svg aria-hidden="true" [^]*<span class="vh">Dealer’s Left<\/span><\/h1>/.test(html), 'the logo, as the heading');
     assert(html.includes('<div class="gamegrid pre"><a class="gamecard g-poker" href="poker"><span class="logo" aria-hidden="true"><div class="card black l1" data-card="AS">'), 'each game a tile');
     assert(html.includes('<i>♠\uFE0E</i></span><span class="pip">♠\uFE0E</span>') && !/[♠♥♦♣](?!\uFE0E)/.test(/<div class="gamegrid pre">.*?<\/a><\/div>/.exec(html)[0]), 'each suit with the mark that keeps it a letter on a phone, as the app writes it');
     // Join With a Code leads to the box for a code, by an address the app cannot take for a table's
@@ -297,7 +297,7 @@ async function main() {
       assert.deepStrictEqual([facts.code, facts.gameId, facts.style, facts.host, facts.players, facts.seats, facts.started, facts.over], [invited, 'hearts', 'american', "Ann O'Brien", 1, 4, false, false]);
       assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'There Is No Table With That Code' });
       const page = await (await fetch(`${A}/?t=${invited}`)).text();
-      assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer's Left</title>`), 'the preview names the host and the game');
+      assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer’s Left</title>`), 'the preview names the host and the game');
       assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
       assert(page.includes('1 of 4 seated'), 'and how many are seated');
       const none = await (await fetch(`${A}/?t=QQQQQQ`)).text();
@@ -359,7 +359,7 @@ async function main() {
     // game's words written in where the app will go, readable without running a script.
     const trip = await fetch(B + '/tripoley'), tripText = await trip.text();
     assert.strictEqual(trip.status, 200);
-    assert(tripText.includes("<title>Play Tripoley (Michigan Rummy) Online, Free · Dealer's Left</title>"), 'its own title, with the other name people search for');
+    assert(tripText.includes("<title>Play Tripoley (Michigan Rummy) Online, Free · Dealer’s Left</title>"), 'its own title, with the other name people search for');
     assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
     assert(/<meta name="description" content="Play Tripoley \(Tripoli, or Michigan Rummy\) free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
     // The other names a game goes by: on its page, and in its structured data.
@@ -428,7 +428,7 @@ async function main() {
       assert(html.includes(`<li><a href="${v.path}">`), 'linked from the game list: ' + v.path);
       const page = await fetch(B + '/' + v.path), text = await page.text(), game = GUIDE.byId(v.id);
       assert.strictEqual(page.status, 200, v.path);
-      assert(text.includes(`<title>${GUIDE.title(v)} · Dealer's Left</title>`), 'its own title: ' + v.path);
+      assert(text.includes(`<title>${GUIDE.title(v)} · Dealer’s Left</title>`), 'its own title: ' + v.path);
       assert(text.includes(`rel="canonical" href="https://cards.example/${v.path}"`) && text.includes(`property="og:url" content="https://cards.example/${v.path}"`), 'its own address: ' + v.path);
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(v.daily ? `<h1>Play the ${v.name} Online</h1>` : `<h1>Play ${v.name} Online</h1>`), 'one heading: ' + v.path);
       assert(text.includes('<meta name="description" content="' + v.about.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'), 'its own description: ' + v.path);
@@ -541,7 +541,7 @@ async function main() {
       assert(text.includes(`<h2 class="dhead">${v.name}</h2>\n<p class="hint lead">${v.lead}</p>`) && text.includes(`<h3 class="bhead">Today’s Fastest<small>${dateText}`), 'today\'s date: ' + v.path);
       assert(text.includes('<p class="dall"><a class="btn small" href="daily">All Daily Deals</a></p>'), 'the way to Daily Deals: ' + v.path);
       assert.deepStrictEqual(lds(text)[0]['@graph'].find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => [x.name, x.item]),
-        [["Dealer's Left", 'https://cards.example/'], ['Daily Deals', 'https://cards.example/daily'], [v.name, 'https://cards.example/' + v.path]], 'found from Daily Deals: ' + v.path);
+        [["Dealer’s Left", 'https://cards.example/'], ['Daily Deals', 'https://cards.example/daily'], [v.name, 'https://cards.example/' + v.path]], 'found from Daily Deals: ' + v.path);
       assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play Today’s ${v.name.replace(/^Daily /, '')}</a>`), 'a Play button for the day\'s game: ' + v.path);
       assert(text.includes('<a href="card-games-for-one">') && !/card-games-for-(two|three|four|groups)/.test(text), 'one player: linked from the page of games for one only: ' + v.path);
       assert(text.includes('3, 2, 1, Go') && text.includes('<h2>How to Play the ' + v.name + '</h2>') && text.includes('<h2>Questions About the ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
@@ -577,7 +577,7 @@ async function main() {
       const page = await fetch(B + '/' + hub.path), text = await page.text();
       assert.strictEqual(page.status, 200, hub.path);
       assert(mapText.includes(`<loc>https://cards.example/${hub.path}</loc>`), 'in the sitemap: ' + hub.path);
-      assert(text.includes(`<title>${hub.title} · Dealer's Left</title>`) && text.includes(`rel="canonical" href="https://cards.example/${hub.path}"`) && !text.includes('noindex'), 'its own title and address: ' + hub.path);
+      assert(text.includes(`<title>${hub.title} · Dealer’s Left</title>`) && text.includes(`rel="canonical" href="https://cards.example/${hub.path}"`) && !text.includes('noindex'), 'its own title and address: ' + hub.path);
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>${hub.name}</h1>`), 'one heading: ' + hub.path);
       // (One small script and no more: it tells the site the page was opened, for its counts.)
       assert.deepStrictEqual(Array.from(text.matchAll(/<script src="([^"]+)"/g), (m) => m[1]), ['js/seen.js'], 'no app on it: ' + hub.path);
@@ -657,7 +657,7 @@ async function main() {
     assert((await (await fetch(B + '/?r=pts111def456')).text()).includes('content="Kit: 1 Pt · Lou: 26 Pts"'), 'one point is a Pt');
     {
       const usd = await (await fetch(B + '/?r=usd111def456')).text();
-      assert(usd.includes(`<title>$1 $&amp; $' Sam Won at Hearts · Dealer's Left</title>`) && usd.includes(`<meta property="og:title" content="$1 $&amp; $' Sam Won at Hearts">`), 'a "$" in a name is written as it is');
+      assert(usd.includes(`<title>$1 $&amp; $' Sam Won at Hearts · Dealer’s Left</title>`) && usd.includes(`<meta property="og:title" content="$1 $&amp; $' Sam Won at Hearts">`), 'a "$" in a name is written as it is');
       assert(usd.includes(`<meta name="description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`) && usd.includes(`<meta property="og:description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`), 'in the title and in the scores');
     }
     // About and Privacy: a plain page written by the server, in the sitemap, linked from the foot of
@@ -666,7 +666,7 @@ async function main() {
     // logo leading to the game list and its name as the heading, and a sheet for each part.
     const about = await fetch(B + '/about'), aboutText = await about.text();
     assert.strictEqual(about.status, 200);
-    assert(aboutText.includes("<title>About and Privacy · Dealer's Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
+    assert(aboutText.includes("<title>About and Privacy · Dealer’s Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
     assert((aboutText.match(/<h1[ >]/g) || []).length === 1 && Array.from(aboutText.matchAll(/<script src="([^"]+)"/g), (m) => m[1]).join() === 'js/seen.js', 'one heading, and no app');
     assert(aboutText.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./"') && aboutText.includes('</a><h1 class="title">About and Privacy</h1></header>'), 'the bar, as the app draws it');
     assert(['About Dealer’s Left', 'What the Site Does Not Do', 'What the Server Keeps', 'What Your Browser Keeps'].every((x) => aboutText.includes(`<div class="sheet prose"><h2>${x}</h2>`)) && aboutText.includes('<div class="sheet"><h2>Card Games</h2>'), 'a sheet for each part');
@@ -681,7 +681,7 @@ async function main() {
     // for the app, and in the sitemap.
     const daily = await fetch(B + '/daily'), dailyText = await daily.text();
     assert.strictEqual(daily.status, 200);
-    assert(dailyText.includes(`<title>${GUIDE.DAILY_DEALS.title} · Dealer's Left</title>`) && dailyText.includes('rel="canonical" href="https://cards.example/daily"'));
+    assert(dailyText.includes(`<title>${GUIDE.DAILY_DEALS.title} · Dealer’s Left</title>`) && dailyText.includes('rel="canonical" href="https://cards.example/daily"'));
     assert(dailyText.includes('<main id="app"><div class="screen home lobby wide">\n<header class="bar"><a class="icon back homelink" href="./"') && dailyText.includes('</a><h1 class="title">Daily Deals</h1></header>\n<p class="hint dlead">' + GUIDE.DAILY_DEALS.lead + '</p>'), 'the bar and the line under it, as the app draws them');
     const order = [['daily-solitaire', 'solitaire'], ['daily-freecell', 'freecell'], ['daily-spider', 'spider'], ['daily-pyramid', 'pyramid'], ['daily-tripeaks', 'tripeaks'], ['daily-scatter', 'pickup'], ['daily-flutter', 'flutter']];
     assert.deepStrictEqual(GUIDE.DAILY_DEALS.order, order.map((x) => x[1]), 'the order of Daily Deals, the app\'s and the server\'s');
@@ -690,7 +690,7 @@ async function main() {
       const v = GUIDE.byPath(at), card = dailyText.indexOf(`<li class="sheet dcard"><h2 class="dhead">${v.name}</h2><p class="dstat">Not Played Yet</p><p class="hint">${v.lead}</p>`, from);
       assert(card > from, 'a card for each daily game, in the app\'s order: ' + at);
       from = card;
-      assert(dailyText.includes(`<a class="btn primary" href="#/daily/${id}" aria-label="Play: Today’s ${v.name.replace(/^Daily /, '')}">Play</a><a class="btn" aria-label="Past Days: ${v.name}" href="${at}">Past Days</a>`), 'a link that plays it and one to its page: ' + at);
+      assert(dailyText.includes(`<a class="btn primary" href="#/daily/${id}" aria-label="Play: Today’s ${v.name.replace(/^Daily /, '')}">Play</a><a class="btn" aria-label="Previous Days: ${v.name}" href="${at}">Previous Days</a>`), 'a link that plays it and one to its page: ' + at);
       assert(dailyText.includes(`<li><a href="${at}">${v.name}</a> <span>${v.about.replace(/&/g, '&amp;')}</span></li>`), 'its own sentence, for searching: ' + at);
     }
     assert(dailyText.includes('<p class="hint dboard">Fastest Today: &lt;i&gt;Ada&lt;/i&gt;, 3:05.3 · 1 Player</p>') && dailyText.includes('<p class="hint dboard">Nobody has cleared today’s Flutter yet. Be the first.</p>'), 'the day\'s fastest on each card');

@@ -145,7 +145,7 @@
         hint: 'Not on a secret partner: a hand stops early only when everyone can see how it must end. While nobody has seen who the partner is, that means the bidder has the tricks alone, or the contract fails whoever the partner turns out to be; otherwise it is played on until the called card appears. As soon as it is settled: the hand stops the moment the bidder and partner have their tricks or can no longer get them, even though that gives the partner away.' },
       { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
         hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
-      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style === 'contract', pairs: true,
+      { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, in Fours'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style === 'contract', pairs: true,
         about: {
           chicago: 'Each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score, and vulnerability goes round in fours: nobody, the dealer\u2019s side twice, then both.',
           duplicate: 'Each deal is scored on its own, 300 for a game (500 vulnerable) and 50 for a part score, with dealer and vulnerability as on duplicate boards 1 to 16.',
@@ -153,7 +153,7 @@
           rubber: 'Games of 100 below the line. A side with a game is vulnerable, and the first side to two games wins 700, or 500 if the other side has one.',
         } },
       { key: 'honours', label: 'Honours', choices: [[true, 'Counted'], [false, 'Not Counted']], when: (o) => o.style === 'contract' && (o.scoring === 'rubber' || o.scoring === 'four'),
-        hint: 'Counted: four of the top five trumps in one hand score 100 for that side, all five 150, and all four Aces at no-trumps 150, whichever side played the deal. Many tables leave them out.' },
+        hint: 'Counted: four of the top five trumps in one hand score 100 for that side, all five 150, and all four Aces in no-trumps 150, whichever side played the deal. Many tables leave them out.' },
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style !== 'contract' || o.scoring !== 'rubber' },
       { key: 'rubbers', label: 'Length', choices: [[1, '1 Rubber'], [2, '2 Rubbers'], [3, '3 Rubbers'], [0, 'Endless']], when: (o) => o.style === 'contract' && o.scoring === 'rubber' },
 
@@ -219,7 +219,7 @@
     ],
     kalooki: [
       { key: 'players', label: 'Players', choices: [[2, '2'], [3, '3'], [4, '4'], [5, '5']], hint: 'The computer takes any seat nobody fills. Everyone is dealt 13 cards, from two decks and two Jokers.' },
-      { key: 'limit', label: 'Limit', choices: [[100, '100'], [150, '150'], [300, '300']], hint: 'Cards left in your hand count against you: a Joker 15, an ace 11, tens and face cards 10, the rest their number.' },
+      { key: 'limit', label: 'Limit', choices: [[100, '100'], [150, '150'], [300, '300']], hint: 'Cards left in your hand count against you: a Joker 15, an Ace 11, tens and picture cards 10, the rest their number.' },
       { key: 'ending', label: 'The Game Ends', choices: [['first', 'When a Player Passes the Limit'], ['last', 'When One Player Is Left']],
         hint: 'Either the lowest score wins as soon as someone goes past the limit, or a player who goes past it is out and the others play on.' },
       { key: 'buyBack', label: 'Going Past the Limit', choices: [[false, 'Out'], [true, 'Buy Back In Once']], when: (o) => o.ending === 'last',
@@ -259,7 +259,7 @@
       { key: 'bigGin', label: 'Big Gin', choices: [[false, 'Off'], [true, 'On, Worth 31']],
         hint: 'On: with all eleven cards in melds after you draw, you may go out without discarding, for 31 and your opponent’s deadwood instead of the 25 for gin.' },
       { key: 'oklahoma', label: 'Oklahoma', choices: [[false, 'Off'], [true, 'On']],
-        hint: 'On: the first upcard sets the most deadwood you may knock with, picture cards 10, and an ace means gin only. A spade upcard doubles the hand.' },
+        hint: 'On: the first upcard sets the most deadwood you may knock with, picture cards 10, and an Ace means gin only. A spade upcard doubles the hand.' },
       { key: 'undercut', label: 'Undercut Bonus', choices: [[25, '25'], [10, '10']],
         hint: 'What the defender scores on top of the difference when their deadwood is as low as the knocker’s, or lower.' },
     ],
@@ -478,7 +478,7 @@
     conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
-    prefs: { highFirst: store.get('highFirst', false) === true, sound: store.get('sound', true) !== false },
+    prefs: { highFirst: store.get('highFirst', false) === true, sound: store.get('sound', true) !== false, keys: store.get('keys', true) !== false },
   };
 
   // ---------- options ----------
@@ -1275,7 +1275,7 @@
     const r = app.view && app.view.result;
     return r && r.listed && /^[a-z0-9]{6,40}$/.test(r.id || '') ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(app.view ? app.view.gameId : app.gameId, location.origin + homePath().replace(/[^/]*$/, ''));
   };
-  const toSheet = (item) => navigator.share({ title: "Dealer's Left", text: item.text, url: item.url || undefined });
+  const toSheet = (item) => navigator.share({ title: "Dealer’s Left", text: item.text, url: item.url || undefined });
   function share(text, more) {
     const item = Object.assign({ text, url: siteLink(), heading: 'Share Your Result', what: 'Result' }, more);
     const panel = () => { app.ui.sharing = item; render(); };
@@ -1328,7 +1328,7 @@
           url ? out('Telegram', `https://t.me/share/url?url=${enc(url)}&text=${enc(text)}`) : null,
           item.link ? h('a', { class: 'btn small', href: `sms:?&body=${enc(full)}` }, 'Text Message') : out('X', `https://twitter.com/intent/tweet?text=${enc(full)}`),
           url && !item.link ? out('Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`) : null,
-          h('a', { class: 'btn small', href: `mailto:?subject=${enc("Dealer's Left")}&body=${enc(full)}` }, 'Email')),
+          h('a', { class: 'btn small', href: `mailto:?subject=${enc("Dealer’s Left")}&body=${enc(full)}` }, 'Email')),
         h('div', { class: 'cta' }, button('Close', close, 'big'))));
   }
   const send = (action) => app.conn.send(action).catch(fail);
@@ -1763,6 +1763,18 @@
   }
   // A daily game, today's or an earlier day's played again: one player, against the clock.
   const dailyRun = (v) => !!v && !!((v.options && v.options.daily) || (v.game && v.game.opts && v.game.opts.daily));
+  // What leaving a game in play is asked with: the question, what will happen, and the button to stay.
+  // (A daily game is one player against the clock: nobody plays on in their place, and it is not kept.
+  // Somebody watching has no seat to be played or kept. The last one at a shared table closes it by
+  // leaving: there is nobody for the game to go on for, and no table to come back to.)
+  function leaveAsks(v) {
+    if (dailyRun(v)) return ['Leave This Game?', 'This game ends here and is not kept. You can start the same deal again from the beginning.', 'Keep Playing'];
+    if (app.conn.local) return ['Leave This Game?', 'The game in progress will be lost.', 'Keep Playing'];
+    if (v.you < 0) return ['Stop Watching?', 'The game goes on without you. Open the table again in this browser to watch again.', 'Keep Watching'];
+    if (v.alone) return ['Leave This Game?', 'Nobody else is at this table, so it closes when you leave and the game is not kept.', 'Keep Playing'];
+    return ['Leave This Game?', v.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
+      : 'The game waits for you. Open the table again in this browser to take your seat back.', 'Keep Playing'];
+  }
   // Asked in the page itself: browser confirm() dialogs are suppressed in embedded views.
   function confirmLeave() {
     const g = app.view && app.view.game;
@@ -1798,9 +1810,9 @@
   function shareHere() {
     const v = app.view, id = v ? v.gameId : app.gameId, name = GAMES[id].name;
     if (v && !app.conn.local && v.seats.length > 1) {
-      return shareLink(shareUrl(v.code), `${v.you >= 0 ? 'Join my' : 'Come and watch this'} ${name} table at Dealer's Left (code ${v.code}):`);
+      return shareLink(shareUrl(v.code), `${v.you >= 0 ? 'Join my' : 'Come and watch this'} ${name} table at Dealer’s Left (code ${v.code}):`);
     }
-    share(`Play ${name} at Dealer's Left:`, { url: gameLink(id, siteBase()), heading: `Share ${name}`, what: 'Message' });
+    share(`Play ${name} at Dealer’s Left:`, { url: gameLink(id, siteBase()), heading: `Share ${name}`, what: 'Message' });
   }
   const shareButton = () => (canShareHere() ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: shareHere }, UI.shareIcon()) : null);
 
@@ -1884,7 +1896,7 @@
   function brand() {
     // The logo is the heading. Its name is in it as words, unseen, for screen readers and for search
     // engines, which read a heading's words and may pass over a drawing's label; the drawing is left out.
-    const head = h('h1', { innerHTML: logoMarkup(), tabindex: '-1' }, h('span', { class: 'vh' }, "Dealer's Left"));
+    const head = h('h1', { innerHTML: logoMarkup(), tabindex: '-1' }, h('span', { class: 'vh' }, "Dealer’s Left"));
     head.firstChild.setAttribute('aria-hidden', 'true');
     return h('div', { class: 'brand' }, head,
       h('p', { class: 'tagline' }, 'Free Card Games Online, No Sign-Up'),
@@ -1896,7 +1908,7 @@
   function homeLink() {
     const logo = h('span', { class: 'barlogo', innerHTML: logoMarkup() });
     logo.firstChild.setAttribute('aria-hidden', 'true');
-    return h('a', { class: 'icon back homelink', href: homeUrl(), 'aria-label': "All Games: Dealer's Left", title: 'All Games', onclick: inPlace(() => nav('home')) },
+    return h('a', { class: 'icon back homelink', href: homeUrl(), 'aria-label': "All Games: Dealer’s Left", title: 'All Games', onclick: inPlace(() => nav('home')) },
       UI.backButton('').firstChild, logo);
   }
 
@@ -2100,7 +2112,7 @@
           // that a list of the page's buttons or links tells them apart and its spoken name starts as it reads.)
           h('div', { class: 'dbtns' },
             h('button', { type: 'button', class: 'btn primary', 'aria-label': `${best ? 'Play Again' : 'Play'}: ${D.today}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
-            page ? h('a', { class: 'btn', 'aria-label': `Past Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
+            page ? h('a', { class: 'btn', 'aria-label': `Previous Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Previous Days') : null));
       })),
       h('div', { class: 'sheet' },
         h('h2', null, 'How the Daily Deals Work'),
@@ -2491,7 +2503,7 @@
 
   // The browser tab's title, and the one search engines read, for the page on screen.
   function pageTitle() {
-    const site = "Dealer's Left", R = app.res;
+    const site = "Dealer’s Left", R = app.res;
     if (app.view) return `${variantName(app.view.gameId, app.view.options)} · ${site}`;
     if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode, true) : 'Join a Table'} · ${site}`; }
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
@@ -2527,14 +2539,14 @@
   function resultText(r) {
     const name = GAMES[r.game] ? GAMES[r.game].name : r.game;
     const won = r.players.filter((p) => p.won), alone = r.players.length === 1, first = won[0] || r.players[0];
-    if (GAMES[r.game] && GAMES[r.game].patience && alone) return first.won ? `${first.name} cleared ${GAMES[r.game].name}${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} cleared ${first.score} of 28 cards at ${GAMES[r.game].name} at Dealer's Left.`;
-    if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
-    if (r.game === 'freecell' && alone) return first.won ? `${first.name} solved FreeCell${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at FreeCell at Dealer's Left.`;
-    if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 8 runs off at Spider Solitaire at Dealer's Left.`;
-    if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
+    if (GAMES[r.game] && GAMES[r.game].patience && alone) return first.won ? `${first.name} cleared ${GAMES[r.game].name}${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer’s Left.` : `${first.name} cleared ${first.score} of 28 cards at ${GAMES[r.game].name} at Dealer’s Left.`;
+    if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer’s Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer’s Left.`;
+    if (r.game === 'freecell' && alone) return first.won ? `${first.name} solved FreeCell${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer’s Left.` : `${first.name} got ${first.score} of 52 cards home at FreeCell at Dealer’s Left.`;
+    if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer’s Left.` : `${first.name} got ${first.score} of 8 runs off at Spider Solitaire at Dealer’s Left.`;
+    if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer’s Left.`;
     const names = won.map((p) => p.name).join(' and ');
     const score = r.unit === 'Place' || r.game === 'blackjack' ? '' : r.unit === 'Net Chips' ? ` ${first.score.toLocaleString()} chips ahead` : ` with ${first.score.toLocaleString()} ${unitWord(r.unit, first.score).toLowerCase().replace(/^pts$/, 'points').replace(/^pt$/, 'point')}`;
-    return won.length ? `${names} won a game of ${name}${won.length === 1 ? score : ''} at Dealer's Left.` : `A game of ${name} at Dealer's Left.`;
+    return won.length ? `${names} won a game of ${name}${won.length === 1 ? score : ''} at Dealer’s Left.` : `A game of ${name} at Dealer’s Left.`;
   }
   const resultLink = (r, linked) => (!location.protocol.startsWith('http') || onLan() ? '' : linked ? `${location.origin}${homePath()}?r=${r.id}` : gameLink(r.game, location.origin + homePath().replace(/[^/]*$/, '')));
   const shareResult = (r, linked) => share(resultText(r), { url: resultLink(r, linked !== false) });
@@ -2691,7 +2703,7 @@
   function lobbyScreen(v) {
     const url = shareUrl(v.code);
     const copyIt = () => copyText(url, 'Link Copied');
-    const shareIt = () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer's Left (code ${v.code}):`);
+    const shareIt = () => shareLink(url, `Join my ${GAMES[v.gameId].name} table at Dealer’s Left (code ${v.code}):`);
     // The rules as the host set them (not as the table tidies them), sent back with every change, a table setting's too.
     const hostRules = v.rules ? Object.assign({}, GAMES[v.gameId].defaults, v.rules) : v.options;
     const configure = (patch) => send(Object.assign({ type: 'configure', gameId: v.gameId, options: hostRules }, patch));
@@ -2838,6 +2850,8 @@
   function spoken(text) {
     let t = String(text).replace(/[︎️⁣]/g, '');
     if (/\b(Contract|Bids?)\b/.test(t)) t = t.replace(/\b([1-7])(?:([♠♥♦♣])|NT\b)/g, (all, n, su) => UI.bidName(n, su ? 'SHDC'['♠♥♦♣'.indexOf(su)] : 'N'));
+    // (A result names its contract too, "Ada’s 2♠ Doubled: Down 1": a bid, and not the 2 of Spades.)
+    t = t.replace(/(['’]s )([1-7])(?:([♠♥♦♣])|NT\b)(?=:| Doubled| Redoubled)/g, (all, pre, n, su) => pre + UI.bidName(n, su ? 'SHDC'['♠♥♦♣'.indexOf(su)] : 'N'));
     t = t.replace(/(^|[^\w])(10|[2-9AKQJT])([♠♥♦♣])/g, (all, before, r, su) => before + UI.cardName((r === '10' ? 'T' : r) + 'SHDC'['♠♥♦♣'.indexOf(su)]));
     t = t.replace(/(of (?:Spades|Hearts|Diamonds|Clubs)) (?=(?:Ace|King|Queen|Jack|10|[2-9]) of )/g, '$1, '); // (a run of cards, a meld say, a card at a time)
     return t.replace(/[♠♥♦♣]/g, (su) => SUIT_WORD[su]).replace(/\s+/g, ' ').trim();
@@ -2872,7 +2886,7 @@
     let run = null, about = null;
     queue = queue.filter((x, i) => !(typeof x === 'string' && typeof queue[i + 1] === 'string' && queue[i + 1].startsWith(x + ' ')));
     for (const item of queue) {
-      const told = typeof item === 'string' && /^(.+?) (?:Plays the|Played) ([^:,]+)$/.exec(item);
+      const told = typeof item === 'string' && /^(.+?) (?:Plays the|Plays|Played) ([^:,]+)$/.exec(item);
       const play = typeof item !== 'string' ? { who: item.who, card: item.card, line: `${item.who} ${item.who === 'You' ? 'Play' : 'Plays'} the ${item.card}` }
         : told && names.includes(told[1]) ? { who: told[1], card: told[2], line: item } : null;
       if (play) {
@@ -2945,7 +2959,12 @@
     // What this player did is told to them as "You Call 10", not by their name.
     const names = v.seats.map((x) => x && x.name).filter(Boolean).sort((a, b) => b.length - a.length), me = seat(v.you);
     const you = (line) => (me && me !== 'You' && names.find((n) => line.startsWith(n + ' ')) === me ? CT.cards.youLine('You' + line.slice(me.length)) : line);
-    sayQueue.push(...newLines(was.log, now.log).map(you));
+    // (A line that begins with which round it was, 52 Pickup's "Round 1: Ada Picked Up the Most", is no different.)
+    const yours = (line) => { const m = /^(Round \d+: )(.+)$/.exec(line); return m ? m[1] + you(m[2]) : you(line); };
+    // (Nor is a play of one's own that the log tells of told back, Shed's "Ada Plays 7♥": only one
+    // that something came of, "Ada Plays 10♠: The Pile Is Burned".)
+    const own = (line) => { const m = me && /^(.+?) (?:Plays the|Plays|Play the|Play|Played) [^:,]+$/.exec(line); return !!m && m[1] === me; };
+    sayQueue.push(...newLines(was.log, now.log).filter((line) => !own(line)).map(yours));
     const shown = new Set(was.notes.map((x) => x.id));
     sayQueue.push(...now.notes.filter((x) => !shown.has(x.id)).map((x) => x.text));
     sayLater();
@@ -3009,12 +3028,47 @@
     el = el || document.activeElement;
     if (!el || el === document.body || !root.contains(el)) return null;
     const all = focusables(), sig = focusSig(el);
-    return { sig, nth: all.filter((x) => focusSig(x) === sig).indexOf(el), at: all.indexOf(el), text: el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? [el.selectionStart, el.selectionEnd] : null };
+    return { sig, nth: all.filter((x) => focusSig(x) === sig).indexOf(el), at: all.indexOf(el), text: el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? [el.selectionStart, el.selectionEnd] : null, spot: tableSpot(el) };
+  }
+  // At a table, a control that has gone when the table is drawn again (the card played, the button
+  // pressed) is not followed by whatever now stands where it was in the page, which is as likely the
+  // Rules and Log button as anything. Where it was is noted: a card by its row (a hand, a patience
+  // board), which one of the row's it was, and in patience its column; a button under or on the
+  // felt by its place among those beside it.
+  const rowKey = (row) => row.classList[0] || '';
+  const kidsOf = (el) => (el.parentElement ? Array.from(el.parentElement.children) : []);
+  function tableSpot(el) {
+    if (!el.closest('.screen.table') || el.closest('.drawer, .bar, .modal')) return null;
+    if (el.hasAttribute('data-press')) {
+      const row = rowOf(el), key = rowKey(row);
+      return { card: true, key, row: key ? Array.from(root.querySelectorAll('.' + key)).indexOf(row) : -1, i: Array.from(row.querySelectorAll('[data-press]')).indexOf(el), from: el.dataset.from || null };
+    }
+    return { tag: el.tagName, k: kidsOf(el).indexOf(el), of: kidsOf(el).length, box: el.parentElement.className };
+  }
+  // The control to start from under the felt: the one the table marks (Poker's Call, not its Raise),
+  // or the main one.
+  const tableMain = () => root.querySelector('.dock .controls [data-start]:not([disabled])') || root.querySelector('.dock .controls .btn.primary:not([disabled])');
+  // Where the focus goes from a control that has gone. A card: the card now at the foot of its
+  // column (patience: the one it uncovered), or the card now in its place in the row (the next in
+  // the hand). A button: the same place among the same number of buttons in the same row is that button with new
+  // words (Give Up, then Really Give Up?); otherwise the main control now offered, or the hand if
+  // there are cards in it to press, or any button there is. Nothing, if there is nothing to press.
+  function tableTurn(spot, there) {
+    if (spot.card) {
+      const rows = spot.key ? root.querySelectorAll('.' + spot.key) : [], row = rows[spot.row] || rows[0];
+      const all = row ? Array.from(row.querySelectorAll('[data-press]')).filter(seen) : [];
+      const column = spot.from ? all.filter((x) => x.dataset.from === spot.from) : [];
+      return column[column.length - 1] || all[Math.min(spot.i, all.length - 1)] || tableMain();
+    }
+    if (there && there.tagName === spot.tag && there.parentElement.className === spot.box && kidsOf(there).length === spot.of && kidsOf(there).indexOf(there) === spot.k) return there;
+    return tableMain() || root.querySelector('.hand [data-press]:not([aria-disabled])') || root.querySelector('.dock .controls button:not([disabled])');
   }
   const noted = (note) => {
     const all = focusables();
     const same = all.filter((x) => focusSig(x) === note.sig);
-    return same[note.nth] || same[0] || (note.at >= 0 && all.length ? all[Math.min(note.at, all.length - 1)] : null);
+    if (same[note.nth] || same[0]) return same[note.nth] || same[0];
+    const there = note.at >= 0 && all.length ? all[Math.min(note.at, all.length - 1)] : null;
+    return note.spot && root.querySelector('.screen.table') ? tableTurn(note.spot, there) : there;
   };
   function focusRestore(note) {
     if (!note) return;
@@ -3067,7 +3121,10 @@
     for (let i = olds.length - 1; i >= 0; i--) {
       const o = olds[i], n = news[i];
       for (const a of Array.from(o.attributes)) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
-      for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      // (Its style is set as a style, not as an attribute by that name, which the page's own rules
+      // forbid: the old one would stay, and a hand that had grown keep the spacing of a smaller one.)
+      for (const a of Array.from(n.attributes)) if (a.name !== 'style' && o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      if (o.style.cssText !== n.style.cssText) o.style.cssText = n.style.cssText;
       for (const [type, fn, opts] of heldOn.get(o) || []) o.removeEventListener(type, fn, opts);
       for (const [type, fn, opts] of heldOn.get(n) || []) addListener.call(o, type, fn, opts);
       heldOn.set(o, heldOn.get(n) || []);
@@ -3101,11 +3158,12 @@
 
   // Where the keys start from at a table: in your hand, the card the arrow keys start from; in
   // patience, with no hand, the stock, or the card at the foot of the first column (FreeCell, which
-  // has no stock), or else the first card that can be pressed.
-  const rowOf = (el) => el.closest('[data-keys]') || el.parentElement;
+  // has no stock), or else the first card that can be pressed, or else the main button.
+  function rowOf(el) { return el.closest('[data-keys]') || el.parentElement; }
   function focusStart() {
     const el = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt .stock[data-press]') || root.querySelector('.felt .scol > [data-press]:last-child')
-      || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
+      || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])')
+      || tableMain() || root.querySelector('.dock .controls button:not([disabled])'); // (no card to press: Blackjack, whose bet and Deal are buttons)
     if (!el) return;
     for (const x of root.querySelectorAll('[data-press]')) if (rowOf(x) === rowOf(el)) x.tabIndex = x === el ? 0 : -1;
     el.focus({ preventScroll: true });
@@ -3201,16 +3259,12 @@
     document.title = pageTitle();
     if (app.ui.leaving && app.view) {
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
-        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Leave This Game?' },
-          h('h2', null, 'Leave This Game?'),
-          // (A daily game is one player against the clock: nobody plays on in their place, and it is not kept.)
-          h('p', null, dailyRun(app.view) ? 'This game ends here and is not kept. You can start the same deal again from the beginning.'
-            : app.conn.local ? 'The game in progress will be lost.'
-            : app.view.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
-              : 'The game waits for you. Open the table again in this browser to take your seat back.'),
+        h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': leaveAsks(app.view)[0] },
+          h('h2', null, leaveAsks(app.view)[0]),
+          h('p', null, leaveAsks(app.view)[1]),
           h('div', { class: 'cta' },
             button('Leave', leave, 'danger big'),
-            button('Keep Playing', () => { app.ui.leaving = false; render(); }, 'primary big')))));
+            button(leaveAsks(app.view)[2], () => { app.ui.leaving = false; render(); }, 'primary big')))));
     }
     if (app.view && app.view.missed && !app.ui.leaving) {
       // Back at the table: what the computer played in this player's name while they were away.
@@ -3263,6 +3317,7 @@
     const tappedNote = !byKeyboard && !boxBefore && tapped && root.contains(tapped) ? focusNote(tapped) : null;
     // (The drawer, shut from inside it, gives the focus back to the button that opens it.)
     const inDrawer = !!document.activeElement && root.contains(document.activeElement) && !!document.activeElement.closest('.drawer.open');
+    const drawerWas = !!root.querySelector('.drawer.open'), mainWas = !!tableMain();
     const phase = app.view && app.view.started && app.view.game ? app.view.game.phase : null, phaseWas = focusPhase;
     focusPhase = phase;
     const headHeld = !!document.activeElement && document.activeElement.tagName === 'H1' && root.contains(document.activeElement), focusWhereWas = focusWhere;
@@ -3306,6 +3361,9 @@
       focusOpener = null;
     } else if (!byKeyboard) { if (!box) focusOpener = null; }
     else if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
+    // (And opened with the keys, takes it: its Close button, at its head, with all of it a Tab away,
+    // not fifteen. It is the last thing on the page, and on a phone lies over the rest of it.)
+    else if (!box && where === 'table' && !drawerWas && root.querySelector('.drawer.open .dhead button')) root.querySelector('.drawer.open .dhead button').focus({ preventScroll: true });
     else if (where === focusWhere && !held) focusRestore(focused);
     focusWhere = where;
     // A new page (gone to, or stepped back or forward to) takes the focus to its heading, as a page
@@ -3343,6 +3401,13 @@
     else if (byKeyboard && where === 'table' && focusWhereWas === 'table' && !box && !reading && (phase === 'handOver' || phase === 'gameOver') && phaseWas && phaseWas !== phase) {
       const next = root.querySelector('.dock .controls .btn.primary:not([disabled])');
       if (next) next.focus({ preventScroll: true });
+    }
+    // Your turn, and buttons to answer with (Poker's Fold, Call and Raise, Blackjack's Hit and Stand,
+    // a bid) where there were none: the focus goes to them, if it is on nothing that can be pressed,
+    // a card of a hand that is only held or nowhere at all, and not if it is somewhere of use.
+    else if (byKeyboard && where === 'table' && focusWhereWas === 'table' && !box && !reading && !mainWas && tableMain()) {
+      const at = document.activeElement, idle = !at || !root.contains(at) || (at.hasAttribute('data-press') && at.hasAttribute('aria-disabled'));
+      if (idle) tableMain().focus({ preventScroll: true });
     }
     if (scroll != null) window.scrollTo(0, scroll);
     // From a game's page, Customise the Rules opens them on the New Game page and brings them up the

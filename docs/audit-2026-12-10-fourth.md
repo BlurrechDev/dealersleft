@@ -88,8 +88,68 @@ Run on the auditor's own copy of the server with headless Chrome. No real screen
     - Shed's log is past tense where every other game's is present.
     - The site's name has a straight apostrophe in titles and share lines.
 
+**What was done about these** (all thirteen, the same day):
+
+1. A kept card's row takes its new spacing as a style, which the security policy allows, so the hand no longer keeps the old one.
+2. A contract in a Bridge result is spoken as a bid: "Ada's 2 Spades: Made Exactly".
+3. Poker's seats are moved apart on a short felt, and where that is not enough the backs of the cards tuck under the names. Checked at 320×568 with five players: no seat covered, tags included.
+4. The Leave box says the table closes when the last person leaves it, and a watcher is asked "Stop Watching?".
+5. Rules and Log is named, and opening it by keyboard puts focus on its Close button; closing gives focus back, as before.
+6. Every button that shows a card by its symbol has the card's name for a screen reader ("Discard the 6 of Clubs"), and a meld's "Laid Off" label names its cards in words.
+7. British and Omnibus Hearts say 3 to 5 Players.
+8. A control that has gone no longer hands focus to whatever stands at the same place in the page. In patience it goes to the card now at the foot of the same column; in a hand, to the next card; after a button, to the main button now offered. When your turn brings buttons (Poker, Blackjack, a bid) and focus is on nothing that can be pressed, it goes to them: Poker's Check or Call, not Raise. Blackjack starts on the first chip.
+9. Shortcut Keys (Z, D, H, Space) can be turned off under Your Settings in the drawer of any patience table; the tooltips stop naming them when they are off.
+10. Red suits on bare felt are a lighter red (4.7:1 or better); a folded seat keeps its name readable (6:1) and dims its cards instead; empty foundation marks are 70% white (4.6:1 mid-felt); Tripoley's finished stage is 5:1 with a dashed edge.
+11. Under a finger, Bridge's level and suit buttons, the bet slider, the foot links, Change Rules, the tip link and the Results game list are all 44 px tall. Rummy 500's discards each show 24 px on a desktop.
+12. Tripoley's swap and keep notices are no longer spoken after the log line that says the same; 52 Pickup says You after "Round 1:"; Shed does not tell your own plain plays back; an empty place pressed says "Nothing Here to Move", Give Up says "Really Give Up? Press Again to Give Up", and a card the deal itself sent home is told at the start.
+13. Words: Daily Spider's 54 dealt and 50 in the stock; the groups page; Bridge's four scorings described as four, with "Duplicate, in Fours" in place of "Duplicate, Chicago Style" so that Chicago means one thing; Next Deal in Bridge and Tripoley; Previous Days throughout; picture cards, an Ace, below nought, the discard pile and no-trumps made consistent; the daily stuck panel says "start the same deal again"; Pyramid's tile; the Daily Deals lead; "Choose Cards" on a desktop; "With a Pair of Jacks"; Shed's log in the present; the site's name with a curly apostrophe in titles, share lines and structured data.
+
+Left as they were, on purpose: the question "Can a Score Go Below Zero in Omnibus Hearts?" (it is worded as people search for it), and Tripoley's notices that are whole sentences under a Title Case heading (the house rule keeps hint sentences in sentence case).
+
+Not checked: Poker with six to eight players at 320×568 (the same code places them, but only five were measured); a real screen reader, a real phone, Safari and Firefox.
+
 **The third audit's accessibility fixes all landed:** focus on the stock at Go, the drawer's Close giving focus back, named dialogs with the page behind inert, arrows by column, focus on Deal Next Hand, and the spoken Bridge calls, community cards and patience moves.
 
 **Checked and fine:** keyboard play never lost focus to nowhere in any game; forced colours; reduced motion; no sideways scroll at 320 px or at 200% zoom; all 53 sitemap pages answer with unique titles, descriptions, one heading each, structured data that parses and no broken internal link.
 
 **Not checked:** a real screen reader, a real phone, Safari, Firefox; a second person at a table; most variants by keyboard.
+
+## Regressions and a Visitor's Play-Through
+
+Play is not broken anywhere that was reached, and no run logged a console error. The faults are all layout and wording, most of them on the smallest phones. All play was on a local copy of b4f6cfd.
+
+**Already put right by the accessibility fixes above** (they were found twice):
+
+- **Poker at 320×568: seats lay over one another**, in Hold'em, Omaha, Draw, Razz and Stud with five players; in Omaha a seat's card backs covered the name and chips of the seat below. Measured again on the fixed code through a hand of Hold'em, Omaha and Seven-Card Stud: no seat over another's name. Razz and Five-Card Draw were not measured again.
+- **Touch targets under 44 px:** Bridge's bid buttons, the About and Privacy link at the foot, the Results filter.
+- **"Tap Cards to Choose Them" on a desktop** is "Choose Cards".
+
+**Open:**
+
+1. **Rummy, Kalooki and Gin: the table jumps at the start and end of every turn, on every size.** The felt's height alternates each turn: 591↔539 px at 390×844 (seats move 25 px), 523↔473 at 1280×800. The rummy family holds no room for its buttons; only Hearts and Poker do. Not a regression. Fix: hold one row, as Hearts does.
+2. **Every table game drops at the end of a hand and jumps back at the deal.** At 390×844 the seats move 62–78 px in Hold'em, 81 in Hearts, 61 in Bridge, 63 in Rummy; on a desktop Hearts moves 105 px. Room is held only while a hand is in play. Fix: keep the same room at the hand's end; Deal Next Hand fits in it.
+3. **On phones a long status line wraps and moves the table.** Singapore Bridge at 320: "Your Lead (Trumps Not Broken Yet) · You Are Clara's Partner" takes 64 px from the felt. Hold'em at 320: "Your Turn: 40 to Call" wraps, 6 px. Hearts at 320: "Choose 3 Cards to Pass Right to Clara", 10 px. Every patience game: a hint in the status line lifts the felt's foot 9 px, 28 px at 320 for "Nothing Found That Helps: Try Undo". Fix: a status bar of two fixed lines on narrow screens, and a shorter Singapore line.
+4. **Poker's last-action line is cut on every phone.** Each hand opens "Hand 3: Blinds 10/20, Clara Has the Butt…", so who has the button, or Stud's bring-in card, never shows. At 320 even "Clara Brings It In for 5" is cut. The same rule is on the live site. Fix: allow two lines, or a shorter opening line.
+5. **A raise reads "60 Raise to" on a phone, and the bet row can leave the screen** by 4 or 5 px at 360 and 320. Fix: "Raise" and "Complete" when the number is on the chip, and keep the row inside the felt.
+6. **Five-Card Draw's draw step and Stud's open-pair hint are taller than the room held,** so the seats move 30–43 px the first time either comes up in a session. Fix: reckon both in from the start.
+7. **Play pressed before the scripts load, on a variant's page, loses the variant.** On /seven-card-stud, /razz, /british-hearts and /singapore-bridge the server's Play link opens the base game's New Game page with the base rules chosen. Not a regression. Fix: have that page take its rules from the path.
+8. **The lobby opens at the scroll offset of the page before it.** At 320×568 it opens 263 px down, with "Invite Players" and the code off the top. Fix: scroll to the top on entering the lobby.
+9. **Singapore Bridge at 320: the auction cannot be read.** Column heads are "Be…" and "Cl…", calls run together as "PassPass", and the Partner tag runs 3 px off the screen.
+10. **The table bar at 320 still cuts two titles:** "Hearts, British…" loses "(Black Maria)", and "Hearts (Custom Rules)" likewise.
+11. **Kalooki at 360: the line over the hand is wider than the screen** ("Not Down Yet: First Melds Must Come to 40" with Group by Rank beside it).
+12. **Leaving a daily started from its own page lands on the base game's page:** from /daily-tripeaks, on /tripeaks. From /daily it is right. Cause not traced.
+13. **Small:**
+    - the home page's "Razz" link is 38 px wide under a finger;
+    - closing the drawer by pointer leaves focus on the body (by keyboard it is right);
+    - "Your Draw: Tap the Cards to Throw Away" on a desktop;
+    - `/api/create` with an unknown game's name answers 200 and makes a Hearts table (an object answers 400);
+    - Hearts: a seat with no cards left moves 11 px on the last tricks;
+    - desktop Stud: a folded seat moves 36 px;
+    - after choosing Pass in Bridge's bid box, two buttons both read "Pass";
+    - Stud at 320 (seen while checking the seats): the box naming the winner touches the corner of the winner's own name.
+
+**The third audit's fixes:** all found in place. Seen in the browser: 1, 4, 8, 11, 17–22, 27–29. In place with a note: 2 (by keyboard only), 9 (from /daily only, see 12), 25 (see 10), 26 (see 2 and 6). By the tests or by reading only: 3, 5, 6, 12, 13, 15, 16.
+
+**Checked and fine:** Hearts' Pass room holds through the hand; a folded Poker seat keeps its room and the line naming your hand was right every time; Gin's, Rummy's and Bridge's scores add up; Bridge and Singapore Bridge played for two and three deals; the TriPeaks, FreeCell and Scatter dailies played to the board, a past day stays off it; FreeCell, TriPeaks, Spider and Solitaire solved by hints at several sizes; Solitaire's save, resume, Give Up and Play Again.
+
+**Not checked:** Poker with more than five players; a second person at a table; real devices and turning them; Shed, Blackjack and Tripoley; the Solitaire, Spider, Pyramid and Flutter dailies to a finish; the Results page and a shared-result link; the 40-table limit and the limits by address.

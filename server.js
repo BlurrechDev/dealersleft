@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Dealer's Left server: serves the page and hosts shared tables. No dependencies.
+// Dealer’s Left server: serves the page and hosts shared tables. No dependencies.
 //   node server.js            then open the printed address; share the LAN one with other players.
 // Updates go out over Server-Sent Events, moves come in as small JSON POSTs.
 //
@@ -1040,7 +1040,7 @@ const LOGO = require('./js/logo.js').CT.logo.svg;
 const LOGO_SHOWN = LOGO.replace('<svg ', '<svg aria-hidden="true" ');
 // bar: the top of every page but the game list. title: the page's name beside the logo, its heading
 // (Daily Deals, About and Privacy); a game's page has its heading under the bar.
-const bar = (at, title) => `<header class="bar"><a class="icon back homelink" href="${at || './'}" aria-label="All Games: Dealer's Left" title="All Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"></path></svg><span class="barlogo">${LOGO_SHOWN}</span></a>${title ? `<h1 class="title">${esc(title)}</h1>` : ''}</header>`;
+const bar = (at, title) => `<header class="bar"><a class="icon back homelink" href="${at || './'}" aria-label="All Games: Dealer’s Left" title="All Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"></path></svg><span class="barlogo">${LOGO_SHOWN}</span></a>${title ? `<h1 class="title">${esc(title)}</h1>` : ''}</header>`;
 const CODE_BOX = 'join-with-a-code';
 const codeJoin = () => `<form class="codejoin"><span class="flabel">Have a Table Code?</span><div class="row"><input name="code" type="text" maxlength="8" placeholder="Table Code" aria-label="Table Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Join Table</button></div></form>`;
 const SYM = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
@@ -1062,11 +1062,11 @@ const HUB_LIST = (at, but, game) => {
 const ldBlock = (data) => `<script type="application/ld+json">\n${JSON.stringify(Object.assign({ '@context': 'https://schema.org' }, data)).replace(/</g, '\\u003c')}\n</script>`;
 const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
 // The site, as every page's structured data names it (the game list's, in index.html, says the same).
-const siteData = (home) => ({ '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", alternateName: ['Dealers Left', 'dealersleft.com'], url: home });
+const siteData = (home) => ({ '@type': 'WebSite', '@id': home + '#site', name: "Dealer’s Left", alternateName: ['Dealers Left', 'dealersleft.com'], url: home });
 function gameData(origin, g) {
   const game = GUIDE.byId(g.id), url = `${origin}/${g.path}`, home = `${origin}/`;
   // (A daily game is found from Daily Deals; any other way of playing, from its game.)
-  const trail = [[home, "Dealer's Left"]].concat(g.daily ? [[`${origin}/${DAILY_HUB.path}`, 'Daily Deals']] : game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
+  const trail = [[home, "Dealer’s Left"]].concat(g.daily ? [[`${origin}/${DAILY_HUB.path}`, 'Daily Deals']] : game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
   return {
     '@graph': [
       siteData(home),
@@ -1121,9 +1121,9 @@ const picture = (origin, g) => (g && fs.existsSync(path.join(ROOT, 'og', g.path 
 // address of its own, and a line asking search engines to leave it out.
 function retitle(html, origin, title, about, url) {
   html = html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>${url ? '' : '\n<meta name="robots" content="noindex">'}`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer’s Left</title>${url ? '' : '\n<meta name="robots" content="noindex">'}`)
     .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(about)}"`)
-    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer's Left"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(title)} · Dealer’s Left"`)
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(about)}"`);
   return url
     ? html.replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${url}"`).replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${url}"`)
@@ -1175,7 +1175,7 @@ function aboutPage(html, origin, own) {
       { '@type': 'AboutPage', '@id': url + '#page', url, name: 'About and Privacy', inLanguage: 'en', isPartOf: { '@id': home + '#site' } },
     ],
   };
-  return plainPage(retitle(html, origin, 'About and Privacy', "What Dealer's Left is, and exactly what it keeps: no accounts, no cookies, no adverts and no tracking. Free card games in the browser.", url)
+  return plainPage(retitle(html, origin, 'About and Privacy', "What Dealer’s Left is, and exactly what it keeps: no accounts, no cookies, no adverts and no tracking. Free card games in the browser.", url)
     .replace(LD, () => ldBlock(data)), '', `${sheet('About Dealer’s Left', `<p>${esc(A.lead)}</p>${TIP_URL ? `<p>${esc(A.tip)}</p><span class="tipwrap"><a class="tip" href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">${coffee('Buy Me a Coffee')}</a></span>` : ''}`)}
 ${sheet('What the Site Does Not Do', `<ul>${A.not.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`)}
 ${sheet('What the Server Keeps', `${kept(A.server)}<p>${esc(A.serverNote)}</p>`)}
@@ -1202,7 +1202,7 @@ function hubPage(html, origin, hub, own) {
         '@type': 'CollectionPage', '@id': url + '#page', url, name: hub.name, description: hub.about, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
         mainEntity: { '@type': 'ItemList', itemListElement: games.map(([g], i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${origin}/${g.path}` })) },
       },
-      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, hub.name]].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
+      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer’s Left"], [url, hub.name]].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
   return plainPage(retitle(html, origin, hub.title, hub.about, url).replace(LD, () => ldBlock(data)), '', `<article class="guide">
@@ -1252,13 +1252,13 @@ function dailyHubPage(html, origin, own) {
         '@type': 'CollectionPage', '@id': url + '#page', url, name: 'Daily Deals', description: DAILY_ABOUT, inLanguage: 'en', isPartOf: { '@id': home + '#site' },
         mainEntity: { '@type': 'ItemList', itemListElement: days.map((g, i) => ({ '@type': 'ListItem', position: i + 1, name: g.name, url: `${origin}/${g.path}` })) },
       },
-      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, 'Daily Deals']].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
+      { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer’s Left"], [url, 'Daily Deals']].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
   // (own: without the day's times, which change every day.)
   const card = (id) => {
     const g = dailyWay(id), d = own ? null : daily[id].top(day, 10), first = d && d.top[0];
-    return `<li class="sheet dcard"><h2 class="dhead">${esc(g.name)}</h2><p class="dstat">Not Played Yet</p><p class="hint">${esc(g.lead)}</p>${own ? '' : `<p class="hint dboard">${first ? `Fastest Today: ${esc(first.name)}, ${DAY_WORDS[id][1](first.ms)} · ${howMany(d.count, 'Player')}` : esc(noneYet(id))}</p>`}<div class="dbtns"><a class="btn primary" href="#/daily/${id}" aria-label="Play: ${esc(today(id))}">Play</a><a class="btn" aria-label="Past Days: ${esc(g.name)}" href="${g.path}">Past Days</a></div></li>`;
+    return `<li class="sheet dcard"><h2 class="dhead">${esc(g.name)}</h2><p class="dstat">Not Played Yet</p><p class="hint">${esc(g.lead)}</p>${own ? '' : `<p class="hint dboard">${first ? `Fastest Today: ${esc(first.name)}, ${DAY_WORDS[id][1](first.ms)} · ${howMany(d.count, 'Player')}` : esc(noneYet(id))}</p>`}<div class="dbtns"><a class="btn primary" href="#/daily/${id}" aria-label="Play: ${esc(today(id))}">Play</a><a class="btn" aria-label="Previous Days: ${esc(g.name)}" href="${g.path}">Previous Days</a></div></li>`;
   };
   return retitle(html, origin, D.title, DAILY_ABOUT, url)
     .replace(LD, () => ldBlock(data))
@@ -1281,7 +1281,7 @@ const DAILY_ABOUT = 'Free daily card game challenges: a new Solitaire, FreeCell,
 
 // The page that says there is no such page, sent with that status, with a way to every page there is.
 function missingPage(html, origin) {
-  return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer's Left is listed here.", null).replace(LD, ''), '/', `<article class="guide">
+  return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer’s Left is listed here.", null).replace(LD, ''), '/', `<article class="guide">
 <h1>Page Not Found</h1>
 <p>There is no page at this address: the link may be mistyped, or the page may have moved. Every game is still here.</p>
 <ul class="glist">${GUIDE.GAMES.map((x) => item(x, '/')).join('')}</ul>
@@ -1340,7 +1340,7 @@ function guidePage(html, origin, g, own) {
     return html
       .replace(LD, (all) => `${all}\n${ldBlock(list)}`)
       .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home wide">
-<div class="brand"><h1>${LOGO_SHOWN}<span class="vh">Dealer's Left</span></h1>
+<div class="brand"><h1>${LOGO_SHOWN}<span class="vh">Dealer’s Left</span></h1>
 <p class="tagline">Free Card Games Online, No Sign-Up</p>
 <p class="tagline">Play against the computer, or host a table and share its link with friends.</p></div>
 <nav class="quick" aria-label="More"><a href="#${CODE_BOX}">Join With a Code</a><a href="daily">Daily Deals</a><a href="#/results">Results</a><a href="about">About and Privacy</a></nav>
@@ -1483,7 +1483,7 @@ async function resultPage(f, origin, r) {
   // (Each is put in by a function, as in tablePage: written in as text, a "$" in a player's name
   // would be read as part of the pattern, "$1" or "$&".)
   return pack(Buffer.from(html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(about.title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(about.title)} · Dealer’s Left</title>\n<meta name="robots" content="noindex">`)
     .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
     .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(about.title)}"`)
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
@@ -1496,12 +1496,12 @@ async function resultPage(f, origin, r) {
 async function tablePage(f, origin, code, room) {
   const html = await pageHtml(f, origin), t = room && tableFacts(room), game = t && GUIDE.byId(t.gameId);
   const title = t ? `Join ${t.host ? t.host + "'s" : 'a'} ${NAMES[t.gameId] || t.gameId} Table` : 'Join a Table';
-  const text = (t ? `${NAMES[t.gameId] || t.gameId} at Dealer's Left, ${t.players} of ${t.seats} seated${t.over ? ', the game finished' : t.started ? ', in play' : ''}. ` : '')
+  const text = (t ? `${NAMES[t.gameId] || t.gameId} at Dealer’s Left, ${t.players} of ${t.seats} seated${t.over ? ', the game finished' : t.started ? ', in play' : ''}. ` : '')
     + 'Free card games in the browser: nothing to install, no account.';
   return pack(Buffer.from(html
-    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)} · Dealer’s Left</title>\n<meta name="robots" content="noindex">`)
     .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(text)}"`)
-    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(t ? title : "Join a Table at Dealer's Left")}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(t ? title : "Join a Table at Dealer’s Left")}"`)
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(text)}"`)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, game)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => (game ? `${start}${esc(game.name)}: ${esc(game.blurb)}, on a green card table"` : all))
@@ -1656,7 +1656,7 @@ if (TRUST_PROXY) { server.keepAliveTimeout = 130 * 1000; server.headersTimeout =
 
 server.listen(PORT, HOST, () => {
   const port = server.address().port;
-  console.log("\n  Dealer's Left is running\n");
+  console.log("\n  Dealer’s Left is running\n");
   console.log(`  This computer:   http://localhost:${port}`);
   console.log(`  Results kept in: ${results.saving ? results.file : 'memory only (nowhere to save them)'}`);
   if (restored) console.log(`  Tables restored: ${restored}`);

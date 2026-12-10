@@ -56,7 +56,7 @@
     {
       id: 'pyramid', path: 'pyramid-solitaire', name: 'Pyramid', aka: ['Pyramid Solitaire'], players: [1, 4],
       title: 'Play Pyramid Solitaire Online, Free',
-      blurb: 'Pairs That Make 13, Down to the Top of the Pyramid',
+      blurb: 'Pairs That Make 13, All the Way up the Pyramid',
       cards: ['8C', '5H', 'KD'], // a pair making 13, and a King on its own
     },
     {
@@ -119,13 +119,13 @@
   // how to set them up, said on the page). Only ways the game really plays belong here. title: the page's title, if not "Play X Online, Free".
   const VARIANTS = [
     {
-      id: 'hearts', path: 'british-hearts', name: 'British Hearts', aka: 'Black Maria', players: [3, 4],
+      id: 'hearts', path: 'british-hearts', name: 'British Hearts', aka: 'Black Maria', players: [3, 5],
       title: 'Play Black Maria (British Hearts) Online',
       options: { style: 'british' },
       blurb: 'Black Maria: Pass Right, Lead Anything, No Moon',
     },
     {
-      id: 'hearts', path: 'omnibus-hearts', name: 'Omnibus Hearts', aka: ['Hearts With the Jack of Diamonds'], players: [3, 4],
+      id: 'hearts', path: 'omnibus-hearts', name: 'Omnibus Hearts', aka: ['Hearts With the Jack of Diamonds'], players: [3, 5],
       options: { style: 'american', jack: true },
       blurb: 'Hearts Where the J♦ Takes 10 Off',
     },
@@ -339,7 +339,7 @@
         ['tripoley', 'Hearts stakes, a round of poker and a rummy run-out in every deal, for three to seven. With three, the deck is dealt to the players and one spare hand, so everyone holds thirteen cards.'],
         ['rummy', 'Seven cards each with three players. Melds go down on the table as you make them, and anyone can add to them on their own turn.'],
         ['rummy-500', 'Seven cards each with three. Every card thrown stays in sight in the discard pile, and any of it can be taken, as deep as you dare, so long as the deepest card goes straight into a meld.'],
-        ['kalooki', 'Thirteen cards each from two decks and two Jokers. With three, watch what the others pick up from the discards: it tells you what they are collecting.'],
+        ['kalooki', 'Thirteen cards each from two decks and two Jokers. With three, watch what the others pick up from the discard pile: it tells you what they are collecting.'],
         ['contract-rummy', 'Liverpool, Shanghai or Jamaican Kalooki, with a contract of sets and runs to meet in every deal. With three, a discard passed over can be bought by only one player: the one who did not throw it.'],
         ['shed', 'Three hands of three, three cards face up and three face down each. The first out of cards wins, and the last one left holding cards is the Shed.'],
         ['poker', 'Three-handed Hold’em, Omaha or Short-Deck, where the blinds come round every third hand and waiting for perfect cards costs more than at a full table.'],
@@ -370,7 +370,7 @@
       path: 'card-games-for-groups', count: 5, name: 'Card Games for Groups',
       title: 'Card Games for Five to Eight Players, Free',
       lead: 'Five, Six, Seven or Eight Players at One Table',
-      about: 'Free card games for groups of five to eight online: Texas Hold’em for up to eight, Tripoley for seven, Rummy and 52 Pickup for six. Send one link and play.',
+      about: 'Free card games for groups of five to eight online: Texas Hold’em, Rummy and Shed for up to eight, Tripoley for seven, 52 Pickup for six. Send one link and play.',
       intro: 'Most card games stop at four. These go further, so a whole group can sit at one table: send everyone the same link, and the computer fills any seat left empty.',
       games: [
         ['poker', 'Up to eight at one table, at Texas Hold’em, Pot-Limit Omaha or Short-Deck. The blinds can double as the game goes on, so it ends in an evening.'],
@@ -446,7 +446,7 @@
   // it, both from here.
   const DAILY_DEALS = {
     title: 'Daily Card Games: A New Deal Every Day',
-    lead: 'A new deal of every game each day, the same for everyone, against the clock. Your best time of the day goes on that game’s board.',
+    lead: 'A new deal of each of these games every day, the same for everyone, against the clock. Your best time of the day goes on that game’s board.',
     how: 'Each daily game deals the same cards to everyone on the day, played alone against the clock after a countdown of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.',
     order: ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks', 'pickup', 'flutter'],
   };

@@ -154,6 +154,8 @@
 
   const word = (r) => C.RANK_WORD[r];
   const plural = (r) => (r === 6 ? 'Sixes' : word(r) + 's');
+  // A hand named after "With": "With a Pair of Jacks", "With a Flush, Ace High", but "With Three Aces".
+  const aHand = (name) => (/^(Pair|Straight|Flush|Full House|Royal Flush)\b/.test(name) ? 'a ' + name : name);
   function describe(sc, short) {
     switch (short && (sc[0] === 5 || sc[0] === 6) ? 11 - sc[0] : sc[0]) {
       case 8: return sc[1] === 14 ? 'Royal Flush' : `Straight Flush, ${word(sc[1])} High`;
@@ -597,7 +599,7 @@
         const top = eligible.reduce((b, i) => (cmp(sc[i], sc[b]) > 0 ? i : b));
         winners = eligible.filter((i) => cmp(sc[i], sc[top]) === 0);
       }
-      const how = showdown && eligible.length > 1 ? ` With ${describe(sc[winners[0]], s.short)}` : '';
+      const how = showdown && eligible.length > 1 ? ` With ${aHand(describe(sc[winners[0]], s.short))}` : '';
       if (!hilo || !showdown || eligible.length < 2) return pay(amount, winners, board, how);
       const lw = lows[k], lowers = eligible.filter((i) => lw[i]);
       if (!lowers.length) return pay(amount, winners, board, how + ': No Low Hand', { noLow: true });
@@ -817,6 +819,6 @@
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
     limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, potsShown, fiveOf, // (the betting, for Stud and Draw: stud.js)
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    evaluate, best, cmp, describe, sidePots, equity, score, lowOf, cmpLow, describeLow,
+    evaluate, best, cmp, describe, aHand, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };
 });

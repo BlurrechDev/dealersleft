@@ -536,7 +536,7 @@
     s.poker = { winners, amount: share, shown: live.length > 1 ? live : [], hands: {} };
     for (const i of s.poker.shown) s.poker.hands[i] = { cards: hands[i].cards, text: hands[i].text };
     log(s, live.length > 1
-      ? `${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? 'Split' : 'Wins'} the Pot (${chipsText(share)}${winners.length > 1 ? ' Each' : ''}) With ${hands[winners[0]].text}`
+      ? `${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? 'Split' : 'Wins'} the Pot (${chipsText(share)}${winners.length > 1 ? ' Each' : ''}) With ${poker.aHand(hands[winners[0]].text)}`
       : `${s.names[winners[0]]} Wins the Pot (${chipsText(share)}): Everyone Else Folded`);
     s.phase = 'showdown'; s.turn = null; s.auto = live.length > 1 ? 3200 : 1600;
   }
@@ -701,7 +701,7 @@
     for (const i of winners) s.chips[i] += share;
     s.chips[winners[0]] += rest - share * winners.length;
     s.result.last = { hands: hands.map((x) => (x ? { cards: x.cards, text: x.text } : null)), winners, amount: share, rest };
-    log(s, `A Last Poker Hand for the ${chipsText(rest)} Left on the Layout: ${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? `Share It (${chipsText(share)} Each)` : 'Takes It'} With ${top.text}`);
+    log(s, `A Last Poker Hand for the ${chipsText(rest)} Left on the Layout: ${list(winners.map((i) => s.names[i]))} ${winners.length > 1 ? `Share It (${chipsText(share)} Each)` : 'Takes It'} With ${poker.aHand(top.text)}`);
   }
 
   // ---------- moves ----------

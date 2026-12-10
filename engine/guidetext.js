@@ -72,10 +72,10 @@
       settings: 'Contract Bridge scored as duplicate (vulnerability going round in fours, or by board), Chicago or rubber bridge, with or without honours, Minibridge with no bidding, or Singapore Bridge for three or four, with weak hands played as dealt or thrown in and dealt again, a bidder allowed to call their own card and play alone, trumps led once broken or at any time, and a hand stopped early only when it gives no secret partner away, or as soon as it is settled; and how many deals or rubbers to play.',
       about: 'Play Contract Bridge or Singapore Bridge free online, with the computer as partner and opponents or with friends at a shared table. No sign-up.',
       how: [
-        'Contract Bridge is played by two partnerships, North and South against East and West, with all 52 cards dealt. Each side bids in turn for the number of tricks over six it will take and the suit that will be trumps, or no trumps. The highest bid becomes the contract.',
+        'Contract Bridge is played by two partnerships, North and South against East and West, with all 52 cards dealt. Each side bids in turn for the number of tricks over six it will take and the suit that will be trumps, or no-trumps. The highest bid becomes the contract.',
         'Of the side that won the bidding, the player who first named the contract’s suit plays the hand. The player on their left leads, and their partner lays their cards face up as the dummy, played by the declarer. Everyone follows suit if they can; the highest trump, or the highest card of the suit led, takes the trick.',
         'Making the contract scores for the declarer’s side, with bonuses for a game, a small slam or a grand slam; falling short scores for the defenders. A bid can be doubled by an opponent and redoubled.',
-        'Contract Bridge can be scored four ways. Duplicate scores each deal on its own: 300 for a game, 500 vulnerable, and 50 for a part score. Chicago plays sets of four deals, nobody vulnerable on the first, the dealer’s side on the second and third, and both on the fourth; part scores add up towards a game of 100 within the set, and a part score on the fourth deal earns 100. Rubber bridge writes tricks bid and made below the line and everything else above it, and the first side to win two games takes the rubber and 700, or 500 if the other side has a game.',
+        'Contract Bridge can be scored four ways. Duplicate scores each deal on its own, 300 for a game, 500 vulnerable, and 50 for a part score, and comes two ways: with vulnerability going round in fours, or with dealer and vulnerability set by the board’s number, as on duplicate boards 1 to 16. Chicago plays sets of four deals, nobody vulnerable on the first, the dealer’s side on the second and third, and both on the fourth; part scores add up towards a game of 100 within the set, and a part score on the fourth deal earns 100. Rubber bridge writes tricks bid and made below the line and everything else above it, and the first side to win two games takes the rubber and 700, or 500 if the other side has a game.',
         'On your lead, once the cards on lead must take every trick left whatever anyone holds, you may claim them: those cards go face up, the tricks are yours and the deal is scored. The declarer can claim with the dummy’s cards when the dummy is on lead.',
         'Singapore Bridge has no fixed partners. The highest bidder names a card, and whoever holds it is their secret partner until it is played. Trumps cannot be led until one has been played on another suit. With three players a fourth hand lies face down, and the card called may be in it.',
         'Minibridge, a way of learning, has no bidding. Everyone says how many points they hold (ace 4, king 3, queen 2, jack 1), and the side with more declares: its stronger player, who sees the dummy before choosing the contract. With 20 points each the cards are dealt again. It is scored as duplicate, nobody vulnerable.',
@@ -91,10 +91,10 @@
       tips: [
         'Count your high-card points: ace 4, king 3, queen 2, jack 1. About 12 or more is the usual guide for opening the bidding.',
         'Look for a fit. Eight or more cards of one suit between you and your partner make a good trump suit.',
-        'About 25 points between the two hands is usually enough for game in no trumps, hearts or spades (3NT, 4♥ or 4♠). Game in clubs or diamonds needs eleven tricks, so no trumps is often the better bet.',
+        'About 25 points between the two hands is usually enough for game in no-trumps, hearts or spades (3NT, 4♥ or 4♠). Game in clubs or diamonds needs eleven tricks, so no-trumps is often the better bet.',
         'As declarer, count your sure winners, or in a suit contract your losers, before you play to the first trick, and make a plan.',
         'Draw the opponents’ trumps early, unless you need your own to trump losers in the dummy.',
-        'Against no trumps, lead from your longest suit: the fourth-highest card of it is the traditional choice.',
+        'Against no-trumps, lead from your longest suit: the fourth-highest card of it is the traditional choice.',
       ],
     },
     rummy: {
@@ -114,7 +114,7 @@
         ['Can More Than Six Play Rummy?', 'Yes: up to eight here. Seven or eight players need two decks shuffled together, and the Decks setting turns to Two by itself. Two of the same card can both be in runs, but never in the same set.'],
         ['Is This Gin Rummy?', 'No. This is basic Rummy, where melds go down on the table as you make them and anyone can add to them. In Gin Rummy, which is on this site as a game of its own for two, melds stay in your hand until someone knocks.'],
         ['What Does Going Rummy Mean?', 'Going out in a single turn, having put nothing down before it. By default it scores double; a host can choose No Bonus.'],
-        ['Is the Ace High or Low in Rummy?', 'Low by default: A 2 3 is a run, Q K A is not. A host can let aces be high or low, and then an ace left in your hand counts 15, or let runs go round the corner, so that Q K A 2 is a run too.'],
+        ['Is the Ace High or Low in Rummy?', 'Low by default: A 2 3 is a run, Q K A is not. A host can let aces be high or low, and then an Ace left in your hand counts 15, or let runs go round the corner, so that Q K A 2 is a run too.'],
         ['Can I Play Rummy Against the Computer?', 'Yes. Start a game on your own and the computer plays every other seat, or host a table and let it fill whichever seats your friends leave empty.'],
       ],
       tips: [
@@ -364,12 +364,12 @@
       settings: 'Two to five players, a limit of 100, 150 or 300, whether the game ends when someone passes it or plays on to the last player in, buying back in once, a first meld of 40 or 51, aces high or high and low, a Kalooki counting double, buying the discard, two cards at most on one end of a run in a turn, calling your last three cards, and the stock reshuffled once or every time.',
       about: 'Play Kalooki (Kaluki) free online: two decks, two Jokers and a first meld of 40. Against the computer or with friends, in your browser, no account.',
       how: [
-        'Two decks and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card. A card taken from the discards cannot go straight back, unless you already held its twin.',
+        'Two decks and two Jokers. On your turn take the top of the stock or the top discard, lay down any melds, and end by discarding one card. A card taken from the discard pile cannot go straight back, unless you already held its twin.',
         'A meld is a set (three or four of one rank, all of different suits) or a run (three or more in order in one suit). A Joker stands for any card.',
-        'Your first melds must come to 40 points in one turn: an ace 11, tens and face cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
+        'Your first melds must come to 40 points in one turn: an Ace 11, tens and picture cards 10, the rest their number, a Joker as the card it stands for. Until then you cannot add to other melds, and may take the top discard only to meld it at once.',
         'If you hold the card a Joker in a run stands for, choose it and tap the run to swap them. Holding both missing suits of a three-card set frees its Joker the same way. A Joker taken like this must go straight into another meld.',
-        'You go out by discarding your last card. Everyone else counts what they still hold against them: a Joker 15, an ace 11, tens and face cards 10. Going out in a single turn with nothing down before it is a Kalooki.',
-        'If the stock runs out it is remade from the discards, once. If it runs out again the hand is void and is dealt again.',
+        'You go out by discarding your last card. Everyone else counts what they still hold against them: a Joker 15, an Ace 11, tens and picture cards 10. Going out in a single turn with nothing down before it is a Kalooki.',
+        'If the stock runs out it is remade from the discard pile, once. If it runs out again the hand is void and is dealt again.',
         'At a table with buying on, when a player takes from the stock instead of the top discard, the others who could meld it are offered that discard in turn. Whoever buys it takes the top card of the stock with it as a penalty.',
       ],
       faq: [
@@ -412,7 +412,7 @@
         'Before you go down, keep cards that can work two ways, such as a pair that could become a set and the cards beside it in one suit.',
         'Buy when a card brings your contract close, but remember that every buy brings a penalty card with it, and more to get rid of once you are down.',
         'Go down as soon as you can. Once your contract is on the table you may lay off on everyone’s melds, and your hand empties fast.',
-        'Throw away high cards that are going nowhere while you build your contract: a King or an ace still in your hand when someone goes out costs 10 or 15.',
+        'Throw away high cards that are going nowhere while you build your contract: a King or an Ace still in your hand when someone goes out costs 10 or 15.',
         'Watch what the others buy and take from the discard pile, and hold back the cards that would finish their contracts.',
         'In Liverpool’s last deal you must go out all at once: collect long runs, and keep a Joker for the gap.',
       ],
@@ -462,7 +462,7 @@
         ['How Many Cards Do You Get in Gin Rummy?', 'Ten each, with one more turned up to start the discard pile. You draw to eleven on your turn and discard back to ten, so you always end a turn with ten cards.'],
         ['When Can You Knock in Gin Rummy?', 'On your turn, once the cards left out of your melds come to 10 points or less after you discard. Picture cards count 10, aces 1 and the rest their number. Under Oklahoma rules the first upcard sets the limit instead.'],
         ['What Is an Undercut in Gin Rummy?', 'When a player knocks and the other player’s deadwood, after laying off, is the same or lower. The defender then scores the difference plus a bonus: 25 here, or 10 at a table that sets it.'],
-        ['Is the Ace High or Low in Gin Rummy?', 'Low only. A 2 3 of a suit is a run, Q K A is not, and an ace left over counts just 1.'],
+        ['Is the Ace High or Low in Gin Rummy?', 'Low only. A 2 3 of a suit is a run, Q K A is not, and an Ace left over counts just 1.'],
         ['What Is Big Gin?', 'Melding all eleven of your cards after you draw, so you go out without discarding. At a table that plays it, it scores 31 instead of the 25 for gin.'],
         ['Can I Play Gin Rummy With a Friend Online?', 'Yes. Host a table and send your friend the link; you each play from your own phone or computer. Or play the computer on your own.'],
       ],
@@ -531,13 +531,13 @@
         'Omnibus Hearts is American Hearts with one card more to fight for: the J♦. Whoever wins it in a trick takes 10 points off their score for the hand.',
         'All the cards are dealt, and before each hand everyone passes three cards: to the left, to the right, across, then none, in turn. Whoever holds the 2♣ leads it.',
         'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick unless they hold nothing else. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
-        'Each heart taken counts a point against you and the Q♠ counts 13, so a hand has 26 penalty points in it, and the J♦ takes 10 off. A hand can score below nothing.',
+        'Each heart taken counts a point against you and the Q♠ counts 13, so a hand has 26 penalty points in it, and the J♦ takes 10 off. A hand can score below nought.',
         'Take every heart and the Q♠ and you have shot the moon: everyone else takes the 26 points instead. The J♦ plays no part in it. When someone reaches 100 the game ends, and the lowest score wins.',
       ],
       faq: [
         ['What Is Omnibus Hearts?', 'American Hearts with a prize as well as penalties: the J♦ takes 10 points off the score of whoever wins it in a trick. Everything else plays as American Hearts.'],
         ['Does the Jack of Diamonds Count Towards Shooting the Moon?', 'No. The moon is still every heart and the Q♠. The J♦ is not a penalty card, and its 10 off still goes to whoever took it, even in a hand where the moon is shot.'],
-        ['Can a Score Go Below Zero in Omnibus Hearts?', 'Yes. Take the J♦ and fewer than ten points of hearts and your hand scores below nothing, and your total can go below nothing too.'],
+        ['Can a Score Go Below Zero in Omnibus Hearts?', 'Yes. Take the J♦ and fewer than ten points of hearts and your hand scores below nought, and your total can go below nought too.'],
       ],
     },
     'spot-hearts': {
@@ -567,9 +567,9 @@
       about: 'Play Singapore Bridge (floating bridge) free online, for three or four: bid, call a partner card and find out who is on your side. No download, no sign-up.',
       how: [
         'Singapore Bridge, also called floating bridge, has no fixed partners. Each player is dealt thirteen cards. With three players a fourth hand is dealt face down and left out of play.',
-        'The bidding goes round the table. A bid is a number of tricks over six, from 1 to 7, and a trump suit or no trumps: clubs rank lowest, then diamonds, hearts, spades and no trumps. Each bid must be higher than the last, and once everyone else has passed the highest bid wins. If everyone passes without a bid, the cards are dealt again.',
+        'The bidding goes round the table. A bid is a number of tricks over six, from 1 to 7, and a trump suit or no-trumps: clubs rank lowest, then diamonds, hearts, spades and no-trumps. Each bid must be higher than the last, and once everyone else has passed the highest bid wins. If everyone passes without a bid, the cards are dealt again.',
         'The winning bidder names a card they do not hold, and whoever holds it is their partner. The partner says nothing: the partnership only comes out when that card is played. With three players the card may be in the face-down hand, and then the bidder is on their own.',
-        'In a suit contract the player on the bidder’s left leads; in no trumps the bidder leads. Everyone follows suit if they can. Trumps cannot be led until one has been played on another suit, unless a player holds nothing else; some tables let trumps be led at any time.',
+        'In a suit contract the player on the bidder’s left leads; in no-trumps the bidder leads. Everyone follows suit if they can. Trumps cannot be led until one has been played on another suit, unless a player holds nothing else; some tables let trumps be led at any time.',
         'Some tables let the bidder call a card in their own hand: they then play alone against everyone, and nobody knows until that card is played.',
         'The bidder and partner need six more tricks than the number bid: seven for a bid of 1, all thirteen for 7. Make it and they score a point each; fall short and everyone else does. After the deals the table plays, the most points wins.',
         'A hand stops early once everyone can see how it must end. While nobody has seen who the partner is, it is not stopped on the strength of the partner’s tricks, which would give them away: it is played on until the called card appears, unless the bidder has the tricks alone or the contract fails whoever the partner is. A table can choose to stop the moment the result is settled.',
@@ -604,7 +604,7 @@
         ['How Many Times Can You Buy in Liverpool?', 'Three times a deal here, each time taking a penalty card from the stock with the discard. Once your contract is down you can no longer buy.'],
       ],
       tips: [
-        'In the early deals, go down quickly: a lone King in your hand when someone goes out costs 10, and an ace or a Joker 15.',
+        'In the early deals, go down quickly: a lone King in your hand when someone goes out costs 10, and an Ace or a Joker 15.',
         'From the fifth deal on, runs matter most. Keep cards next to each other in a suit, and do not give away the cards your neighbours are collecting.',
         'For the last deal, think in long runs from the first card: there is no discard to rescue you.',
       ],
@@ -617,7 +617,7 @@
         'The first seven contracts are Liverpool’s: two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs. Then come a set and a run of ten, three sets and a run of five, and three runs of five.',
         'A set is three or more of a rank, a run four or more in order in one suit, and no meld may hold more than one Joker. Lay down exactly your contract in one turn, then lay off on any meld.',
         'The last three contracts need more cards than you are dealt, so buying matters: when a player draws from the stock, the others in turn may buy the discard they passed over, with a penalty card from the stock. Only a player the card could help is asked. Three buys each a deal, none once you are down.',
-        'You may go out on your last card melded, laid off or discarded. The others count 5 for each card from 2 to 9, 10 for tens and picture cards, 15 for an ace and 50 for a Joker, and the lowest total after ten deals wins.',
+        'You may go out on your last card melded, laid off or discarded. The others count 5 for each card from 2 to 9, 10 for tens and picture cards, 15 for an Ace and 50 for a Joker, and the lowest total after ten deals wins.',
       ],
       faq: [
         ['What Are the Ten Contracts in Shanghai Rummy?', 'Two sets; a set and a run; two runs; three sets; two sets and a run; a set and two runs; three runs; a set and a run of ten; three sets and a run of five; and three runs of five.'],
@@ -649,7 +649,7 @@
         'Look at the upcard before anything else. With a 2 or 3 turned up, plan to go gin; with a picture card, knock as early as the ordinary game.',
         'A spade upcard doubles the stakes both ways: a low knock is worth more, and so is being undercut.',
         'With a low knock limit, low cards are worth keeping as deadwood and high cards worth shedding even sooner.',
-        'Under an ace nobody can knock, so the hand runs long: hold cards that make melds two ways, and watch the discards closely.',
+        'Under an Ace nobody can knock, so the hand runs long: hold cards that make melds two ways, and watch the discards closely.',
       ],
     },
     'solitaire-race': {
@@ -738,10 +738,10 @@
     },
     'daily-spider': {
       pick: 'Choose Play Today’s Spider, here or on the Spider page.',
-      about: 'One suit, 104 spades in ten columns: today’s Spider deal, always winnable and the same for everyone. Clear all eight runs against the clock. Free, no sign-up.',
+      about: 'One suit, 104 spades, ten columns: today’s Spider deal, always winnable and the same for everyone. Clear all eight runs against the clock. Free, no sign-up.',
       how: [
         'Every day there is one new Spider deal in one suit, the same cards for everyone, picked so that it can be won. The new deal arrives at midnight where you are.',
-        '104 cards, all spades, are dealt into ten columns. A card goes on any card one rank higher, and a run from King down to Ace leaves the table by itself; get all eight off to win. Tap the stock to deal a card onto every column, five times in all, but never while a column is empty.',
+        'There are 104 cards, all spades: 54 are dealt into ten columns and the other 50 wait in the stock. A card goes on any card one rank higher, and a run from King down to Ace leaves the table by itself; get all eight off to win. Tap the stock to deal a card onto every column, five times in all, but never while a column is empty.',
         'The table counts down, 3, 2, 1, Go, with the cards covered until Go, when they are shown and the clock starts. Your time is how long you take to get all eight runs off. Give a name and your best time of the day goes on the board of the day’s fastest.',
       ],
       faq: [
@@ -1080,7 +1080,7 @@
         'As dealer, keep a hand that holds paying cards or a strong poker hand, and swap a dull one.',
         'A paying card earns nothing until it is played in the rummy, so when you lead, start the suit whose run climbs into your own paying cards.',
         'The A♦ and K♦ pay only together: holding both is worth leading diamonds for.',
-        'Winning the poker wins you the first lead in the rummy, and an ace always stops a run, so aces are your way back to the lead.',
+        'Winning the poker wins you the first lead in the rummy, and an Ace always stops a run, so aces are your way back to the lead.',
       ],
     },
   };
