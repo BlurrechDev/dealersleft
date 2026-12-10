@@ -1690,6 +1690,40 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 }
 @keyframes stillin { from { opacity: 0; } }
 @keyframes stillflash { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
+/* ---------- forced colours (Windows high contrast) ---------- */
+
+/* The system paints every colour its own, and takes away shadows and gradients: a card's face and its
+   edge were a gradient and a shadow, and what is chosen, hinted or pressed was told by a glow or a
+   tint. So each gets a line the system keeps, in the system's own colours: a card an edge, a
+   face-down card a hatched back, the card chosen a thick edge in the highlight colour (a hinted one
+   doubled, a place to put one dashed), a button that is on the highlight for its ground, and the
+   focus a thick ring. */
+@media (forced-colors: active) {
+  .card, .pen { background: Canvas; border: 1px solid CanvasText; }
+  .card.back { forced-color-adjust: none; border-color: CanvasText; background: repeating-linear-gradient(45deg, CanvasText 0 2px, Canvas 2px 7px); box-shadow: none; }
+  .card.slot { background: Canvas; border-style: dashed; }
+  .pcard.mys::after { inset: 24% 18%; border: 1px solid CanvasText; background: Canvas; color: CanvasText; text-shadow: none; }
+  .card.sel, .card.lit, .card.called, .pen.big, .rpc.with .pen, .rpc.deep .pen { border: 3px solid Highlight; }
+  .card.chint, .spot.chint > .card { border: 4px double Highlight; }
+  .sol .card.ok, .scol.place .card.slot, .fnd.place .card, .cell.place .card, .pat .card.ok, .dummy.live .card.ok, .stable .card.ok, .hand .card.mark { border: 3px dashed Highlight; }
+  /* Buttons keep an edge, and the one that is on or pressed is filled. */
+  .pills button, .icon, .droplist button { border: 1px solid ButtonBorder; }
+  .btn.primary { border-width: 2px; }
+  /* (Left to these colours, not the system's own painting of them: it backs every word with the
+     page's ground, which on the highlight would hide the word.) */
+  button.on, button[aria-pressed="true"], button[aria-checked="true"], .rsort.pressed, .tcorner.on {
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important;
+  }
+  button.on *, button[aria-pressed="true"] *, button[aria-checked="true"] *, .tcorner.on * { color: HighlightText !important; }
+  /* The count down and Go: on a plain ground, over the cards or the cover. */
+  .cdcover { background: Canvas; }
+  .shout b, .shout span { padding: 0 .3em; border-radius: 10px; background: Canvas; color: CanvasText; }
+  .shout b { border: 2px solid CanvasText; }
+  /* The focus: a ring in the colour of the words, wider than a card's edge and clear of it, so that
+     it is not taken for the highlight round a card chosen. */
+  :focus-visible, .fxtile:focus-visible, .pttile:focus-visible, .fxrow:focus-visible, .pills button:focus-visible, .droplist button:focus-visible { outline: 3px solid CanvasText; }
+}
+
 /* Under a finger, the buttons whose own rules come after the coarse-pointer rule at the top (and so
    would win over it) are 44 pixels tall too: the links under the game list, the Quick Values in the
    rules, and Sort, Score Sheet and Show the Hands. */
