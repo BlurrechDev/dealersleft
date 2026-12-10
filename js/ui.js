@@ -84,6 +84,12 @@
   const RANK_NAME = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
   const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
   const cardName = (c) => (!c || c === DOWN ? 'Face-Down Card' : c === JOKER ? 'Joker' : `${RANK_NAME[c[0]] || c[0]} of ${SUIT_NAME[c[1]]}`);
+  // A bid, a call and a strain as they are said: "1 Club", "3 No Trumps"; "Pass", "Double"; and a
+  // call as it is made, after the player's name: "Bids 1 Club", "Passes" ("Bid", "Pass" after You).
+  const STRAIN_NAME = Object.assign({ N: 'No Trumps' }, SUIT_NAME);
+  const bidName = (level, strain) => `${level} ${Number(level) === 1 ? STRAIN_NAME[strain].slice(0, -1) : STRAIN_NAME[strain]}`;
+  const callName = (c) => ({ P: 'Pass', X: 'Double', XX: 'Redouble' }[c] || bidName(c[0], c[1]));
+  const callSaid = (c, you) => (c === 'P' ? (you ? 'Pass' : 'Passes') : c === 'X' || c === 'XX' ? callName(c) + (you ? '' : 's') : `${you ? 'Bid' : 'Bids'} ${bidName(c[0], c[1])}`);
   function pressable(el, label, press, opts) {
     opts = opts || {};
     el.setAttribute('role', 'button'); el.tabIndex = 0; el.dataset.press = '';
@@ -800,6 +806,7 @@
         if (got.length) {
           const from = (me - off + n) % n;
           const shown = got.slice().sort((a, b) => 'SHCD'.indexOf(a[1]) - 'SHCD'.indexOf(b[1]) || C.rv(a) - C.rv(b));
+          T.say(`${v.seats[from].name} Passed You: ${shown.map(cardName).join(', ')}`, `pass${g.handNo}`); // (heard, once, as they arrive)
           out.hand = h('div', { class: 'handwrap' },
             h('div', { class: 'handkey' }, 'You Were Passed',
               h('span', { class: 'passed' }, shown.map((c) => h('span', { class: 'pen s' + c[1] }, h('b', null, c[0] === 'T' ? '10' : c[0]), h('i', null, SYM[c[1]])))),
@@ -854,11 +861,16 @@
     const { g, me, v } = T;
     const n = T.n;
     const order = Array.from({ length: n }, (_, k) => (me + k + 1) % n); // clockwise from my left, ending with me
-    const cells = order.map((seat) => h('div', { class: 'ahead' + (g.style === 'contract' && g.vul[seat % 2] ? ' vul' : '') }, T.name(seat)));
+    const heads = order.map((seat) => h('div', { class: 'ahead' + (g.style === 'contract' && g.vul[seat % 2] ? ' vul' : ''), role: 'columnheader' }, T.name(seat)));
     const calls = new Array(order.indexOf(g.dealer)).fill(null).concat(g.auction.map((a) => a.call));
     if (g.phase === 'auction') calls.push('?');
-    for (const c of calls) cells.push(h('div', { class: 'acell' }, c == null ? '' : c === '?' ? h('span', { class: 'pulse' }, '…') : callEl(c)));
-    return h('div', { class: 'auction', style: { gridTemplateColumns: `repeat(${n}, 1fr)` } }, cells);
+    // To a screen reader a table, a row for each round of the bidding and a column for each player,
+    // each call in words ("1 No Trump", not "1NT").
+    const cell = (c) => h('div', { class: 'acell', role: 'cell' }, c == null ? '' : c === '?' ? h('span', { class: 'pulse', 'aria-hidden': 'true' }, '…')
+      : [h('span', { 'aria-hidden': 'true' }, callEl(c)), h('span', { class: 'vh' }, callName(c))]);
+    const rows = [];
+    for (let i = 0; i < calls.length; i += n) rows.push(h('div', { class: 'arow', role: 'row' }, calls.slice(i, i + n).map(cell)));
+    return h('div', { class: 'auction', role: 'table', 'aria-label': 'The Bidding', style: { '--an': n } }, h('div', { class: 'arow', role: 'row' }, heads), rows);
   }
 
   // On another player's call the box stays, greyed, at the level the bidding has reached, so the
@@ -881,22 +893,25 @@
     const confirm = () => { const c = ui.bid; ui.bid = null; ctx.act({ type: 'call', call: c }); };
     const pick = (el, c) => { el.setAttribute('aria-pressed', String(ui.bid === c)); if (ui.bid === c) el.classList.add('on'); return el; };
     const chosen = ui.bid, named = { P: 'Pass', X: 'Double', XX: 'Redouble' };
+    // (To a screen reader: the level chosen is a pressed button in a row named Level, and each bid
+    // is named in words, "1 Club", as is the button that makes it.)
+    const go = waiting ? button(waiting, null, 'primary confirm', true)
+      : button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen);
+    if (!waiting && chosen && !named[chosen]) go.setAttribute('aria-label', 'Bid ' + bidName(chosen[0], chosen[1]));
     return h('div', { class: 'bidbox' },
-      h('div', { class: 'brow' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
-        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), disabled: !!waiting || lv < minLevel, onclick: () => {
+      h('div', { class: 'brow', role: 'group', 'aria-label': 'Level' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
+        h('button', { type: 'button', class: 'bid lvl' + (lv === ui.level ? ' on' : ''), 'aria-pressed': String(lv === ui.level), disabled: !!waiting || lv < minLevel, onclick: () => {
           // A new level keeps the suit already chosen, where that bid can be made.
           if (chosen && bridge.isBid(chosen)) ui.bid = g.legalCalls.includes(lv + chosen[1]) ? lv + chosen[1] : null;
           ui.level = lv; ctx.rerender();
         } }, lv))),
-      h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
-        pick(h('button', { type: 'button', class: 'bid strain s' + st, disabled: !!waiting || !legal.includes(ui.level + st), onclick: () => choose(ui.level + st) }, bidText(ui.level, st)), ui.level + st))),
+      h('div', { class: 'brow', role: 'group', 'aria-label': 'Bid' }, bridge.STRAINS.map((st) =>
+        pick(h('button', { type: 'button', class: 'bid strain s' + st, 'aria-label': bidName(ui.level, st), disabled: !!waiting || !legal.includes(ui.level + st), onclick: () => choose(ui.level + st) }, bidText(ui.level, st)), ui.level + st))),
       h('div', { class: 'brow' },
         pick(button('Pass', () => choose('P'), 'pass', !!waiting), 'P'),
         g.style === 'contract' ? pick(button('Double', () => choose('X'), 'dbl', !!waiting || !legal.includes('X')), 'X') : null,
         g.style === 'contract' ? pick(button('Redouble', () => choose('XX'), 'rdbl', !!waiting || !legal.includes('XX')), 'XX') : null),
-      h('div', { class: 'brow' },
-        waiting ? button(waiting, null, 'primary confirm', true)
-          : button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen)));
+      h('div', { class: 'brow' }, go));
   }
 
   // The end of a deal of Contract Bridge or Minibridge: how its score was made, from the deal as the
@@ -934,18 +949,21 @@
     const level = (st, t) => (t === 'part' ? 1 : t === 'game' ? bridge.GAME[st] : t === 'small' ? 6 : 7);
     const call = ui.mSt && ui.mTo ? level(ui.mSt, ui.mTo) + ui.mSt : null;
     const pick = (el, on) => { el.setAttribute('aria-pressed', String(on)); if (on) el.classList.add('on'); return el; };
+    const play = button(call ? ['Play ', bidText(call[0], call[1])] : 'Choose a Contract', () => { ui.mSt = null; ui.mTo = null; ctx.act({ type: 'contract', call }); }, 'primary confirm', !call);
+    if (call) play.setAttribute('aria-label', 'Play ' + bidName(call[0], call[1]));
     return h('div', { class: 'bidbox' },
-      h('div', { class: 'brow' }, bridge.STRAINS.map((st) =>
-        pick(h('button', { type: 'button', class: 'bid strain s' + st, onclick: () => { ui.mSt = st; ctx.rerender(); } }, h('span', { class: 'ctext s' + st }, SYM[st])), ui.mSt === st))),
+      h('div', { class: 'brow', role: 'group', 'aria-label': 'Trumps' }, bridge.STRAINS.map((st) =>
+        pick(h('button', { type: 'button', class: 'bid strain s' + st, 'aria-label': STRAIN_NAME[st], onclick: () => { ui.mSt = st; ctx.rerender(); } }, h('span', { class: 'ctext s' + st }, SYM[st])), ui.mSt === st))),
       // (Two by two on a phone, where four in a row do not fit.)
       // (Once a strain is chosen, each says what it comes to: "Game · 4♠ · 10 Tricks".)
-      h('div', { class: sizes.narrow ? 'brow wrap' : 'brow' }, TARGETS.map(([k, label]) => {
+      h('div', { class: sizes.narrow ? 'brow wrap' : 'brow', role: 'group', 'aria-label': 'Contract' }, TARGETS.map(([k, label]) => {
         const lv = ui.mSt ? level(ui.mSt, k) : null;
         const b = pick(button(lv ? [label, h('small', { class: 'tgt' }, bidText(lv, ui.mSt), ` \u00b7 ${6 + lv} Tricks`)] : label, () => { ui.mTo = k; ctx.rerender(); }), ui.mTo === k);
+        if (lv) b.setAttribute('aria-label', `${label}: ${bidName(lv, ui.mSt)}, ${6 + lv} Tricks`);
         if (sizes.narrow) b.style.flexBasis = '40%';
         return b;
       })),
-      h('div', { class: 'brow' }, button(call ? ['Play ', bidText(call[0], call[1])] : 'Choose a Contract', () => { ui.mSt = null; ui.mTo = null; ctx.act({ type: 'contract', call }); }, 'primary confirm', !call)));
+      h('div', { class: 'brow' }, play));
   }
 
   function partnerPicker(T) {
@@ -958,12 +976,15 @@
     // playing alone is chosen, never one tap away by default.
     if (!ui.pRank || held(ui.pRank + ui.pSuit)) { const ranks = 'AKQJT98765432'.split(''); ui.pRank = ranks.find((r) => !g.hand.includes(r + ui.pSuit)) || ranks.find((r) => !held(r + ui.pSuit)); }
     const card = ui.pRank + ui.pSuit;
+    const alone = self && g.hand.includes(card);
+    const go = button(alone ? ['Call the ', cardText(card), ': Play Alone'] : ['Call the ', cardText(card), ' as Partner'], () => ctx.act({ type: 'partner', card }), 'primary');
+    go.setAttribute('aria-label', `Call the ${cardName(card)}${alone ? ': Play Alone' : ' as Partner'}`);
     return h('div', { class: 'bidbox' },
-      h('div', { class: 'brow' }, ['S', 'H', 'D', 'C'].map((st) =>
-        h('button', { type: 'button', class: 'bid strain s' + st + (st === ui.pSuit ? ' on' : ''), onclick: () => { ui.pSuit = st; ctx.rerender(); } }, SYM[st]))),
-      h('div', { class: 'brow wrap' }, 'AKQJT98765432'.split('').map((r) =>
-        h('button', { type: 'button', class: 'bid rank' + (r === ui.pRank ? ' on' : ''), disabled: held(r + ui.pSuit), onclick: () => { ui.pRank = r; ctx.rerender(); } }, r === 'T' ? '10' : r))),
-      h('div', { class: 'brow' }, button(self && g.hand.includes(card) ? ['Call the ', cardText(card), ': Play Alone'] : ['Call the ', cardText(card), ' as Partner'], () => ctx.act({ type: 'partner', card }), 'primary')));
+      h('div', { class: 'brow', role: 'group', 'aria-label': 'Suit' }, ['S', 'H', 'D', 'C'].map((st) =>
+        h('button', { type: 'button', class: 'bid strain s' + st + (st === ui.pSuit ? ' on' : ''), 'aria-label': SUIT_NAME[st], 'aria-pressed': String(st === ui.pSuit), onclick: () => { ui.pSuit = st; ctx.rerender(); } }, SYM[st]))),
+      h('div', { class: 'brow wrap', role: 'group', 'aria-label': 'Rank' }, 'AKQJT98765432'.split('').map((r) =>
+        h('button', { type: 'button', class: 'bid rank' + (r === ui.pRank ? ' on' : ''), 'aria-label': RANK_NAME[r] || r, 'aria-pressed': String(r === ui.pRank), disabled: held(r + ui.pSuit), onclick: () => { ui.pRank = r; ctx.rerender(); } }, r === 'T' ? '10' : r))),
+      h('div', { class: 'brow' }, go));
   }
 
   function dummyEl(T, canPlay) {
@@ -1026,6 +1047,10 @@
     const shown = called && g.partner != null && !iHold ? g.partner : null; // the partner, once the card has been played
     const alone = !!called && !!g.alone; // the bidder called their own card: told to them at once, to the others once it is played
     const anyTrump = !!T.v.options && T.v.options.trumps === 'any'; // Singapore: trumps may be led at any time (a setting)
+
+    // Each call is heard as it is made, "Bertie Bids 1 Club", "You Pass". (The pass that closes the
+    // bidding is not: the contract is heard in its place.)
+    if (g.phase === 'auction' || g.phase === 'partner') g.auction.slice(0, g.phase === 'partner' ? -1 : undefined).forEach((a, i) => T.say(`${T.name(a.seat)} ${callSaid(a.call, a.seat === v.you)}`, `call${g.dealNo}.${i}`));
 
     for (let i = 0; i < T.n; i++) {
       const badges = [];
@@ -1126,7 +1151,7 @@
       if (g.calling && called) {
         const top = iBid ? 'You Call the' : `${bidder} Calls the`;
         const sub = iBid && alone ? 'Your Own Card: You Play Alone' : iHold ? `You Are ${bidder}’s Partner` : iBid ? 'Whoever Holds It Is Your Partner' : `Whoever Holds It Is ${bidder}’s Partner`;
-        out.felt.push(h('div', { class: 'callbox' + (iHold ? ' mine' : '') + (T.isNew('call' + g.dealNo + called) ? ' enter' : ''), 'data-say': `${top} ${cardName(called)}. ${sub}` },
+        out.felt.push(h('div', { class: 'callbox' + (iHold ? ' mine' : '') + (T.isNew('call' + g.dealNo + called) ? ' enter' : ''), 'data-say': sub }, // (heard after the log's line, which names the card)
           h('div', { class: 'calltop' }, top),
           cardEl(called, 'called'),
           h('div', { class: 'callsub' }, sub),
@@ -1353,6 +1378,15 @@
       row(g.board, 0), g.board2 ? row(g.board2, g.shared, true) : null,
       // Your own hand on each board goes under them, where there is room for two (the line under the felt has none).
       twoMine ? h('div', { class: 'bmine' }, h('div', null, 'You, First: ' + twoMine[0] + (twoMine[2] ? ', ' + twoMine[2] : '')), h('div', null, 'Second: ' + twoMine[1] + (twoMine[3] ? ', ' + twoMine[3] : ''))) : null));
+    // The board is heard as it is dealt, "Flop: Ace of Spades, 7 of Hearts, 2 of Clubs", then the
+    // turn and the river; run twice, the second board's own cards after them.
+    const street = (cards, from, to, word, key) => { if (cards.length >= to) T.say(`${word}: ${cards.slice(from, to).map(cardName).join(', ')}`, `board${g.handNo}${key}`, true); };
+    street(g.board, 0, 3, 'Flop', 'f'); street(g.board, 3, 4, 'Turn', 't'); street(g.board, 4, 5, 'River', 'r');
+    if (g.board2) {
+      if (g.shared < 3) street(g.board2, 0, 3, 'Second Flop', 'f2');
+      if (g.shared < 4) street(g.board2, 3, 4, 'Second Turn', 't2');
+      street(g.board2, 4, 5, 'Second River', 'r2');
+    }
 
     const mine = seated ? g.players[me] : null;
     if (mine && mine.hole) out.hand = handEl(mine.hole, { order: 'SHCD' });
@@ -1497,6 +1531,24 @@
     const mine = seated ? g.players[me] : null;
     const drawing = g.drawing;
     if (!drawing && ui.drawSel) ui.drawSel = null;
+    // Stud and Razz: each street's cards are heard as they are dealt, the up-cards by whose they
+    // are ("Fourth Street: Ada 7 of Hearts, You King of Clubs"); the last, dealt face down, one's own.
+    if (!draw) {
+      ['Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'].forEach((word, k) => {
+        const at = k + 2, key = `street${g.handNo}.${k}`;
+        const ups = g.players.map((p, i) => (p.up[at] && p.cards[at] && !p.folded ? `${T.name(i)} ${cardName(p.cards[at])}` : null)).filter(Boolean);
+        if (ups.length) T.say(`${word} Street: ${ups.join(', ')}`, key, true);
+        else if (at === 6 && g.board.length) T.say(`Seventh Street: ${cardName(g.board[0])}, Shared by All`, key, true);
+        else if (at === 6 && mine && mine.cards[at] && !mine.folded) T.say(`Seventh Street: You Get the ${cardName(mine.cards[at])}, Face Down`, key);
+      });
+    } else if (mine) {
+      // Draw: the cards that came for those thrown away, to the player who drew them.
+      if (drawing) ui.drawHad = { hand: g.handNo, cards: mine.cards.slice() };
+      else if (ui.drawHad && ui.drawHad.hand === g.handNo && mine.drew) {
+        const got = mine.cards.filter((c) => !ui.drawHad.cards.includes(c));
+        if (got.length) T.say(`${got.length > 1 ? 'New Cards' : 'New Card'}: ${got.map(cardName).join(', ')}`, `drew${g.handNo}`);
+      }
+    }
     if (mine && mine.cards.length) {
       if (draw) {
         const sel = drawing ? (ui.drawSel || (ui.drawSel = [])) : [];
@@ -3229,7 +3281,10 @@
     const sc = g.score || null;
     const total = sc && sc.kind === 'running' ? vegasTotal(g.deal, sc.total, g.moves > 0) : null;
     const scoreText = !sc ? null : sc.kind === 'standard' ? plural(sc.total, 'Point') : total != null ? `${money(sc.total)} · Total ${money(total)}` : money(sc.total);
-    const send = (a) => { ui.sol = null; ui.solQuit = false; ctx.act(a); };
+    const send = (a) => { ui.sol = null; ui.solQuit = false; ui.patDid = a.type; ctx.act(a); };
+    // What the last move did, for a screen reader: "6 of Hearts to Column 3, Jack of Spades Turned".
+    patienceSaid(T, g.tab.map((col, c) => ({ cards: col.up, to: `to Column ${c + 1}`, fresh: 'Turned' }))
+      .concat({ cards: g.waste, to: 'to the Waste', fresh: ui.patDid === 'draw' ? 'Drawn' : null }, g.found.map(homePlace)));
     // Cards let go on a place stay in the hand until this drawing, which shows them where they went.
     const landed = solDrag && solDrag.dropped ? solDrag.cards : [];
     if (solDrag && (solDrag.dropped || !live)) solDragClear(solDrag);
@@ -3260,7 +3315,7 @@
       const dest = from[0] === 'f' ? 'f' : from;
       if (sel && sel.from !== from && places.includes(dest)) return send({ type: 'move', from: sel.from, to: dest, count: sel.count });
       const t = count ? S.targets(ps, from, count) : [];
-      if (count && !t.length) solNope(ui, from, count);
+      if (count && !t.length) { solNope(ui, from, count); ctx.say('No Move'); }
       if (from[0] === 'f') { ui.sol = t.length && !(sel && sel.from === from) ? { from, count } : null; return ctx.rerender(); }
       if (sel && sel.from === from && sel.count === count && t.length) return send({ type: 'move', from, to: t[0], count });
       if (t.length && (t[0] === 'f' || t.length === 1)) return send({ type: 'move', from, to: t[0], count });
@@ -3460,7 +3515,7 @@
       else out.prompt = ['The Race Is On', g.t0 ? [' · ', sinceEl(g.t0)] : null];
       return out;
     }
-    const send = (a) => { ui.sol = null; ui.solQuit = false; ui.solNote = null; ctx.act(a); };
+    const send = (a) => { ui.sol = null; ui.solQuit = false; ui.solNote = null; ui.patDid = a.type; ctx.act(a); };
     // A hint is the computer's move, for a game played alone (never the day's deal, nor a race).
     const hintOn = live && n === 1 && !g.day;
     const keys = {}, board = P.board(racing ? raceEl() : null, send, live, keys);
@@ -3536,7 +3591,8 @@
     let places = sel ? E.targets(ps, sel.from, sel.count) : drag ? drag.places : [];
     if (sel && !places.length) { sel = ui.sol = null; places = []; }
     const hint = live && g.hint && g.hint.from && !sel && !drag ? g.hint : null; // (a move: not a deal, nor none found)
-    const say = (from, count) => { ui.solNote = why ? why(from, count) : null; };
+    // (Heard too: why, or "No Move".)
+    const say = (from, count) => { ui.solNote = why ? why(from, count) : null; ctx.say(ui.solNote || 'No Move'); };
     return {
       sel, drag, places, hint,
       fresh: (key, card) => (T.isNew(key) && !landed.includes(card) ? 'enter' : ''),
@@ -3595,6 +3651,53 @@
   // A tap on cards that can go nowhere: they shake (as in Pyramid and TriPeaks). Marked here and
   // drawn by the next drawing of the table, for a moment.
   const solNope = (ui, from, count) => { ui.solNo = { from, count, at: Date.now() }; };
+
+  // What a patience move did, in a few words for a screen reader (ctx.say, the page's live region):
+  // "6 of Hearts to Column 3, Jack of Spades Turned". Each drawing gives the face-up cards by where
+  // they lie, and they are set against the drawing before: a card in another place has moved there,
+  // one not seen before has been turned, one no longer on the board has been taken. Only the cards
+  // themselves are compared, so it holds for a move, a draw, the computer's own tidying and Undo alike.
+  // places: [{ cards, to: the words for a card arriving ("to Column 3"; none, and arrivals are not
+  // said), many: for cards arriving at several places of the same words ("to the Foundations"),
+  // fresh: the word for a card first seen there ("Turned"; none, and it is not said) }].
+  // gone(cards, did): the words for cards that have left the board, if they are to be said.
+  // (ui.patDid: what was last asked for, a move, a draw, undo: set where it is sent.)
+  function patienceSaid(T, places, gone) {
+    const { g, ctx } = T, ui = ctx.ui, id = g.game + '/' + g.deal, was = ui.patWas;
+    if (g.phase !== 'play' || g.out) { ui.patWas = null; return; } // (nor at Go, when every card turns at once)
+    const sig = JSON.stringify(places.map((p) => p.cards));
+    ui.patWas = { id, sig, places };
+    if (!was || was.id !== id || was.sig === sig) return;
+    const did = ui.patDid;
+    ui.patDid = null;
+    const where = (all) => { const m = new Map(); all.forEach((p, k) => p.cards.forEach((c) => { if (c && c !== DOWN) m.set(c, (m.get(c) || []).concat(k)); })); return m; };
+    const a = where(was.places), b = where(places), moved = new Map(), fresh = new Map(), lost = [];
+    const add = (m, key, x) => m.set(key, (m.get(key) || []).concat([x]));
+    for (const [c, now] of b) {
+      const left = (a.get(c) || []).slice();
+      const came = now.filter((k) => { const i = left.indexOf(k); if (i >= 0) left.splice(i, 1); return i < 0; });
+      for (const k of came) {
+        if (left.length) { left.shift(); if (places[k].to) add(moved, places[k].to, [c, k]); }
+        else if (places[k].fresh) add(fresh, k, c);
+      }
+      for (let i = 0; i < left.length; i++) lost.push(c);
+    }
+    for (const [c, left] of a) if (!b.has(c)) for (let i = 0; i < left.length; i++) lost.push(c);
+    const parts = [];
+    for (const [to, list] of moved) {
+      const spots = new Set(list.map((x) => x[1])).size;
+      parts.push(spots > 1 ? `${list.length} Cards ${places[list[0][1]].many || to}` : `${cardName(list[0][0])}${list.length > 1 ? ` and ${list.length - 1} More` : ''} ${to}`);
+    }
+    if (did === 'undo') return ctx.say(parts.length ? `Undone: ${parts[0]}` : 'Undone');
+    const left = lost.length && gone ? gone(lost, did) : null;
+    if (left) parts.push(left);
+    if (fresh.size > 3) parts.push(`${[...fresh.values()].reduce((t, x) => t + x.length, 0)} Cards Dealt`);
+    else for (const [k, list] of fresh) parts.push(`${cardName(list[list.length - 1])} ${places[k].fresh}`);
+    if (!parts.length && did === 'draw') parts.push('Waste Turned Over');
+    if (parts.length) ctx.say(parts.slice(0, 3).join(', '));
+  }
+  // A foundation as a place for it: every card it holds, the Ace up to the one on top.
+  const homePlace = (f) => ({ cards: 'A23456789TJQK'.slice(0, f.n).split('').map((r) => r + f.suit), to: 'to Its Foundation', many: 'to the Foundations' });
   const solShake = (ui, from, count) => (ui.solNo && ui.solNo.from === from && count <= ui.solNo.count && Date.now() - ui.solNo.at < 400 ? 'nope ' : '');
 
   // Keys for the patience games: Z or Backspace takes a move back, Space or D draws from the stock
@@ -3660,6 +3763,8 @@
         // A run that would go but for its length: say how many cards the free cells and empty columns allow.
         const why = (from, count) => { const most = E.tooMany(ps, from, count); return most ? `Not Enough Free Cells: ${plural(most, 'Card')} at Most` : null; };
         const H = patienceHands(T, E, ps, send, live, why);
+        patienceSaid(T, g.tab.map((col, c) => ({ cards: col, to: `to Column ${c + 1}` }))
+          .concat(g.cells.map((card, c) => ({ cards: card ? [card] : [], to: `to Free Cell ${c + 1}` })), g.found.map(homePlace)));
         // The top row, and a column of nine cards closed up.
         const { cw, ch, gap, pad, room } = patienceSizes(8, racing, 3.8);
         const st = patienceSteps(ch, g.tab.map((col) => ({ down: 0, up: col.length })), room, 0.22);
@@ -3736,6 +3841,9 @@
       board: (race, send, live, keys) => {
         const ps = { tab: g.tab.map((c) => ({ down: Array(c.down).fill(null), up: c.up })) };
         const H = patienceHands(T, E, ps, send, live);
+        // (A suit complete leaves the board: "King to Ace of Spades Off".)
+        patienceSaid(T, g.tab.map((col, c) => ({ cards: col.up, to: `to Column ${c + 1}`, fresh: 'Turned' })),
+          (cards) => (cards.length >= 13 ? `King to Ace of ${SUIT_NAME[cards[0][1]]} Off` : null));
         // The top row, and a column of five face-down cards and eleven face-up, closed up.
         const { cw, ch, gap, pad, room } = patienceSizes(10, racing, 4.2);
         const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceSteps(ch, cols, room, 0.22);
@@ -3766,7 +3874,7 @@
         };
         const deal = () => {
           if (g.canDeal) return send({ type: 'deal' });
-          ui.solNote = 'Fill Every Empty Column Before Dealing'; ui.sol = null; ui.solQuit = false; ctx.rerender();
+          ui.solNote = 'Fill Every Empty Column Before Dealing'; ui.sol = null; ui.solQuit = false; ctx.say(ui.solNote); ctx.rerender();
         };
         if (live && g.stock) keys.draw = deal;
         const stock = h('div', { class: 'spot stock' + (live && g.stock ? ' live' : '') + (live && g.hint && g.hint.deal ? ' chint' : ''), title: g.stock ? `${plural(g.deals, 'Deal')} Left${live ? ': Deal a Row (Space or D)' : ''}` : 'No Deals Left' },
@@ -3946,6 +4054,7 @@
       }
       const canPick = myTurn && g.phase === 'play';
       const fresh = canPick && g.drew ? g.hand.lastIndexOf(g.drew) : -1;
+      if (g.drew && !g.took) T.say(`You Draw the ${cardName(g.drew)}`); // (heard by whoever drew it; a card taken from the pile is in the log, for everyone)
       const hand = h('div', { class: 'hand rhand' + (starts.size ? ' ghand' : ''), 'data-keys': '', style: { '--step': handStep(order.length + starts.size * 0.75) + 'px' } }, order.map((i) => {
         const ce = cardEl(g.hand[i], (canPick ? 'ok ' : '') + (sel.includes(i) ? 'sel ' : '') + (i === fresh ? 'fresh ' : '') + (layable[i] && !sel.includes(i) ? 'mark ' : '')
           + (starts.has(i) ? 'gap ' : '') + (loose.has(i) ? 'loose' : ''));
@@ -4142,6 +4251,7 @@
       const melded = new Set([].concat(...a.melds));
       const canPick = myTurn && g.phase === 'play';
       const fresh = canPick ? g.drew : null;
+      if (g.drew && !g.took) T.say(`You Draw the ${cardName(g.drew)}`); // (as in Rummy: heard by whoever drew it)
       const gaps = groups.length - 1;
       const hand = h('div', { class: 'hand rhand ghand', 'data-keys': '', style: { '--step': handStep(g.hand.length + gaps * 0.75) + 'px' } }, groups.map((cards, k) => cards.map((c, j) => {
         const cls = [canPick && c !== g.took ? 'ok' : '', c === sel ? 'sel' : '', c === fresh ? 'fresh' : '', knockers.includes(c) && !sel ? 'mark' : '',
@@ -4279,10 +4389,15 @@
   function renderTable(v, ctx) {
     const g = v.game, n = v.seats.length;
     const seated = v.you >= 0, me = seated ? v.you : 0;
-    const prev = ctx.seen || new Set(), keys = new Set();
+    const prev = ctx.seen || new Set(), keys = new Set(), says = [];
     PREFS = ctx.prefs || {};
     const T = {
       v, g, n, me, seated, ctx,
+      // Something to be heard that neither the log nor a trick tells of: a call in the bidding, the
+      // flop, the card just drawn. Said once, by the page's live region (announce in js/app.js), when
+      // it first shows; key: where the same words may come twice ("Ada Passes"), what tells them
+      // apart; sit: heard on sitting down as well, as cards lying on the table are.
+      say: (text, key, sit) => { says.push(h('span', { hidden: true, 'data-say': text, 'data-say-key': key, 'data-say-sit': sit ? '' : null })); },
       name: (i) => (i === v.you ? 'You' : v.seats[i].name),
       pos: (seat) => {
         const r = (seat - me + n) % n;
@@ -4334,6 +4449,7 @@
     for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
     felt.append(...out.felt.filter(Boolean));
     if (out.panel) felt.append(out.panel);
+    felt.append(...says);
 
     const mine = seated ? out.plates[me] : null;
     const myTurn = seated && (out.asked || (g.actor != null ? g.actor === me : g.turn === me)) && !['handOver', 'gameOver'].includes(g.phase);
@@ -4397,8 +4513,8 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
-    games: GAME_UI, kit: { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames } };
+    games: GAME_UI, kit: { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };
 })();

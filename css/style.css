@@ -948,9 +948,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 
 .auction {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 2;
-  width: min(330px, calc(100% - 196px)); display: grid; grid-template-columns: repeat(4, 1fr);
-  background: rgba(5, 22, 16, .62); border: 1px solid var(--line); border-radius: 12px; padding: 6px; row-gap: 2px;
+  width: min(330px, calc(100% - 196px)); display: grid; row-gap: 2px;
+  background: rgba(5, 22, 16, .62); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
 }
+/* (A row for each round of the bidding, to a screen reader a row of a table; the columns line up, each row's the same.) */
+.arow { display: grid; grid-template-columns: repeat(var(--an, 4), minmax(0, 1fr)); }
 .ahead { font-size: 11px; color: var(--muted); text-align: center; padding: 2px 2px 5px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ahead.vul { color: var(--red); }
 .acell { text-align: center; min-height: 24px; font-size: 14px; line-height: 24px; }
@@ -1623,7 +1625,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
   .sol.spi .card .idx i { font-size: calc(var(--w) * .32); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sol .card.enter, .bjcards .card.enter, .sol .card.nope { animation: none; }
+  .sol .card.enter, .bjcards .card.enter { animation: none; }
 }
 
 /* Pyramid and TriPeaks (js/patience.js): Solitaire's board (.sol), with a layout of their own in the
@@ -1653,7 +1655,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .tstreak.hot { color: var(--gold-felt); font-weight: 600; }
 .tpts { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
-  .pat .card.nope, .pat .card.turnup { animation: none; }
+  .pat .card.turnup { animation: none; }
 }
 .pyr > .card.held .pip { visibility: hidden; } /* only a sliver would show between the two cards over it */
 /* ---------- Five-Card Draw, Seven-Card Stud and Razz ---------- */
@@ -1680,7 +1682,9 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .shout.go { animation: stillflash .7s ease-out both; }
   .ppop { animation: stillflash 1.3s ease-out both; }
-  .pcard.nope, .sheap.taken.mine .card { animation: none; }
+  .sheap.taken.mine .card { animation: none; }
+  /* (A card that will not go does not shake: its edge shows red for a moment, so the press is still answered.) */
+  .pcard.nope, .sol .card.nope, .pat .card.nope { animation: stillnope .45s ease-out; }
   .hand .card.arrive { animation: stillin .32s ease-out var(--ad, 0ms) both; }
   .panel.late { animation: stillin .45s ease-out both; }
   .swapnote.enter, .callbox.enter { animation: stillin .28s ease-out; }
@@ -1690,6 +1694,8 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 }
 @keyframes stillin { from { opacity: 0; } }
 @keyframes stillflash { 0% { opacity: 0; } 20%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes stillnope { 0%, 70% { outline: 3px solid var(--red); outline-offset: 1px; } 100% { outline: 3px solid transparent; outline-offset: 1px; } }
+
 /* ---------- forced colours (Windows high contrast) ---------- */
 
 /* The system paints every colour its own, and takes away shadows and gradients: a card's face and its

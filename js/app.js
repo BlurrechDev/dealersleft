@@ -2707,18 +2707,22 @@
   // cards the others have just played and who took the trick, the new lines of the game's log, a
   // notice that has just gone up (a hand swapped, a partner called), and what the line above the hand
   // now says. A moment after the table settles, a few at most, in one breath: a quick run of plays is
-  // not a flood, and a patience game's every move, or 52 Pickup's scramble, is not a word at all.
+  // not a flood, and 52 Pickup's scramble is not a word at all. What neither the log nor the trick
+  // tells of, the table says itself (T.say in js/ui.js, heard here as a notice is): a call in Bridge's
+  // bidding, the flop, the card just drawn. A patience game's move is one short line, said in place
+  // of the last if that has not been heard yet (ctx.say), as is a press that was refused.
   const sayEl = document.getElementById('say');
   const SAY_MOST = 6, SAY_QUIET = 500, SAY_LONGEST = 1500; // lines heard at once; a pause, and the longest wait, in ms
   const SUIT_WORD = { '♠': 'Spades', '♥': 'Hearts', '♦': 'Diamonds', '♣': 'Clubs' };
   // (sayMoved: the line above the hand has changed since it was last heard, even if it has
   // changed back, as Your Turn does when the others play round to you again.)
-  let heard = null, sayQueue = [], sayTimer = 0, sayFirst = 0, sayLast = '', sayMoved = false;
+  // (sayAbout: the player the line last heard was about, who is not then said to be waited for.)
+  let heard = null, sayQueue = [], sayTimer = 0, sayFirst = 0, sayLast = '', sayMoved = false, sayAbout = null;
   // Words as they should be heard: a card by its name ("Queen of Spades", not "Q, black spade suit"),
   // a contract or a bid by its level and suit ("4 Spades"), and a suit on its own by its name.
   function spoken(text) {
     let t = String(text).replace(/[︎️⁣]/g, '');
-    if (/\b(Contract|Bids?)\b/.test(t)) t = t.replace(/\b([1-7])(?:([♠♥♦♣])|NT\b)/g, (all, n, su) => `${n} ${su ? SUIT_WORD[su] : 'No Trumps'}`);
+    if (/\b(Contract|Bids?)\b/.test(t)) t = t.replace(/\b([1-7])(?:([♠♥♦♣])|NT\b)/g, (all, n, su) => UI.bidName(n, su ? 'SHDC'['♠♥♦♣'.indexOf(su)] : 'N'));
     t = t.replace(/(^|[^\w])(10|[2-9AKQJT])([♠♥♦♣])/g, (all, before, r, su) => before + UI.cardName((r === '10' ? 'T' : r) + 'SHDC'['♠♥♦♣'.indexOf(su)]));
     t = t.replace(/(of (?:Spades|Hearts|Diamonds|Clubs)) (?=(?:Ace|King|Queen|Jack|10|[2-9]) of )/g, '$1, '); // (a run of cards, a meld say, a card at a time)
     return t.replace(/[♠♥♦♣]/g, (su) => SUIT_WORD[su]).replace(/\s+/g, ' ').trim();
@@ -2741,12 +2745,17 @@
   // are lines one after another about the same player, "East Takes the Trick, Takes 3 Points": a
   // trick the computer plays quickly is heard whole, not cut down to its last few lines. A play the
   // log tells of ("North Played 8♣", in Shed) runs on with the others. Only past `most` lines are
-  // the oldest left out. The line above the hand comes last, if it has changed since it was last
-  // heard (or changed and changed back), except a Waiting after a play: the next play says it.
+  // the oldest left out. A line the next one says again with more to it ("You Draw", then "You Draw
+  // the 7♥") is left out. The line above the hand comes last, if it has changed since it was last
+  // heard (or changed and changed back), except a Waiting after a play: the next play says it. Nor
+  // is it heard when a line has just said it and more ("East Takes the Trick", Bridge's "East Wins
+  // the Trick", "Dev Wins 150" after "Dev Wins 150 With Three Aces"), nor a Waiting for the player
+  // the last line heard was about (`said`): who took the trick is known to lead.
   // names: the players', the longest first. (On its own, with nothing from outside it: test/say.js.)
-  function sayPlan(queue, names, prompt, last, moved, most) {
+  function sayPlan(queue, names, prompt, last, moved, most, said) {
     const lines = [], who = (x) => names.find((n) => x.startsWith(n + ' ') && /^[A-Z]/.test(x.slice(n.length + 1)));
     let run = null, about = null;
+    queue = queue.filter((x, i) => !(typeof x === 'string' && typeof queue[i + 1] === 'string' && queue[i + 1].startsWith(x + ' ')));
     for (const item of queue) {
       const told = typeof item === 'string' && /^(.+?) (?:Plays the|Played) ([^:,]+)$/.exec(item);
       const play = typeof item !== 'string' ? { who: item.who, card: item.card, line: `${item.who} ${item.who === 'You' ? 'Play' : 'Plays'} the ${item.card}` }
@@ -2764,14 +2773,19 @@
       about = n;
     }
     const out = lines.slice(-(most - 1));
-    if (prompt && (prompt !== last || moved) && !(out.length && /^Waiting\b/.test(prompt))) out.push(prompt);
+    const took = prompt.replace(/ Win(s?) the Trick$/, ' Take$1 the Trick');
+    const told = out.some((x) => x === took || x.startsWith(took + ', ') || x.startsWith(took + ' '));
+    const known = !out.length && !!said && (prompt === `Waiting for ${said}` || prompt.startsWith(`Waiting for ${said} `));
+    if (prompt && (prompt !== last || moved) && !(out.length && /^Waiting\b/.test(prompt)) && !told && !known) out.push(prompt);
     return out;
   }
   // What the table shows now, to set against what it showed when last looked at.
   function tableNow() {
     const log = Array.from(root.querySelectorAll('.drawer .log li'), (li) => li.textContent).reverse(); // (the drawer lists the newest first)
     const trick = Array.from(root.querySelectorAll('.felt .tcard[aria-label]'), (el) => ({ label: el.getAttribute('aria-label'), won: el.classList.contains('winner') }));
-    const notes = Array.from(root.querySelectorAll('.felt [data-say]'), (el) => el.dataset.say);
+    // (A notice is known by its words, or by a key of its own where the same words come twice, as
+    // "Ada Passes" does; one marked so is heard on sitting down too, as the cards on the board are.)
+    const notes = Array.from(root.querySelectorAll('.felt [data-say]'), (el) => ({ id: el.dataset.sayKey || el.dataset.say, text: el.dataset.say, sit: el.dataset.saySit != null }));
     return { log, trick, notes, prompt: promptWords(root.querySelector('.dock .prompt')) };
   }
   // The lines at the end of a log that were not there before. The log a table sends is its last forty
@@ -2788,29 +2802,45 @@
     if (!sayEl) return;
     const v = app.view, g = v && v.started && v.game;
     if (!g) {
-      if (heard) { heard = null; sayQueue = []; clearTimeout(sayTimer); sayTimer = 0; sayEl.textContent = ''; sayLast = ''; sayMoved = false; }
+      if (heard) { heard = null; sayQueue = []; clearTimeout(sayTimer); sayTimer = 0; sayEl.textContent = ''; sayLast = ''; sayMoved = false; sayAbout = null; }
       return;
     }
     const now = tableNow(), was = heard;
     now.phase = g.phase;
     heard = now;
-    // Sitting down: the line above the hand is heard, but nothing that happened before.
-    if (!was) return sayLater(true);
+    // Sitting down: the line above the hand is heard, but nothing that happened before, only the
+    // cards that lie on the table for everyone (Hold'em's board, Stud's up-cards).
+    if (!was) { sayQueue.push(...now.notes.filter((x) => x.sit).map((x) => x.text)); return sayLater(true); }
     if (now.prompt !== was.prompt) sayMoved = true;
     if (g.game === 'pickup' && g.phase === 'play') return sayLater(); // (the scramble: only what the line says)
     // A daily's count down over: Go is shown on the felt, and the line then holds only the moves and
     // the clock, which are not heard, so Go is said. (52 Pickup's line has words of its own at Go.)
     if (was.phase === 'count' && g.phase === 'play') sayQueue.push('Go!');
-    const before = new Set(was.trick.map((t) => t.label));
+    // (One's own play is not told back. In Bridge the declarer plays dummy's cards: theirs, played
+    // by them, are told to the player who is dummy, and not told back to the declarer.)
+    const before = new Set(was.trick.map((t) => t.label)), seat = (i) => (i != null && v.seats[i] ? v.seats[i].name : null);
+    const dummy = g.dummy === v.you ? seat(g.declarer) : null, mine = g.declarer === v.you ? seat(g.dummy) : null;
     for (const t of now.trick) {
       const m = !before.has(t.label) && /^(.*), Played by (.*)$/.exec(t.label);
-      if (m && m[2] !== 'You') sayQueue.push({ who: m[2], card: m[1] });
+      if (m && m[2] === 'You' && dummy) sayQueue.push(`${dummy} Plays the ${m[1]} From Dummy`);
+      else if (m && m[2] !== 'You' && m[2] !== mine) sayQueue.push({ who: m[2], card: m[1] });
     }
     const won = now.trick.find((t) => t.won), wonBefore = was.trick.some((t) => t.won && t.label === (won && won.label));
     if (won && !wonBefore) { const who = won.label.replace(/^.*, Played by /, ''); sayQueue.push(`${who} ${who === 'You' ? 'Take' : 'Takes'} the Trick`); }
-    sayQueue.push(...newLines(was.log, now.log));
-    const shown = new Set(was.notes);
-    sayQueue.push(...now.notes.filter((x) => !shown.has(x)));
+    // What this player did is told to them as "You Call 10", not by their name.
+    const names = v.seats.map((x) => x && x.name).filter(Boolean).sort((a, b) => b.length - a.length), me = seat(v.you);
+    const you = (line) => (me && me !== 'You' && names.find((n) => line.startsWith(n + ' ')) === me ? CT.cards.youLine('You' + line.slice(me.length)) : line);
+    sayQueue.push(...newLines(was.log, now.log).map(you));
+    const shown = new Set(was.notes.map((x) => x.id));
+    sayQueue.push(...now.notes.filter((x) => !shown.has(x.id)).map((x) => x.text));
+    sayLater();
+  }
+  // A line from the table itself, heard in place of the last such line if that is still to be said:
+  // a patience game's move ("6 of Hearts to Free Cell 1"), a press refused ("No Move").
+  function sayOnly(text) {
+    if (!sayEl || !heard || !text) return;
+    sayQueue = sayQueue.filter((x) => !(x && x.only));
+    sayQueue.push({ only: text });
     sayLater();
   }
   // Said a moment after the last change, or at the latest a little after the first.
@@ -2826,8 +2856,9 @@
     sayTimer = 0;
     if (!heard) return;
     const v = app.view, names = ((v && v.seats) || []).map((x) => x && x.name).filter(Boolean).concat('You').sort((a, b) => b.length - a.length);
-    const lines = sayPlan(sayQueue, names, heard.prompt, sayLast, sayMoved, SAY_MOST);
+    const lines = sayPlan(sayQueue.map((x) => (x && x.only) || x), names, heard.prompt, sayLast, sayMoved, SAY_MOST, sayAbout);
     sayQueue = []; sayLast = heard.prompt; sayMoved = false;
+    if (lines.length) sayAbout = names.find((n) => lines[lines.length - 1].startsWith(n + ' ')) || null;
     const words = lines.map(spoken).filter((x, i, all) => x && all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
     if (!words.length) return;
     // (The same words twice running are changed by an unseen space, so that they are heard again.)
@@ -2991,7 +3022,7 @@
     if (app.view && app.view.started) {
       screen = UI.renderTable(app.view, {
         ui: app.ui, local: app.conn.local, get seen() { return app.seen; }, set seen(v) { app.seen = v; },
-        act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share,
+        act: (action) => send({ type: 'game', action }), send, rerender: render, leave: confirmLeave, share, say: sayOnly,
         newGame: () => { leave(true); playLocal(); }, shareHere: canShareHere() ? shareHere : null,
         tip: () => (app.server && /^https:\/\//.test(app.server.tip || '') ? app.server.tip : null),
         prefs: app.prefs, setPref: (key, value) => { app.prefs[key] = value; store.set(key, value); render(); },
