@@ -3162,7 +3162,7 @@
         h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Leave This Game?' },
           h('h2', null, 'Leave This Game?'),
           // (A daily game is one player against the clock: nobody plays on in their place, and it is not kept.)
-          h('p', null, dailyRun(app.view) ? 'This run ends here and is not kept. You can start the same deal again, from the beginning.'
+          h('p', null, dailyRun(app.view) ? 'This game ends here and is not kept. You can start the same deal again from the beginning.'
             : app.conn.local ? 'The game in progress will be lost.'
             : app.view.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
               : 'The game waits for you. Open the table again in this browser to take your seat back.'),
