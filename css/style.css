@@ -692,6 +692,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .badge.gold { background: var(--gold); }
 .badge.word { white-space: nowrap; padding: 0 8px; font-size: 10.5px; letter-spacing: .03em; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); transform: translateY(-6px); }
 .meplate .badge.word { transform: none; }
+.badge.word.whose { display: inline-block; max-width: 136px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; } /* "Bertie's Partner": a long name is cut short, never the seat widened */
 .badge.word.gold { background: var(--gold); }
 /* Hearts, where penalty cards taken are shown: small face-up cards beside each player */
 .pens { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 0; max-width: 150px; padding-left: 6px; }
@@ -775,6 +776,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .callbox.mine .callsub { color: var(--gold); font-size: 23px; }
 .callbox.mine .callhint { color: var(--ink, inherit); }
 .chipbox .side { font-weight: 600; }
+.chipbox .needs b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chipbox .side.mine { color: #1d1608; background: var(--gold); border-radius: 6px; padding: 1px 7px; margin: 2px -3px; width: fit-content; }
 /* A card reached with the keyboard looks as one under the mouse does (in a hand a card that can
    be played rises), with the site's own focus outline, and comes in front of the cards that
@@ -1258,9 +1260,14 @@ a.tip { color: var(--gold); font-weight: 600; }
   100% { transform: translate(var(--wx), var(--wy)) scale(.5); opacity: 0; }
 }
 .sneed.bad { background: var(--red); color: #2a0b08; }
-.stook { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 3px; padding: 2px 6px; border-radius: 8px; background: rgba(0, 0, 0, .3); font-size: 10.5px; color: var(--muted); white-space: nowrap; --mw: 22px; }
+.stook { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 3px; padding: 2px 6px; border-radius: 8px; background: rgba(0, 0, 0, .3); font-size: 10.5px; color: var(--muted); white-space: nowrap; --mw: 22px; }
 .stook .card { box-shadow: 0 0 0 2px var(--red); }
-.plate.took { z-index: 4; } /* what was tried stays readable over a seat just below (seats stacked at the side of a big table) */
+.stcards { display: flex; gap: 3px; }
+.stcards .card:first-child:nth-last-child(n+3) ~ .card { margin-left: calc(var(--mw) * -.5); } /* three or more tried: closed up */
+/* Over the backs of that player's hand: no taller or wider than the seat, so it lies across nobody else's. */
+.sover { position: relative; display: flex; justify-content: center; }
+.sover > .stook { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; width: max-content; margin: 0; padding: 2px 5px; background: rgba(8, 20, 16, .9); color: var(--ink); line-height: 1.1; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); }
+.sover > .stook > span:first-child { white-space: normal; max-width: 5.2em; text-align: right; }
 /* A word under each card in the hand that does something. */
 .hand.noted { padding-bottom: 3px; min-height: 0; }
 .cnotes { position: relative; margin: 1px auto 0; height: 22px; }
@@ -1826,3 +1833,25 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
   .glist li { margin-bottom: 0; }
   .glist a { display: inline-block; padding: 10px 0 9px; }
 }
+
+/* ---------- the site's numbers (/stats/<key>, written by stats.js): a plain page of tables ---------- */
+.numpage { max-width: 860px; margin: 0 auto; padding: 22px 16px 60px; }
+.numpage .sub { margin: 2px 0 10px; }
+.numpage h2 { margin: 30px 0 8px; font-size: 19px; }
+.nranges { margin: 0 0 18px; font-size: 14px; }
+.nranges a { color: var(--gold); }
+.ntiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ntile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .18); }
+.ntile b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ntile span { font-weight: 600; }
+.ntile small { color: var(--muted); font-size: 12.5px; }
+.ntable { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ntable th, .ntable td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; }
+.ntable thead th { border-top: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ntable .num { text-align: right; white-space: nowrap; }
+.ntable .nbar { width: 34%; padding-right: 0; }
+.ntable meter { display: block; width: 100%; height: 10px; }
+@media (max-width: 520px) { .ntable .nbar { width: 22%; } }
+.ntable meter::-webkit-meter-bar { height: 10px; border: 0; border-radius: 5px; background: rgba(255, 255, 255, .1); }
+.ntable meter::-webkit-meter-optimum-value { border-radius: 5px; background: var(--gold); }
+.ntable meter::-moz-meter-bar { border-radius: 5px; background: var(--gold); }

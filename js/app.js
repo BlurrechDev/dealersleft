@@ -3126,9 +3126,49 @@
     return same;
   }
 
+  // The site's numbers (stats.js on the server): as the page drawn changes, the server is told its
+  // kind and its game ("Hearts: Playing"), never an address or a table's code, and counts it. With
+  // the first goes where on the site this visit began, the name of the site it came from (not the
+  // page there) and whether this is a phone's screen. A game begun, and one finished, by a player in
+  // a seat are said as they happen. No mark goes with any of it: nothing is kept on this device for
+  // it, and nothing sent could tell one visitor from another.
+  let seenPage = null, seenFirst = true, seenTable = null, seenOver = false, seenPlayed = false;
+  function tell(body) {
+    if (!app.server) return;
+    try { fetch('api/seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {}); } catch (e) { /* not worth a word to the player */ }
+  }
+  function count() {
+    if (!app.booted || !app.server) return; // (not until it is known there is a server to tell)
+    // (A game against the computer is at its table for a moment before it starts: not a wait at one.)
+    const v = app.view, kind = v ? (v.started ? 'play' : app.conn && app.conn.local ? null : 'lobby') : app.joinCode ? null : app.page;
+    const game = v ? v.gameId : kind === 'game' || kind === 'new' ? app.gameId : null;
+    if (kind && kind + '/' + (game || '') !== seenPage) {
+      seenPage = kind + '/' + (game || '');
+      const body = { page: kind };
+      if (game) body.game = game;
+      if (seenFirst) {
+        seenFirst = false;
+        let from = '';
+        try { from = document.referrer ? new URL(document.referrer).host : ''; } catch (e) { /* no site said */ }
+        // (Reached from one of the site's plain pages, which say so themselves (js/seen.js), it is
+        // a page looked at, not the site opened again.)
+        if (from !== location.host) body.first = { land: location.pathname, ref: from || null, narrow: Math.min(window.innerWidth, window.innerHeight) < 600 };
+      }
+      tell(body);
+    }
+    // A game begun or finished, for a player with a seat at it. (A table reached once its game is
+    // over is neither; Play Again at the same table is another game begun.)
+    const table = v && v.started && v.you != null && v.you >= 0 && v.game ? (v.code || 'here') + '/' + v.gameId : null;
+    if (!table) { seenTable = null; seenOver = false; return; }
+    const over = v.game.phase === 'gameOver';
+    if (!over && (seenTable !== table || seenOver)) { tell(Object.assign({ event: 'start', game: v.gameId }, seenPlayed ? null : { one: true })); seenPlayed = true; }
+    else if (over && seenTable === table && !seenOver) tell({ event: 'finish', game: v.gameId });
+    seenTable = table; seenOver = over;
+  }
   function render() {
     drawing++;
     try { drawPage(); } finally { drawing--; }
+    try { count(); } catch (e) { /* the page is drawn: counting it must never stop that */ }
   }
   function drawPage() {
     const quiet = quietDraw;

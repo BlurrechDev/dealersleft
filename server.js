@@ -17,7 +17,8 @@
 //   MINIFY=off      send the scripts and the style sheet exactly as written, comments and all
 //   BUNDLE=off      have the page load each script by itself, not all of them as js/all.js
 //   DATA_DIR        where finished public games and the daily boards are kept (./data, or the folder systemd provides),
-//                   and where tables in play are saved so that they carry on after a restart.
+//                   and where tables in play are saved so that they carry on after a restart. The site's numbers
+//                   (stats.json) and the key to their page (stats-key: the page is /stats/<what is in it>) are here too.
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
 const http = require('http');
@@ -31,6 +32,7 @@ const minify = require('./minify.js');
 const { Room, GAMES } = require('./engine/room.js');
 const CARDS = require('./engine/cards.js');
 const { Results, Daily } = require('./results.js');
+const { Stats, page: statsPage } = require('./stats.js');
 const GUIDE = require('./engine/guide.js');
 
 const PORT = Number(process.env.PORT) || 8377;
@@ -75,6 +77,9 @@ const SECURE = {
 const rooms = new Map(); // code -> { room, streams: Map(pid -> Set(res)), open, quiet, created, used }
 let streamsOpen = 0;     // event streams held open, over every table
 const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
+// The site's numbers (stats.js): visits, pages and games counted by day, and nothing about anyone.
+const stats = new Stats({ dir: DATA_DIR, games: Object.keys(GAMES), isPage: (p) => /^\/[a-z0-9-]+$/.test(p) && !!sitePage(p.slice(1)) });
+setInterval(() => stats.flush(), 60000).unref();
 // The day's boards: the Daily Scatter's, and the Daily Solitaire's (where a game takes minutes,
 // and one got out in under twenty seconds is a script's).
 const daily = {
@@ -613,6 +618,11 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true });
   }
 
+  if (url.pathname === '/api/seen' && req.method === 'POST') { // a page shown, or a game begun or finished: counted (stats.js)
+    if (!allow('beat', addr)) return slowDown(res);
+    return stats.hit(await readJson(req), req.headers.host) ? send(res, 200, { ok: true }) : send(res, 400, { error: 'Not Counted' });
+  }
+
   if (url.pathname === '/api/create' && req.method === 'POST') {
     if (!allow('create', addr)) return slowDown(res);
     const body = await readJson(req);
@@ -1027,7 +1037,9 @@ function plainPage(html, at, inside, here, title) {
 ${bar(at, title)}
 ${inside}
 </div></main>`)
-    .replace(AFTER_MAIN, (all) => all + footer(at, here) + '\n');
+    .replace(AFTER_MAIN, (all) => all + footer(at, here) + '\n')
+    // (No app here to say the page was opened, for the site's numbers: this one line of script does.)
+    .replace('</body>', () => `<script src="${at}js/seen.js" defer></script>\n</body>`);
 }
 // The foot of every page, as the app draws it (siteFoot in js/app.js): About and Privacy (but on that
 // page itself), the Results page, and the tip link once there is one.
@@ -1164,7 +1176,7 @@ function missingPage(html, origin) {
 <ul class="glist">${GUIDE.GAMES.map((x) => item(x, '/')).join('')}</ul>
 <h2>More Ways to Play</h2>
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x, '/')).join('')}</ul>
-${HUB_LIST('/')}</article>`);
+${HUB_LIST('/')}</article>`).replace(/<script src="[^"]*js\/seen\.js"[^>]*><\/script>\n/, ''); // (no page: nothing to count)
 }
 
 // A daily game's part of a page, as the app draws it (dailySheet in js/app.js), on its own page
@@ -1456,6 +1468,22 @@ const server = http.createServer((req, res) => {
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
   if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too Many Requests: wait a moment and try again.'); }
+  // The site's numbers, for whoever has the key to them (stats.js): a page nothing links to, never
+  // kept by a browser or listed by a search engine. A wrong key is a page that is not there, and
+  // guessing at keys runs the same bucket dry that guessing at table codes does.
+  const numbers = /^\/stats\/([^/]+)$/.exec(url.pathname);
+  if (numbers && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (empty('miss', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too Many Requests: wait a moment and try again.'); }
+    if (stats.opens(numbers[1])) {
+      const names = {};
+      for (const id of Object.keys(GAMES)) names[id] = (GUIDE.byId(id) || {}).name || GAMES[id].name || id;
+      const body = Buffer.from(statsPage(stats, url.searchParams.get('days'), names));
+      res.writeHead(200, Object.assign({}, SECURE, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' }));
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    allow('miss', addressOf(req)); // (a wrong key is a guess, and guesses run out)
+    return notFound(req, res, url);
+  }
   // Each page has one address. /Tripoley, /tripoley/ and /index.html are sent on to /tripoley and /,
   // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
   if (req.method === 'GET' || req.method === 'HEAD') {
@@ -1528,4 +1556,4 @@ server.listen(PORT, HOST, () => {
 
 // Being stopped (a redeployment, a reboot): results are already on disk; the tables in play are
 // saved now, and the next start picks them up.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveTables(); results.flush(); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { saveTables(); results.flush(); stats.flush(); process.exit(0); });

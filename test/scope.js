@@ -17,7 +17,7 @@ const acorn = require('internal/deps/acorn/acorn/dist/acorn');
 const ROOT = path.join(__dirname, '..');
 const FILES = [
   ...['js', 'engine'].flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`)),
-  'server.js', 'results.js', 'minify.js',
+  'server.js', 'results.js', 'stats.js', 'minify.js',
 ];
 
 // Names the scripts may take from where they run. Node's own come from Node itself; the browser's

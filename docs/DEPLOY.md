@@ -195,6 +195,12 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   1200 x 630 with headless Chrome (`--screenshot`), then reduced to 256 colours (`pngquant` does
   it), which takes it from about 450 KB to about 100 KB with no visible change.
 - **No third parties.** No scripts, fonts, images or analytics from anywhere else.
+- **The site's numbers.** The server counts visits, page views and games by day itself (`stats.js`):
+  counts only, with no address, cookie or mark for a visitor, as About and Privacy says. They are
+  shown at `/stats/<key>`, a page nothing links to. The key is made the first time the server
+  starts and kept in the data folder beside the numbers; on the server,
+  `sudo cat /var/lib/dealersleft/stats-key` prints it (the folder is the service's `StateDirectory`).
+  To change the key, delete that file and restart the service.
 
 ## A sudden crowd
 

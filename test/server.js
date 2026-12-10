@@ -577,7 +577,9 @@ async function main() {
       assert(mapText.includes(`<loc>https://cards.example/${hub.path}</loc>`), 'in the sitemap: ' + hub.path);
       assert(text.includes(`<title>${hub.title} · Dealer's Left</title>`) && text.includes(`rel="canonical" href="https://cards.example/${hub.path}"`) && !text.includes('noindex'), 'its own title and address: ' + hub.path);
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>${hub.name}</h1>`), 'one heading: ' + hub.path);
-      assert(!/<script src=/.test(text) && !text.includes('<noscript>'), 'no app on it: ' + hub.path);
+      // (One small script and no more: it tells the site the page was opened, for its counts.)
+      assert.deepStrictEqual(Array.from(text.matchAll(/<script src="([^"]+)"/g), (m) => m[1]), ['js/seen.js'], 'no app on it: ' + hub.path);
+      assert(!text.includes('<noscript>'), 'no app on it: ' + hub.path);
       assert(text.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer\'s Left" title="All Games"><svg') && text.includes('<span class="barlogo"><svg aria-hidden="true"'), 'the same bar as the app\'s pages, its chevron and logo leading to the game list: ' + hub.path);
       assert(/<footer class="foot sitefoot"><p><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a><\/p>/.test(text), 'and the same foot: ' + hub.path);
       assert(!text.includes('data-words'), 'and no app, so not the long words either: ' + hub.path);
@@ -663,7 +665,7 @@ async function main() {
     const about = await fetch(B + '/about'), aboutText = await about.text();
     assert.strictEqual(about.status, 200);
     assert(aboutText.includes("<title>About and Privacy · Dealer's Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
-    assert((aboutText.match(/<h1[ >]/g) || []).length === 1 && !/<script src=/.test(aboutText), 'one heading, and no app');
+    assert((aboutText.match(/<h1[ >]/g) || []).length === 1 && Array.from(aboutText.matchAll(/<script src="([^"]+)"/g), (m) => m[1]).join() === 'js/seen.js', 'one heading, and no app');
     assert(aboutText.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./"') && aboutText.includes('</a><h1 class="title">About and Privacy</h1></header>'), 'the bar, as the app draws it');
     assert(['About Dealer’s Left', 'What the Site Does Not Do', 'What the Server Keeps', 'What Your Browser Keeps'].every((x) => aboutText.includes(`<div class="sheet prose"><h2>${x}</h2>`)) && aboutText.includes('<div class="sheet"><h2>Card Games</h2>'), 'a sheet for each part');
     assert(/<footer class="foot sitefoot"><p><a href="\.\/#\/results">Results<\/a><\/p>/.test(aboutText), 'its foot without a link to itself');

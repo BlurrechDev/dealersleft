@@ -51,8 +51,9 @@ async function withSite(fn) {
     }
     return await fn(base);
   } finally {
-    proc.kill();
-    fs.rmSync(data, { recursive: true, force: true });
+    // (Waited for: the server writes what it has counted as it stops, into the folder about to be removed.)
+    await new Promise((done) => { proc.once('exit', done); proc.kill(); setTimeout(done, 3000); });
+    fs.rmSync(data, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 

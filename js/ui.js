@@ -1106,7 +1106,8 @@
       if ((g.phase === 'auction' || g.phase === 'swap' || g.phase === 'contract') && i === g.dealer) badges.push({ t: 'Dealer', title: 'Dealer', cls: 'word' });
       if (g.declarer === i) badges.push({ t: '★', title: 'Declarer', cls: 'gold' });
       if (g.dummy === i && g.phase !== 'auction') badges.push({ t: 'Dm', title: 'Dummy' });
-      if (sg && g.partner === i) badges.push({ t: 'Partner', title: "Declarer’s Partner", cls: 'word gold' });
+      // (Whose partner: "Partner" alone, at somebody else's seat, read as the partner of whoever was looking.)
+      if (sg && g.partner === i) { const whose = iBid ? 'Your Partner' : `${bidder}’s Partner`; badges.push({ t: whose, title: whose, cls: 'word gold whose' }); }
       let sub;
       if (sg) sub = g.phase === 'auction' || g.phase === 'swap' ? plural(g.scores[i], 'Win') : `${plural(g.tricks[i], 'Trick')} · ${plural(g.scores[i], 'Win')}`;
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '') + (g.mini && g.points ? ` · ${g.points[i]} Pts` : ''); // (Minibridge: the points announced)
@@ -1128,7 +1129,20 @@
           else lines.push(h('div', { class: 'side' }, iBid ? 'Your Partner Holds the ' : `${bidder}’s Partner Holds the `, cardText(called)), seated && !iBid ? h('div', { class: 'dimtx' }, 'You Are Defending') : null);
         }
         if (g.spare && called && g.partner == null && !alone) lines.push(h('div', { class: 'dimtx' }, 'It May Be in the Face-Down Hand'));
-        lines.push(h('div', null, `Needs ${g.need} of ${g.need + g.defenceNeed - 1} Tricks`));
+        // The tricks each side needs, and once this player can know who is on which side, how many
+        // each has: the bidder's side to make the contract, the defence to beat it. While the partner
+        // is a secret only the holder of the called card (and a bidder playing alone) can add them up.
+        const known = !called ? false : alone || iHold || shown != null;
+        const mate = alone ? null : iHold ? g.declarer : shown;
+        const side = alone ? (iBid ? 'You, Alone' : `${bidder}, Alone`)
+          : iHold ? `You & ${bidder}` : shown != null ? (iBid ? `You & ${v.seats[shown].name}` : `${bidder} & ${v.seats[shown].name}`)
+            : iBid ? 'You & Your Partner' : `${bidder} & Partner`;
+        if (known) {
+          const got = g.tricks[g.declarer] + (alone ? 0 : g.tricks[iHold ? me : mate]), all = g.tricks.reduce((a, b) => a + b, 0);
+          lines.push(h('div', { class: 'needs' }, h('span', null, side), h('b', null, ` ${got}/${g.need}`)), h('div', { class: 'needs' }, h('span', null, 'Defence'), h('b', null, ` ${all - got}/${g.defenceNeed}`)));
+        } else {
+          lines.push(h('div', { class: 'needs' }, h('span', null, side), h('b', null, side.includes('&') ? ` Need ${g.need}` : ` Needs ${g.need}`)), h('div', { class: 'needs' }, h('span', null, 'Defence'), h('b', null, ` Needs ${g.defenceNeed}`)));
+        }
         if (g.trump && g.phase === 'play' && !anyTrump) lines.push(h('div', { class: 'dimtx' }, g.trumpBroken ? 'Trumps Broken' : 'Trumps Not Broken'));
       } else {
         const d = g.declarer % 2;
@@ -2643,23 +2657,29 @@
     const chosenAt = (from) => (ss && ss.from === from ? ss.at : []);
 
     // A player who picked the pile up: what they tried on it (or the card they could not beat)
-    // stays on show beside them until their next move.
-    const pk = over ? null : g.picked;
+    // stays on show at their seat for a few seconds, or until their next move if that is sooner. It
+    // lies over the backs of their hand, where there is room for it whatever is seated below. (At a
+    // table of eight a whole round is a long while, and under the seat it lay across the next.)
+    const pk = over ? null : g.picked, NOTED = 7000;
+    if (pk && (!ctx.ui.took || ctx.ui.took.key !== pk.no)) { ctx.ui.took = { key: pk.no, at: Date.now() }; setTimeout(() => ctx.rerender(), NOTED + 60); }
+    const noted = !!pk && Date.now() - ctx.ui.took.at < NOTED;
     const shown = pk ? (pk.tried.length ? pk.tried : pk.top ? [pk.top] : []) : [];
     const how = pk ? (pk.tried.length ? (pk.from === 'down' ? 'Turned Over' : 'Tried') : pk.from === 'joker' ? 'Took the Pile' : 'Could Not Beat') : '';
     const rev = over ? shedReveal(T) : null;
-    const tookEl = (i) => (pk && pk.seat === i && shown.length
-      ? h('div', { class: 'stook', title: `Picked Up ${plural(pk.took, 'Card')}` }, h('span', null, how), shown.map((c) => cardEl(c, 'mini'))) : null);
     // The others' cards are drawn as large as this screen and this many players leave room for.
     const places = g.opts.dealt === 4 ? 4 : 3, room = shedRoom(n, places), otherW = room.mw;
+    const tookEl = (i) => (noted && pk.seat === i && shown.length
+      ? h('div', { class: 'stook', title: `Picked Up ${plural(pk.took, 'Card')}`, style: { '--mw': Math.max(14, Math.min(22, Math.round(otherW * 0.6))) + 'px' } },
+        h('span', null, how), h('span', { class: 'stcards' }, shown.map((c) => cardEl(c, 'mini')))) : null);
+    const drawn = !over && room.fan; // the others' hands are drawn as backs
     const othersBacks = (i) => { const el = backsEl(g.counts[i], true); if (el) el.style.setProperty('--bw', Math.round(otherW * 0.73) + 'px'); return el; };
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
         sub: swapping ? (g.ready[i] ? 'Ready' : 'Choosing') : place(i) ? ordinal(place(i)) + ' Out' : g.shed === i ? 'The Shed'
           : g.counts[i] ? plural(g.counts[i], 'Card') + ' in Hand' : g.up[i].length ? 'On Face-Up Cards' : 'On Face-Down Cards', // (not "0 Cards in Hand")
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
-        extra: [over || !room.fan ? null : othersBacks(i), shedTable(g.up[i], g.down[i], { places, width: over ? 0 : otherW, upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), tookEl(i)],
-        cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : '') + (tookEl(i) ? ' took' : ''),
+        extra: [drawn ? h('div', { class: 'sover' }, othersBacks(i), tookEl(i)) : null, shedTable(g.up[i], g.down[i], { places, width: over ? 0 : otherW, upAt: g.upAt && g.upAt[i], downAt: g.downAt && g.downAt[i], reveal: rev && i === g.shed ? rev.cards : null, gone: rev ? rev.gone : 0 }), drawn ? null : tookEl(i)],
+        cls: (g.turn === i || (g.grace && g.grace.waiting.includes(i)) ? 'turn ' : '') + (place(i) && !over ? 'folded ' : '') + (over && place(i) === 1 ? 'won' : ''),
       };
     }
 
