@@ -54,6 +54,17 @@
     const w = window.innerWidth, ht = window.innerHeight;
     sizes.cw = Math.round(Math.max(46, Math.min(92, w * 0.15, ht * 0.15)));
     sizes.narrow = w < 640;
+    // A phone on its side, or a window as short and wide: Solitaire, FreeCell and Spider put their
+    // buttons in the bar and keep one line for a dock (see renderTable), the cards having the rest.
+    sizes.low = ht <= 500 && w > ht;
+    // What a phone keeps clear at the foot of the screen (its home bar), which the dock stands above.
+    sizes.foot = 0;
+    if (document.body && window.getComputedStyle) {
+      const probe = h('div', { style: { position: 'fixed', visibility: 'hidden', paddingBottom: 'env(safe-area-inset-bottom)' } });
+      document.body.append(probe);
+      sizes.foot = parseFloat(window.getComputedStyle(probe).paddingBottom) || 0;
+      probe.remove();
+    }
     sizes.w = w; sizes.h = ht;
     const st = document.documentElement.style;
     st.setProperty('--cw', sizes.cw + 'px');
@@ -1260,7 +1271,8 @@
   function pokerUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
     // A bomb pot has no blinds, only everyone's ante; a game of buying back in has a length.
-    const stakes = g.bomb ? `Bomb Pot · Ante ${fmt(g.bomb)}` : `Blinds ${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}${g.bbAnte ? ' · Big Blind Ante ' + fmt(g.bbAnte) : ''}`;
+    // (On a phone the bar has room for the numbers and not the word: "10/20", both blinds whole.)
+    const stakes = g.bomb ? `Bomb Pot · Ante ${fmt(g.bomb)}` : `${sizes.narrow ? '' : 'Blinds '}${fmt(g.sb)}/${fmt(g.bb)}${g.ante ? ' · Ante ' + fmt(g.ante) : ''}${g.bbAnte ? (sizes.narrow ? ' · BB Ante ' : ' · Big Blind Ante ') + fmt(g.bbAnte) : ''}`;
     const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
     const res = g.result;
     // Run twice, each player's hand on each board; Hi-Lo, their low under it where they have one.
@@ -1409,10 +1421,14 @@
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui, E = window.CT.stud;
     const draw = g.style === 'draw', razz = g.style === 'razz';
     const bets = `Bets ${fmt(g.small)}/${fmt(g.big)}`;
-    // (Short, for the top bar on a phone: Stud's bring-in is said in the middle of the table.)
-    const kind = g.opts.limit === 'pot' ? 'Pot-Limit' : g.opts.limit === 'no' ? 'No-Limit' : null;
-    const stakes = draw && g.opts.forced !== 'ante' ? `Blinds ${fmt(g.sb)}/${fmt(g.bb)} · ` + (kind || bets) : kind ? `Ante ${fmt(g.ante)} · ${kind}` : `${bets} · Ante ${fmt(g.ante)}`;
-    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`, stakes], prompt: '', controls: null, hand: null, panel: null };
+    // (Short, for the top bar on a phone: Stud's bring-in is said in the middle of the table, and
+    // the first pair of numbers stands there without its word, "10/20", as Hold'em's blinds do.
+    // Blinds and bets both: the blinds go up beside the hand's number, the bets under them.)
+    const kind = g.opts.limit === 'pot' ? 'Pot-Limit' : g.opts.limit === 'no' ? 'No-Limit' : null, short = sizes.narrow;
+    const blinds = `${short ? '' : 'Blinds '}${fmt(g.sb)}/${fmt(g.bb)}`;
+    const stakes = draw && g.opts.forced !== 'ante' ? (kind ? `${blinds} · ${kind}` : short ? [blinds, bets] : `${blinds} · ${bets}`)
+      : kind ? `Ante ${fmt(g.ante)} · ${kind}` : `${short ? bets.slice(5) : bets} · Ante ${fmt(g.ante)}`;
+    const out = { felt: [], plates: {}, info: [`Hand ${g.handNo}${g.hands ? ' of ' + g.hands : ''}`].concat(stakes), prompt: '', controls: null, hand: null, panel: null };
     const res = g.result, over = g.phase === 'handOver' || g.phase === 'gameOver';
     const won = new Set();
     if (res) for (const p of res.pots) if (!p.returned) p.winners.forEach((i) => won.add(i));
@@ -1555,7 +1571,7 @@
     clock = setInterval(() => {
       const now = performance.now();
       const sw = document.querySelector('.ptimer[data-from]');
-      if (sw) sw.textContent = ((now - Number(sw.dataset.from)) / 1000).toFixed(1) + 's';
+      if (sw) sw.textContent = ((now - Number(sw.dataset.from)) / 1000).toFixed(1) + ' Seconds';
       for (const el of document.querySelectorAll('.tclock[data-until]')) paintClock(el, now);
       for (const el of document.querySelectorAll('.stimer[data-from]')) el.textContent = upText(now - Number(el.dataset.from));
       for (const el of document.querySelectorAll('.pcount[data-until]')) el.textContent = String(Math.max(1, Math.ceil((Number(el.dataset.until) - now) / 1000)));
@@ -1734,8 +1750,8 @@
     if (g.day) out.info.push(dname);
     if (g.rounds > 1) out.info.push(`Throw ${g.roundNo} of ${g.rounds}`);
     out.info.push(`${g.left} Left`);
-    if (g.phase === 'play') { out.info.push(h('span', { class: 'ptimer', 'data-from': ui.pkPlay }, secs(now - ui.pkPlay) + 's')); runClock(); }
-    else if (g.ms != null) out.info.push(h('span', { class: 'ptimer' }, secs(g.ms) + 's'));
+    if (g.phase === 'play') { out.info.push(h('span', { class: 'ptimer', 'data-from': ui.pkPlay }, secs(now - ui.pkPlay) + ' Seconds')); runClock(); }
+    else if (g.ms != null) out.info.push(h('span', { class: 'ptimer' }, secs(g.ms) + ' Seconds'));
 
     // Everyone's haul along the top, leaving the whole table for the mess.
     const chipX = (i) => ((i + 0.5) / n) * 100;
@@ -3236,13 +3252,13 @@
     };
 
     // Seven columns across, as large as the width and the height allow (the top row and a column of
-    // ten face-up cards, closed up); the columns spread out where there is room, and close up to stay on the felt.
-    const { cw, ch, gap, pad, room } = patienceSizes(7, racing, 3.6);
-    const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceSteps(ch, cols, room, 0.17);
+    // ten face-up cards, closed up); a column too long for the felt closes up, and the cards get smaller for one longer still.
+    const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceLayout(7, racing, 3.6, cols);
+    const { cw, gap, pad } = st;
     const colEl = (col, c) => {
       const from = 't' + c, isPlace = ((sel || drag) && places.includes(from)) || !!(hintMove && hintMove.to === from);
-      const downStep = st.downStep, upStep = st.upStep;
-      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: st.height(cols[c]) + 'px' } });
+      const downStep = st.steps[c].down, upStep = st.steps[c].up;
+      const el = h('div', { class: 'scol' + (isPlace ? ' place' : ''), 'data-drop': from, style: { height: st.steps[c].height + 'px' } });
       if (!col.down && !col.up.length) {
         const slot = h('div', { class: 'card slot' });
         if (live) { slot.addEventListener('click', () => tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => tap(from, 0)); }
@@ -3298,6 +3314,7 @@
     });
 
     out.mine = `${g.home} of 52 Cards Home`;
+    out.low = true; // (the buttons in the bar on a phone on its side: see renderTable)
     // Every card home, by this player's own hand: the piles fly apart.
     const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `solwin${g.deal}`;
     if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender));
@@ -3435,6 +3452,7 @@
     out.felt.push(board);
     patienceKeys(board, live ? { undo: g.canUndo ? () => send({ type: 'undo' }) : null, draw: g.stuck ? null : keys.draw, hint: hintOn && !g.stuck ? () => send({ type: 'hint' }) : null } : {});
     out.mine = homeText(g.home);
+    out.low = true;
     const solved = over && (racing ? g.race[me].out === 'won' : !!g.won), showKey = `${g.game}win${g.deal}`;
     if (solved) out.felt.push(solShowFor(showKey, T.isNew(showKey), ctx.rerender, g.game === 'spider' ? 8 : 4));
     else if (solShow && solShow.key.startsWith(g.game + 'win')) { solShowStop(solShow); solShow = null; }
@@ -3534,30 +3552,56 @@
   // How big the cards can be with `cols` columns across (Solitaire's 7, FreeCell's 8, Spider's 10),
   // and how far a column may reach down. The width is one limit and the height another, as in
   // Pyramid and TriPeaks: `tall` card heights (the top row, and a column as long as the game usually
-  // runs to, closed up) must fit between the bar and the dock, so a phone on its side shows the whole
-  // board. On a big screen the board may take 70% of the width (Spider 80%), with cards up to 130 wide.
-  function patienceSizes(cols, racing, tall) {
+  // runs to, closed up) must fit between the bar and the dock. On a big screen the board may take
+  // 70% of the width (Spider 80%), with cards up to 130 wide. most: no wider than this (a long
+  // column's cards made smaller: see patienceLayout).
+  function patienceSizes(cols, racing, tall, most) {
     const W = Math.min(sizes.w, Math.max(cols > 8 ? 900 : cols > 7 ? 820 : 760, sizes.w * (cols > 8 ? 0.8 : 0.7))); // (Spider's ten across a little more)
-    const pad = sizes.narrow ? (cols > 8 ? 3 : cols > 7 ? 4 : 6) : 12;
+    const pad = sizes.narrow ? (cols > 8 ? 3 : cols > 7 ? 4 : 6) : sizes.low ? 6 : 12;
     const gap = Math.max(cols > 8 ? 2 : cols > 7 ? 3 : 4, Math.min(12, Math.round(W * 0.012)));
-    const felt = sizes.h - 44 - 104 - (racing ? 48 : 0); // under the bar (and the race), above the dock
-    const cw = Math.floor(Math.max(28, Math.min(130, (W - 2 * pad - (cols - 1) * gap) / cols, (felt - 2 * pad - 16) / tall / 1.4))), ch = Math.round(cw * 1.4);
+    // Under the bar (and the race), above the dock, as the style sheet draws them. A phone on its
+    // side has the buttons in the bar and one line for a dock (see renderTable), which leaves the
+    // cards nearly all of its height.
+    const felt = sizes.h - (sizes.low ? (isTouch() ? 47 : 38) + LOW_DOCK : 47 + 95) - (sizes.foot || 0) - (racing ? 48 : 0);
+    const cw = Math.floor(Math.max(28, Math.min(most || 130, (W - 2 * pad - (cols - 1) * gap) / cols, (felt - 2 * pad - 16) / tall / 1.4))), ch = Math.round(cw * 1.4);
     const room = felt - (ch + 12) - 2 * pad - 4; // for the columns, under the top row
     return { pad, gap, cw, ch, room };
   }
-  // The steps down the columns, the same for every column so that their cards line up: face-up
-  // cards show .3 of a card (the corner, rank and suit, is the top quarter), as a table of real
-  // cards does, rather than spreading out to fill a tall screen; they close up as far as `least` of a
-  // card (still readable) to keep the longest column on the felt; then face-down cards close up too.
-  // cols: [{ down, up }], counts of each. over: a column still runs past the felt, which scrolls.
-  function patienceSteps(ch, cols, room, least) {
-    const tall = (c, d, u) => ch + c.down * d + Math.max(0, c.up - 1) * u;
-    let down = Math.round(ch * 0.11), up = Math.round(ch * 0.3);
-    for (const c of cols) if (c.up > 1 && tall(c, down, up) > room) up = Math.min(up, Math.floor((room - ch - c.down * down) / (c.up - 1)));
-    up = Math.max(Math.round(ch * least), up);
-    for (const c of cols) if (c.down && tall(c, down, up) > room) down = Math.min(down, Math.floor((room - ch - Math.max(0, c.up - 1) * up) / c.down));
-    down = Math.max(3, down);
-    return { downStep: down, upStep: up, height: (c) => Math.max(ch, tall(c, down, up)), over: cols.some((c) => tall(c, down, up) > room) };
+  const LOW_DOCK = 30; // the dock's one line, on a phone on its side
+  // How far down a card its corner comes, the rank and the suit side by side (see .sol .card .idx in
+  // the style sheet: 4% of the card's height down, the rank .31 of its width in a line .95 high; big:
+  // Spider's on a phone, .36). A card lying on another never starts above this, so no rank is cut.
+  const patienceCorner = (cw, ch, big) => Math.ceil(ch * 0.04 + cw * (big ? 0.36 : 0.31) * 0.95);
+  // The steps down the columns, each column its own (as the patience games on a computer do it): a
+  // face-up card shows .3 of itself and a face-down one .11, as a table of real cards does, rather
+  // than spreading out to fill a tall screen. A column too long for the felt closes up by itself, the
+  // others staying as they were: its face-down cards first (down to a sliver), then its face-up
+  // ones, as far as the corner and no further. cols: [{ down, up }], counts of each. Gives the same
+  // list as [{ down, up, height }], the steps and how tall the column is; over: a column still runs
+  // past the felt.
+  function patienceSteps(ch, cols, room, corner) {
+    const up0 = Math.round(ch * 0.3), down0 = Math.round(ch * 0.11);
+    const upLeast = Math.min(up0, corner), downLeast = Math.min(down0, Math.max(3, Math.round(ch * 0.05)));
+    const steps = cols.map((c) => {
+      const ups = Math.max(0, c.up - 1);
+      let up = up0, down = down0;
+      if (c.down && ch + c.down * down + ups * up > room) down = Math.max(downLeast, Math.floor((room - ch - ups * up) / c.down));
+      if (ups && ch + c.down * down + ups * up > room) up = Math.max(upLeast, Math.floor((room - ch - c.down * down) / ups));
+      return { down, up, height: ch + c.down * down + ups * up };
+    });
+    return { steps, over: steps.some((x) => x.height > room) };
+  }
+  // The board for these columns: the cards as large as the screen allows, the columns closed up
+  // where they must be; and with a column still too long at that, smaller cards: four sizes down
+  // (so the board changes size now and then, not with every card), no smaller than a little over
+  // half, nor than a finger and an eye can manage, 46 across. Past that the felt scrolls. big:
+  // Spider's larger corner on a phone.
+  function patienceLayout(n, racing, tall, cols, big) {
+    const at = (most) => { const z = patienceSizes(n, racing, tall, most); return Object.assign(z, patienceSteps(z.ch, cols, z.room, patienceCorner(z.cw, z.ch, big))); };
+    let z = at(0);
+    const full = z.cw, least = Math.min(full, 46);
+    for (const part of [0.88, 0.77, 0.66, 0.56]) if (z.over && z.cw > least) z = at(Math.max(least, Math.round(full * part)));
+    return z;
   }
   // A tap on cards that can go nowhere: they shake (as in Pyramid and TriPeaks). Marked here and
   // drawn by the next drawing of the table, for a moment.
@@ -3628,11 +3672,11 @@
         const why = (from, count) => { const most = E.tooMany(ps, from, count); return most ? `Not Enough Free Cells: ${plural(most, 'Card')} at Most` : null; };
         const H = patienceHands(T, E, ps, send, live, why);
         // The top row, and a column of nine cards closed up.
-        const { cw, ch, gap, pad, room } = patienceSizes(8, racing, 3.8);
-        const st = patienceSteps(ch, g.tab.map((col) => ({ down: 0, up: col.length })), room, 0.22);
+        const st = patienceLayout(8, racing, 3.8, g.tab.map((col) => ({ down: 0, up: col.length })));
+        const { cw, gap, pad } = st;
         const colEl = (col, c) => {
           const from = 't' + c, run = E.runLength(col);
-          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height({ down: 0, up: col.length }) + 'px' } });
+          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.steps[c].height + 'px' } });
           if (!col.length) {
             const slot = h('div', { class: 'card slot' });
             if (live) { slot.addEventListener('click', () => H.tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => H.tap(from, 0)); }
@@ -3642,7 +3686,7 @@
           col.forEach((card, j) => {
             const count = col.length - j, moves = count <= run;
             const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + (H.hinted(from, count) ? 'chint ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.shake(from, count) + H.fresh(`fc${g.deal}${card}${from}`, card));
-            ce.style.top = j * st.upStep + 'px';
+            ce.style.top = j * st.steps[c].up + 'px';
             if (live) {
               ce.addEventListener('click', () => H.tap(from, count));
               if (moves) H.grip(ce, from, count, card);
@@ -3704,11 +3748,11 @@
         const ps = { tab: g.tab.map((c) => ({ down: Array(c.down).fill(null), up: c.up })) };
         const H = patienceHands(T, E, ps, send, live);
         // The top row, and a column of five face-down cards and eleven face-up, closed up.
-        const { cw, ch, gap, pad, room } = patienceSizes(10, racing, 4.2);
-        const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceSteps(ch, cols, room, 0.22);
+        const cols = g.tab.map((col) => ({ down: col.down, up: col.up.length })), st = patienceLayout(10, racing, 4.2, cols, sizes.narrow);
+        const { cw, gap, pad } = st;
         const colEl = (col, c) => {
           const from = 't' + c, run = E.runLength(ps.tab[c]);
-          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.height(cols[c]) + 'px' } });
+          const el = h('div', { class: 'scol' + (H.isPlace(from) ? ' place' : ''), 'data-drop': from, style: { height: st.steps[c].height + 'px' } });
           if (!col.down && !col.up.length) {
             const slot = h('div', { class: 'card slot' });
             if (live) { slot.addEventListener('click', () => H.tap(from, 0)); pressable(slot, `Column ${c + 1}, Empty`, () => H.tap(from, 0)); }
@@ -3716,7 +3760,7 @@
             return el;
           }
           let y = 0;
-          for (let i = 0; i < col.down; i++) { const back = cardEl(null); back.style.top = y + 'px'; el.append(back); y += st.downStep; }
+          for (let i = 0; i < col.down; i++) { const back = cardEl(null); back.style.top = y + 'px'; el.append(back); y += st.steps[c].down; }
           col.up.forEach((card, j) => {
             const count = col.up.length - j;
             const ce = cardEl(card, (H.chosen(from, count) ? 'sel ' : '') + (H.hinted(from, count) ? 'chint ' : '') + H.lifted(from, count) + (H.isPlace(from) && count === 1 ? 'ok ' : '') + H.shake(from, count) + H.fresh(`sp${g.deal}${card}${from}.${col.down + j}`, card));
@@ -3727,7 +3771,7 @@
               pressable(ce, `${cardName(card)}, Column ${c + 1}${count > 1 ? `, With ${count - 1} Below` : ''}`, () => H.tap(from, count), { pressed: H.chosen(from, count) });
             }
             el.append(ce);
-            y += st.upStep;
+            y += st.steps[c].up;
           });
           return el;
         };
@@ -4224,6 +4268,17 @@
       info.extra);
   }
 
+  // What the bar says beside the game's name. On a wider screen each fact stands by itself in a row;
+  // on a phone they stand one above another, and more than two are shared between two lines, as
+  // evenly as their lengths allow (52 Pickup's "Daily Scatter" over "52 Left · 12.3 Seconds").
+  function infoLines(facts) {
+    if (!sizes.narrow || facts.length <= 2) return facts.map((x) => [x]);
+    const len = (list) => list.reduce((sum, x) => sum + (x.nodeType ? x.textContent : String(x)).length + 3, -3);
+    let cut = 1;
+    for (let k = 2; k < facts.length; k++) if (Math.max(len(facts.slice(0, k)), len(facts.slice(k))) < Math.max(len(facts.slice(0, cut)), len(facts.slice(cut)))) cut = k;
+    return [facts.slice(0, cut), facts.slice(cut)];
+  }
+
   function drawerEl(T) {
     const { g, v, ctx } = T;
     const last = g.lastTrick;
@@ -4297,6 +4352,10 @@
     const myClock = seated && T.until(me) && myStatus === 'here' ? clockEl(T.until(me), 'mine turnclock') : null;
     const nextClock = v.nextIn != null && g.phase === 'handOver' ? [' · Next Hand in ', clockEl(v.at + v.nextIn, 'mine')] : null;
 
+    // A phone on its side, at a board that fills the felt (Solitaire, FreeCell, Spider): the buttons
+    // go in the bar while the game is played and the dock is one line, so the cards have the height
+    // that two rows of chrome would take (patienceSizes counts on it).
+    const low = !!out.low && sizes.low && playing && myStatus === 'here' && !!out.controls;
     const felt = h('div', { class: 'felt' }, h('div', { class: 'ring' }));
     for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
     felt.append(...out.felt.filter(Boolean));
@@ -4312,14 +4371,15 @@
           h('span', { class: 'psub' }, out.mine || mine.sub),
           (mine.badges || []).map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : h('div', { class: 'meplate' }, 'Watching'),
         h('div', { class: 'prompt' }, out.prompt, myClock, nextClock)),
-      out.controls ? h('div', { class: 'controls' }, out.controls) : null,
+      out.controls && !low ? h('div', { class: 'controls' }, out.controls) : null,
       out.hand);
 
-    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') },
+    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') + (low ? ' lowtable' : '') },
       h('header', { class: 'bar' },
         backButton('Leave Table', ctx.leave),
         h('h1', { class: 'title' }, ctx.title(v)),
-        h('div', { class: 'info' }, out.info.filter(Boolean).map((x) => h('span', null, x))),
+        h('div', { class: 'info' }, infoLines(out.info.filter(Boolean)).map((line) => h('span', null, line.map((x, i) => [i ? ' · ' : null, x])))),
+        low ? h('div', { class: 'barctl' }, out.controls) : null,
         ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
         out.ranks || null,
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', 'aria-expanded': String(!!ctx.ui.drawer), onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
@@ -4365,7 +4425,7 @@
   }
 
   window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
-    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, // (the last line for test/layout.js)
+    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames } };
 })();

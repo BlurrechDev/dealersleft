@@ -1266,13 +1266,14 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
-  .table .bar .title { flex-shrink: 0; max-width: 62%; } /* a game's whole name ("Seven-Card Stud"), the stakes beside it giving way */
-  /* (On the narrowest phones a long name, "Poker (Custom Rules)", is cut short too, after the stakes:
-     the menu button beside it must never be pushed off the screen.) */
-  @media (max-width: 399px) { .table .bar .title { flex-shrink: 1; min-width: 0; } }
+  /* A game's name gives way before the facts beside it (the hand, the stakes: two lines, said short
+     on a phone, see infoLines in js/ui.js): a long one ("Pot-Limit Omaha", "Seven-Card Stud") goes
+     onto two lines of its own, and is cut short only after that. Both blinds always show. The facts
+     are cut short last of all: the menu button beside them must never be pushed off the screen. */
+  .table .bar .title { flex: 0 100 auto; min-width: 3.4em; white-space: normal; line-height: 1.15; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
-  /* The game's name keeps its room: the stakes beside it shrink first, and are cut short if they must be. */
-  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 10 auto; min-width: 0; margin-left: auto; }
+  @media (max-width: 380px) { .table .bar { gap: 2px; padding-left: 3px; padding-right: 3px; } .table .bar .title { font-size: 14px; } } /* (the smallest phones: "Five-Card Draw", its blinds and its bets) */
+  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 1 auto; min-width: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
   .bar .info span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .gametabs button { padding: 8px; min-height: 58px; }
   .gametabs b { font-size: 16px; }
@@ -1622,6 +1623,25 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sol .card.enter, .bjcards .card.enter, .sol .card.nope { animation: none; }
+}
+/* A phone on its side at Solitaire, FreeCell or Spider (.lowtable, set by renderTable in js/ui.js):
+   Undo, Hint and Give Up sit in the bar and the dock is one line, so the cards have the rest of a
+   short screen. The game's name gives way to them first, then what is said beside it. */
+.barctl { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 6px; }
+.barctl .btn { min-height: 34px; padding: 3px 12px; font-size: 13.5px; }
+.barctl .btn.hintb { min-width: 5.6em; }
+@media (pointer: coarse) { .barctl .btn { min-height: 44px; } }
+.counting .barctl { visibility: hidden; }
+.lowtable .bar .title { flex-shrink: 1; min-width: 0; max-width: none; }
+.lowtable .bar .info { min-width: 0; }
+.lowtable .bar .info span { overflow: hidden; text-overflow: ellipsis; }
+.lowtable .dockbar { min-height: 0; padding: 4px 10px 0; }
+.lowtable .dock > :last-child { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+/* On a wider screen the line about a patience game (the moves, the clock, what a hint said) sits in
+   the middle, over the buttons, rather than out at the right-hand edge. */
+@media (min-width: 700px) {
+  .game-solitaire .dockbar, .game-freecell .dockbar, .game-spider .dockbar, .game-pyramid .dockbar, .game-tripeaks .dockbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .game-solitaire .prompt, .game-freecell .prompt, .game-spider .prompt, .game-pyramid .prompt, .game-tripeaks .prompt { text-align: center; }
 }
 
 /* Pyramid and TriPeaks (js/patience.js): Solitaire's board (.sol), with a layout of their own in the

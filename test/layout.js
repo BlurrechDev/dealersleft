@@ -173,4 +173,66 @@ console.log('layout   ok  Blackjack says why each hand won, lost or pushed');
   assert.strictEqual(UI.shedNeed(null, shed.effects(shed.normalise({})), false, {}), 'Anything Goes');
 }
 console.log('layout   ok  Shed says what the next card has to be, an Ace included');
+// ---------- Solitaire, FreeCell and Spider: the steps down the columns ----------
+// A card lying on another never starts above the corner of the one under it, so the rank and the
+// suit of every face-up card are whole however long a column grows (the corner as the style sheet
+// draws it: 4% of the card down, the rank .31 of its width, Spider's on a phone .36, in a line .95
+// high). A column too long closes up by itself, the others keeping the usual step; the cards get
+// smaller for one longer still, and only then does the felt scroll, which a computer's screen never
+// needs for the longest column the game can make.
+{
+  const GAMES = [
+    { name: 'Solitaire', n: 7, tall: 3.6, downs: 6, ups: 13, rest: [[0, 2], [1, 3], [2, 1], [3, 5], [4, 2], [5, 1]] },
+    { name: 'FreeCell', n: 8, tall: 3.8, downs: 0, ups: 19, rest: [[0, 2], [0, 7], [0, 6], [0, 5], [0, 7], [0, 6], [0, 4]] },
+    { name: 'Spider', n: 10, tall: 4.2, downs: 5, ups: 24, rest: [[5, 1], [5, 6], [4, 2], [4, 1], [3, 5], [4, 3], [4, 1], [4, 5], [4, 2]] },
+  ];
+  // The longest column each game can make: Solitaire's six face down under King to Ace, FreeCell's
+  // seven as dealt under a run of twelve, and in Spider five face down under a whole suit.
+  const LONGEST = { Solitaire: [6, 13], FreeCell: [0, 19], Spider: [5, 13] };
+  const SCREENS = [[320, 568], [360, 640], [375, 812], [412, 915], [568, 320], [667, 375], [812, 375], [932, 430], [768, 1024], [1024, 768], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440]];
+  let boards = 0, closed = 0, smaller = 0;
+  for (const [w, ht] of SCREENS) {
+    Object.assign(UI.sizes, { w, h: ht, narrow: w < 640, low: ht <= 500 && w > ht, foot: 0 });
+    const computer = w >= 1024 && ht >= 700;
+    for (const G of GAMES) {
+      const big = G.n === 10 && UI.sizes.narrow;
+      const open = UI.patienceLayout(G.n, false, G.tall, [[0, 1]].concat(G.rest).map(([down, up]) => ({ down, up })), big);
+      assert(!open.over, `${G.name} at ${w}×${ht}: a board of short columns fits the felt`);
+      for (let down = 0; down <= G.downs; down++) {
+        for (let up = 1; up <= G.ups; up++) {
+          const cols = [[down, up]].concat(G.rest).map(([d, u]) => ({ down: d, up: u }));
+          const L = UI.patienceLayout(G.n, false, G.tall, cols, big), what = `${G.name} at ${w}×${ht}, ${down} face down and ${up} face up`;
+          const corner = L.ch * 0.04 + L.cw * (big ? 0.36 : 0.31) * 0.95, usual = Math.round(L.ch * 0.3);
+          boards++;
+          assert.strictEqual(L.steps.length, cols.length);
+          L.steps.forEach((st, i) => {
+            assert(st.up >= corner, `${what}: column ${i + 1} steps ${st.up}, and the corner is ${corner.toFixed(1)} deep`);
+            assert(st.up <= usual && st.down >= 3 && st.down <= Math.round(L.ch * 0.11), `${what}: column ${i + 1} no wider apart than the usual step`);
+            assert.strictEqual(st.height, L.ch + cols[i].down * st.down + Math.max(0, cols[i].up - 1) * st.up);
+            // A column with room keeps the usual step, whatever the one beside it has to do.
+            if (i && L.ch + cols[i].down * Math.round(L.ch * 0.11) + (cols[i].up - 1) * usual <= L.room) assert(st.up === usual && st.down === Math.round(L.ch * 0.11), `${what}: column ${i + 1} has room, and keeps the usual step`);
+            if (st.up < usual) closed++;
+          });
+          assert.strictEqual(L.over, L.steps.some((st) => st.height > L.room));
+          assert(L.cw >= Math.min(open.cw, 46) && L.cw >= Math.round(open.cw * 0.56) && L.cw <= open.cw, `${what}: cards ${L.cw} across, ${open.cw} with room`);
+          if (L.cw < open.cw) assert(UI.patienceLayout(G.n, false, G.tall, cols.map(() => ({ down: 0, up: 1 })), big).cw === open.cw, 'smaller cards only for a long column');
+          const [ld, lu] = LONGEST[G.name];
+          if (computer && down <= ld && up <= lu) assert(!L.over, `${what}: on a computer's screen the column fits without scrolling`);
+          if (L.cw < open.cw) smaller++;
+        }
+      }
+    }
+  }
+  // The board that showed it: a laptop at 1280 by 800, eleven face-up cards in one of Solitaire's
+  // columns and two in another. Every column used to close up to 29 a card, under a corner 40 deep.
+  Object.assign(UI.sizes, { w: 1280, h: 800, narrow: false, low: false, foot: 0 });
+  const L = UI.patienceLayout(7, false, 3.6, [[0, 2], [1, 3], [2, 1], [3, 5], [0, 11], [1, 1], [2, 4]].map(([down, up]) => ({ down, up })));
+  assert(!L.over && L.steps[4].up >= UI.patienceCorner(L.cw, L.ch) && L.steps[0].up === Math.round(L.ch * 0.3), 'eleven face up: the long column closes up no further than its corner, the short one not at all');
+  // A phone on its side: the buttons are in the bar, so the cards are a size to read (they were 37 across).
+  Object.assign(UI.sizes, { w: 812, h: 375, narrow: false, low: true, foot: 0 });
+  const P = UI.patienceLayout(7, false, 3.6, [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]].map(([down, up]) => ({ down, up })));
+  assert(P.cw >= 50 && !P.over, 'a phone on its side: Solitaire as dealt fits, the cards 50 across or more: ' + P.cw);
+  Object.assign(UI.sizes, { w: 1600, h: 780, narrow: false, low: false });
+  console.log(`layout   ok  Solitaire, FreeCell and Spider: no corner cut in any column (${boards} boards on ${SCREENS.length} screens, ${closed} columns closed up, ${smaller} boards with smaller cards)`);
+}
 console.log('all good');
