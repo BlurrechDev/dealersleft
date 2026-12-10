@@ -583,9 +583,9 @@
   // The day's deal is made from the date alone, so everyone gets the same one, and it is one that
   // can be solved: shuffles are made from the date, one after another, until the computer player
   // gets one out (it is given a few goes at each, its choices made from the date as well). A deal
-  // the computer can get out with no looking ahead is one a person can too. Worked out once a day
-  // (a few hundredths of a second) and kept.
-  const DAILY_DEALS = 400, DAILY_GOES = 12, dealt = new Map();
+  // the computer can get out with no looking ahead is one a person can too. Worked out once for
+  // each day (a few hundredths of a second) and kept (see dealsKept in cards.js).
+  const DAILY_DEALS = 400, DAILY_GOES = 12, dealt = C.dealsKept();
   function comesOut(deck, chance) {
     const s = { game: 'solitaire', opts: normalise({ daily: true }), names: [''], n: 1, boards: [board(deck)], t0: null, ms: null, day: null, deal: 0, phase: 'play', winners: null, auto: 0, log: [] };
     for (let guard = 0; guard < 3000 && s.phase === 'play'; guard++) act(s, 0, bot(s, 0, chance));
@@ -593,17 +593,24 @@
   }
   function dailyDeck(day) {
     day = String(day);
-    if (!dealt.has(day)) {
+    let deal = dealt.get(day);
+    if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < DAILY_DEALS && !found; k++) {
         const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/solitaire/${k}`)));
         first = first || deck;
         for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(deck, C.seeded(hash(`${day}/${k}/${go}`)))) found = deck;
       }
-      if (dealt.size > 3) dealt.clear();
-      dealt.set(day, found || first);
+      if (!found) C.unchecked('solitaire', day); // none came out: the first, as it is (the server's log says so)
+      deal = dealt.set(day, found || first);
     }
-    return dealt.get(day).slice();
+    return deal.slice();
+  }
+  // Would dealing with these rules mean looking for a day's deal that is not kept yet? (The server
+  // asks, so that nobody can keep it looking: see dealing in server.js.)
+  function dealToFind(opts) {
+    const o = normalise(opts);
+    return o.daily && !dealt.has(C.dayFor(o.day, null, DAILY_SINCE));
   }
 
   // How long a computer player takes over its next move: turning the stock is quick, a move is
@@ -646,7 +653,7 @@
 
   return {
     id: 'solitaire', name: 'Solitaire', realtime: true, defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
-    canMove, targets, canFinish, playOut, safe, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, stuck, reachable, score, POINTS, VEGAS,
+    canMove, targets, canFinish, playOut, safe, homeCount, rank, red, SUITS, today, since: DAILY_SINCE, dailyDeck, dealToFind, stuck, reachable, score, POINTS, VEGAS,
 
   };
 });

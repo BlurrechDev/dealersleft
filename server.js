@@ -29,6 +29,7 @@ const zlib = require('zlib');
 const vm = require('vm');
 const minify = require('./minify.js');
 const { Room, GAMES } = require('./engine/room.js');
+const CARDS = require('./engine/cards.js');
 const { Results, Daily } = require('./results.js');
 const GUIDE = require('./engine/guide.js');
 
@@ -88,6 +89,38 @@ const daily = {
   freecell: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-freecell.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
   spider: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-spider.jsonl', minMs: 30000, maxMs: 2 * 60 * 60000 }),
 };
+// A board's time is the server's own, so it cannot be made up; but a program can play faster than
+// hands can, and the least time for a whole run (above) does not catch one that takes 51 cards the
+// moment the count down ends and waits out the clock before the last. So a run is also kept off its
+// board when its moves came faster than a person's can (the table keeps each player's pace: see
+// paced in engine/room.js). Both floors are set well on the far side of anybody quick:
+//   quick  the least time any twelve moves in a row may take. Twelve of the Scatter's cards in
+//          under 0.9 seconds is more than twelve a second, each one aimed at: about what two hands
+//          manage drumming on one spot, and half as fast again as the six-second floor for all 52
+//          asks on average. It is twelve in a row and not the gap between two because two cards
+//          can honestly arrive together: two fingers, or a phone's connection letting several go
+//          at once. The Flutter's cards must be found in order, so twelve take 1.4 seconds at the
+//          least (twice the pace its twelve-second floor asks). A patience game's moves each wait
+//          for the table to show the last: twelve in 1.2 seconds, ten a second, is nobody's.
+//   each   the least time a card moved takes averaged over the whole run, thinking included: a
+//          fifth of a second, five moves a second from Go to the last card. (The Scatter and the
+//          Flutter are always 52 cards, so their least time for the run is already this.)
+// A program that keeps to all of it is still let on the board, at just over the least time: the
+// floors only see to it that it gains nothing by being a program.
+const PATIENCE_PACE = { quick: 1200, each: 200 };
+const PACE = { pickup: { quick: 900 }, flutter: { quick: 1400 }, solitaire: PATIENCE_PACE, pyramid: PATIENCE_PACE, tripeaks: PATIENCE_PACE, freecell: PATIENCE_PACE, spider: PATIENCE_PACE };
+const tooQuick = (board, ms, pace) => {
+  const floor = PACE[board];
+  if (!floor || !pace || !(pace.n > 0)) return false; // (a table from before paces were kept has none: its time is taken as it is)
+  return (typeof pace.run === 'number' && pace.run < floor.quick) || (!!floor.each && ms / pace.n < floor.each);
+};
+// And one address may put only so many lines on a day's board: a board key is whatever a browser
+// says it is, so without this one program could fill a day's fifty under fifty names. A player
+// bettering their own line adds none. Past it a run is still played and timed, and told why it is
+// not on the board. Counted in memory only (no address is ever written down), so afresh after a restart.
+const BOARD_LINES = 5;
+const OFF_BOARD_FULL = 'Five Players From Your Network Are on This Board Today: This Time Stays Off It'; // (five: BOARD_LINES)
+const boardLines = new Map(); // "board day address" -> Set(who)
 
 // ---------- per-address limits ----------
 // Nothing here needs an account, so the only handle on a misbehaving client is its address.
@@ -98,6 +131,7 @@ const LIMITS = {
   page: [600, 60],      // files, the table list (a page is about two dozen files, most answered "not changed")
   create: [30, 1 / 3],  // new tables (every Daily Scatter or Daily Solitaire run is one)
   action: [300, 100],   // moves (a 52 Pickup scramble is several grabs a second from each player)
+  deal: [30, 1 / 3],    // starting a daily game whose deal has still to be found (see dealing): as new tables are, and never the day's players, whose deal was found for the first of them
   stream: [60, 2],      // opening an event stream
   beat: [200, 8],       // "still playing the computer", one from each such player every half minute
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
@@ -188,17 +222,27 @@ function addRoom(room, entry) {
 // A short, one-way mark for a browser's seat key: enough to tell players apart on the daily board
 // without keeping the key itself.
 const whoIs = (seat) => (seat.key ? crypto.createHash('sha256').update('daily:' + seat.key).digest('hex').slice(0, 20) : 'name:' + seat.name.toLowerCase());
-function onResult(r, room) {
+// The address whose request is being handled at a table right now (a run for a board ends with its
+// player's own last move, so this is who finished it); otherwise the one the table was made from.
+let acting = null;
+function onResult(r, room, entry) {
   if (r.listed) results.add(r);
   // A Daily Scatter or Daily Solitaire run played here from start to finish goes on the day's
-  // board for that game, and the player is told where it leaves them.
+  // board for that game, and the player is told where it leaves them. One played faster than hands
+  // can (see PACE) does not, and the page says it was too fast for the board, as it does of a time
+  // under the board's least; nor does one more line than an address may add, which is told why.
   const board = r.flutter ? 'flutter' : r.game;
   if (r.daily && daily[board] && room && room.seats[0]) {
-    const p = r.players[0];
-    r.board = daily[board].add({ day: r.day, who: whoIs(room.seats[0]), name: p.name, ms: r.ms, at: r.at, id: r.id });
+    const p = r.players[0], who = whoIs(room.seats[0]), from = acting || (entry && entry.by);
+    r.board = null;
+    if (tooQuick(board, r.ms, room.seats[0].pace)) return;
+    const key = `${board} ${r.day} ${from}`, mine = boardLines.get(key);
+    if (LIMITS_ON && from && !daily[board].has(r.day, who) && mine && mine.size >= BOARD_LINES && !mine.has(who)) { r.off = OFF_BOARD_FULL; return; }
+    r.board = daily[board].add({ day: r.day, who, name: p.name, ms: r.ms, at: r.at, id: r.id });
+    if (r.board && from) boardLines.set(key, (mine || new Set()).add(who));
   }
 }
-const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult });
+const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult: (r, room) => onResult(r, room, entry) });
 
 function saveTables() {
   if (!results.saving) return false; // nowhere to write (the start-up message has already said so)
@@ -281,12 +325,26 @@ function makeRoom() {
 // use, even with its result still on somebody's screen: it does not count towards the twenty, so a
 // classroom or an office playing the daily one after another is not turned away. It still counts
 // towards twice that many, so finished tables cannot be piled up without end; at that many, a
-// deserted one makes way, or else the one whose game ended first.
-const finished = (entry) => !!entry.room.state && entry.room.state.phase === 'gameOver';
+// deserted one makes way, or else a finished one: the one whose game ended first of those nobody is
+// watching, and only if every one of them has its player's page still connected, the first of those.
+//
+// A finished game stays on the table for five minutes and then the table goes back to its lobby
+// (GAME_OVER in engine/room.js), where a day's player may leave it open for the rest of the day.
+// It is no more in use for that: a table of one whose last game was played to its end, and no new
+// one started, is finished still. (With two or more sitting in the lobby it is a table of people
+// about to play again.)
+function finished(entry) {
+  const room = entry.room;
+  if (room.state) return room.state.phase === 'gameOver';
+  return !!room.endedAt && room.seats.filter((s) => s.kind === 'human').length <= 1;
+}
+// Returns null when there is room as things are, the table of this address's that must make way
+// when there is room only without it, and false when there is none. (Nothing is closed here: the
+// table making way is forgotten once the new one is certain, see /api/create.)
 function roomFor(addr) {
-  if (!LIMITS_ON) return true;
-  const now = Date.now();
-  let live = 0, all = 0, idle = null, idleLive = null, done = null;
+  if (!LIMITS_ON) return null;
+  const now = Date.now(), first = (a, b) => !b || (a.room.endedAt || 0) < (b.room.endedAt || 0);
+  let live = 0, all = 0, idle = null, idleLive = null, done = null, watched = null;
   for (const entry of rooms.values()) {
     if (entry.by !== addr) continue;
     all++;
@@ -296,14 +354,25 @@ function roomFor(addr) {
       if (!idle || entry.quiet < idle.quiet) idle = entry;
       if (!over && (!idleLive || entry.quiet < idleLive.quiet)) idleLive = entry;
     }
-    if (over && (!done || (entry.room.overAt || 0) < (done.room.overAt || 0))) done = entry;
+    if (over && !entry.open && first(entry, done)) done = entry;
+    if (over && entry.open && first(entry, watched)) watched = entry;
   }
-  if (live < MAX_TABLES && all < MAX_TABLES * 2) return true;
-  const gives = live >= MAX_TABLES ? idleLive : idle || done;
-  if (!gives) return false;
-  forget(gives);
-  return true;
+  if (live < MAX_TABLES && all < MAX_TABLES * 2) return null;
+  return (live >= MAX_TABLES ? idleLive : idle || done || watched) || false;
 }
+
+// A day's deal is one the computer has got out, and finding one is the heaviest thing a request can
+// ask for: a tenth of a second and more of this one thread, for a Spider day. Each is found once and
+// kept (dealsKept in engine/cards.js), so today's players cost nothing after the first of them. But
+// a host can ask for any day back to a game's first (configure, start, back to the lobby, and round
+// again), so a start that has a deal still to find is counted against its address like a new table:
+// thirty at once, then one every three seconds. Is this request one?
+function dealing(room, pid, action) {
+  return LIMITS_ON && pid === room.hostPid && room.dealToFind(action);
+}
+// Should none of a day's shuffles come out, the first is dealt unchecked (see unchecked in
+// engine/cards.js): "always winnable" is then not so for that day, and the log says which.
+CARDS.onUnchecked((game, day) => console.error(`No winnable deal was found for the daily ${game} of ${day}: the first shuffle is dealt unchecked`));
 
 // Write to an event stream, unless its reader has stopped reading: what is waiting for a page that
 // has gone quiet (a phone in a tunnel) would otherwise pile up here without end.
@@ -462,7 +531,7 @@ function findRoom(res, addr, code) {
 // one from the bucket, and once it is dry the page goes out without looking.
 function lookUp(addr, code) {
   if (empty('miss', addr)) return null;
-  const entry = rooms.get(String(code || '').toUpperCase());
+  const entry = typeof code === 'string' ? rooms.get(code.toUpperCase()) : null; // (anything but a word is no table's code)
   if (!entry) allow('miss', addr);
   return entry || null;
 }
@@ -550,25 +619,33 @@ async function api(req, res, url) {
     // (A game id that names no game is the default game, as an old page may ask for one since
     // renamed; one that is not even a name is a broken or hostile request.)
     if (body.gameId != null && typeof body.gameId !== 'string') return send(res, 400, { error: 'No such game' });
-    if (!roomFor(addr)) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
-    if (!makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: Try Again in a Few Minutes' });
+    const gives = roomFor(addr);
+    if (gives === false) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
+    // (A table of this address's own making way leaves room on a full server too.)
+    if (!gives && !makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: Try Again in a Few Minutes' });
     const entry = newEntry(false, addr);
-    addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick, hosted: true }, hooksFor(entry))), entry);
+    const room = new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick, hosted: true }, hooksFor(entry)));
+    if (gives) forget(gives); // only now that the new table is certain
+    addRoom(room, entry);
     return send(res, 200, { code: entry.room.code });
   }
 
   if (url.pathname === '/api/action' && req.method === 'POST') {
     if (!allow('action', addr)) return slowDown(res);
     const body = await readJson(req);
+    // (What is not even the right kind of thing is refused before it is looked at any further.)
+    if (typeof body.room !== 'string') return send(res, 400, { error: 'Bad Table Code' });
     const entry = findRoom(res, addr, body.room);
     if (!entry) return;
     if (!validPid(body.pid)) return send(res, 400, { error: 'Bad Player ID' });
+    if (dealing(entry.room, body.pid, body.action) && !allow('deal', addr)) return slowDown(res);
+    acting = addr;
     try {
       entry.room.handle(body.pid, body.action);
       return send(res, 200, { ok: true });
     } catch (e) {
       return failed(res, e);
-    }
+    } finally { acting = null; }
   }
 
   if (url.pathname === '/api/events') {
@@ -1194,12 +1271,14 @@ function pageDates(f) {
 const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 async function resultPage(f, origin, r) {
   const html = await pageHtml(f, origin), about = resultWords(r);
+  // (Each is put in by a function, as in tablePage: written in as text, a "$" in a player's name
+  // would be read as part of the pattern, "$1" or "$&".)
   return pack(Buffer.from(html
-    .replace(/<title>[^<]*<\/title>/, `<title>${esc(about.title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
-    .replace(/(<meta name="description" content=")[^"]*"/, `$1${esc(about.text)}"`)
-    .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${esc(about.title)}"`)
-    .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${esc(about.text)}"`)
-    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?r=${esc(r.id)}"`)), false);
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(about.title)} · Dealer's Left</title>\n<meta name="robots" content="noindex">`)
+    .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
+    .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(about.title)}"`)
+    .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
+    .replace(`property="og:url" content="${origin}/"`, () => `property="og:url" content="${origin}/?r=${esc(r.id)}"`)), false);
 }
 // An invitation to a table (/?t=CODE, the link a host shares): the same page, with the link preview
 // saying whose table it is and at which game, and kept out of search engines; the app opens the table's
@@ -1335,6 +1414,9 @@ setInterval(() => {
     if (!entry.open && stale) forget(entry);
   }
   for (const [key, b] of buckets) if (now - b.at > 10 * 60 * 1000) buckets.delete(key);
+  // (A day's board takes times for about two days, as the date moves round the world: its count of lines by address is kept for three.)
+  const longAgo = new Date(now - 3 * 86400000).toISOString().slice(0, 10);
+  for (const key of boardLines.keys()) if (key.split(' ')[1] < longAgo) boardLines.delete(key);
   results.flush(); // anything that could not be written earlier (a full disk, say)
   if (tablesDirty) saveTables(); // so that even a crash loses at most the last minute of play
 }, 60 * 1000).unref();

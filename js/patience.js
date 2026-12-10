@@ -85,7 +85,7 @@
       let board = null;
       if (g.won && counted) {
         const b = res.board, listed = listedOf();
-        board = [h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today’s Board${b.improved ? '' : ` With ${UI.dayTime(b.best)}`}` : 'Too Fast to Count for the Board'),
+        board = [h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today’s Board${b.improved ? '' : ` With ${UI.dayTime(b.best)}`}` : res.off || 'Too Fast to Count for the Board'),
           listed ? UI.boardEl(listed, ctx.dailyMine(g.game), 8, g.game) : null];
       } else if (g.won && g.past) {
         const listed = listedOf();
