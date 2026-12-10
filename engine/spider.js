@@ -438,7 +438,7 @@
     if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < DAILY_DEALS && !found; k++) {
-        const cards = C.shuffle(deck(DAILY_SUITS), C.seeded(hash(`${day}/spider/${k}`)));
+        const cards = C.shuffle(deck(DAILY_SUITS), C.seeded(hash(`${C.dayKey(day)}/spider/${k}`)));
         first = first || cards;
         for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(cards, C.seeded(hash(`${day}/${k}/${go}`)))) found = cards;
       }

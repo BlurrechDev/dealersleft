@@ -693,7 +693,7 @@
         return;
       }
       if (type === 'layoff') {
-        const cards = list(a.cards || a.card), rest = without(hand, cards), m = s.melds[a.meld];
+        const cards = list(a.cards || a.card), rest = without(hand, cards), m = Number.isInteger(a.meld) ? s.melds[a.meld] : null; // (a meld is named by its number, and by nothing else: "constructor" names something every list has)
         if (!rest || !cards.length) throw new Error('You Do Not Hold Those Cards');
         if (!m) throw new Error('No Such Meld');
         if (r5 && s.owe && !cards.includes(s.took)) throw new Error(`Use the ${label(s.took)} First: a card taken from the discard pile is used at once.`);

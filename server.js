@@ -18,7 +18,8 @@
 //   BUNDLE=off      have the page load each script by itself, not all of them as js/all.js
 //   DATA_DIR        where finished public games and the daily boards are kept (./data, or the folder systemd provides),
 //                   and where tables in play are saved so that they carry on after a restart. The site's numbers
-//                   (stats.json) and the key to their page (stats-key: the page is /stats/<what is in it>) are here too.
+//                   (stats.json) and the key to their page (stats-key: the page is /stats/<what is in it>) are here too,
+//                   and the secret the daily deals are shuffled with (daily-secret.json).
 //                   Keep it outside the folder the code is deployed into, so a redeployment leaves it alone.
 'use strict';
 const http = require('http');
@@ -81,18 +82,42 @@ const results = new Results({ dir: DATA_DIR, games: Object.keys(GAMES) });
 const stats = new Stats({ dir: DATA_DIR, games: Object.keys(GAMES), isPage: (p) => /^\/[a-z0-9-]+$/.test(p) && !!sitePage(p.slice(1)) });
 setInterval(() => stats.flush(), 60000).unref();
 // The day's boards: the Daily Scatter's, and the Daily Solitaire's (where a game takes minutes,
-// and one got out in under twenty seconds is a script's).
+// and one got out in under forty seconds is a script's).
+// A day's deal is shuffled from its date, by code every browser is sent: so that nobody can lay a
+// day out and solve it before Go, each day from `from` on is shuffled from the date and a mark only
+// this server can make, with a secret made the first time it starts and kept in DATA_DIR
+// (daily-secret.json). Days before `from` keep the deals they had, so a day already being played
+// when the secret was made is one deal for everybody, and a previous day played again is the deal
+// it was. With nowhere to keep a secret there is none: deals that changed whenever the server
+// started again would be worse than deals that can be worked out.
+function dayKeys() {
+  const file = path.join(DATA_DIR, 'daily-secret.json');
+  let kept = null;
+  try { kept = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* none yet */ }
+  if (!kept || kept.v !== 1 || !/^[0-9a-f]{64}$/.test(kept.secret) || !/^\d{4}-\d\d-\d\d$/.test(kept.from)) {
+    if (!results.saving) return;
+    // (Two days on: no day that is somebody's today already, anywhere, changes under them.)
+    kept = { v: 1, secret: crypto.randomBytes(32).toString('hex'), from: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10) };
+    try { fs.writeFileSync(file, JSON.stringify(kept), { mode: 0o600 }); } catch (e) { console.error(`The daily deals' secret could not be kept (${e.code || e.message}): the deals come from the date alone.`); return; }
+  }
+  const secret = Buffer.from(kept.secret, 'hex');
+  CARDS.dayKeys((day) => (day >= kept.from ? `${day}#${crypto.createHmac('sha256', secret).update(String(day)).digest('hex').slice(0, 32)}` : day));
+}
+dayKeys();
+// The least time a board takes is well on the far side of anybody quick, and set by the quickest
+// times people have really put up (December 2026: 6.4 seconds at the Scatter, 45 at the Flutter,
+// 115 at the Solitaire): a program can play as fast as it likes, and gains nothing under these.
 const daily = {
   pickup: new Daily({ dir: DATA_DIR, saving: results.saving }),
-  solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
+  solitaire: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-solitaire.jsonl', minMs: 40000, maxMs: 60 * 60000 }),
   // The Daily Flutter: 52 Pickup with each suit in order, Ace to King, so slower than the Scatter.
-  flutter: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-flutter.jsonl', minMs: 12000, maxMs: 30 * 60000 }),
-  // The Daily Pyramid and Daily TriPeaks: shorter games than Klondike, so fifteen seconds is a script's.
-  pyramid: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-pyramid.jsonl', minMs: 15000, maxMs: 60 * 60000 }),
-  tripeaks: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-tripeaks.jsonl', minMs: 15000, maxMs: 60 * 60000 }),
+  flutter: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-flutter.jsonl', minMs: 18000, maxMs: 30 * 60000 }),
+  // The Daily Pyramid and Daily TriPeaks: shorter games than Klondike, so twenty seconds is a script's.
+  pyramid: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-pyramid.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
+  tripeaks: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-tripeaks.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
   // The Daily FreeCell and the Daily Spider (one suit), patience games of minutes like the Solitaire.
-  freecell: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-freecell.jsonl', minMs: 20000, maxMs: 60 * 60000 }),
-  spider: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-spider.jsonl', minMs: 30000, maxMs: 2 * 60 * 60000 }),
+  freecell: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-freecell.jsonl', minMs: 40000, maxMs: 60 * 60000 }),
+  spider: new Daily({ dir: DATA_DIR, saving: results.saving, file: 'daily-spider.jsonl', minMs: 60000, maxMs: 2 * 60 * 60000 }),
 };
 // A board's time is the server's own, so it cannot be made up; but a program can play faster than
 // hands can, and the least time for a whole run (above) does not catch one that takes 51 cards the
@@ -105,14 +130,14 @@ const daily = {
 //          asks on average. It is twelve in a row and not the gap between two because two cards
 //          can honestly arrive together: two fingers, or a phone's connection letting several go
 //          at once. The Flutter's cards must be found in order, so twelve take 1.4 seconds at the
-//          least (twice the pace its twelve-second floor asks). A patience game's moves each wait
+//          least (three times the pace its eighteen-second floor asks). A patience game's moves each wait
 //          for the table to show the last: twelve in 1.2 seconds, ten a second, is nobody's.
 //   each   the least time a card moved takes averaged over the whole run, thinking included: a
-//          fifth of a second, five moves a second from Go to the last card. (The Scatter and the
+//          third of a second, three moves a second and more from Go to the last card. (The Scatter and the
 //          Flutter are always 52 cards, so their least time for the run is already this.)
 // A program that keeps to all of it is still let on the board, at just over the least time: the
 // floors only see to it that it gains nothing by being a program.
-const PATIENCE_PACE = { quick: 1200, each: 200 };
+const PATIENCE_PACE = { quick: 1200, each: 300 };
 const PACE = { pickup: { quick: 900 }, flutter: { quick: 1400 }, solitaire: PATIENCE_PACE, pyramid: PATIENCE_PACE, tripeaks: PATIENCE_PACE, freecell: PATIENCE_PACE, spider: PATIENCE_PACE };
 const tooQuick = (board, ms, pace) => {
   const floor = PACE[board];
@@ -125,6 +150,9 @@ const tooQuick = (board, ms, pace) => {
 // not on the board. Counted in memory only (no address is ever written down), so afresh after a restart.
 const BOARD_LINES = 5;
 const OFF_BOARD_FULL = 'Five Players From Your Network Are on This Board Today: this time stays off it.'; // (five: BOARD_LINES)
+// A line belongs to the browser that played it, by a key it keeps (see whoIs). With none there is only
+// the name to go by, and anybody can type a name: such a run is timed and told, and not put on the board.
+const OFF_BOARD_NOBODY = 'This Time Stays off the Board: your browser kept nothing to know you by.';
 const boardLines = new Map(); // "board day address" -> Set(who)
 
 // ---------- per-address limits ----------
@@ -140,6 +168,8 @@ const LIMITS = {
   stream: [60, 2],      // opening an event stream
   beat: [200, 8],       // "still playing the computer", one from each such player every half minute
   miss: [20, 1 / 6],    // asking for tables that do not exist, i.e. guessing codes
+  listed: [12, 1 / 300], // games listed in the Results for everybody (see listable): a dozen, then one every five minutes
+  hint: [20, 1],        // hints at a game the server works out a way through for (FreeCell), each of them a search
 };
 // What one address may hold at once. A table with somebody connected to it is never made to give way
 // (see makeRoom), so without these a couple of dozen addresses could keep every table the server has.
@@ -149,6 +179,7 @@ const PID_STREAMS = 4;      // and by one player at one table (the same page ope
 const MAX_TABLES = 20;      // tables made from one address that are still open
 const buckets = new Map(); // "kind address" -> { tokens, at }
 const streamsFrom = new Map(); // address -> the event streams it holds open, oldest first: { pid, res, shut }
+const streamsNear = new Map(); // and how many an IPv6 address and its neighbours hold between them (see wideOf)
 
 function addressOf(req) {
   let a = req.socket.remoteAddress || 'unknown';
@@ -164,9 +195,19 @@ function addressOf(req) {
   const pad = 8 - groups.length - tail.split(':').filter(Boolean).length;
   return groups.concat(new Array(Math.max(0, pad)).fill('0')).slice(0, 4).join(':') + '::/64';
 }
+// But a home or an office on IPv6 is very often given 256 of those (a /56) or more, and a program
+// there has a fresh "address" for the asking. So an IPv6 address is counted twice over: as its /64,
+// and with its neighbours as the /56 they share, which is allowed WIDE times what one address is
+// (some networks do put unrelated people side by side in one). Null for an IPv4 address.
+const WIDE = 4;
+function wideOf(addr) {
+  if (!addr.endsWith('::/64')) return null;
+  const g = addr.slice(0, -5).split(':');
+  return `${g[0]}:${g[1]}:${g[2]}:${('0000' + g[3]).slice(-4).slice(0, 2)}00::/56`;
+}
 
-function bucket(kind, addr) {
-  const [burst, rate] = LIMITS[kind], key = kind + ' ' + addr, now = Date.now();
+function bucket(kind, addr, times) {
+  const [burst, rate] = LIMITS[kind].map((x) => x * (times || 1)), key = kind + ' ' + addr, now = Date.now();
   let b = buckets.get(key);
   if (!b) { b = { tokens: burst, at: now }; buckets.set(key, b); }
   b.tokens = Math.min(burst, b.tokens + ((now - b.at) / 1000) * rate);
@@ -176,12 +217,13 @@ function bucket(kind, addr) {
 // Take one from the bucket; false when it is empty.
 function allow(kind, addr) {
   if (!LIMITS_ON) return true;
-  const b = bucket(kind, addr);
-  if (b.tokens < 1) return false;
+  const wide = wideOf(addr), b = bucket(kind, addr), w = wide ? bucket(kind, wide, WIDE) : null;
+  if (b.tokens < 1 || (w && w.tokens < 1)) return false;
   b.tokens -= 1;
+  if (w) w.tokens -= 1;
   return true;
 }
-const empty = (kind, addr) => LIMITS_ON && bucket(kind, addr).tokens < 1;
+const empty = (kind, addr) => LIMITS_ON && (bucket(kind, addr).tokens < 1 || (!!wideOf(addr) && bucket(kind, wideOf(addr), WIDE).tokens < 1));
 const slowDown = (res, error) => { res.setHeader('Retry-After', '5'); send(res, 429, { error: error || 'Too Many Requests: wait a moment and try again.' }); };
 
 // This machine's addresses on the local network, real network cards before virtual ones
@@ -218,7 +260,7 @@ const TABLES_MAX_AGE = 15 * 60 * 1000; // a saved file older than this is from a
 let tablesDirty = false;
 
 // by: the address the table was made from (a restored table has none, and counts against nobody).
-const newEntry = (used, by) => ({ streams: new Map(), open: 0, quiet: Date.now(), created: Date.now(), used: !!used, by: by || null });
+const newEntry = (used, by) => ({ streams: new Map(), open: 0, quiet: Date.now(), created: Date.now(), used: !!used, by: by || null, wide: by ? wideOf(by) : null });
 function addRoom(room, entry) {
   entry.room = room;
   rooms.set(room.code, entry);
@@ -230,7 +272,31 @@ const whoIs = (seat) => (seat.key ? crypto.createHash('sha256').update('daily:' 
 // The address whose request is being handled at a table right now (a run for a board ends with its
 // player's own last move, so this is who finished it); otherwise the one the table was made from.
 let acting = null;
+// Where each player at a table is playing from, as last heard (in memory only, and gone with the table).
+function cameFrom(entry, pid, addr) {
+  if (!entry.from) entry.from = new Map();
+  if (entry.from.size > 4 * 40 && !entry.from.has(pid)) for (const id of [...entry.from.keys()]) if (!entry.room.members.has(id)) entry.from.delete(id);
+  entry.from.set(pid, addr);
+}
+// The Results everybody sees are of games between people, and anybody can be two players in two
+// tabs: a game is listed when its players came from two places at least, and each place has so many
+// listed in an hour (LIMITS.listed). Without both, one program could write the whole list, under any
+// names and with any scores, and push everybody else's results off the end of it. A player whose
+// address is not known (the server restarted mid-game) is taken to be somebody else.
+function listable(room, entry) {
+  if (!LIMITS_ON) return true;
+  const places = new Map();
+  let able = 0;
+  for (const s of room.seats) {
+    if (s.kind !== 'human') continue;
+    const a = entry && entry.from && entry.from.get(s.pid);
+    if (a) places.set(wideOf(a) || a, a); else able++;
+  }
+  for (const a of places.values()) if (allow('listed', a)) able++;
+  return able >= 2;
+}
 function onResult(r, room, entry) {
+  if (r.listed && room && !listable(room, entry)) r.listed = false;
   if (r.listed) results.add(r);
   // A Daily Scatter or Daily Solitaire run played here from start to finish goes on the day's
   // board for that game, and the player is told where it leaves them. One played faster than hands
@@ -241,13 +307,18 @@ function onResult(r, room, entry) {
     const p = r.players[0], who = whoIs(room.seats[0]), from = acting || (entry && entry.by);
     r.board = null;
     if (tooQuick(board, r.ms, room.seats[0].pace)) return;
-    const key = `${board} ${r.day} ${from}`, mine = boardLines.get(key);
-    if (LIMITS_ON && from && !daily[board].has(r.day, who) && mine && mine.size >= BOARD_LINES && !mine.has(who)) { r.off = OFF_BOARD_FULL; return; }
+    if (!room.seats[0].key) { r.off = OFF_BOARD_NOBODY; return; }
+    // (An IPv6 address is counted with its neighbours too, as everywhere: see wideOf.)
+    const wide = from ? wideOf(from) : null;
+    const key = `${board} ${r.day} ${from}`, mine = boardLines.get(key), nearKey = `${board} ${r.day} ${wide}`, near = wide && boardLines.get(nearKey);
+    const full = (set, most) => !!set && set.size >= most && !set.has(who);
+    if (LIMITS_ON && from && !daily[board].has(r.day, who) && (full(mine, BOARD_LINES) || full(near, BOARD_LINES * WIDE))) { r.off = OFF_BOARD_FULL; return; }
     r.board = daily[board].add({ day: r.day, who, name: p.name, ms: r.ms, at: r.at, id: r.id });
     if (r.board && from) boardLines.set(key, (mine || new Set()).add(who));
+    if (r.board && wide) boardLines.set(nearKey, (near || new Set()).add(who));
   }
 }
-const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult: (r, room) => onResult(r, room, entry) });
+const hooksFor = (entry) => ({ onUpdate: () => push(entry), onResult: (r, room) => onResult(r, room, entry), streamed: true });
 
 function saveTables() {
   if (!results.saving) return false; // nowhere to write (the start-up message has already said so)
@@ -348,9 +419,10 @@ function finished(entry) {
 // table making way is forgotten once the new one is certain, see /api/create.)
 function roomFor(addr) {
   if (!LIMITS_ON) return null;
-  const now = Date.now(), first = (a, b) => !b || (a.room.endedAt || 0) < (b.room.endedAt || 0);
-  let live = 0, all = 0, idle = null, idleLive = null, done = null, watched = null;
+  const now = Date.now(), first = (a, b) => !b || (a.room.endedAt || 0) < (b.room.endedAt || 0), wide = wideOf(addr);
+  let live = 0, all = 0, idle = null, idleLive = null, done = null, watched = null, near = 0;
   for (const entry of rooms.values()) {
+    if (wide && entry.wide === wide && !finished(entry)) near++;
     if (entry.by !== addr) continue;
     all++;
     const over = finished(entry);
@@ -362,6 +434,7 @@ function roomFor(addr) {
     if (over && !entry.open && first(entry, done)) done = entry;
     if (over && entry.open && first(entry, watched)) watched = entry;
   }
+  if (near >= MAX_TABLES * WIDE) return idleLive || false; // (its neighbours' tables are not this address's to close)
   if (live < MAX_TABLES && all < MAX_TABLES * 2) return null;
   return (live >= MAX_TABLES ? idleLive : idle || done || watched) || false;
 }
@@ -408,9 +481,10 @@ function push(entry) {
   entry.moved = entry.room.touched;
   if (entry.room.closed) return drop(entry);
   for (const [pid, set] of entry.streams) {
-    if (!set.size) continue;
     const data = `data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`;
-    for (const res of set) feed(res, data);
+    // (What a page has already been sent is not sent again: an update that changed nothing this
+    // player can see costs them nothing.)
+    for (const res of set) if (res.sent !== data) { res.sent = data; feed(res, data); }
   }
 }
 
@@ -433,15 +507,26 @@ const SOLO_TTL = 75000;     // a mark not heard from for this long has stopped
 const SOLO_AWAY = Number(process.env.SOLO_AWAY_MS) || 5 * 60000; // but a game whose page has gone to the background is counted this long: a phone shows one tab at a time and stops the rest, so the game there is never in front while the list of games is being looked at
 const SOLO_IDLE = Number(process.env.SOLO_IDLE_MS) || 10 * 60000; // a game nobody has made a move in for this long is not counted: a page left open on a desk is not somebody playing (told to the page, which keeps to it for its own games)
 const SOLO_MAX = 50000;     // marks held at once
-const solo = new Map();     // mark -> { game, until }
-// away: the page is going to the background and will not be heard from until it is looked at again.
-function soloBeat(mark, game, away) {
+const SOLO_FROM = 40;       // and from one address: a mark is whatever a page says it is, so without this one program could be two hundred people playing Bridge
+const solo = new Map();     // mark -> { game, until, from }
+const soloFrom = new Map(); // address (an IPv6 one with its neighbours) -> how many marks it has
+function soloDrop(mark) {
   const was = solo.get(mark);
+  if (!was) return null;
   solo.delete(mark);
+  if (was.from) { if (soloFrom.get(was.from) > 1) soloFrom.set(was.from, soloFrom.get(was.from) - 1); else soloFrom.delete(was.from); }
+  return was;
+}
+// away: the page is going to the background and will not be heard from until it is looked at again.
+function soloBeat(mark, game, away, addr) {
+  const was = soloDrop(mark);
   if ((was ? was.game : null) !== game) listStale = true; // the counts in the list of tables have changed
   if (!game) return;
-  if (solo.size >= SOLO_MAX) solo.delete(solo.keys().next().value);
-  solo.set(mark, { game, until: Date.now() + (away ? SOLO_AWAY : SOLO_TTL) });
+  const wide = addr ? wideOf(addr) : null, from = LIMITS_ON && addr ? wide || addr : null;
+  if (from && (soloFrom.get(from) || 0) >= SOLO_FROM * (wide ? WIDE : 1)) return; // (heard, and not counted)
+  if (solo.size >= SOLO_MAX) soloDrop(solo.keys().next().value);
+  solo.set(mark, { game, until: Date.now() + (away ? SOLO_AWAY : SOLO_TTL), from });
+  if (from) soloFrom.set(from, (soloFrom.get(from) || 0) + 1);
 }
 // How many people are playing each game with nobody but the computer: those pages, and tables
 // here with one person at them (a Daily Scatter or Daily Solitaire run, or a table hosted and
@@ -452,7 +537,7 @@ function soloBeat(mark, game, away) {
 function soloCounts() {
   const now = Date.now(), counts = {};
   for (const [m, x] of solo) {
-    if (now >= x.until) { solo.delete(m); continue; }
+    if (now >= x.until) { soloDrop(m); continue; }
     counts[x.game] = (counts[x.game] || 0) + 1;
   }
   for (const entry of rooms.values()) {
@@ -525,9 +610,17 @@ function statusAllowed(req) {
 
 const validPid = (pid) => typeof pid === 'string' && /^[\w-]{8,40}$/.test(pid);
 
-// A table by its code. Guessing codes runs the "miss" bucket dry, after which every lookup is refused.
-function findRoom(res, addr, code) {
-  if (empty('miss', addr)) { slowDown(res); return null; }
+// A table by its code. Guessing codes runs the "miss" bucket dry, after which every lookup is refused
+// without a look (so that a guess learns nothing), but for one: a player already at the table they
+// name is no guesser, and plays on whatever else their address has been up to. (An office, a campus
+// or a phone network is one address: a program guessing there must not put its neighbours' games out.)
+function findRoom(res, addr, code, pid) {
+  if (empty('miss', addr)) {
+    const entry = typeof code === 'string' && typeof pid === 'string' ? rooms.get(code.toUpperCase()) : null;
+    if (entry && entry.room.members.has(pid)) return entry;
+    slowDown(res);
+    return null;
+  }
   const entry = lookUp(addr, code);
   if (!entry) { send(res, 404, { error: 'There Is No Table With That Code' }); return null; }
   return entry;
@@ -614,7 +707,7 @@ async function api(req, res, url) {
     const body = (await readJson(req)) || {};
     if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{12,40}$/.test(body.id)) return send(res, 400, { error: 'Bad Mark' });
     if (body.game != null && !(typeof body.game === 'string' && Object.prototype.hasOwnProperty.call(GAMES, body.game))) return send(res, 400, { error: 'No Such Game' });
-    soloBeat(body.id, body.game || null, body.away === true);
+    soloBeat(body.id, body.game || null, body.away === true, addr);
     return send(res, 200, { ok: true });
   }
 
@@ -645,10 +738,13 @@ async function api(req, res, url) {
     const body = await readJson(req);
     // (What is not even the right kind of thing is refused before it is looked at any further.)
     if (typeof body.room !== 'string') return send(res, 400, { error: 'Bad Table Code' });
-    const entry = findRoom(res, addr, body.room);
+    const entry = findRoom(res, addr, body.room, body.pid);
     if (!entry) return;
     if (!validPid(body.pid)) return send(res, 400, { error: 'Bad Player ID' });
+    if (body.action && body.action.type === 'join') cameFrom(entry, body.pid, addr);
     if (dealing(entry.room, body.pid, body.action) && !allow('deal', addr)) return slowDown(res);
+    // (A hint at FreeCell is a search for a way through: so many at once from one address, then one a second.)
+    if (LIMITS_ON && entry.room.game.searches && body.action && body.action.type === 'game' && body.action.action && body.action.action.type === 'hint' && !allow('hint', addr)) return slowDown(res, 'Too Many Hints at Once: wait a moment and ask again.');
     acting = addr;
     try {
       entry.room.handle(body.pid, body.action);
@@ -660,7 +756,7 @@ async function api(req, res, url) {
 
   if (url.pathname === '/api/events') {
     if (!allow('stream', addr)) return slowDown(res);
-    const entry = findRoom(res, addr, url.searchParams.get('room'));
+    const entry = findRoom(res, addr, url.searchParams.get('room'), url.searchParams.get('pid'));
     if (!entry) return;
     const pid = url.searchParams.get('pid');
     // Only someone who has joined the table (a seat, or watching) gets its updates.
@@ -681,11 +777,15 @@ async function api(req, res, url) {
         if (!oldest) return slowDown(res, 'Too Many Tables Are Open From Your Network: leave one and try again.');
         replaced(oldest);
       }
+      if (wideOf(addr) && (streamsNear.get(wideOf(addr)) || 0) >= MAX_STREAMS * WIDE) return slowDown(res, 'Too Many Tables Are Open From Your Network: leave one and try again.');
     }
+    const near = wideOf(addr);
+    if (near) streamsNear.set(near, (streamsNear.get(near) || 0) + 1);
     res.writeHead(200, Object.assign({
       'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
     }, SECURE));
+    cameFrom(entry, pid, addr);
     entry.used = true; entry.open++; streamsOpen++;
     if (entry.room.public || entry.alone) listStale = true;
     if (!streamsFrom.has(addr)) streamsFrom.set(addr, new Set());
@@ -703,14 +803,17 @@ async function api(req, res, url) {
       if (entry.room.public || entry.alone) listStale = true;
       from.delete(st);
       if (!from.size && streamsFrom.get(addr) === from) streamsFrom.delete(addr);
+      if (near) { if (streamsNear.get(near) > 1) streamsNear.set(near, streamsNear.get(near) - 1); else streamsNear.delete(near); }
       set.delete(res);
-      if (!set.size) entry.room.setConnected(pid, false);
+      if (set.size) return;
+      if (entry.streams.get(pid) === set) entry.streams.delete(pid); // (or a table would remember every player it ever had)
+      entry.room.setConnected(pid, false);
     } };
     res.held = st; // (so the player's oldest can be found from their set at the table)
     from.add(st);
     set.add(res);
     entry.room.setConnected(pid, true);
-    res.write(`data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`);
+    if (!res.sent) res.write(res.sent = `data: ${JSON.stringify(entry.room.viewFor(pid))}\n\n`); // (unless connecting has already told it: see push)
     req.on('close', st.shut);
     return;
   }
@@ -734,10 +837,18 @@ const checking = new Map(); // files being looked at right now, so a burst of re
 function pack(raw, squash) {
   const body = { raw, tag: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16), gz: null, br: null };
   if (squash && raw.length > 256) {
-    const gz = zlib.gzipSync(raw, { level: 9 });
-    const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } });
+    // Squeezed twice. At once, quickly, so there is something small to send from the first request
+    // (squeezing as hard as it will go takes a second and a half for the whole site, and while the
+    // server did that before it listened, every restart was that much longer with nobody answered).
+    // Then as small as it will go, off this thread, taking the quick one's place when it is done.
+    const hint = { [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length };
+    const gz = zlib.gzipSync(raw, { level: 6 });
+    const br = zlib.brotliCompressSync(raw, { params: Object.assign({ [zlib.constants.BROTLI_PARAM_QUALITY]: 5 }, hint) });
     if (gz.length < raw.length) body.gz = gz;
     if (br.length < raw.length) body.br = br;
+    const smaller = (kind) => (err, best) => { if (!err && best.length < (body[kind] || raw).length) body[kind] = best; };
+    zlib.gzip(raw, { level: 9 }, smaller('gz'));
+    zlib.brotliCompress(raw, { params: Object.assign({ [zlib.constants.BROTLI_PARAM_QUALITY]: 11 }, hint) }, smaller('br'));
   }
   return body;
 }

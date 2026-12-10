@@ -44,6 +44,9 @@
     const n = Number(o.number);
     if (Number.isInteger(n) && n >= 1 && n <= DEALS) o.number = n; else delete o.number; // a deal asked for by its number
     if (o.daily) { o.players = 1; o.cells = 4; o.auto = true; o.stuck = true; delete o.number; }
+    // (The one deal that cannot be won is for somebody to try alone, not to race at: a race there is
+    // a race to give up, and the computer's players would search it for a way out that is not there.)
+    if (o.players > 1 && UNSOLVABLE.includes(o.number)) delete o.number;
     if (!(o.daily && typeof o.day === 'string')) delete o.day;
     if (!(o.daily && o.past === true)) delete o.past;
     return o;
@@ -525,8 +528,19 @@
       case 'hint': { // the next move of a way through, found by the computer (playing alone only)
         if (s.n > 1) throw new Error('There Are No Hints in a Race');
         b.hints = (b.hints || 0) + 1;
-        const plan = solve(b, { budget: 10000, tries: 4, auto: s.opts.auto });
-        b.hint = plan && plan.length ? { from: plan[0].from, to: plan[0].to, count: plan[0].count } : { none: true };
+        // A way through is found once and kept with the board: asked again where nothing has moved,
+        // or after the move it gave, the answer is the same way's next move, and nothing is searched.
+        // (A search is real work, and on a server it is everybody's: see LIMITS.hint in server.js.)
+        const sig = sigOf(b);
+        let p = ways.get(b), at = p ? p.sigs.indexOf(sig) : -1;
+        if (at < 0) {
+          const moves = UNSOLVABLE.includes(s.number) ? null : solve(b, { budget: 10000, tries: 4, auto: s.opts.auto });
+          p = { moves: moves || [], sigs: moves ? sigsOf(b, moves, s.opts.auto) : [sig] };
+          ways.set(b, p);
+          at = 0;
+        }
+        const m = p.moves[at];
+        b.hint = m ? { from: m.from, to: m.to, count: m.count } : { none: true };
         return;
       }
       case 'giveUp':
@@ -546,8 +560,20 @@
   // way, so players dealt the same cards do not play alike. Where it finds no way through it plays
   // towards the most cards home it can see, and looks again from there; with nothing more to get
   // home, it gives up. (A seat it takes over from a person is worked out afresh from where that person left it.)
-  const plans = new WeakMap();
+  const plans = new WeakMap(), ways = new WeakMap(); // each board's plan (a computer player's), and the way through last found for a hint
   const sigOf = (b) => b.tab.map((c) => c.join('')).join('|') + '/' + b.cells.map((c) => c || '-').join('') + '/' + homeCount(b);
+  // The position before each of a way's moves, and after the last: it is followed only while the board is as expected.
+  function sigsOf(b, moves, auto) {
+    const sim = { tab: b.tab.map((c) => c.slice()), cells: b.cells.slice(), found: Object.fromEntries(SUITS.map((x) => [x, b.found[x].slice()])) };
+    const sigs = [sigOf(b)];
+    for (const m of moves) {
+      const cards = lift(sim, m.from, m.count), ops = [];
+      shift(sim, m.from, m.to === 'f' ? 'f' + cards[0][1] : m.to, cards.length);
+      if (auto) autoHome(sim, ops);
+      sigs.push(sigOf(sim));
+    }
+    return sigs;
+  }
   function bot(s, seat, chance) {
     const b = s.boards[seat || 0];
     if (canFinish(b)) return { type: 'finish' };
@@ -555,20 +581,15 @@
     const sig = sigOf(b);
     // (A plan used up, as one towards more cards home is, is looked at again from where it ended.)
     if (!p || p.at >= p.moves.length || p.sigs[p.at] !== sig) {
-      // No way through found: as far as it can see towards more cards home, then a fresh look.
-      const moves = solve(b, { budget: 15000, tries: 6, auto: s.opts.auto, chance: chance || Math.random })
-        || solveOnce(b, { budget: 15000, auto: s.opts.auto, chance: chance || Math.random, partial: true });
+      // No way through found: as far as it can see towards more cards home, then a fresh look. A
+      // board no way through was found for is looked at less hard the next time (two goes, not
+      // six), and the one deal known to have no way through is not searched for one at all: the
+      // search that fails is the dearest there is, and it would be made again every few moves.
+      const lost = !!p && p.lost, tries = UNSOLVABLE.includes(s.number) ? 0 : lost ? 2 : 6;
+      const whole = tries ? solve(b, { budget: 15000, tries, auto: s.opts.auto, chance: chance || Math.random }) : null;
+      const moves = whole || solveOnce(b, { budget: 15000, auto: s.opts.auto, chance: chance || Math.random, partial: true });
       if (!moves || !moves.length) return { type: 'giveUp' };
-      // The position after each move, so the plan is followed only while the board is as expected.
-      const sim = { tab: b.tab.map((c) => c.slice()), cells: b.cells.slice(), found: Object.fromEntries(SUITS.map((x) => [x, b.found[x].slice()])) };
-      const sigs = [sig];
-      for (const m of moves) {
-        const cards = lift(sim, m.from, m.count), ops = [];
-        shift(sim, m.from, m.to === 'f' ? 'f' + cards[0][1] : m.to, cards.length);
-        if (s.opts.auto) autoHome(sim, ops);
-        sigs.push(sigOf(sim));
-      }
-      p = { moves, sigs, at: 0 };
+      p = { moves, sigs: sigsOf(b, moves, s.opts.auto), at: 0, lost: !whole };
       plans.set(b, p);
     }
     const m = p.moves[p.at];
@@ -601,7 +622,7 @@
     if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < 20 && !found; k++) {
-        const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/freecell/${k}`)));
+        const deck = C.shuffle(C.deck(), C.seeded(hash(`${C.dayKey(day)}/freecell/${k}`)));
         first = first || deck;
         if (solve(board(deck, 4), { budget: 15000, tries: 3 })) found = deck;
       }
@@ -642,6 +663,6 @@
   return {
     id: 'freecell', name: 'FreeCell', realtime: true, defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
     canMove, targets, sendTo, tooMany, capacity, runLength, canFinish, homeCount, stuck, solve, msDeck, board, autoHome, rank, red, SUITS, DEALS, UNSOLVABLE,
-    today, since: DAILY_SINCE, dailyDeck, dealToFind,
+    today, since: DAILY_SINCE, dailyDeck, dealToFind, searches: true, // (a hint here is a search: see LIMITS.hint in server.js)
   };
 });

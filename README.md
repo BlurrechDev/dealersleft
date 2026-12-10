@@ -1439,7 +1439,7 @@ before it says so.
 - **The day's board:** as with the Daily Scatter, where there is a server the day's deal is
   played at a table of one on it, so the server does the timing, and each player's best time of
   the day goes on a board anyone can see, with the name they gave. Only a game that comes out
-  has a time. One got out in under twenty seconds is taken for a script and left off, and so is
+  has a time. One got out in under forty seconds is taken for a script and left off, and so is
   one the computer played any part of. Boards are kept for three weeks
   (`data/daily-solitaire.jsonl`). A player whose connection drops in the middle (a phone that
   locks) is waited for: the game stands still until they come back, and is closed after ten
@@ -1496,7 +1496,7 @@ helpers (`CTUI.kit`) and adds itself to its tables (`CTUI.games`).
 - **The Daily Pyramid and Daily TriPeaks**: one deal a day for each, the same for everyone and one
   the computer clears (shuffles made from the date until it does), from 8 December 2026. Played at a
   table of one on the server, which keeps the time; each has its own board
-  (`data/daily-pyramid.jsonl`, `data/daily-tripeaks.jsonl`; a clear in under fifteen seconds is
+  (`data/daily-pyramid.jsonl`, `data/daily-tripeaks.jsonl`; a clear in under twenty seconds is
   taken for a script), its own best times on the device and its own previous days. The deals are
   pinned in `test/patience.js`.
 - **Results**: the cards cleared (of 28), with the time for a game cleared.
@@ -1548,7 +1548,7 @@ and the flourish when it comes out.
 - **Daily FreeCell:** one deal a day, the same for everyone, from the FreeCell page, played alone
   against the clock with four free cells: shuffled from the date and checked by the computer, so
   it can always be won (it shows no deal number, which would give the layout away). Its board is
-  `data/daily-freecell.jsonl` (nothing under twenty seconds or over an hour), with previous days
+  `data/daily-freecell.jsonl` (nothing under forty seconds or over an hour), with previous days
   as for the other daily games. The first was 8 December 2026.
 
 ### Spider
@@ -1577,7 +1577,7 @@ the game is won. Any card or run fills an empty column. Alone or as a race for t
   When nothing looks better it fills every empty column and deals. It gets about four one-suit
   deals in five out, and few with two or four suits: it does not plan far enough ahead.
 - **Daily Spider:** one suit, one deal a day, the same for everyone, one the computer has got
-  out, so it can always be won. Its board is `data/daily-spider.jsonl` (nothing under thirty
+  out, so it can always be won. Its board is `data/daily-spider.jsonl` (nothing under sixty
   seconds or over two hours). The first was 8 December 2026.
 
 A game for one of either is kept on the device as it is played (`ct.freecell.save`, `ct.spider.save`)
@@ -1606,7 +1606,7 @@ decides who got there first.
   so the Aces land on top and nothing is hidden, the same way for everyone that day. It is picked
   up with each suit in order, Ace to King, all four suits at once: the next card of any suit may be
   taken (the 2♥ once the A♥ is in); a card out of order shakes and stays.
-  Its own board (`data/daily-flutter.jsonl`, nothing under twelve seconds), its own best times on
+  Its own board (`data/daily-flutter.jsonl`, nothing under eighteen seconds), its own best times on
   the device, and its own previous days.
 - **Which day it is:** the date where the player is, so the new day's game arrives at their own
   midnight and 6 December's is the same cards for everyone, whenever their 6 December falls. The
@@ -1634,6 +1634,14 @@ decides who got there first.
   the numbers drawn from a date, the computer's Solitaire, the scatter's layout). `test/sim.js`
   holds a mark for the deal and the scatter of several known days and fails if any of them
   comes out differently.
+- **On a server, the date and a secret.** The code that makes a day's game is sent to every
+  browser, so a deal made from the date alone could be laid out and solved before Go. A server
+  therefore shuffles each day from the date and a mark only it can make, from a secret made the
+  first time it starts and kept in the data folder (`data/daily-secret.json`, readable by the
+  server alone). Everybody playing there still gets the same deal, and it is the same after a
+  restart. The file says the first day it applies to, two days after it was made: days before
+  that keep the deals they had. Lose the file and the days since get new deals, so it is worth
+  keeping with the boards. Opened without a server, a day's game is made from the date as before.
 - **The day's board:** where there is a server, the Daily Scatter is played at a table of one on
   it, so the server does the timing, and each player's best time of the day goes on a board
   anyone can see, with the name they gave. A second go at the same table only counts if it is

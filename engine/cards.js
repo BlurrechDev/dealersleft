@@ -117,6 +117,13 @@
   const DOWN = '--';
   const hide = (cards) => cards.map((c) => (c == null ? c : DOWN));
   const pastDay = (day, now) => typeof day === 'string' && day < dayAt(now, -12);
+  // What a day's deal is shuffled from: the date, which is all there is to it in a browser. But this
+  // code is sent to every browser, so a deal that came from the date alone could be laid out and
+  // solved by anybody before Go. A server therefore adds something only it knows (see dayKeys in
+  // server.js): everybody playing there still gets the same deal, and nobody can work it out first.
+  let keyOf = null;
+  const dayKey = (day) => (keyOf ? String(keyOf(day)) : day);
+  const dayKeys = (f) => { keyOf = typeof f === 'function' ? f : null; };
 
   // A day's deal is looked for once and kept (see dailyDeck in the patience games). Looking is real
   // work, a tenth of a second and more for a Spider day, so a deal once found is never thrown away
@@ -176,5 +183,5 @@
   // The same through a whole log, in place; a line already put right stays as it is.
   function youLog(log) { if (Array.isArray(log)) for (let i = 0; i < log.length; i++) if (typeof log[i] === 'string') log[i] = youLine(log[i]); }
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, dealsKept, unchecked, onUnchecked, COUNT_MS, DOWN, hide, youLine, youLog };
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, dayKey, dayKeys, dealsKept, unchecked, onUnchecked, COUNT_MS, DOWN, hide, youLine, youLog };
 });

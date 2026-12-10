@@ -321,10 +321,15 @@ async function main() {
       const { code } = await post('/api/create', { gameId: 'pickup', options: { players: names.length }, public: isPublic });
       const pids = names.map((n) => 'pid-' + n.toLowerCase() + '-' + code);
       for (let i = 0; i < names.length; i++) await post('/api/action', { room: code, pid: pids[i], action: { type: 'join', name: names[i], key: 'key-' + i } });
+      // (Each player's page holds its connection open: asking to join is not being at the table.)
+      const ctl = new AbortController();
+      for (const pid of pids) fetch(`${U}/api/events?room=${code}&pid=${pid}`, { signal: ctl.signal }).then(async (res) => { for (const r = res.body.getReader(); !(await r.read()).done;); }).catch(() => {});
+      await sleep(100);
       await post('/api/action', { room: code, pid: pids[0], action: { type: 'start' } });
       await sleep(5600); // the cards are in the air, then 3, 2, 1, Go
       for (let i = 0; i < cards.length; i++) await post('/api/action', { room: code, pid: pids[i % pids.length], action: { type: 'game', action: { type: 'grab', card: cards[i] } } });
       await sleep(100);
+      ctl.abort();
     };
 
     let child = await start(18380, { DATA_DIR: dir });
@@ -600,8 +605,9 @@ async function main() {
     try {
       const empty = await board();
       assert.deepStrictEqual([empty.day, empty.today, empty.count, empty.top], [GAMES.pickup.today(), GAMES.pickup.today(), 0, []]);
-      const [ann, bob, dot] = [await seat('Ann', 'key-ann-daily'), await seat('Bob', 'key-bob-daily'), await seat('Dot', 'key-dot-daily')];
-      const [quick, slow, program] = await Promise.all([go(ann, 0, true), go(bob, 6600, true), go(dot, 6600, true, true)]);
+      const [ann, bob, dot, eve] = [await seat('Ann', 'key-ann-daily'), await seat('Bob', 'key-bob-daily'), await seat('Dot', 'key-dot-daily'), await seat('Eve')];
+      const [quick, slow, program, keyless] = await Promise.all([go(ann, 0, true), go(bob, 6600, true), go(dot, 6600, true, true), go(eve, 6600, true)]);
+      assert(keyless.daily && keyless.board === null && /Stays off the Board/.test(keyless.off), 'nor is a run from a browser with no key to know it by: a line would be anybody\'s who typed the name');
       assert(quick.daily && quick.board === null, 'a time no hands could manage is not put on the board');
       assert(program.daily && program.board === null && program.ms >= 6000 && !program.off, 'nor is a time hands could manage, made of moves they could not: 51 cards at once and a wait');
       assert.deepStrictEqual([slow.board.rank, slow.board.count, slow.board.improved], [1, 1, true]);

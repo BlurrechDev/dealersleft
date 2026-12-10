@@ -84,7 +84,7 @@
 
   function scatter(s) {
     // The daily scatter is laid out from the date alone, so everyone gets the same one.
-    const rng = s.opts.daily ? C.seeded(hash(`${s.day}/${s.roundNo}/${s.opts.mystery ? 'm' : ''}${s.opts.flutter ? 'flutter' : ''}`)) : s.rng;
+    const rng = s.opts.daily ? C.seeded(hash(`${C.dayKey(s.day)}/${s.roundNo}/${s.opts.mystery ? 'm' : ''}${s.opts.flutter ? 'flutter' : ''}`)) : s.rng;
     // x and y are percentages of the table; (mx, my) is a point each card tumbles through on its way.
     s.cards = s.opts.flutter ? flutterLayout(rng) : C.shuffle(C.deck(), rng).map((card, i) => ({
       card, i, owner: null,

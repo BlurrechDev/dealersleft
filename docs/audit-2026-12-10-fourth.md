@@ -1,0 +1,95 @@
+# Fourth Audit, 10 December 2026 (live at b4f6cfd)
+
+Three read-only helpers on Fable 5.2 checked the site after the third audit's fixes went live: security, fair play and speed; regressions and a visitor's play-through; accessibility, words and search. Findings are combined below, the most valuable first in each group.
+
+Not covered, because they were being changed while the audit ran: Hearts offering a claim, Singapore Bridge ending a hand early, the order of score tables, the site's numbers page, Shed's "Could Not Beat" note and Singapore Bridge's partner label and trick counts.
+
+## Server and Fair Play
+
+Everything here was run against the auditor's own copy of the server. The live site was only fetched for headers and timings.
+
+1. **FreeCell's solver can tie up the whole server (high).** The server has one thread, and two things run the solver on it with no charge:
+   - A hint at the Daily FreeCell solves the position afresh every time, even if nothing has changed. One position cost 60 ms a hint; nine requests in flight from one address took another visitor's status check from 1 ms to 384 ms.
+   - A race on a deal that can't be won (for example deal 11982, which the server accepts) costs each computer player up to 274 ms a plan. Twenty such tables from one address made another visitor wait 12 seconds.
+   - Fix: keep the hint with the position, give hints a small allowance of their own, refuse the unwinnable deal numbers, and cap the solver or move it off the main thread.
+2. **A join that never opens a stream counts as connected for ever (high).** Anyone who knows a table's code can, with bare join requests:
+   - take every empty seat, so the invited friend can only watch;
+   - stall a private game for good, since the host cannot remove a player who has not "gone";
+   - fill all 40 places, locking out newcomers and the host's own reopened tab;
+   - inherit the table when the real host's page closes;
+   - leave ghost tables in the public list.
+   - Fix: a member is not connected until their stream opens, with the usual grace timer, and the host can free a seat in the lobby.
+3. **Every daily deal can be worked out from the date, and a script can top the board (medium).** The deals are seeded from the date alone by code every browser is sent, so the face-down cards are known before Go. The auditor solved the Daily Solitaire off line and replayed it in 20.15 seconds for rank 1; a Scatter script took rank 1 in 6.05 seconds. The time floors hold as written, but they sit far below any person. Fix: seed the server's dailies with a secret kept on the server, and set each floor near what the best honest players manage.
+4. **The public Results list can be filled and forged from one address (medium).** Two player ids from one address at a public 52 Pickup table put 15 results in the list in 17 seconds, under any names and scores. At that rate the 2,000 results kept turn over in about half an hour, which also kills real shared-result links. Fix: list a result only when its players came from at least two addresses, and cap listed results per address per hour.
+5. **Every per-address limit is per IPv6 /64, and the site answers on IPv6 (medium).** Home connections are handed a /56 or /48, which is 256 to 65,536 such "addresses". That multiplies board lines, tables, streams and the code-guessing allowance. Fix: count IPv6 against a second, wider bucket as well.
+6. **The server takes 5.4 seconds to answer after every start (medium).** Visitors get a 502 from Caddy meanwhile, on every deploy. 3.8 seconds is the minifier re-flattening a growing string for every token; 1.6 seconds is compressing every file twice. Fix: keep the last character in a variable, then listen first and compress after.
+7. **A request that changes nothing sends every stream the whole table (medium).** One Tripoley table with 40 streams, sent a do-nothing action 98 times a second, drew 111 MB back in 10 seconds, all inside the limits. Fix: skip the update for actions that change nothing, and don't send a view identical to the last.
+8. **Small:**
+   - Tables of computer players keep playing at Instant with nobody in a seat: twelve from one address held a quarter of a core.
+   - Twenty wrong table codes lock a whole shared address out of its own tables, and one guess every six seconds keeps it so.
+   - One address can add 200 "people playing" to the home page's counts.
+   - Rummy's layoff still answers 500 for a wrong-typed meld (`meld: 'constructor'`). It was the only such case in 1.13 million wrong-typed moves.
+   - A board line with no browser key belongs to its name, so another address can take it over; and tomorrow's board is open a day early, which gets a sixth line past the cap of five.
+   - A player may be called "You", which makes the table's log read wrongly for everybody.
+   - A table never forgets a player id that once held a stream.
+   - A host about to lose at a public table can send everyone back to the lobby, and the game goes unrecorded.
+
+**What was done about these (10 December, not yet live):** all fifteen were acted on, each with a test in `test/guard.js`.
+
+- **1, FreeCell:** a hint's way through is found once and kept with the board, hints are limited to twenty at once and then one a second from an address, the unwinnable deal cannot be raced at, and computer players' thinking across all shared tables is held to a quarter of any second.
+- **2, joins:** a player is at the table once their page connects. Until then they hold a seat for the usual time and no more: a seat or a place held by somebody who never came goes to the next to ask, and the table is never theirs. A host who goes hands it to whoever joined next. No lobby control was added, as nothing is left for it to do.
+- **3, dailies:** each day's deal is shuffled from the date and a secret only the server has, starting two days after the secret is made so that no day changes under its players. The least times went up to forty seconds for Solitaire and FreeCell, sixty for Spider, eighteen for the Flutter and twenty for Pyramid and TriPeaks, and a patience move must average a third of a second. The Scatter stays at six seconds: real players have put up 6.4.
+- **4, Results:** a game is listed when its players came from two places at least, and an address has a dozen listings and then one every five minutes.
+- **5, IPv6:** an address is counted on its own and with the 255 neighbours it shares a /56 with, which together are allowed four times what one is.
+- **6, start-up:** 5.4 seconds down to 0.2. The minifier's slow line is gone (3.4 seconds to 0.04, same output), and files are squeezed quickly at once and fully in the background.
+- **7, updates:** a request that changes nothing is told to nobody, and no page is sent a view it already has.
+- **The small ones:** unattended computer tables play at the ordinary pace; a player at their own table plays on while their address's guesses are cut off; forty "people playing" from one address; Rummy's layoff takes a meld's number only; a board line needs the browser's key; nobody is called "You" at a shared table; a table forgets a player's streams when the last closes; a public game cannot be sent back to the lobby before it ends.
+- **Not changed:** tomorrow's board opening early. Each day's board already takes five lines from an address at most, whichever day it is, so the early line is not an extra one.
+
+**The third audit's server fixes all held:** daily deals kept once found, the limit on new tables, the pace floors, five board lines per network (ways round are findings 5 and the board-line item above), wrong-typed inputs answering 400 (but for Rummy's layoff), the script-loading policy, and finished tables not counting against a network.
+
+**Checked and fine:** no hand, stock, down-card or secret partner reaches a view it shouldn't, in all 17 engines; 68,000 tables made with odd options; names; restart; page weight (278 KB first visit, 3 KB after); a table redraws in about 20 ms on a slow phone with no layout thrash.
+
+**Not checked:** the live machine's speed (findings 1 and 6 will be worse there), real phones, memory at thousands of tables, Caddy's live configuration beyond its headers.
+
+## Accessibility, Words and Search
+
+Run on the auditor's own copy of the server with headless Chrome. No real screen reader, phone, Safari or Firefox was used.
+
+1. **Keyboard players get a hand that runs off the screen.** When the focused card is kept across a redraw, its new spacing is copied in a way the site's own security policy blocks, so the hand keeps its old spacing. Seen in Seven-Card Stud at 390 px: seven cards were 411 px wide, the first and last cut off. It can affect any hand that grows or shrinks while focus stays on a card. Mouse and touch players are not affected. Fix: one line in `keepFocus` (`js/app.js:3068`).
+2. **A Bridge result is spoken as a card.** "Ada's 2 of Spades: Made Exactly (+110)" for a contract of 2 Spades, and "Bertie's 1Diamonds" run together. Fix: treat a level and suit in a result line as a bid.
+3. **Poker at 320×568 with five at the table and the bet panel up: two seats are covered.** One player's name and chips lie under another's cards. No overlap at 360 px or wider. Not traced to a line.
+4. **The Leave box is untrue for the last person at a hosted table.** It says the computer plays your seat and you can come back, but leaving as the only person closes the table at once. A watcher is told the same about "your seat".
+5. **Opening Rules and Log by keyboard leaves focus on the button.** The drawer is last in the tab order: 15 Tab presses to reach it in Poker, moving unseen behind it on a phone. Fix: put focus in the drawer when it opens, and name it.
+6. **About fifteen buttons name a card by its symbol and have no spoken name.** "Discard the 6♣", "Take the J♦", "Play Q♠", "Challenge With 8♥" and others in the Rummy family, Shed, Tripoley and Bridge. A screen reader will read the suit by its Unicode name. Only Bridge's Bid button is given words.
+7. **British Hearts and Omnibus Hearts say "3 to 4 Players"; both play with five.** The same pages say "three, four or five" lower down, and the wrong figure goes out to search engines.
+8. **Where focus lands after your own move costs extra keys each turn.**
+   - Poker: on a hole card that does nothing, so Fold, Call and Raise are two or three Shift+Tabs back.
+   - Blackjack: nowhere on sitting down, and on Rules and Log after Stand or Rebet.
+   - Rummy, Gin, Rummy 500: on Group by Rank after a discard.
+   - Spider and Solitaire: on whichever card now has the same index, often in another column.
+9. **Patience single-key shortcuts cannot be turned off.** Z, D, H, Backspace and Space act anywhere on the page, which matters to speech-input users (WCAG 2.1.4).
+10. **Contrast below the usual 4.5:1.** Red suit marks in the last-action line on bare felt (2.70:1); folded seats' names and tags (2.46 to 3.89:1); empty foundation suit marks (1.71:1); Tripoley's finished stage (3.36:1).
+11. **Touch targets under 44 px on a phone.** Bridge level and bid buttons (40 px tall), the bet slider (34 px), the foot links (16 px), "Change Rules" on a game's page (16 px).
+12. **Said twice, or not as You.**
+    - Tripoley says several things twice: "Ada Keeps the Hand Dealt." then "Ada Kept Their Hand."
+    - 52 Pickup keeps your own name after "Round 1:".
+    - Shed tells your own plain plays back to you.
+    - Silent: pressing an empty foundation or free cell; Give Up turning into "Really Give Up?".
+13. **Words.**
+    - Daily Spider says 104 cards are dealt into ten columns; 54 are dealt and 50 wait in the stock.
+    - The groups page says "Rummy and 52 Pickup for six"; Rummy seats eight.
+    - Bridge says "scored four ways" and describes three, and "Chicago" names two different scorings.
+    - Deal and Hand are mixed: "Deal 5 of 12" beside "Deal Next Hand".
+    - The "Past Days" link leads to "Previous Days".
+    - A Tripoley notice is in sentence case among Title Case lines.
+    - TriPeaks' stuck panel says "give up and deal again" on a daily, where it is the same deal.
+    - "Tap Cards to Choose Them" on a desktop with a keyboard.
+    - Shed's log is past tense where every other game's is present.
+    - The site's name has a straight apostrophe in titles and share lines.
+
+**The third audit's accessibility fixes all landed:** focus on the stock at Go, the drawer's Close giving focus back, named dialogs with the page behind inert, arrows by column, focus on Deal Next Hand, and the spoken Bridge calls, community cards and patience moves.
+
+**Checked and fine:** keyboard play never lost focus to nowhere in any game; forced colours; reduced motion; no sideways scroll at 320 px or at 200% zoom; all 53 sitemap pages answer with unique titles, descriptions, one heading each, structured data that parses and no broken internal link.
+
+**Not checked:** a real screen reader, a real phone, Safari, Firefox; a second person at a table; most variants by keyboard.

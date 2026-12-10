@@ -320,7 +320,9 @@ async function main() {
     for (let i = 0; i < 26; i++) guesses.push((await post('/api/action', { room: 'ZZZZZ' + 'ABCDEFGHJKMNPQRSTUVWXYZABC'[i], pid, action: { type: 'join', name: 'x' } })).status);
     assert.strictEqual(guesses[0], 404);
     assert.strictEqual(guesses[25], 429, 'guessing table codes is cut off: ' + guesses);
-    assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'x' } })).status, 429);
+    assert.strictEqual((await post('/api/action', { room: code, pid: 'testplayer0777', action: { type: 'join', name: 'x' } })).status, 429);
+    // But somebody already at the table they name is no guesser: they play on, whatever else their address is up to.
+    assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'here' } })).status, 200, 'a player at their own table is not put out by the guessing');
     // So is looking tables up for an invitation, and an invitation's preview no longer looks.
     assert.strictEqual((await fetch(`${A}/api/table?code=${invited}`)).status, 429, 'looking up a table, once guessing is cut off');
     assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer\'s Left"'), 'an invitation\'s preview, once guessing is cut off');

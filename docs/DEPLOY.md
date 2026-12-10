@@ -201,6 +201,10 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   starts and kept in the data folder beside the numbers; on the server,
   `sudo cat /var/lib/dealersleft/stats-key` prints it (the folder is the service's `StateDirectory`).
   To change the key, delete that file and restart the service.
+- **The daily deals' secret.** Each day's deal is shuffled from the date and a secret only the
+  server has, so that nobody can work a deal out before Go (`daily-secret.json` in the data folder,
+  made the first time the server starts, for the days from two days later on). Keep it with the
+  boards when moving the data folder: without it the days since get different deals.
 
 ## A sudden crowd
 

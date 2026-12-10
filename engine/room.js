@@ -17,6 +17,15 @@
   const GRACE = 12000;           // a player whose connection drops mid-game is waited for this long
   const LONE_GRACE = 5 * 60000;  // but a game of Solitaire for one is waited for this long: nobody else is kept waiting, and a phone that locks should not lose the game
   const LOBBY_GRACE = 20000;     // in the lobby, a closed page keeps its seat this long (so a refresh survives)
+  // A computer player's move is worked out on the one thread everybody's requests share, and some are
+  // real work (a way through a FreeCell deal). At shared tables their thinking, all tables together,
+  // is kept to this much of any second: past it a move waits its turn again, so a crowd of computer
+  // players slows itself down and nobody else.
+  const BOT_SHARE = 250;
+  const think = { from: 0, spent: 0 };
+  const thinking = (now) => { if (now - think.from >= 1000) { think.from = now; think.spent = 0; } return think.spent >= BOT_SHARE; };
+  const thought = (since) => { think.spent += Date.now() - since; };
+  const NEVER_CAME = 3000;       // somebody who asked to join and has not connected in this long gives way to the next to ask
   const NEXT_HAND = 20000;       // with a turn limit on, the next hand deals itself after this long
   const GAME_OVER = 5 * 60000;   // a finished game returns to the lobby after this long
   const GAME_OVER_EMPTY = 60000; // or after this long, once nobody is left at the table to read the result
@@ -247,9 +256,13 @@
   }
 
   class Room {
-    constructor({ code, gameId, options, onUpdate, onResult, speed, isPublic, quick, hosted, timeScale }) {
+    constructor({ code, gameId, options, onUpdate, onResult, speed, isPublic, quick, hosted, timeScale, streamed }) {
       this.code = code || 'LOCAL';
       this.hosted = !!hosted;   // a shared table on a server, as opposed to one player against the computer
+      // On a server a player is here while their page holds a connection open, and the server says
+      // when it does (setConnected). Asking to join is not being here: see 'join'.
+      this.streamed = !!streamed;
+      this.joinSeq = 0;
       this.public = !!isPublic; // public tables are listed for anyone to join; private ones need the link
       this.gameId = isGame(gameId) ? gameId : 'hearts';
       this.options = this.fit(cleanOptions(options));
@@ -302,6 +315,9 @@
     seatOf(pid) { return this.seats.findIndex((s) => s.kind === 'human' && s.pid === pid); }
     isConnected(pid) { const m = this.members.get(pid); return !!m && m.connected; }
     isPresent(pid) { const m = this.members.get(pid); return !!m && m.connected && !m.gone; }
+    isFresh(pid) { const m = this.members.get(pid); return !!m && !!m.fresh; }
+    // Has just asked to join, and their page is still on its way.
+    coming(pid) { const m = this.members.get(pid); return !!m && !!m.fresh && !m.gone && !this.unmet(m, Date.now()); }
     // Gone for the purposes of the game: left, timed out, or disconnected for longer than the grace period.
     // How long a player who drops out of a game is waited for before they count as gone.
     grace() { return this.wait(this.state && (['solitaire', 'freecell', 'spider'].includes(this.gameId) || this.game.lone) && this.seats.length === 1 ? LONE_GRACE : GRACE); }
@@ -322,15 +338,24 @@
       this.seats = keep;
     }
 
-    // The table always belongs to someone who is actually here.
+    // Those who are here, whoever joined first first: players before anybody only watching.
+    inLine(but) {
+      const at = (id) => this.members.get(id).joined || 0;
+      const here = [...this.members.keys()].filter((id) => id !== but && this.isPresent(id)).sort((a, b) => at(a) - at(b));
+      return here.filter((id) => this.seatOf(id) >= 0).concat(here.filter((id) => this.seatOf(id) < 0));
+    }
+    // The table always belongs to someone who is actually here: when its host goes, to whoever
+    // joined next.
     passHost() {
       if (this.isPresent(this.hostPid)) return;
-      const here = [...this.members.keys()].filter((id) => this.isPresent(id));
-      const next = here.find((id) => this.seatOf(id) >= 0) || here[0];
+      const next = this.inLine()[0];
       if (!next) return;
       this.hostPid = next; this.hostSeen = Date.now(); this.hostIdle = false;
       this.notice(`${this.members.get(next).name} Is Now the Host`);
     }
+    // Somebody who asked to join and whose page never came for its connection: a seat or a place
+    // held by nobody. (A page takes a moment to connect, so not at once.)
+    unmet(m, now) { return !!m.fresh && !m.connected && now - m.lostAt >= this.wait(NEVER_CAME); }
 
     // Out of the lobby (or a watcher going): the seat is free again at once.
     dropMember(pid) {
@@ -368,36 +393,52 @@
       if (!m || m.connected === on) return;
       extra = on ? 0 : extra || 0;
       m.connected = on; m.lostAt = Date.now() + extra;
-      if (!on) {
-        const t = setTimeout(() => {
-          if (this.closed) return;
-          const cur = this.members.get(pid);
-          if (cur && !cur.connected && !this.state && Date.now() - cur.lostAt >= this.wait(LOBBY_GRACE)) {
-            this.dropMember(pid); // the page was closed in the lobby and has not come back
-            if (this.closeIfEmpty()) return;
-          }
-          this.passHost();
-          this.changed();
-        }, (this.state ? this.grace() : this.wait(LOBBY_GRACE)) + extra + 50);
-        if (t.unref) t.unref();
-      }
+      if (on) m.fresh = false;
+      else this.missed(pid, extra);
       this.changed();
+    }
+    // A member's connection has gone (or has yet to come): look again once they have had their time.
+    missed(pid, extra) {
+      const t = setTimeout(() => {
+        if (this.closed) return;
+        const cur = this.members.get(pid);
+        // The page was closed in the lobby and has not come back; or it never came at all, which is
+        // nobody watching a game either.
+        const nobody = this.state ? cur && cur.fresh && this.seatOf(pid) < 0 : true;
+        if (cur && !cur.connected && nobody && Date.now() - cur.lostAt >= (this.state ? this.grace() : this.wait(LOBBY_GRACE))) {
+          this.dropMember(pid);
+          if (this.closeIfEmpty()) return;
+        }
+        this.passHost();
+        this.changed();
+      }, (this.state ? this.grace() : this.wait(LOBBY_GRACE)) + extra + 50);
+      if (t.unref) t.unref();
     }
 
     handle(pid, a) {
       if (this.closed) throw new Error('That Table Has Closed');
       this.touched = Date.now();
-      const isHost = pid === this.hostPid;
+      const isHost = pid === this.hostPid, wasIdle = this.hostIdle;
       if (isHost) { this.hostSeen = Date.now(); this.hostIdle = false; }
       const hostOnly = () => { if (!isHost) throw new Error('Only the Host Can Do That'); };
       const lobbyOnly = () => { if (this.state) throw new Error('The Game Has Already Started'); };
       if (!plainFields(a, ['options', 'action'])) throw new Error('Unknown Move');
       switch (a.type) {
         case 'join': {
-          const name = cleanName(a.name) || 'Player';
+          let name = cleanName(a.name) || 'Player';
+          // "You" is what each page calls its own player, and what the log of a game against the
+          // computer calls them: at a shared table it would read as every reader's own name.
+          if (this.hosted && name.toLowerCase() === 'you') name = 'Player';
           // A secret kept by the player's browser: it, not the name, is what gets a seat back.
           const key = typeof a.key === 'string' && /^[\w-]{8,64}$/.test(a.key) ? a.key : null;
           let m = this.members.get(pid);
+          const now = Date.now();
+          // A full table makes room by forgetting somebody who asked to join and never came: asking
+          // costs nothing, and without this a program could keep everyone else out by asking.
+          if (!m && this.members.size >= MAX_MEMBERS) {
+            const ghost = [...this.members].find(([id, om]) => this.unmet(om, now) && (!this.state || this.seatOf(id) < 0));
+            if (ghost) this.dropMember(ghost[0]);
+          }
           if (!m && this.members.size >= MAX_MEMBERS) throw new Error('This Table Is Full');
           // Two people with one name cannot be told apart around the table or in the log, so a
           // name somebody else here already has is refused. The same browser coming back (same
@@ -411,7 +452,14 @@
             if (st.kind === 'human' && theirs(st, st.pid)) taken();
             if (st.kind === 'bot') { if (this.state) taken(); st.name = ''; st.name = this.botName(); }
           });
-          if (!m) { m = { name, connected: true, lostAt: 0, key }; this.members.set(pid, m); } else { m.name = name; if (key) m.key = key; }
+          if (!m) {
+            // At a table on a server they are here once their page connects, and have the usual
+            // time to: until then they hold their seat, and no more than that.
+            m = this.streamed ? { name, connected: false, fresh: true, lostAt: now, key } : { name, connected: true, lostAt: 0, key };
+            m.joined = ++this.joinSeq;
+            this.members.set(pid, m);
+            if (this.streamed) this.missed(pid, 0);
+          } else { m.name = name; if (key) m.key = key; }
           m.gone = false; m.idle = false;
           if (!this.members.has(this.hostPid)) this.hostPid = pid;
           let seat = this.seatOf(pid);
@@ -419,14 +467,20 @@
             // The same browser coming back (a new tab, or the page reopened) takes its own seat back.
             seat = this.seats.findIndex((s) => s.kind === 'human' && s.key === key && !this.isPresent(s.pid));
             if (seat >= 0) {
-              const old = this.seats[seat].pid;
+              const old = this.seats[seat].pid, was = this.members.get(old);
               this.seats[seat].pid = pid;
               if (this.hostPid === old) this.hostPid = pid;
+              if (was && was.joined) m.joined = was.joined; // the same person, so the same place in line
               this.members.delete(old);
             }
           }
           if (seat < 0 && !this.state) {
             seat = this.seats.findIndex((s) => s.kind === 'empty');
+            // (No seat free, but one held by somebody who never came: theirs.)
+            if (seat < 0) {
+              seat = this.seats.findIndex((s) => s.kind === 'human' && this.members.has(s.pid) && this.unmet(this.members.get(s.pid), now));
+              if (seat >= 0) this.dropMember(this.seats[seat].pid);
+            }
             if (seat >= 0) this.seats[seat] = { kind: 'human', pid, name, key };
           } else if (seat >= 0 && !this.state) this.seats[seat].name = name;
           if (seat >= 0) this.seats[seat].strikes = 0;
@@ -446,10 +500,15 @@
           if (seat >= 0) this.seats[seat].strikes = 0;
           break;
         }
-        case 'here': break; // the host's page saying its owner is still about
+        // (Neither of these need be told to anybody when it changes nothing: a table's every page is
+        // sent the whole of it whenever it has changed.)
+        case 'here': // the host's page saying its owner is still about
+          if (!this.hosted || (isHost && wasIdle)) break; // (a table that had stopped being listed is listed again)
+          return;
         case 'seen': { // the returning player has read what was played for them
-          const seat = this.seatOf(pid);
-          if (seat >= 0) this.forget(seat);
+          const seat = this.seatOf(pid), had = seat >= 0 && this.seats[seat];
+          if (!had || !(had.wasAway || had.missed)) return;
+          this.forget(seat);
           break;
         }
         case 'configure':
@@ -507,7 +566,13 @@
           if (this.options && this.options.daily && !this.state.past && typeof a.day === 'string' && a.day.length <= 10) this.options = Object.assign({}, this.options, { day: a.day });
           this.start();
           break;
-        case 'lobby': hostOnly(); this.toLobby(); break;
+        case 'lobby':
+          hostOnly();
+          // A game at a public table is played to its end: its host cannot call it off for the
+          // others (a game going badly, say). A host who leaves hands the table to whoever joined next.
+          if (this.hosted && this.public && this.state && this.state.phase !== 'gameOver' && this.seats.some((x) => x.kind === 'human' && x.pid !== pid)) throw new Error('The Game Is Still Going: at a public table it is played to its end.');
+          this.toLobby();
+          break;
         case 'next':
           if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only Players Can Deal the Next Hand');
           if (this.state && this.state.phase === 'handOver') this.game.next(this.state);
@@ -586,7 +651,7 @@
       // Anyone who is not actually here when the game starts loses the seat.
       this.seats.forEach((s, i) => {
         if (s.took) this.seats[i] = { kind: 'bot', name: this.botName() };
-        else if (s.kind === 'human' && this.hosted && !this.isPresent(s.pid)) { this.members.delete(s.pid); this.seats[i] = { kind: 'empty' }; }
+        else if (s.kind === 'human' && this.hosted && !this.isPresent(s.pid) && !this.coming(s.pid)) { this.members.delete(s.pid); this.seats[i] = { kind: 'empty' }; }
       });
       let seats = this.seats;
       if (this.gameId === 'poker') {
@@ -712,7 +777,9 @@
           this.hands[i] = setTimeout(() => {
             this.hands[i] = null;
             if (this.state !== s || !g.pending(s).includes(i) || !this.botControls(i)) return this.tick();
-            try { this.playFor(i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; }
+            const began = Date.now();
+            if (this.hosted && thinking(began)) return this.tick(); // (see BOT_SHARE)
+            try { this.playFor(i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
             this.changed();
           }, g.botDelay(s, i) * this.speed * hurry);
         }
@@ -725,13 +792,18 @@
       const seat = pend.find((i) => this.botControls(i) && !this.passed.seats.includes(i));
       if (seat == null) return;
       const own = g.botWait ? g.botWait(s, seat) : null; // the game may set its own pace for a move
-      const delay = this.quick === true ? 40 : own != null ? own * this.speed
-        : (pend.length > 1 ? 350 : 700 + Math.random() * 500) * (this.quick === 'fast' ? 1 : NORMAL_PACE) * this.speed;
+      // (Instant and Fast are for somebody playing: a shared table with only the computer in its
+      // seats and someone looking on plays at the ordinary pace, not as fast as the server can.)
+      const quick = !this.hosted || this.seats.some((x) => x.kind === 'human' && this.isPresent(x.pid)) ? this.quick : false;
+      const delay = quick === true ? 40 : own != null ? own * this.speed
+        : (pend.length > 1 ? 350 : 700 + Math.random() * 500) * (quick === 'fast' ? 1 : NORMAL_PACE) * this.speed;
       this.timer = setTimeout(() => {
         this.timer = null;
         if (this.state === s && g.pending(s).includes(seat) && this.botControls(seat)) {
           let move;
-          try { move = g.bot(s, seat); } catch (e) { console.error('bot move failed', e); return; }
+          const began = Date.now();
+          if (this.hosted && thinking(began)) return this.tick(); // (see BOT_SHARE)
+          try { move = g.bot(s, seat); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
           if (move == null) {
             const now = g.timed ? g.timed(s) : null;
             if (this.passed.s === s && this.passed.key === (now ? now.id : null)) this.passed.seats.push(seat);
@@ -826,7 +898,7 @@
         }
       } else if (this.hosted && !this.hostIdle && now >= this.hostSeen + this.wait(HOST_IDLE)) {
         // The host has done nothing in the lobby for a long while: someone else who is here takes over.
-        const next = [...this.members.keys()].find((id) => id !== this.hostPid && this.isPresent(id));
+        const next = this.inLine(this.hostPid)[0];
         if (next) { this.hostPid = next; this.hostSeen = now; this.notice(`${this.members.get(next).name} Is Now the Host`); }
         else this.hostIdle = true; // nobody to hand it to: the table stops being listed until the host stirs
       }
@@ -941,7 +1013,7 @@
       r.endedAt = Number(data.endedAt) || null;
       r.result = data.result || null;
       r.sheet = data.sheet && Array.isArray(data.sheet.rounds) && Array.isArray(data.sheet.totals) ? data.sheet : null;
-      for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0 });
+      for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0, joined: ++r.joinSeq });
       if (r.state) { r.game.view(r.state, 0); r.game.pending(r.state); } // throws here, not later, if the state is unusable
       const away = hooks && hooks.away > 0 ? hooks.away : 0;
       if (away && r.state && typeof r.state.t0 === 'number') r.state.t0 += away;
@@ -982,7 +1054,7 @@
         host: pid === this.hostPid, hostName: host ? host.name : null, you: seat, watchers,
         seats: this.seats.map((s) => ({
           kind: s.kind, name: s.name || null, host: s.kind === 'human' && s.pid === this.hostPid,
-          connected: s.kind !== 'human' || this.isConnected(s.pid),
+          connected: s.kind !== 'human' || this.isConnected(s.pid) || this.isFresh(s.pid), // (somebody who has just asked to join is on their way: not shown as lost)
           // 'covered': the computer is playing for them; 'away': the game is waiting for them
           status: s.kind === 'human' ? s.status || 'here' : null,
           idle: s.kind === 'human' && !!(this.members.get(s.pid) || {}).idle,

@@ -597,7 +597,7 @@
     if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < DAILY_DEALS && !found; k++) {
-        const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/solitaire/${k}`)));
+        const deck = C.shuffle(C.deck(), C.seeded(hash(`${C.dayKey(day)}/solitaire/${k}`)));
         first = first || deck;
         for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(deck, C.seeded(hash(`${day}/${k}/${go}`)))) found = deck;
       }

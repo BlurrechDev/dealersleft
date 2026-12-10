@@ -18,16 +18,22 @@ const ALONE_JS = new Set('()[]{},;:=');
 
 function js(src) {
   const n = src.length;
-  let out = '', i = 0, space = false;
+  let i = 0, space = false;
+  // What is written is kept in pieces and joined at the end, with its last character beside it:
+  // asking a long string built up a piece at a time for its last character makes the whole of it
+  // be put together again, every time, and that was most of the time the server took to start.
+  const parts = [];
+  let tail;
+  const add = (text) => { if (text) { parts.push(text); tail = text[text.length - 1]; } };
   // The last thing written and the one before it, as kinds: the word itself, the punctuation mark,
   // '#value' (a string, a template or a pattern) or '#condition' (the bracket closing if (...) and the like).
   let last = '', before = '';
   const brackets = [];         // for each open round bracket: does it hold a condition?
   const templates = [];        // for each ${ still open inside a template: curly brackets open within it
   const put = (text, kind) => {
-    const a = out[out.length - 1], b = text[0];
-    if (space && a !== undefined && a !== '\n' && !ALONE_JS.has(a) && !ALONE_JS.has(b)) out += ' ';
-    space = false; out += text; before = last; last = kind;
+    const a = tail, b = text[0];
+    if (space && a !== undefined && a !== '\n' && !ALONE_JS.has(a) && !ALONE_JS.has(b)) add(' ');
+    space = false; add(text); before = last; last = kind;
   };
   // The text of a template from just after its ` or } up to its next ${ or closing `, as written.
   const template = (from) => {
@@ -43,12 +49,12 @@ function js(src) {
 
   while (i < n) {
     const c = src[i], d = src[i + 1];
-    if (c === '\n') { out += '\n'; space = false; i++; continue; }
+    if (c === '\n') { add('\n'); space = false; i++; continue; }
     if (c === ' ' || c === '\t' || c === '\r') { space = true; i++; continue; }
     if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
     if (c === '/' && d === '*') {
       const end = src.indexOf('*/', i + 2), stop = end < 0 ? n : end + 2;
-      for (let j = i; j < stop; j++) if (src[j] === '\n') out += '\n'; // (its line breaks still count)
+      for (let j = i; j < stop; j++) if (src[j] === '\n') add('\n'); // (its line breaks still count)
       space = true; i = stop; continue;
     }
     if (c === '"' || c === "'") {
@@ -84,14 +90,14 @@ function js(src) {
       if (templates[templates.length - 1] === 0) { // the } that ends a ${ }: back to the template's text
         templates.pop();
         const j = template(i + 1);
-        space = false; out += src.slice(i, j); before = last; last = '#value'; i = j; continue;
+        space = false; add(src.slice(i, j)); before = last; last = '#value'; i = j; continue;
       }
       templates[templates.length - 1]--;
     }
     if ((c === '+' || c === '-') && d === c) { put(c + c, c + c); i += 2; continue; }
     put(c, c); i++;
   }
-  return out;
+  return parts.join('');
 }
 
 // A style sheet, by the same rules. Spaces go beside { } ; and , and after a colon (never before
@@ -99,23 +105,29 @@ function js(src) {
 const ALONE_CSS = new Set('{};,');
 function css(src) {
   const n = src.length;
-  let out = '', i = 0, space = false;
+  let i = 0, space = false;
+  // What is written is kept in pieces and joined at the end, with its last character beside it:
+  // asking a long string built up a piece at a time for its last character makes the whole of it
+  // be put together again, every time, and that was most of the time the server took to start.
+  const parts = [];
+  let tail;
+  const add = (text) => { if (text) { parts.push(text); tail = text[text.length - 1]; } };
   while (i < n) {
     const c = src[i];
-    if (c === '\n') { out += '\n'; space = false; i++; continue; }
+    if (c === '\n') { add('\n'); space = false; i++; continue; }
     if (c === ' ' || c === '\t' || c === '\r') { space = true; i++; continue; }
     if (c === '/' && src[i + 1] === '*') {
       const end = src.indexOf('*/', i + 2), stop = end < 0 ? n : end + 2;
-      for (let j = i; j < stop; j++) if (src[j] === '\n') out += '\n';
+      for (let j = i; j < stop; j++) if (src[j] === '\n') add('\n');
       space = true; i = stop; continue;
     }
     let j = i + 1;
     if (c === '"' || c === "'") { while (j < n && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1; j++; }
-    const a = out[out.length - 1];
-    if (space && a !== undefined && a !== '\n' && !ALONE_CSS.has(a) && a !== ':' && !ALONE_CSS.has(c)) out += ' ';
-    space = false; out += src.slice(i, j); i = j;
+    const a = tail;
+    if (space && a !== undefined && a !== '\n' && !ALONE_CSS.has(a) && a !== ':' && !ALONE_CSS.has(c)) add(' ');
+    space = false; add(src.slice(i, j)); i = j;
   }
-  return out;
+  return parts.join('');
 }
 
 module.exports = { js, css };
