@@ -73,6 +73,19 @@ async function main() {
     assert.strictEqual(linked.length, 5, 'the style sheet, the scripts as one file, the long words and the two icons each carry a fingerprint');
     assert(/<body data-words="engine\/guidetext\.js\?v=\w+">/.test(html) && !/<script src="engine\/guidetext/.test(html), 'how to play each game is named for the app to load once the page is drawn, not loaded with it');
     assert(!/(?:src|href|data-words)="(?:css|js|engine)\/[\w.-]+"/.test(html), 'none is left without one');
+    {
+      // The app's Trusted Types policy for that one address (js/app.js) passes it, with the fingerprint
+      // the server gave it or without, and nothing else; it holds the pattern itself and never reads the page.
+      const app = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+      const at = /const WORDS_AT = (\/.+\/);/.exec(app), policy = /createPolicy\('words', \{ createScriptURL: (.+) \}\);/.exec(app);
+      assert(at && policy && !/document|dataset/.test(policy[1]), 'the policy looks at nothing on the page');
+      const pass = vm.runInNewContext(`const WORDS_AT = ${at[1]}; (${policy[1]})`);
+      const words = /<body data-words="([^"]+)">/.exec(html)[1];
+      assert.strictEqual(pass(words), words, 'the address the server wrote');
+      assert.strictEqual(pass('engine/guidetext.js'), 'engine/guidetext.js', 'and the file by its plain name, as when the page is opened from disk');
+      for (const no of ['https://elsewhere.example/engine/guidetext.js', '//elsewhere.example/engine/guidetext.js?v=abc', 'engine/guidetext.js?v=abc&x=1', 'engine/guidetext.js?v=xyz', 'engine/guidetext.js?v=', 'engine/guidetext.js#x',
+        'engine/other.js', 'js/app.js', 'data:text/javascript,1', 'engine/guidetext.js\n//elsewhere.example', '', null, ['engine/guidetext.js']]) assert.strictEqual(pass(no), 'about:blank', JSON.stringify(no));
+    }
     const [, name, v] = linked.find((m) => m[1] === 'js/all.js');
     res = await fetch(`${A}/${name}?v=${v}`, { headers: { 'Accept-Encoding': 'identity' } });
     assert.strictEqual(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
@@ -154,14 +167,32 @@ async function main() {
     const pid = 'testplayer0001';
     assert.strictEqual((await fetch(`${A}/api/events?room=${code}&pid=${pid}`)).status, 403, 'no updates before joining');
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'join', name: 'sh1t <b>' } })).status, 200);
-    // A move refused is told to the player as the game says it; a fault here (a name no string can be made of) is
-    // logged, and the player told only that something went wrong.
+    // A move refused is told to the player as the game says it. So is a request with the wrong kind of
+    // thing in it (a name, a table code or a card no string can be made of, a list a thousand deep):
+    // refused in plain words, 400, and never a fault here (which would be answered 500, and logged).
     assert.deepStrictEqual(await (await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab' } } })).json(), { error: 'You Are Not Playing at This Table' });
-    child.quiet = true;
-    res = await post('/api/action', { room: code, pid: 'testplayer0009', action: { type: 'join', name: { toString: 1 } } });
-    assert.deepStrictEqual([res.status, await res.json()], [500, { error: 'Something Went Wrong: Try Again' }]);
-    child.quiet = false;
-    assert(/TypeError: Cannot convert object to primitive value\n\s+at /.test(child.log), 'and the fault is in the log, where it happened');
+    {
+      const no = { toString: 1, valueOf: 1 }, deep = JSON.parse('['.repeat(1000) + ']'.repeat(1000)), was = child.log.length;
+      for (const [body, error] of [
+        [{ room: code, pid: 'testplayer0009', action: { type: 'join', name: no } }, 'Unknown Request'],
+        [{ room: code, pid: 'testplayer0009', action: { type: 'join', name: 'Ann', key: deep } }, 'Unknown Request'],
+        [{ room: no, pid, action: { type: 'join', name: 'Ann' } }, 'Bad Table Code'],
+        [{ room: [code], pid, action: { type: 'join', name: 'Ann' } }, 'Bad Table Code'],
+        [{ room: code, pid: no, action: { type: 'join', name: 'Ann' } }, 'Bad Player ID'],
+        [{ room: code, pid, action: no }, 'Unknown Request'],
+        [{ room: code, pid, action: [{ type: 'start' }] }, 'Unknown Request'],
+        [{ room: code, pid, action: { type: 'remove', seat: no } }, 'Unknown Request'],
+        [{ room: code, pid, action: { type: 'game', action: { type: 'grab', card: no } } }, 'Unknown Move'],
+        [{ room: code, pid, action: { type: 'game', action: { type: 'grab', card: deep } } }, 'Unknown Move'],
+        [{ room: code, pid, action: { type: 'game', action: 'grab' } }, 'Unknown Move'],
+      ]) {
+        res = await post('/api/action', body);
+        assert.deepStrictEqual([res.status, await res.json()], [400, { error }], JSON.stringify(body).slice(0, 90));
+      }
+      assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'configure', options: { players: no, pace: deep } } })).status, 200, 'rules that are no rules are dropped, as ever');
+      assert.strictEqual((await fetch(`${A}/api/events?room=${code}&pid=testplayer0009`)).status, 403, 'and nobody was seated by any of it');
+      assert.strictEqual(child.log.slice(was), '', 'nothing of it is a fault for the log');
+    }
     const stream = await fetch(`${A}/api/events?room=${code}&pid=${pid}`);
     assert.strictEqual(stream.status, 200);
     const reader = stream.body.getReader();
@@ -282,7 +313,7 @@ async function main() {
     // So is looking tables up for an invitation, and an invitation's preview no longer looks.
     assert.strictEqual((await fetch(`${A}/api/table?code=${invited}`)).status, 429, 'looking up a table, once guessing is cut off');
     assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer\'s Left"'), 'an invitation\'s preview, once guessing is cut off');
-    console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits, JSON and Origin only, faults not shown');
+    console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits, JSON and Origin only, the wrong kind of thing refused and no fault');
   } finally { child.kill(); }
 
   // ---------- a public server behind a proxy ----------
@@ -291,7 +322,9 @@ async function main() {
   const dataB = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'dealersleft-test-'));
   require('fs').writeFileSync(path.join(dataB, 'results.jsonl'), JSON.stringify({ v: 1, id: 'abc123def456', game: 'tripoley', at: Date.now(), unit: 'Chips',
     players: [{ name: 'Ada', score: 180, won: false }, { name: 'Tom & "Jo" <b>', score: 268, won: true }] }) + '\n'
-    + JSON.stringify({ v: 1, id: 'pts111def456', game: 'hearts', at: Date.now(), unit: 'Pts', low: true, players: [{ name: 'Kit', score: 1, won: true }, { name: 'Lou', score: 26, won: false }] }) + '\n');
+    + JSON.stringify({ v: 1, id: 'pts111def456', game: 'hearts', at: Date.now(), unit: 'Pts', low: true, players: [{ name: 'Kit', score: 1, won: true }, { name: 'Lou', score: 26, won: false }] }) + '\n'
+    // (Names as they might be in a file from before names were tidied: a "$" must be nothing but a "$".)
+    + JSON.stringify({ v: 1, id: 'usd111def456', game: 'hearts', at: Date.now() - 86400000, unit: 'Pts', low: true, players: [{ name: "$1 $& $' Sam", score: 3, won: true }, { name: 'Big $$ Lou', score: 40, won: false }] }) + '\n');
   // And a time on today's Daily Solitaire board, for that game's page.
   const today = new Date().toISOString().slice(0, 10);
   require('fs').writeFileSync(path.join(dataB, 'daily-solitaire.jsonl'), JSON.stringify({ v: 1, day: today, who: 'k1', name: '<i>Ada</i>', ms: 185300, at: Date.now(), id: 'd1' }) + '\n');
@@ -583,6 +616,11 @@ async function main() {
     assert(shared.includes('property="og:url" content="https://cards.example/?r=abc123def456"') && shared.includes('<meta name="robots" content="noindex">'));
     assert(!(await (await fetch(B + '/?r=notkeptanymore')).text()).includes('noindex'), 'a result no longer kept is just the page');
     assert((await (await fetch(B + '/?r=pts111def456')).text()).includes('content="Kit: 1 Pt · Lou: 26 Pts"'), 'one point is a Pt');
+    {
+      const usd = await (await fetch(B + '/?r=usd111def456')).text();
+      assert(usd.includes(`<title>$1 $&amp; $' Sam Won at Hearts · Dealer's Left</title>`) && usd.includes(`<meta property="og:title" content="$1 $&amp; $' Sam Won at Hearts">`), 'a "$" in a name is written as it is');
+      assert(usd.includes(`<meta name="description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`) && usd.includes(`<meta property="og:description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`), 'in the title and in the scores');
+    }
     // About and Privacy: a plain page written by the server, in the sitemap, linked from the foot of
     // the game list and of each game's page, saying what the server and the browser keep.
     const about = await fetch(B + '/about'), aboutText = await about.text();
@@ -686,9 +724,106 @@ async function main() {
       const cards = []; for (const rank of 'A23456789TJQK') for (const suit of 'SHDC') cards.push(rank + suit);
       await Promise.all(made.map(async ([code, pid]) => { for (const card of cards) assert.strictEqual(await act(code, pid, { type: 'game', action: { type: 'grab', card } }), 200); }));
       for (const [code] of made) assert.strictEqual((await fetch(`${B}/api/table?code=${code}`).then((x) => x.json())).over, true);
-      assert.strictEqual((await create(from)).status, 200, 'a finished table does not count');
+      const spare = await create(from);
+      assert.strictEqual(spare.status, 200, 'a finished table does not count');
       for (const [code] of made) assert.strictEqual((await fetch(`${B}/api/table?code=${code}`)).status, 200, 'and nobody’s finished table was taken away for it');
+      // After five minutes a finished table goes back to its lobby by itself (here its host sends it):
+      // with its one player's page still open it is finished still, and does not count either.
+      // (New tables are let in only so fast from one address: these wait their turn.)
+      const createSoon = async () => { for (let i = 0; ; i++) { const c = await create(from); if (c.status !== 429 || !/Too Many Requests/.test(c.error) || i > 90) return c; await new Promise((ok) => setTimeout(ok, 1000)); } };
+      const sit = async (code, pid, name) => {
+        assert.strictEqual(await act(code, pid, { type: 'join', name }), 200);
+        const st = await fetch(`${B}/api/events?room=${code}&pid=${pid}`, { headers: { 'X-Forwarded-For': from } });
+        assert.strictEqual(st.status, 200, 'a stream for ' + name);
+        return st;
+      };
+      for (const [code, pid] of made) assert.strictEqual(await act(code, pid, { type: 'lobby' }), 200);
+      for (const [code] of made) assert.deepStrictEqual(await fetch(`${B}/api/table?code=${code}`).then((x) => x.json()).then((t) => [t.started, t.over]), [false, false], 'back in its lobby');
+      const fillers = [await createSoon()];
+      assert.strictEqual(fillers[0].status, 200, 'a finished table back in its lobby does not count either: ' + JSON.stringify(fillers[0]));
+      held.push(await sit(fillers[0].code, 'fillertest0000', 'L0'));
+      // Forty in all is the most. One more finished table (the spare one, played out with its page
+      // open) and eighteen more waiting to start make forty, none of them deserted.
+      const spareSeat = 'finishtest0020';
+      let watching = await sit(spare.code, spareSeat, 'F20');
+      assert.strictEqual(await act(spare.code, spareSeat, { type: 'configure', gameId: 'pickup', options: { players: 1, rounds: 1 } }), 200);
+      assert.strictEqual(await act(spare.code, spareSeat, { type: 'start' }), 200);
+      await new Promise((ok) => setTimeout(ok, 5800));
+      for (const card of cards) assert.strictEqual(await act(spare.code, spareSeat, { type: 'game', action: { type: 'grab', card } }), 200);
+      assert.strictEqual((await fetch(`${B}/api/table?code=${spare.code}`).then((x) => x.json())).over, true);
+      for (let i = 1; i < 19; i++) {
+        const c = await createSoon();
+        assert.strictEqual(c.status, 200, `table ${22 + i} of forty: ${JSON.stringify(c)}`);
+        fillers.push(c);
+        held.push(await sit(c.code, 'fillertest' + String(i).padStart(4, '0'), 'L' + i));
+      }
+      // The forty-first: a finished table makes way, and of those the one nobody is watching (its
+      // page just closed, so not yet deserted), not one whose player still has the result on screen,
+      // though all of theirs ended before it.
+      let extra;
+      for (let i = 0; i < 90; i++) {
+        await watching.body.cancel();
+        await new Promise((ok) => setTimeout(ok, 150));
+        extra = await create(from);
+        if (extra.status !== 429 || !/Too Many Requests/.test(extra.error)) break;
+        watching = await fetch(`${B}/api/events?room=${spare.code}&pid=${spareSeat}`, { headers: { 'X-Forwarded-For': from } }); // (still waiting its turn: the page is back meanwhile)
+        assert.strictEqual(watching.status, 200);
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+      assert.strictEqual(extra.status, 200, 'at forty a finished table makes way: ' + JSON.stringify(extra));
+      assert.strictEqual((await fetch(`${B}/api/table?code=${spare.code}`, { headers: { 'X-Forwarded-For': from } })).status, 404, 'the one nobody was watching');
+      for (const [code] of made) assert.strictEqual((await fetch(`${B}/api/table?code=${code}`)).status, 200, 'and not one whose player is still there');
+      for (const c of fillers) assert.strictEqual((await fetch(`${B}/api/table?code=${c.code}`)).status, 200, 'nor one waiting to start');
       for (const x of held) await x.body.cancel();
+    }
+    // The daily boards: one address may put five lines on a day's board, so that one program cannot
+    // fill it under invented names. A sixth player from it is timed and told why the time is not
+    // there; a player from anywhere else is unaffected; and one of the five may still better their own.
+    {
+      const from = '203.0.113.30', cards = [], full = 'Five Players From Your Network Are on This Board Today: This Time Stays Off It';
+      for (const rank of 'A23456789TJQK') for (const suit of 'SHDC') cards.push(rank + suit);
+      const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const boardNow = async () => (await fetch(`${B}/api/daily`, { headers: { 'X-Forwarded-For': from } })).json();
+      const seat = async (name, at) => {
+        const made = await postB('/api/create', { gameId: 'pickup', options: { players: 1, rounds: 1, daily: true } }, at).then((x) => x.json());
+        const p = { code: made.code, pid: 'boardtest-' + name.toLowerCase(), at, view: null, ctl: new AbortController() };
+        assert.strictEqual((await postB('/api/action', { room: p.code, pid: p.pid, action: { type: 'join', name, key: 'key-board-' + name.toLowerCase() } }, at)).status, 200);
+        fetch(`${B}/api/events?room=${p.code}&pid=${p.pid}`, { headers: { 'X-Forwarded-For': at }, signal: p.ctl.signal }).then(async (st) => {
+          let buf = '';
+          for await (const chunk of st.body) {
+            buf += Buffer.from(chunk).toString();
+            for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) { const m = /^data: (.*)$/m.exec(buf.slice(0, i)); if (m) p.view = JSON.parse(m[1]); }
+          }
+        }).catch(() => {});
+        return p;
+      };
+      // Each clears the day's scatter a card at a time, evenly, in a little over `ms`.
+      const run = async (p, ms, type) => {
+        assert.strictEqual((await postB('/api/action', { room: p.code, pid: p.pid, action: { type } }, p.at)).status, 200);
+        for (let i = 0; !(p.view && p.view.game && p.view.game.phase === 'play'); i++) { assert(i < 500, 'no Go'); await sleep(20); }
+        const t0 = Date.now();
+        for (let i = 0; i < 52; i++) {
+          await sleep(Math.max(0, ((i + 1) * ms) / 52 - (Date.now() - t0)));
+          assert.strictEqual((await postB('/api/action', { room: p.code, pid: p.pid, action: { type: 'game', action: { type: 'grab', card: cards[i] } } }, p.at)).status, 200);
+        }
+        for (let i = 0; !(p.view.result && p.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no result arrived'); await sleep(20); }
+        return p.view.result;
+      };
+      const before = (await boardNow()).count, five = [], names = ['Uma', 'Vic', 'Wyn', 'Xan', 'Yul'];
+      for (const name of names) five.push(await seat(name, from));
+      const sixth = await seat('Zed', from), elsewhere = await seat('Quin', '203.0.113.31');
+      const [late, other, ...first] = await Promise.all([run(sixth, 7400, 'start'), run(elsewhere, 7400, 'start')].concat(five.map((p, i) => run(p, 6200 + i * 60, 'start'))));
+      assert(first.every((r) => r.daily && r.board && !r.off), 'five from one address are on the board: ' + JSON.stringify(first.map((r) => r.board)));
+      assert.deepStrictEqual([late.daily, late.board, late.off], [true, null, full], 'the sixth is timed, kept off, and told why');
+      assert(late.ms >= 7400, 'its time is still the server\'s');
+      assert(other.daily && other.board && !other.off, 'a player from somewhere else is on it');
+      assert.strictEqual((await boardNow()).count, before + 6);
+      const [again, still] = await Promise.all([run(five[0], 6050, 'again'), run(sixth, 6400, 'again')]);
+      assert(again.board && again.board.improved && !again.off, 'one of the five betters their own line');
+      assert.deepStrictEqual([still.board, still.off], [null, full], 'and the sixth is still off it');
+      const end = await boardNow();
+      assert(end.count === before + 6 && !end.top.some((e) => e.name === 'Zed') && names.every((n) => end.top.some((e) => e.name === n)));
+      for (const p of five.concat(sixth, elsewhere)) p.ctl.abort();
     }
     // A game id that is not even a name is refused (one that names no game is the default game).
     for (const gameId of [{ a: 1 }, ['hearts'], 7, true]) {
@@ -698,7 +833,7 @@ async function main() {
     // A post naming this site's public address as where it came from is this site's; any other is not.
     assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://cards.example' })).status, 200);
     assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://elsewhere.example' })).status, 403);
-    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy (tables, finished tables, streams, the oldest stream making way), a game id that is no name, Origin');
+    console.log('server   ok  public: preview address, sitemap and robots, each game\'s own page, each way of playing one and each number of players, structured data, one address per page, a page for a page not found, a shared result\'s page, tip link, per-visitor limits behind a proxy (tables, finished tables and those back in their lobbies, forty in all and which makes way, streams, the oldest stream making way, five lines on a daily board), a game id that is no name, Origin');
   } finally { child.kill(); }
 
   // Each page's own date in the sitemap: what each page says is kept in DATA_DIR with the day it was
