@@ -6,7 +6,7 @@
   'use strict';
   const CT = window.CT, UI = window.CTUI, K = UI.kit;
   const { h, button, plural, cardEl, sizes, fmt } = UI;
-  const { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, patienceKeys, keyTip, hintNames } = K;
+  const { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, patienceKeys, keyTip, hintNames, patienceSaid } = K;
 
   // Each game's words: its name, the day's deal's, what a cleared card is, and the board's id.
   const WORDS = {
@@ -151,8 +151,11 @@
   function pyramidUI(T) {
     const { g, ctx, seated } = T, ui = ctx.ui, E = CT.pyramid;
     const live = seated && g.lay && g.phase === 'play' && !g.out;
-    const send = (a) => { ui.pyr = null; ui.patQuit = false; ui.patHint = null; ctx.act(a); };
+    const send = (a) => { ui.pyr = null; ui.patQuit = false; ui.patHint = null; ui.patDid = a.type; ctx.act(a); };
     if (!g.lay) return frame(T, {}, { send });
+    // What the last move did, for a screen reader (patienceSaid in js/ui.js): the cards taken, the card turned.
+    patienceSaid(T, [{ cards: g.lay }, { cards: g.turned ? [g.turned] : [], fresh: 'Turned' }, { cards: g.waste }],
+      (cards, did) => (did === 'move' ? `${cards.map(cardName).join(' and ')} Taken` : null));
     const { cw, ch, gap, pad, room } = cardSize(T, 7, 4.1, 1);
     // Each row half covers the one above; more of each card shows where the height allows (a phone).
     const step = Math.round(Math.max(ch * 0.52, Math.min(ch * 0.62, (room - ch) / 6))), unit = cw + gap;
@@ -178,7 +181,7 @@
       const p = partners(w);
       if (p.length === 1) return send({ type: 'move', cards: [w, p[0]] });
       ui.pyr = p.length && sel !== w ? { deal: g.deal, w } : null;
-      if (!p.length) ui.pyrNo = { w, at: Date.now() };
+      if (!p.length) { ui.pyrNo = { w, at: Date.now() }; ctx.say('No Move'); }
       ctx.rerender();
     };
     const shake = (w) => (ui.pyrNo && ui.pyrNo.w === w && Date.now() - ui.pyrNo.at < 400 ? 'nope ' : '');
@@ -231,8 +234,10 @@
   function tripeaksUI(T) {
     const { g, ctx, seated } = T, ui = ctx.ui, E = CT.tripeaks, DOWN = CT.patience.DOWN;
     const live = seated && g.lay && g.phase === 'play' && !g.out;
-    const send = (a) => { ui.patQuit = false; ui.patHint = null; ctx.act(a); };
+    const send = (a) => { ui.patQuit = false; ui.patHint = null; ui.patDid = a.type; ctx.act(a); };
     if (!g.lay) return frame(T, {}, { send });
+    // What the last move did, for a screen reader: the card played to the waste and any it uncovered, or the card turned from the stock.
+    patienceSaid(T, [{ cards: g.lay, to: 'Back to the Peaks', fresh: 'Turned' }, { cards: g.waste.slice(-1), to: 'to the Waste', fresh: ui.patDid === 'draw' ? 'Turned' : null }]);
     const { cw, ch, gap, pad, room } = cardSize(T, 10, 2.6 + 1.5, 2);
     const step = Math.round(Math.max(ch * 0.5, Math.min(ch * 0.62, (room - 2.6 * ch) / 3))), unit = cw + gap;
     const wtop = g.waste[g.waste.length - 1];
@@ -248,7 +253,7 @@
       ce.style.left = (E.X[i] * unit) + 'px';
       ce.style.top = (E.ROW[i] * step) + 'px';
       if (live && isFree) {
-        ce.addEventListener('click', () => { if (can) return tap(i); nope(ce); if (ui.patQuit) { ui.patQuit = false; ctx.rerender(); } });
+        ce.addEventListener('click', () => { if (can) return tap(i); nope(ce); ctx.say('No Move'); if (ui.patQuit) { ui.patQuit = false; ctx.rerender(); } });
         pressable(ce, `${cardName(c)}${can ? '' : ', Does Not Go on the Waste'}`, can ? () => tap(i) : null);
       }
       peaks.append(ce);
