@@ -822,21 +822,30 @@ async function pageHtml(f, origin) {
 // description and address, what it is and how it is played, the rules a host can set, and structured
 // data saying it is a game, for how many, and free.
 const SUITS = { '♠': 'sS', '♥': 'sH', '♦': 'sD', '♣': 'sC' };
-const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span class="${SUITS[x]}">${x}</span>`);
+// (Each suit mark is followed by U+FE0E, as the app writes them (SYM in js/ui.js), so that a phone draws
+// it as a letter in the page's own type and not as an emoji of another width.)
+const suited = (text) => esc(text).replace(/[♠♥♦♣]/g, (x) => `<span class="${SUITS[x]}">${x}\uFE0E</span>`);
 // at: what goes before a page's address in a link: nothing on a page at the top of the site, where the
 // links are relative like the rest of the page's, and "/" on the page that says there is no such page,
 // which can be at any depth (/a/b/c).
 const item = (x, at = '') => `<li><a href="${at}${x.path}">${esc(x.name)}</a> <span>${esc(x.blurb)}</span></li>`;
-// The top of the game list and of a game's page, written as the app draws it, so that the page does not
-// move when the app takes over: the logo, as a heading (the game list) or with the way back to the
-// game list (a game's page), and on the game list each game as a tile, with its cards. (The drawing
-// is beside its name in words, so it is hidden from screen readers, as in the app.) The style sheet
-// sets the tiles out as the app would at each width (.gamegrid.pre); Join With a Code, a button in the
-// app, is a link to the words on playing with friends until then.
+// Every page is written as the app draws it, so that it does not move when the app takes over, and so
+// that a page the app never takes over (About and Privacy, a page of games for a number of players)
+// looks like the rest: the logo, as a heading (the game list) or small in the bar with the chevron,
+// the way back to the game list (every other page); on the game list each game as a tile, with its
+// cards (the drawing is beside its name in words, so it is hidden from screen readers, as in the
+// app), set out by the style sheet as the app would at each width (.gamegrid.pre); the box for a
+// table's code, which only the app can act on; and the same sheets of words and links under them.
+// Join With a Code, a button in the app, is a link to that box until then: its address has a hyphen
+// in it, so that the app, starting on it, does not take it for a table's code (CODE in js/app.js).
 const LOGO = require('./js/logo.js').CT.logo.svg;
 const LOGO_SHOWN = LOGO.replace('<svg ', '<svg aria-hidden="true" ');
-const HOME_BAR = `<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer's Left" title="All Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"></path></svg><span class="barlogo">${LOGO_SHOWN}</span></a></header>`;
-const SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
+// bar: the top of every page but the game list. title: the page's name beside the logo, its heading
+// (Daily Deals, About and Privacy); a game's page has its heading under the bar.
+const bar = (at, title) => `<header class="bar"><a class="icon back homelink" href="${at || './'}" aria-label="All Games: Dealer's Left" title="All Games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"></path></svg><span class="barlogo">${LOGO_SHOWN}</span></a>${title ? `<h1 class="title">${esc(title)}</h1>` : ''}</header>`;
+const CODE_BOX = 'join-with-a-code';
+const codeJoin = () => `<form class="codejoin"><span class="flabel">Have a Table Code?</span><div class="row"><input name="code" type="text" maxlength="8" placeholder="Table Code" aria-label="Table Code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" type="submit">Join Table</button></div></form>`;
+const SYM = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
 const cardTile = (c, i) => (c === 'XX' ? `<div class="card joker l${i + 1}" data-card="XX"><span class="idx"><b>★</b></span><span class="jname">Joker</span><span class="pip">★</span></div>`
   : `<div class="card ${c[1] === 'H' || c[1] === 'D' ? 'red' : 'black'} l${i + 1}" data-card="${c}"><span class="idx"><b>${c[0] === 'T' ? '10' : c[0]}</b><i>${SYM[c[1]]}</i></span><span class="pip">${SYM[c[1]]}</span></div>`);
 const gameTile = (g) => `<a class="gamecard g-${g.id}" href="${g.path}"><span class="logo" aria-hidden="true">${g.cards.map(cardTile).join('')}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></a>`;
@@ -858,7 +867,8 @@ const LD = /<script type="application\/ld\+json">[\s\S]*?<\/script>/;
 const siteData = (home) => ({ '@type': 'WebSite', '@id': home + '#site', name: "Dealer's Left", alternateName: ['Dealers Left', 'dealersleft.com'], url: home });
 function gameData(origin, g) {
   const game = GUIDE.byId(g.id), url = `${origin}/${g.path}`, home = `${origin}/`;
-  const trail = [[home, "Dealer's Left"]].concat(game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
+  // (A daily game is found from Daily Deals; any other way of playing, from its game.)
+  const trail = [[home, "Dealer's Left"]].concat(g.daily ? [[`${origin}/${DAILY_HUB.path}`, 'Daily Deals']] : game !== g ? [[`${origin}/${game.path}`, game.name]] : [], [[url, g.name]]);
   return {
     '@graph': [
       siteData(home),
@@ -922,39 +932,43 @@ function retitle(html, origin, title, about, url) {
     : html.replace(/<meta property="og:url"[^>]*>\n/, '').replace(/<link rel="canonical"[^>]*>\n/, '');
 }
 
-// A page with nothing to play on it (a page of games for a number of players, or the page that says
-// there is no such page) goes out without the app: it is only words and links, so it has nothing to
-// wait for, and the app would draw the game list over it. The logo at the top leads to the game list.
+// A page with nothing to play on it (About and Privacy, a page of games for a number of players, or
+// the page that says there is no such page) goes out without the app: it is only words and links, so
+// it has nothing to wait for. It has the same bar as the app's pages, the chevron and the logo leading
+// to the game list, and the same foot.
 // at: "/" for a page that can be at any depth, so that its style sheet and icon are found from there.
+// inside: what goes under the bar. title: the page's name in the bar, where that is its heading.
 const MISSING = { path: ':404' };
 // The foot of a page goes after main, not in it (it is not the page's own content), and after the
 // words for a browser without JavaScript where there are any.
 const AFTER_MAIN = /<\/main>\n(?:<noscript>[\s\S]*?<\/noscript>\n)?/;
-function plainPage(html, at, body, here) {
+function plainPage(html, at, inside, here, title) {
   return html
     .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- data-words:[^>]*-->\n/, '').replace(/ data-words="[^"]*"/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
     .replace(/(href=")((?:css|js)\/|favicon\.svg|apple-touch-icon\.png)/g, (all, attr, name) => attr + at + name)
-    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide plain">
-<div class="brand"><a href="${at || './'}">${LOGO}</a></div>
-${body}
-</article></main>`)
+    .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby">
+${bar(at, title)}
+${inside}
+</div></main>`)
     .replace(AFTER_MAIN, (all) => all + footer(at, here) + '\n');
 }
-// The foot of every page the server writes, as the app draws it on the game list and each game's page:
-// About and Privacy (but on that page itself), the Results page, and the tip link once there is one.
+// The foot of every page, as the app draws it (siteFoot in js/app.js): About and Privacy (but on that
+// page itself), the Results page, and the tip link once there is one.
 // at: as for plainPage.
-const footer = (at, here) => `<footer class="foot">${[
+const coffee = (label) => `${label} <span aria-hidden="true">\u2615</span><span class="vh"> (opens in a new tab)</span>`;
+const footer = (at, here) => `<footer class="foot sitefoot"><p>${[
   here === ABOUT_PAGE ? null : `<a href="${at}about">About and Privacy</a>`,
   `<a href="${at || './'}#/results">Results</a>`,
-  TIP_URL ? `<a href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>` : null,
-].filter(Boolean).join(' · ')}</footer>`;
+].filter(Boolean).join(' · ')}</p>${TIP_URL ? `<a class="tip line" href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">${coffee('Enjoying the Games? Buy Me a Coffee')}</a>` : ''}</footer>`;
 
 // The About and Privacy page (/about): what the site is and exactly what it keeps, in the words of
-// engine/guide.js, which the app draws at the same address. A plain page, like the pages of games for a
-// number of players: there is nothing on it to play.
+// engine/guide.js, set out as the app draws it at the same address when it is opened from the game
+// list (aboutScreen in js/app.js). A plain page, like the pages of games for a number of players:
+// there is nothing on it to play.
 function aboutPage(html, origin, own) {
   const A = GUIDE.ABOUT, url = `${origin}/about`, home = `${origin}/`;
-  const kept = (list) => `<ul>${list.map(([what, text]) => `<li><b>${esc(what)}</b> ${esc(text)}</li>`).join('')}</ul>`;
+  const kept = (list) => `<ul>${list.map(([what, text]) => `<li><b>${esc(what)} </b>${esc(text)}</li>`).join('')}</ul>`;
+  const sheet = (title, body) => `<div class="sheet prose"><h2>${esc(title)}</h2>${body}</div>`;
   const data = {
     '@graph': [
       siteData(home),
@@ -962,25 +976,17 @@ function aboutPage(html, origin, own) {
     ],
   };
   return plainPage(retitle(html, origin, 'About and Privacy', "What Dealer's Left is, and exactly what it keeps: no accounts, no cookies, no adverts and no tracking. Free card games in the browser.", url)
-    .replace(LD, () => ldBlock(data)), '', `<h1>About and Privacy</h1>
-<h2>About Dealer's Left</h2>
-<p>${esc(A.lead)}</p>
-${TIP_URL ? `<p>${esc(A.tip)} <a href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a></p>\n` : ''}<h2>What the Site Does Not Do</h2>
-<ul>${A.not.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-<h2>What the Server Keeps</h2>
-${kept(A.server)}
-<p>${esc(A.serverNote)}</p>
-<h2>What Your Browser Keeps</h2>
-<p>${esc(A.browserLead)}</p>
-${kept(A.browser)}
-<p>${esc(A.browserNote)}</p>
-${own ? '' : `<h2>Card Games</h2>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}`, ABOUT_PAGE);
+    .replace(LD, () => ldBlock(data)), '', `${sheet('About Dealer’s Left', `<p>${esc(A.lead)}</p>${TIP_URL ? `<p>${esc(A.tip)}</p><span class="tipwrap"><a class="tip" href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">${coffee('Buy Me a Coffee')}</a></span>` : ''}`)}
+${sheet('What the Site Does Not Do', `<ul>${A.not.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`)}
+${sheet('What the Server Keeps', `${kept(A.server)}<p>${esc(A.serverNote)}</p>`)}
+${sheet('What Your Browser Keeps', `<p>${esc(A.browserLead)}</p>${kept(A.browser)}<p>${esc(A.browserNote)}</p>`)}${own ? '' : `
+<div class="sheet"><h2>Card Games</h2>
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul></div>`}`, ABOUT_PAGE, 'About and Privacy');
 }
 
 // A page of the games that suit a number of players (/card-games-for-two): how each plays with that
 // many, with a link to its page and to the ways of playing it that suit that many too, and links to
-// the pages for other numbers and to every game.
+// the pages for other numbers and to every game. The page for one links to Daily Deals as well.
 // own: as for guidePage. Under each game, the ways of playing it (hubWays) that have no section of their
 // own there and suit that many; on the page for one, all of them, since the computer takes the other
 // seats, as it does for the game itself.
@@ -999,7 +1005,8 @@ function hubPage(html, origin, hub, own) {
       { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, hub.name]].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
-  return plainPage(retitle(html, origin, hub.title, hub.about, url).replace(LD, () => ldBlock(data)), '', `<h1>${esc(hub.name)}</h1>
+  return plainPage(retitle(html, origin, hub.title, hub.about, url).replace(LD, () => ldBlock(data)), '', `<article class="guide">
+<h1>${esc(hub.name)}</h1>
 <p class="lead">${esc(hub.lead)}</p>
 <p>${esc(hub.intro)}</p>
 ${games.map(([g, text]) => { const ways = hubWays(hub, g); return `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
@@ -1007,18 +1014,37 @@ ${games.map(([g, text]) => { const ways = hubWays(hub, g); return `<h2><a href="
 <p class="facts">${GUIDE.players(g)} · ${esc(g.blurb)}</p>${ways.length ? `
 <h3>More Ways to Play ${esc(g.name)}</h3>
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>` : ''}`; }).join('\n')}
-${hub.count === 1 ? '' : `<h2>Play With Friends</h2>
+${hub.count === 1 ? `<h2><a href="${DAILY_HUB.path}">Daily Deals</a></h2>
+<p>${esc(GUIDE.DAILY_DEALS.lead)} <a href="${DAILY_HUB.path}">All Daily Deals</a></p>
+` : `<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
 `}${HUB_LIST('', hub)}${own ? '' : `<h2>All Card Games</h2>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}`);
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}
+</article>`);
 }
 
-// The Daily Deals page (/daily): each daily game's own page in a line, with what it is, for searching
-// and for a browser without scripts; the app draws over it each game's time today, its streak and the
-// day's fastest, with a button to play it. Its scripts stay, as on a game's page.
-const DAILY_ABOUT = 'Free daily card game challenges: a new Solitaire, FreeCell, Spider, Pyramid, TriPeaks and 52 Pickup deal every day, the same for everyone, against the clock.';
+// The daily games, by board ('pickup' is the Daily Scatter's): each one's page in engine/guide.js, the
+// day it began, what its Play button says, and what its board says with nobody on it.
+const dailyWay = (id) => GUIDE.VARIANTS.find((v) => v.daily === id);
+const dailyOrder = () => GUIDE.DAILY_DEALS.order.filter(dailyWay).concat(GUIDE.VARIANTS.filter((v) => v.daily && !GUIDE.DAILY_DEALS.order.includes(v.daily)).map((v) => v.daily));
+const dailySince = (id) => (id === 'flutter' ? GAMES.pickup.flutterSince : GAMES[dailyWay(id).id].since);
+const today = (id) => `Today’s ${dailyWay(id).name.replace(/^Daily /, '')}`, playToday = (id) => `Play ${today(id)}`;
+const noneYet = (id) => `Nobody has ${DAY_WORDS[id][0]} yet. Be the first.`;
+const howMany = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// The day's boards for the daily games on a page, as /api/daily gives each one (the ten fastest), in
+// a block of data the app reads as it starts (see js/app.js): the page it first draws then has the
+// boards the server has just written into it, without asking for them, so nothing moves or is drawn
+// twice. (A data block: nothing runs, so the page's rules allow it.)
+const boardsBlock = (ids, day) => (ids.length ? `<script type="application/json" id="boards">${JSON.stringify(Object.fromEntries(ids.map((id) => [id, Object.assign({ today: day, game: id }, daily[id].top(day, 10))]))).replace(/</g, '\\u003c')}</script>` : '');
+
+// The Daily Deals page (/daily), written as the app draws it (dailyScreen in js/app.js): a card for
+// each daily game, in the app's order, with what it is, the day's fastest and how many have played, a
+// link that plays it (#/daily/freecell, which the app acts on as it starts) and a link to its own
+// page; under them, for searching, how the daily games work and each one's own sentence. The app adds
+// each game's time today and its streak, which only the browser knows. Its scripts stay, as on a
+// game's page.
 function dailyHubPage(html, origin, own) {
-  const url = `${origin}/daily`, home = `${origin}/`, days = GUIDE.VARIANTS.filter((v) => v.daily);
+  const url = `${origin}/daily`, home = `${origin}/`, ids = dailyOrder(), days = ids.map(dailyWay), day = GAMES.pickup.today(), D = GUIDE.DAILY_DEALS;
   const data = {
     '@graph': [
       siteData(home),
@@ -1029,34 +1055,81 @@ function dailyHubPage(html, origin, own) {
       { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, 'Daily Deals']].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
-  return retitle(html, origin, 'Daily Card Games: a New Deal Every Day', DAILY_ABOUT, url)
+  // (own: without the day's times, which change every day.)
+  const card = (id) => {
+    const g = dailyWay(id), d = own ? null : daily[id].top(day, 10), first = d && d.top[0];
+    return `<li class="sheet dcard"><h2 class="dhead">${esc(g.name)}</h2><p class="dstat">Not Played Yet</p><p class="hint">${esc(g.lead)}</p>${own ? '' : `<p class="hint dboard">${first ? `Fastest Today: ${esc(first.name)}, ${DAY_WORDS[id][1](first.ms)} · ${howMany(d.count, 'Player')}` : esc(noneYet(id))}</p>`}<div class="dbtns"><a class="btn primary" href="#/daily/${id}" aria-label="Play: ${esc(today(id))}">Play</a><a class="btn" aria-label="Past Days: ${esc(g.name)}" href="${g.path}">Past Days</a></div></li>`;
+  };
+  return retitle(html, origin, D.title, DAILY_ABOUT, url)
     .replace(LD, () => ldBlock(data))
-    .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
-<p class="crumb"><a href="./">Dealer's Left</a></p>
-<h1>Daily Deals</h1>
-<p class="lead">A New Deal Every Day, the Same for Everyone</p>
-<p>Each daily game deals the same cards to everyone on the day, played alone against the clock after a count down of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.</p>
-${days.map((g) => `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
-<p>${esc(g.about)}</p>`).join('\n')}
+    .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby wide">
+${bar('', 'Daily Deals')}
+<p class="hint dlead">${esc(D.lead)}</p>
+<ul class="dgrid">
+${ids.map(card).join('\n')}
+</ul>
+<div class="sheet">
+<h2>How the Daily Deals Work</h2>
+<p class="howto">${esc(D.how)}</p>
+<ul class="glist dways">${days.map((g) => `<li><a href="${g.path}">${esc(g.name)}</a> <span>${esc(g.about)}</span></li>`).join('')}</ul>
 ${own ? '' : `<h2>All Card Games</h2>
-<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>`}
-</article></main>`)
+<ul class="glist">${GUIDE.GAMES.map((x) => item(x)).join('')}</ul>
+`}</div></div>${own ? '' : boardsBlock(ids, day)}</main>`)
     .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
 }
+const DAILY_ABOUT = 'Free daily card game challenges: a new Solitaire, FreeCell, Spider, Pyramid, TriPeaks and 52 Pickup deal every day, the same for everyone, against the clock.';
 
 // The page that says there is no such page, sent with that status, with a way to every page there is.
 function missingPage(html, origin) {
-  return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer's Left is listed here.", null).replace(LD, ''), '/', `<h1>Page Not Found</h1>
+  return plainPage(retitle(html, origin, 'Page Not Found', "There is no page at this address. Every game on Dealer's Left is listed here.", null).replace(LD, ''), '/', `<article class="guide">
+<h1>Page Not Found</h1>
 <p>There is no page at this address: the link may be mistyped, or the page may have moved. Every game is still here.</p>
 <ul class="glist">${GUIDE.GAMES.map((x) => item(x, '/')).join('')}</ul>
 <h2>More Ways to Play</h2>
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x, '/')).join('')}</ul>
-${HUB_LIST('/')}`);
+${HUB_LIST('/')}</article>`);
+}
+
+// A daily game's part of a page, as the app draws it (dailySheet in js/app.js), on its own page
+// (/daily-freecell) and on its game's (/freecell): what it is, the button that plays the day's game,
+// the day and its fastest times so far (so the page says something new each day), how many days there
+// are to play again, and the way to Daily Deals. The day is the server's, UTC, as the board's is; each
+// player's own deal arrives at their midnight, and the app draws their own day's.
+function dailySheet(id, day) {
+  const g = dailyWay(id), d = daily[id].top(day, 10), time = DAY_WORDS[id][1];
+  const before = Math.min(3660, Math.max(0, Math.round((Date.parse(day + 'T12:00:00Z') - Date.parse(dailySince(id) + 'T12:00:00Z')) / 86400000)));
+  return `<div class="sheet"><h2 class="dhead">${esc(g.name)}</h2>
+<p class="hint lead">${esc(g.lead)}</p>
+<div class="cta"><a class="btn primary big" href="#/daily/${id}">${esc(playToday(id))}</a></div>
+<h3 class="bhead">Today’s Fastest<small>${esc(dateWords(day))}${d.count ? ` · ${howMany(d.count, 'Player')}` : ''}</small></h3>
+${d.count ? `<ol class="dboard">${d.top.map((e, i) => `<li><span class="bn">${i + 1}</span><span class="bname">${esc(e.name)}</span><span class="bt">${time(e.ms)}</span></li>`).join('')}</ol>` : `<p class="hint">${esc(noneYet(id))}</p>`}
+${before ? `<h3 class="bhead">Previous Days<small>${howMany(before, 'Day')}</small></h3>
+<div class="more"><button class="btn small" type="button">Show Previous Days</button></div>
+` : ''}<p class="dall"><a class="btn small" href="${DAILY_HUB.path}">All Daily Deals</a></p></div>`;
+}
+// A day as the app writes it on a board: Thu, 10 Dec 2026.
+const dateWords = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+// The New Game panel on each game's page, as the app first draws it there: the rule sets and the
+// players, with Customise the Rules shut beneath them, and what its buttons say. Only the app knows
+// how to draw it (the rules are its own, SCHEMA in js/app.js), so it is drawn by the app, once, for
+// every page, and kept in panels.json: `node deploy/panels.js` writes that file again, after a change
+// to a game's rule sets, its players or the words about them. The server writes it into the page so
+// that the Play button is where the app will put it; a page with none kept has the buttons alone.
+let PANELS = {};
+try { PANELS = JSON.parse(fs.readFileSync(path.join(ROOT, 'panels.json'), 'utf8')).pages || {}; } catch (e) { /* none kept */ }
+// What the Play button says, and whether there is a table to host, where no panel is kept (the app's
+// own rule: playText in js/app.js).
+const alonePatience = (id) => ['solitaire', 'freecell', 'spider'].includes(id) || !!(GAMES[id] && GAMES[id].patience);
+function playWords(g) {
+  const n = (g.options && g.options.players) || ((GAMES[g.id] && GAMES[g.id].defaults) || {}).players, alone = alonePatience(g.id);
+  return { play: alone && n === 1 ? 'Deal the Cards' : alone ? 'Race the Computer' : g.id === 'blackjack' ? 'Play Against the Dealer' : g.id === 'pickup' && n === 1 ? 'Play Against the Clock' : 'Play Against the Computer', host: !(alone && n === 1) };
 }
 
 // own: only what is the page's own, for the day its words last changed (see pageDates), and not the
 // lists of other games on a game's page, a page of games for a number of players and About and Privacy,
-// which change on every page whenever a game is added. (The game list's own words are its list.)
+// which change on every page whenever a game is added, nor the day's times. (The game list's own words
+// are its list.)
 function guidePage(html, origin, g, own) {
   if (g === MISSING) return missingPage(html, origin);
   if (g === ABOUT_PAGE) return aboutPage(html, origin, own);
@@ -1070,51 +1143,74 @@ function guidePage(html, origin, g, own) {
 <div class="brand"><h1>${LOGO_SHOWN}<span class="vh">Dealer's Left</span></h1>
 <p class="tagline">Free Card Games Online, No Sign-Up</p>
 <p class="tagline">Play against the computer, or host a table and share its link with friends.</p></div>
-<nav class="quick" aria-label="More"><a href="#friends">Join With a Code</a><a href="daily">Daily Deals</a><a href="#/results">Results</a><a href="about">About and Privacy</a></nav>
+<nav class="quick" aria-label="More"><a href="#${CODE_BOX}">Join With a Code</a><a href="daily">Daily Deals</a><a href="#/results">Results</a><a href="about">About and Privacy</a></nav>
 <div class="gamegrid pre">${GUIDE.GAMES.map(gameTile).join('')}</div>
-<article class="guide">
+<div class="sheet" id="${CODE_BOX}">${codeJoin()}</div>
+<div class="sheet">
 <h2>More Ways to Play</h2>
 <ul class="glist">${GUIDE.VARIANTS.map((x) => item(x)).join('')}</ul>
-${HUB_LIST('')}<h2 id="friends">Play With Friends</h2>
-<p>${esc(GUIDE.FRIENDS)}</p>
-</article></div></main>`)
+${HUB_LIST('')}<h2>Play With Friends</h2>
+<p class="howto">${esc(GUIDE.FRIENDS)}</p>
+</div></div></main>`)
       .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
   }
+  // A game's page, or a way of playing one, written as the app draws it (gameScreen in js/app.js), sheet
+  // for sheet: the day's game first on a daily game's own page, New Game with the rules as first drawn
+  // (PANELS) and its buttons, a deal by number (FreeCell), the game's daily games, Join a Table, how to
+  // play, tips, questions, playing with friends and the rules a host can set, and the site's other
+  // pages. The buttons are links the app acts on as it starts (#/hearts/new, #/daily/freecell). What
+  // only the browser knows (a record, a game in progress, the rules last chosen, the open tables) the
+  // app adds.
   const game = GUIDE.byId(g.id), alone = g.players[1] === 1;
   const title = GUIDE.title(g), url = `${origin}/${g.path}`;
   const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== g);
   const others = GUIDE.GAMES.filter((x) => x !== game);
   const tips = g.tips || game.tips || [], faq = g.faq || game.faq || []; // a way of playing without its own has its game's
   // A daily game's page is the day's game: "Play the Daily Spider Online", and its button "Play Today’s
-  // Spider", as the app's says and as the line under it (pick) names it.
-  const heading = g.daily ? `Play the ${g.name} Online` : `Play ${g.name} Online`, play = g.daily ? `Play Today’s ${g.name.replace(/^Daily /, '')}` : `Play ${g.name}`;
+  // Spider", as the app's says.
+  const heading = g.daily ? `Play the ${g.name} Online` : `Play ${g.name} Online`;
+  const named = g.daily ? `the ${g.name}` : g.name; // as the heading has it, in the headings beneath
+  const day = GAMES.pickup.today(), dailies = own ? [] : GUIDE.VARIANTS.filter((v) => v.daily && v.id === game.id).map((v) => v.daily);
+  const P = PANELS[g.path] || {}, words = P.play ? P : playWords(g);
   return retitle(html, origin, title, g.about, url)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
     .replace(LD, () => ldBlock(gameData(origin, g)) + (faq.length ? '\n' + ldBlock(faqData(faq)) : ''))
     .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby">
-${HOME_BAR}
+${bar('')}
 <div class="gtop"><h1>${esc(heading)}</h1>
 <p class="lead">${esc(g.blurb)}</p></div>
 <p class="facts">${GUIDE.players(g)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account</p>
-<article class="guide">
-${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
-<p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">${esc(play)}</a></p>
-${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
-${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
-${tips.length ? `<h2>Tips for Winning at ${esc(g.name)}</h2>
-<ul>${tips.map((t) => `<li>${suited(t)}</li>`).join('')}</ul>
-` : ''}${faq.length ? `<h2>Questions About ${esc(g.name)}</h2>
-${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
-` : ''}${alone ? '' : `<h2>Play With Friends</h2>
-<p>${esc(GUIDE.FRIENDS)}</p>
-`}${!alone && game.settings ? `<h2>Set Your Own Rules</h2>
-<p>${suited(game.settings)}</p>
-` : ''}${ways.length ? `<h2>More Ways to Play ${esc(game.name)}</h2>
+${g.daily && !own ? dailySheet(g.daily, day) + '\n' : ''}<div class="sheet"><h2>New Game</h2>${P.panel || ''}<div class="cta"><a class="btn ${g.daily ? '' : 'primary '}big" href="#/${g.id}/new">${esc(words.play)}</a>${words.host ? `<a class="btn big" href="#/${g.id}/new">Host a Table for Friends</a>` : ''}</div></div>
+${game.id === 'freecell' ? `<form class="sheet codejoin"><h2>Play a Deal by Number</h2><p class="hint lead">Microsoft’s FreeCell deals, 1 to ${GAMES.freecell.DEALS.toLocaleString('en-GB')}, dealt exactly as Windows deals them. All can be won but ${GAMES.freecell.UNSOLVABLE[0]}.</p><div class="row"><input name="deal" type="text" maxlength="5" placeholder="Deal Number" aria-label="Deal Number" autocomplete="off" inputmode="numeric"><button class="btn" type="submit">Play This Deal</button></div></form>
+` : ''}${dailies.filter((id) => id !== g.daily).map((id) => dailySheet(id, day) + '\n').join('')}<div class="sheet"><h2>Join a Table</h2><p class="hint">No open ${esc(game.name)} tables right now. ${words.host ? 'Host one above, or join' : 'Join'} a private table with its code below.</p>${codeJoin()}</div>
+<div class="sheet">
+<h2>How to Play ${esc(named)}</h2>
+<p class="leadlabel">${GUIDE.players(g)}. ${esc(g.blurb)}</p>
+${g.aka ? `<p class="leadlabel aka">${esc(GUIDE.akaText(g))}</p>\n` : ''}${g.how.map((line) => `<p class="howto">${suited(line)}</p>`).join('\n')}
+</div>
+${tips.length ? `<div class="sheet">
+<h2>Tips for Winning at ${esc(named)}</h2>
+<ul class="howto tips">${tips.map((t) => `<li>${suited(t)}</li>`).join('')}</ul>
+</div>
+` : ''}${faq.length ? `<div class="sheet faq">
+<h2>Questions About ${esc(named)}</h2>
+${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p class="howto">${suited(a)}</p>`).join('\n')}
+</div>
+` : ''}${alone ? '' : `<div class="sheet">
+<h2>Play With Friends</h2>
+<p class="howto">${esc(GUIDE.FRIENDS)}</p>
+${game.settings ? `<h2>Set Your Own Rules</h2>
+<p class="howto">${suited(game.settings)}</p>
+` : ''}</div>
+`}<div class="sheet">
+${ways.length ? `<h2>More Ways to Play ${esc(game.name)}</h2>
 <ul class="glist">${ways.map((x) => item(x)).join('')}</ul>
 ` : ''}${own ? '' : `<h2>More Card Games</h2>
 <ul class="glist">${others.map((x) => item(x)).join('')}</ul>
-`}${HUB_LIST('', null, g)}</article></div></main>`)
+`}${HUB_LIST('', null, g)}</div>
+<div class="more"><a class="btn" href="./#/results">${esc(game.name)} Results</a></div>
+</div>${boardsBlock(dailies, day)}</main>`)
     .replace(AFTER_MAIN, (all) => all + footer('') + '\n');
 }
 
@@ -1122,29 +1218,19 @@ ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 const faqData = (faq) => ({ '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 
 // Each daily game's page (/daily-solitaire, /daily-flutter) has today's game in it: the date and the
-// day's fastest times so far, so the page says something new each day. (pageFor writes a page again
-// when what it would say has changed, so a new time or a new day shows within a second.) The day is
-// the server's, UTC, as the board's is; each player's own deal arrives at their midnight.
-// DAILY_PAGES: the board each page shows, by its address.
+// day's fastest times so far, so the page says something new each day (see dailySheet), and so has its
+// game's page and Daily Deals. (pageFor writes a page again when what it would say has changed, so a
+// new time or a new day shows within a second.)
+// DAILY_PAGES: the board each daily game's page shows, by its address.
 const DAILY_PAGES = Object.fromEntries(GUIDE.VARIANTS.filter((v) => v.daily).map((v) => [v.path, v.daily]));
 const dayTime = (ms) => { const t = Math.max(0, Math.floor(ms / 100)); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
 const secsTime = (ms) => `${(ms / 1000).toFixed(1)} Seconds`;
-// What finishing each one is called on its page, and how its times are written, as the app has them.
+// What finishing each one is called, and how its times are written, as the app has them.
 const DAY_WORDS = {
   solitaire: ['solved today’s deal', dayTime], pyramid: ['cleared today’s pyramid', dayTime], tripeaks: ['cleared today’s peaks', dayTime],
   freecell: ['solved today’s deal', dayTime], spider: ['solved today’s deal', dayTime],
   pickup: ['cleared today’s scatter', secsTime], flutter: ['cleared today’s Flutter', secsTime],
 };
-function todayBoard(g) {
-  const game = DAILY_PAGES[g.path];
-  if (!game) return '';
-  const day = GAMES.pickup.today(), d = daily[game].top(day, 10), [done, time] = DAY_WORDS[game];
-  const date = new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
-  return `<h2>Today’s ${esc(g.name)}: ${esc(date)}</h2>
-${d.top.length ? `<p class="facts">${d.count === 1 ? 'One player has' : `${d.count.toLocaleString('en-GB')} players have`} ${done}. The fastest so far:</p>
-<ol class="glist">${d.top.map((e) => `<li>${esc(e.name)} <span>${time(e.ms)}</span></li>`).join('')}</ol>` : `<p class="facts">Nobody has ${done} yet. Be the first.</p>`}
-`;
-}
 
 // The day any page's words last changed: the page itself, or engine/guide.js and engine/guidetext.js,
 // where the words are. (A deployment rewrites only the files that changed, so their dates are when they

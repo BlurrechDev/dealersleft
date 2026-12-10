@@ -1326,10 +1326,11 @@
   function askName(title, cta, then, note, line) { app.ask = { title, cta, then, note, line }; render(); }
 
   const CODE = /^[A-Za-z]{4,8}$/; // table codes are six letters; the server can be set to use 4 to 8
+  const CODE_BOX = 'join-with-a-code'; // the box a code is typed into on the game list, as the server names it (never a code: it has hyphens)
 
-  // A game's own page, /hearts: the server sends it with that game's words written in, for search
-  // engines. The About and Privacy page is at /about, written by the server as a plain page too.
-  // homePath is the page's address without either: the game list's.
+  // A game's own page, /hearts: the server sends it written as the app draws it, with that game's
+  // words. The About and Privacy page is at /about, written by the server as a plain page, set out as
+  // aboutScreen is. homePath is the page's address without either: the game list's.
   const pathGame = () => { const m = /\/([a-z0-9-]+)$/.exec(location.pathname); return (m && GUIDE.byPath(m[1])) || null; };
   const pathAbout = () => /\/about$/.test(location.pathname);
   const pathDaily = () => /\/daily$/.test(location.pathname); // the Daily Deals page (both five letters long, below)
@@ -1344,8 +1345,11 @@
   // '#ABCDEF') an invitation to a table. '#/hearts/play' is a game against the computer: opened again
   // (the page reloaded), it is that game's page, which offers the game kept on this device (see keepGame).
   // '#/daily/freecell' is the day's game itself, the Play button the server writes into a daily game's
-  // own page (/daily-freecell): its game's page, and the day's game begun as soon as it is known
-  // whether there is a server to time it, the address then left without it.
+  // own page (/daily-freecell), its game's and Daily Deals: the page it was pressed on if it is one of
+  // those, else its game's page, and the day's game begun as soon as it is known whether there is a
+  // server to time it, the address then left without it. '#join-with-a-code' is the box for a table's
+  // code on the game list, which the server's Join With a Code link leads to before the app has
+  // started: not a page, and with its hyphens never taken for a table's code.
   function route() {
     const hash = location.hash.slice(1), q = new URLSearchParams(location.search);
     const game = /^\/(\w+)(\/new|\/play)?$/.exec(hash), at = !hash && pathGame(), day = /^\/daily\/(\w+)$/.exec(hash);
@@ -1353,15 +1357,16 @@
     app.joinCode = null;
     if (!hash && shared && /^[a-z0-9]{6,40}$/.test(shared)) { app.page = 'result'; loadShared(shared); }
     else if (!hash && invite && CODE.test(invite) && app.server) app.joinCode = invite.toUpperCase();
-    else if (at) { app.page = 'game'; app.gameId = at.id; dailiesOf(at.id).forEach((k) => loadDaily(k)); }
-    else if (hash === '/daily' || (!hash && pathDaily())) { app.page = 'daily'; Object.keys(DAILY).forEach((k) => loadDaily(k)); }
+    else if (at) { app.page = 'game'; app.gameId = at.id; loadDailies(dailiesOf(at.id)); }
+    else if (hash === '/daily' || (!hash && pathDaily())) { app.page = 'daily'; loadDailies(Object.keys(DAILY)); }
     else if (day && Object.prototype.hasOwnProperty.call(DAILY, day[1])) {
-      const D = DAILY[day[1]], own = pathGame() && pathGame().id === D.game;
-      app.page = 'game'; app.gameId = D.game; dailiesOf(D.game).forEach((k) => loadDaily(k));
-      if (app.booted) { history.replaceState(Object.assign({}, history.state, { table: false }), '', own ? location.pathname + location.search : pageUrl()); playDaily(day[1]); }
+      const D = DAILY[day[1]], own = pathGame() && pathGame().id === D.game, hub = pathDaily();
+      if (hub) { app.page = 'daily'; loadDailies(Object.keys(DAILY)); }
+      else { app.page = 'game'; app.gameId = D.game; loadDailies(dailiesOf(D.game)); }
+      if (app.booted) { history.replaceState(Object.assign({}, history.state, { table: false }), '', own || hub ? location.pathname + location.search : pageUrl()); playDaily(day[1]); }
     }
     else if (game && GAMES[game[1]]) {
-      app.page = game[2] === '/new' ? 'new' : 'game'; app.gameId = game[1]; dailiesOf(game[1]).forEach((k) => loadDaily(k));
+      app.page = game[2] === '/new' ? 'new' : 'game'; app.gameId = game[1]; loadDailies(dailiesOf(game[1]));
       if (game[2] === '/play') history.replaceState(Object.assign({}, history.state, { table: false }), '', pageUrl());
     } else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about' || (!hash && pathAbout())) app.page = 'about';
@@ -1386,10 +1391,15 @@
   };
   // A page's own address, for a link to it: a real link, so it can be opened in a new tab and followed by
   // search engines. A game's (for its tile on the game list), the Results page's, About and Privacy's, the game list's.
-  const gameUrl = (g) => (ownAddresses() ? siteDir() + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
+  // (Until it is known whether there is a server, a link is written as the server would have written
+  // it into this page, if there is likely to be one: the page first drawn is then the page already
+  // there, link for link, and is not drawn again when the server answers. sure: an address to go to
+  // now, not to write into a link, which waits to be told.)
+  const linkAddresses = (sure) => ownAddresses() || (!sure && serverLikely());
+  const gameUrl = (g, sure) => (linkAddresses(sure) ? siteDir() + g.path + plainSearch() : homePath() + plainSearch() + '#/' + g.id);
   const resultsUrl = () => homePath() + plainSearch() + '#/results';
-  const aboutUrl = () => (ownAddresses() ? siteDir() + 'about' + plainSearch() : homePath() + plainSearch() + '#/about');
-  const dailyUrl = () => (ownAddresses() ? siteDir() + 'daily' + plainSearch() : homePath() + plainSearch() + '#/daily');
+  const aboutUrl = () => (linkAddresses() ? siteDir() + 'about' + plainSearch() : homePath() + plainSearch() + '#/about');
+  const dailyUrl = () => (linkAddresses() ? siteDir() + 'daily' + plainSearch() : homePath() + plainSearch() + '#/daily');
   const homeUrl = () => homePath() + plainSearch() || './';
 
   // Moving between pages. Each entry the page adds to the browser's history notes how deep it is and the
@@ -1408,8 +1418,8 @@
     go(pageUrl());
     window.scrollTo(0, 0);
     if (page === 'results') loadResults();
-    if (page === 'game') dailiesOf(app.gameId).forEach((k) => loadDaily(k));
-    if (page === 'daily') Object.keys(DAILY).forEach((k) => loadDaily(k));
+    if (page === 'game') loadDailies(dailiesOf(app.gameId));
+    if (page === 'daily') loadDailies(Object.keys(DAILY));
     app.newPage = true;
     render();
   }
@@ -1423,61 +1433,75 @@
   // each the same for everyone, alone against the clock. `game` is the game it is played at, and
   // `since` its first day; `best` and `mine` are where this device keeps its best time of the day
   // and which line of the board is its own; `time` is how a time reads in a sentence, `short` in a list.
+  // `lead`, what it is in a line or two, is its page's in engine/guide.js, where the server reads it too.
   const secsShort = (ms) => `${(ms / 1000).toFixed(1)} Seconds`;
   const DAILY = {
     pickup: {
       game: 'pickup', since: GAMES.pickup.since,
       name: 'Daily Scatter', today: 'Today\u2019s Scatter', that: 'This Scatter', opts: { scoring: 'one', players: 1, rounds: 1, daily: true }, best: 'daily', mine: 'dailyMine',
-      lead: 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.',
       none: 'Nobody has cleared today\u2019s scatter yet. Be the first.',
       time: (ms) => `${(ms / 1000).toFixed(1)} seconds`, short: secsShort,
     },
     flutter: {
       game: 'pickup', since: GAMES.pickup.flutterSince,
       name: 'Daily Flutter', today: 'Today\u2019s Flutter', that: 'This Flutter', opts: { players: 1, rounds: 1, daily: true, flutter: true }, best: 'dailyFlutter', mine: 'dailyFlutterMine',
-      lead: 'The deck flutters down, Kings first, the same way for everyone, new every day. Pick up every suit in order from the Ace to the King, all four suits at once, as fast as you can.',
       none: 'Nobody has cleared today\u2019s Flutter yet. Be the first.',
       time: (ms) => `${(ms / 1000).toFixed(1)} seconds`, short: secsShort,
     },
     solitaire: {
       game: 'solitaire', since: GAMES.solitaire.since,
       name: 'Daily Solitaire', today: 'Today\u2019s Solitaire', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailySol', mine: 'dailySolMine',
-      lead: 'The same deal for everyone, new every day, and one that can always be solved. Get every card home as fast as you can.',
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
     pyramid: {
       game: 'pyramid', since: GAMES.pyramid.since,
       name: 'Daily Pyramid', today: 'Today\u2019s Pyramid', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailypyramid', mine: 'dailyPyramidMine',
-      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear the pyramid as fast as you can.',
       none: 'Nobody has cleared today\u2019s pyramid yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
     tripeaks: {
       game: 'tripeaks', since: GAMES.tripeaks.since,
       name: 'Daily TriPeaks', today: 'Today\u2019s TriPeaks', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailytripeaks', mine: 'dailyTripeaksMine',
-      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear all three peaks as fast as you can.',
       none: 'Nobody has cleared today\u2019s peaks yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
     freecell: {
       game: 'freecell', since: GAMES.freecell.since,
       name: 'Daily FreeCell', today: 'Today\u2019s FreeCell', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailyFreecell', mine: 'dailyFreecellMine',
-      lead: 'The same deal for everyone, new every day, and always one that can be won. Get every card home as fast as you can.',
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
     spider: {
       game: 'spider', since: GAMES.spider.since,
       name: 'Daily Spider', today: 'Today\u2019s Spider', that: 'This Deal', opts: { players: 1, daily: true }, best: 'dailySpider', mine: 'dailySpiderMine',
-      lead: 'One suit, the same deal for everyone, new every day, and always one that can be won. Get all eight runs off as fast as you can.',
       none: 'Nobody has solved today\u2019s deal yet. Be the first.',
       time: (ms) => UI.dayTime(ms), short: (ms) => UI.dayTime(ms),
     },
   };
+  for (const v of GUIDE.VARIANTS) if (v.daily && DAILY[v.daily]) DAILY[v.daily].lead = v.lead;
   // The daily games played at a game (52 Pickup has two), and which one a result was.
   const dailiesOf = (gameId) => Object.keys(DAILY).filter((k) => DAILY[k].game === gameId);
   const dailyKey = (r) => (r.game === 'pickup' && r.flutter ? 'flutter' : r.game);
+  // The day's boards the server wrote into this page (boardsBlock in server.js), read before the page
+  // is first drawn: the first drawing then shows the boards the server's page showed, and they are not
+  // asked for again (see loadDaily). The server's day is UTC; a board for another day than it is here
+  // is kept as that day's, and today's is asked for.
+  const BOARD_FRESH = 5000;
+  (() => {
+    const el = document.getElementById('boards');
+    if (!el) return;
+    try {
+      const all = JSON.parse(el.textContent);
+      for (const id of Object.keys(DAILY)) {
+        const d = all[id];
+        if (!d || !Array.isArray(d.top) || typeof d.day !== 'string') continue;
+        d.got = Date.now();
+        app.dayBoards[`${id}/${d.day}`] = d;
+        if (d.day === UI.localDay()) app.boards[id] = d;
+      }
+    } catch (e) { /* none to read: they are asked for */ }
+  })();
 
   // The day's game: with a server it is played at a table of one there, so the server times it and
   // the result can go on the day's board. Without one it is played here and only this device
@@ -1487,6 +1511,10 @@
     // previous day picked from the list is played again: timed, but off that day's board.
     const past = !!day && day < UI.localDay();
     const D = DAILY[id], opts = Object.assign({}, D.opts, past ? { day, past: true } : { day: UI.localDay() });
+    // Leaving it leads back to Daily Deals when it was begun there, else to its game's page, at the
+    // top of either (see sitDown and leave).
+    app.backTo = app.page === 'daily' ? 'daily' : null;
+    dailyStart = true;
     app.gameId = D.game;
     if (!app.server) return startLocal(opts);
     askName(past ? `${D.name}, ${dayText(day)}` : D.today, 'Play', async () => {
@@ -1513,15 +1541,32 @@
   }
 
   // A day's board, as the server last gave it: { day, today, count, top: [{ name, ms, at, id }] }.
-  async function loadDaily(id, day) {
-    if (!app.server || !DAILY[id]) return;
+  // Today's, in hand and only moments old (written into the page by the server, or just asked for), is
+  // not asked for again. The page is drawn again only if the board has changed, and with quiet not
+  // even then (loadDailies draws once for several). Answers whether it has changed.
+  const sameBoard = (a, b) => !!a && !!b && a.day === b.day && a.count === b.count && JSON.stringify(a.top) === JSON.stringify(b.top);
+  const typing = () => !!document.activeElement && document.activeElement.tagName === 'INPUT';
+  async function loadDaily(id, day, quiet) {
+    if (!app.server || !DAILY[id]) return false;
+    const have = app.boards[id];
+    if (!day && have && have.day === UI.localDay() && Date.now() - (have.got || 0) < BOARD_FRESH) return false;
     try {
       const data = await (await fetch(`api/daily?day=${/^\d{4}-\d\d-\d\d$/.test(day || '') ? day : UI.localDay()}${id === 'pickup' ? '' : '&game=' + id}`)).json();
-      if (!data || !Array.isArray(data.top)) return;
-      app.dayBoards[`${id}/${data.day}`] = data;
-      if (data.day === UI.localDay() || !day) app.boards[id] = data; // (another day's is kept beside it, not in its place)
-      if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
-    } catch (e) { app.boardAsked = null; /* server away: keep what we had */ }
+      if (!data || !Array.isArray(data.top)) return false;
+      const key = `${id}/${data.day}`, todays = data.day === UI.localDay() || !day; // (another day's is kept beside today's, not in its place)
+      const changed = !sameBoard(app.dayBoards[key], data) || (todays && !sameBoard(app.boards[id], data));
+      data.got = Date.now();
+      app.dayBoards[key] = data;
+      if (todays) app.boards[id] = data;
+      if (changed && !quiet && !typing()) render();
+      return changed;
+    } catch (e) { app.boardAsked = null; return false; /* server away: keep what we had */ }
+  }
+  // Several boards asked for together (Daily Deals has seven) are drawn together, once all have
+  // answered, and only if one of them has changed: the page is drawn once, not once for each.
+  function loadDailies(ids) {
+    if (!app.server || !ids.length) return;
+    Promise.all(ids.map((id) => loadDaily(id, null, true))).then((changed) => { if (changed.some(Boolean) && !typing()) render(); });
   }
   // Which line of a board is this browser's: the run that set its best time today.
   const dailyMine = (id) => { const m = store.get(DAILY[id].mine, null); return m && typeof m.id === 'string' ? m : null; };
@@ -1550,11 +1595,16 @@
   // that the browser's Back button (a phone's above all) has somewhere to go that is still this page:
   // the popstate listener in boot puts the entry back and asks whether to leave (confirmLeave). A table
   // taking the place of another (a new game straight after one) takes its entry too.
+  // (A daily game's: the page it was begun on is told not to scroll back to where it was when it is
+  // stepped back to, since leaving the game leads to the top of it.)
+  let dailyStart = false;
   function sitDown(url) {
     app.tableUrl = url;
-    const st = history.state;
-    if (st && st.table) history.replaceState(st, '', url);
-    else history.pushState({ d: ((st && st.d) || 0) + 1, prev: location.href, table: true }, '', url);
+    const st = history.state, daily = dailyStart;
+    dailyStart = false;
+    if (st && st.table) return history.replaceState(st, '', url);
+    if (daily) { try { history.scrollRestoration = 'manual'; } catch (e) { /* an old browser: it scrolls back */ } }
+    history.pushState({ d: ((st && st.d) || 0) + 1, prev: location.href, table: true }, '', url);
   }
   // A table's address: the site's with ?t= and its code, the link that is shared (see shareUrl), or for
   // a game against the computer '#/hearts/play'.
@@ -1671,7 +1721,11 @@
     for (const el of document.querySelectorAll('#toasts .toast.notice')) el.remove();
     // Leaving a table leads to its game's own page, wherever the table was entered from: the rules
     // were for setting that game up, and the game list or an invitation is further back than expected.
-    if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = 'game'; }
+    // But a daily game begun on Daily Deals leads back there; and either way a daily game leads to the
+    // top of the page, not to wherever its Play button was.
+    const daily = dailyRun(app.view);
+    if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = daily && app.backTo === 'daily' ? 'daily' : 'game'; }
+    if (!stay) { app.backTo = null; app.leftTop = daily; }
     app.conn = null; app.view = null; app.down = false; app.seen = null; app.rulesSeen = null;
     app.ui = { sel: [], drawer: false };
     // The table's entry in the browser's history is stepped back out of, so that Back from the game's
@@ -1683,7 +1737,13 @@
     refreshRooms();
     app.newPage = !stay;
     render();
+    if (app.leftTop) window.scrollTo(0, 0);
+    // (Stepping back, the entry stepped back to is put at its top too, and scrolls back as usual from
+    // then on: see the popstate listener in boot.)
+    if (!app.leftTo && app.leftTop) { app.leftTop = false; try { history.scrollRestoration = 'auto'; } catch (e) { /* as in sitDown */ } }
   }
+  // A daily game, today's or an earlier day's played again: one player, against the clock.
+  const dailyRun = (v) => !!v && !!((v.options && v.options.daily) || (v.game && v.game.opts && v.game.opts.daily));
   // Asked in the page itself: browser confirm() dialogs are suppressed in embedded views.
   function confirmLeave() {
     const g = app.view && app.view.game;
@@ -1821,10 +1881,11 @@
       UI.backButton('').firstChild, logo);
   }
 
-  // The foot of the game list and of each game's page: About and Privacy, the Results page, and the tip link.
-  function siteFoot() {
+  // The foot of every page but a table's, as the server writes it (footer in server.js): About and
+  // Privacy (but on that page itself: here), the Results page, and the tip link.
+  function siteFoot(here) {
     return h('footer', { class: 'foot sitefoot' },
-      h('p', null, pageLink('About and Privacy', aboutUrl(), () => nav('about')), ' · ', pageLink('Results', resultsUrl(), toResults)),
+      h('p', null, here === 'about' ? null : [pageLink('About and Privacy', aboutUrl(), () => nav('about')), ' · '], pageLink('Results', resultsUrl(), toResults)),
       tipLine());
   }
 
@@ -1841,15 +1902,19 @@
   // The footer's version: the question and the ask together in one button, on one line.
   // The cup is a picture, not words, and a screen reader is told the link opens a new tab.
   const coffee = (label) => [label, ' ', h('span', { 'aria-hidden': 'true' }, '\u2615'), h('span', { class: 'vh' }, ' (opens in a new tab)')];
+  // (Until the server has answered, the link it wrote into the foot of this page, so that the foot
+  // first drawn is the one already there.)
+  const tipWritten = (() => { const a = document.querySelector('body > footer.foot a.tip'); return a ? a.getAttribute('href') : null; })();
+  const tipUrl = () => { const url = app.server ? app.server.tip : app.booted ? null : tipWritten; return url && /^https:\/\//.test(url) ? url : null; };
   function tipLine() {
-    const url = app.server && app.server.tip;
-    if (!url || !/^https:\/\//.test(url)) return null;
+    const url = tipUrl();
+    if (!url) return null;
     return h('a', { class: 'tip line', href: url, target: '_blank', rel: 'noopener noreferrer' }, coffee('Enjoying the Games? Buy Me a Coffee'));
   }
 
   function tipLink(lead, label) {
-    const url = app.server && app.server.tip;
-    if (!url || !/^https:\/\//.test(url)) return null;
+    const url = tipUrl();
+    if (!url) return null;
     return h('span', { class: 'tipwrap' },
       lead ? h('span', { class: 'tiplead' }, lead) : null,
       h('a', { class: 'tip', href: url, target: '_blank', rel: 'noopener noreferrer' }, coffee(label || 'Show Your Appreciation: Buy Me a Coffee')));
@@ -1930,7 +1995,8 @@
             open ? h('span', { class: 'opencount' }, `${open} Open Table${open === 1 ? '' : 's'}`) : null,
             alone ? h('span', { class: 'solocount' }, `${alone.toLocaleString()} Playing Solo`) : null) : null);
       })),
-      serverLikely() ? h('div', { class: 'sheet' }, codeJoin()) : null,
+      // (Its id is where the server's Join With a Code link leads, before the app has started: see route.)
+      serverLikely() ? h('div', { class: 'sheet', id: CODE_BOX }, codeJoin()) : null,
       // As the server writes the game list's page, for search engines (see guidePage in server.js).
       h('div', { class: 'sheet' },
         h('h2', null, 'More Ways to Play'),
@@ -1978,19 +2044,31 @@
   // Daily Deals (/daily): every daily game on one page, each with today's time or not yet, the run of
   // days it has been played, the day's fastest and how many have played, a button to play it and a
   // link to its own page (its rules, previous days and the whole board).
-  const DAILY_ORDER = ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks', 'pickup', 'flutter'];
+  // The server writes the same page (dailyHubPage in server.js) with the day's boards in it, so the
+  // page first drawn is the one already there; under the cards, as there, how the daily games work
+  // and each one's own sentence, for searching.
+  const DAILY_ORDER = GUIDE.DAILY_DEALS.order;
+  // (Each daily game's sentence is one of the long words, which arrive after the page is drawn: until
+  // then, as the server wrote them into this page, if it is Daily Deals; else the line on its tile.)
+  const dailyWritten = (() => {
+    const out = {};
+    for (const li of root.querySelectorAll('.dways li')) { const a = li.querySelector('a'), text = li.querySelector('span'); if (a && text) out[a.getAttribute('href')] = text.textContent; }
+    return out;
+  })();
+  const dailyAbout = (v) => (GUIDE.text ? v.about : dailyWritten[v.path] || (wantWords(), v.blurb));
   function dailyScreen() {
     const day = UI.localDay(), ids = DAILY_ORDER.filter((id) => DAILY[id]).concat(Object.keys(DAILY).filter((id) => !DAILY_ORDER.includes(id)));
     const played = ids.filter((id) => UI.dailyTimes(DAILY[id].best)[day] > 0).length;
+    const pageOf = (id) => GUIDE.VARIANTS.find((v) => v.daily === id);
     return h('div', { class: 'screen home lobby wide' },
       h('header', { class: 'bar' },
         homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'Daily Deals')),
-      h('p', { class: 'hint dlead' }, 'A new deal of each every day, the same for everyone, against the clock. Your best time of the day goes on that game\u2019s board.',
+      h('p', { class: 'hint dlead' }, GUIDE.DAILY_DEALS.lead,
         played ? ` You have played ${played} of ${ids.length} today.` : ''),
       h('ul', { class: 'dgrid' }, ids.map((id) => {
         const D = DAILY[id], times = UI.dailyTimes(D.best), best = times[day] > 0 ? times[day] : 0, streak = UI.dailyStreak(D.best, day);
-        const page = GUIDE.VARIANTS.find((v) => v.daily === id), d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null;
+        const page = pageOf(id), d = serverLikely() && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null;
         const top = d && d.top && d.top[0];
         return h('li', { class: 'sheet dcard' + (best ? ' done' : '') },
           h('h2', { class: 'dhead' }, D.name),
@@ -1998,15 +2076,24 @@
             best ? [h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713 '), `Played Today: ${D.short(best)}`] : 'Not Played Yet',
             streak > 1 ? [' \u00b7 ', h('span', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
           h('p', { class: 'hint' }, D.lead),
-          serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest Today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          // (Seven of each on the page: each is named with its game, after the words it shows, so
+          // that a list of the page's buttons or links tells them apart and its spoken name starts as it reads.)
           h('div', { class: 'dbtns' },
-            h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${D.today}${best ? ' Again' : ''}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
-            page ? h('a', { class: 'btn', href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
-      })));
+            h('button', { type: 'button', class: 'btn primary', 'aria-label': `${best ? 'Play Again' : 'Play'}: ${D.today}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
+            page ? h('a', { class: 'btn', 'aria-label': `Past Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
+      })),
+      h('div', { class: 'sheet' },
+        h('h2', null, 'How the Daily Deals Work'),
+        h('p', { class: 'howto' }, GUIDE.DAILY_DEALS.how),
+        h('ul', { class: 'glist dways' }, ids.map(pageOf).filter(Boolean).map((v) => h('li', null, pageLink(v.name, gameUrl(v), () => openPage(v)), ' ', h('span', null, dailyAbout(v))))),
+        h('h2', null, 'All Card Games'),
+        pageLinks(GAME_LIST)),
+      siteFoot());
   }
 
   // What the site is, and exactly what it does and does not keep, in the words of engine/guide.js (the
-  // server writes the same words into /about as a plain page).
+  // server writes the same page at /about, set out the same, for when it is opened by its address).
   function aboutScreen() {
     const A = GUIDE.ABOUT, sheet = (title, ...body) => h('div', { class: 'sheet prose' }, h('h2', null, title), body);
     const kept = (list) => h('ul', null, list.map(([what, text]) => h('li', null, h('b', null, what + ' '), text)));
@@ -2014,28 +2101,32 @@
       h('header', { class: 'bar' },
         homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'About and Privacy')),
-      sheet("About Dealer's Left",
+      sheet('About Dealer’s Left',
         h('p', null, A.lead),
-        app.server && app.server.tip ? [h('p', null, A.tip), tipLink(null, 'Buy Me a Coffee')] : null),
+        tipUrl() ? [h('p', null, A.tip), tipLink(null, 'Buy Me a Coffee')] : null),
       sheet('What the Site Does Not Do', h('ul', null, A.not.map((x) => h('li', null, x)))),
       sheet('What the Server Keeps', kept(A.server), h('p', null, A.serverNote)),
-      sheet('What Your Browser Keeps', h('p', null, A.browserLead), kept(A.browser), h('p', null, A.browserNote)));
+      sheet('What Your Browser Keeps', h('p', null, A.browserLead), kept(A.browser), h('p', null, A.browserNote)),
+      h('div', { class: 'sheet' }, h('h2', null, 'Card Games'), pageLinks(GAME_LIST)),
+      siteFoot('about'));
   }
 
   // The words the server wrote into this game's own page, read before the app draws over them: how to
   // play, tips, questions and the rules a host can set. They stand in for engine/guidetext.js, which
   // arrives after the page is drawn (see said), so the page drawn first already says them, and is not
   // drawn again when the file arrives.
+  // (They are in the sheets the server wrote as the app draws them, guidePage in server.js: read by
+  // their headings. A suit there has the mark that keeps it a letter, which rich puts back.)
   const written = (() => {
-    const art = root.querySelector('article.guide'), g = pathGame();
-    if (!art || !g) return null;
-    const out = { path: g.path, how: [], tips: [], faq: [], settings: null };
+    const g = pathGame();
+    if (!g || !root.querySelector('.sheet')) return null;
+    const out = { path: g.path, how: [], tips: [], faq: [], settings: null }, words = (el) => el.textContent.replace(/\uFE0E/g, '');
     let part = null;
-    for (const el of art.children) {
-      const tag = el.tagName, text = el.textContent;
+    for (const el of root.querySelectorAll('.sheet > *')) {
+      const tag = el.tagName, text = words(el);
       if (tag === 'H2') part = /^How to Play /.test(text) ? 'how' : /^Tips for Winning /.test(text) ? 'tips' : /^Questions About /.test(text) ? 'faq' : text === 'Set Your Own Rules' ? 'settings' : null;
-      else if (part === 'how' && tag === 'P') out.how.push(text);
-      else if (part === 'tips' && tag === 'UL') out.tips = Array.from(el.children, (li) => li.textContent);
+      else if (part === 'how' && tag === 'P' && el.classList.contains('howto')) out.how.push(text);
+      else if (part === 'tips' && tag === 'UL') out.tips = Array.from(el.children, words);
       else if (part === 'faq' && tag === 'H3') out.faq.push([text, '']);
       else if (part === 'faq' && tag === 'P' && out.faq.length) out.faq[out.faq.length - 1][1] = text;
       else if (part === 'settings' && tag === 'P') out.settings = text;
@@ -2136,7 +2227,7 @@
         codeJoin()),
       // The same words the server writes into this game's own page (/hearts) for search engines.
       h('div', { class: 'sheet' },
-        h('h2', null, `How to Play ${shown.name}`),
+        h('h2', null, `How to Play ${shown.daily ? 'the ' : ''}${shown.name}`),
         h('p', { class: 'leadlabel' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
         shown.aka ? h('p', { class: 'leadlabel aka' }, GUIDE.akaText(shown)) : null,
         how ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : h('p', { class: 'hint' }, 'Loading…')),
@@ -2155,10 +2246,10 @@
     const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== shown);
     return [
       tips && tips.length ? h('div', { class: 'sheet' },
-        h('h2', null, `Tips for Winning at ${shown.name}`),
+        h('h2', null, `Tips for Winning at ${shown.daily ? 'the ' : ''}${shown.name}`),
         h('ul', { class: 'howto tips' }, tips.map((t) => h('li', null, rich(t))))) : null,
       faq && faq.length ? h('div', { class: 'sheet faq' },
-        h('h2', null, `Questions About ${shown.name}`),
+        h('h2', null, `Questions About ${shown.daily ? 'the ' : ''}${shown.name}`),
         faq.map(([q, a]) => [h('h3', null, q), h('p', { class: 'howto' }, rich(a))])) : null,
       alone ? null : h('div', { class: 'sheet' },
         h('h2', null, 'Play With Friends'),
@@ -2175,7 +2266,7 @@
   // the app (see hubPage in server.js), so the links are left to the browser. They are there only when
   // the server is behind the page: opened from disk, there are no such pages.
   function hubLinks(list) {
-    if (!(app.server || pathGame()) || !list.length) return null;
+    if (!(serverLikely() || pathGame()) || !list.length) return null;
     return [h('h2', null, 'Card Games by Number of Players'), h('ul', { class: 'glist' }, list.map((x) => h('li', null,
       h('a', { href: siteDir() + x.path }, x.name), ' ', h('span', null, x.lead))))];
   }
@@ -2188,7 +2279,7 @@
   function openPage(x) {
     app.ask = null; app.ui.sharing = null; app.res.menu = false;
     app.gameId = x.id; saveSetup();
-    go(gameUrl(x));
+    go(gameUrl(x, true));
     route(); window.scrollTo(0, 0); app.newPage = true; render();
   }
 
@@ -2226,7 +2317,7 @@
     // The board in hand may be another day's (a previous day just played again, or midnight has
     // passed with the page open): today's is asked for, once.
     if (app.server && app.boards[id] && app.boards[id].day !== day && app.boardAsked !== id + day) { app.boardAsked = id + day; loadDaily(id); }
-    const d = app.server && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null, mine = dailyMine(id);
+    const d = serverLikely() && app.boards[id] && app.boards[id].day === day ? app.boards[id] : null, mine = dailyMine(id);
     const streak = UI.dailyStreak(D.best, day); // (days running, to today or, until today's is played, yesterday)
     return h('div', { class: 'sheet' },
       h('h2', { class: 'dhead' }, D.name, streak > 1 ? [' ', h('small', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
@@ -2234,7 +2325,8 @@
       best ? h('p', { class: 'hint' }, `Your best today is ${D.time(best)}.`) : null,
       h('div', { class: 'cta' }, button(`Play ${D.today}${best ? ' Again' : ''}`, () => playDaily(id), 'primary big')),
       !serverLikely() ? null : [
-        h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', d && d.count ? h('small', null, `${d.count} Player${d.count === 1 ? '' : 's'}`) : null),
+        // (With the day, as the server writes it into the page: dailySheet in server.js.)
+        h('h3', { class: 'bhead' }, 'Today\u2019s Fastest', h('small', null, weekdayText(day), d && d.count ? ` \u00b7 ${plural(d.count, 'Player')}` : null)),
         d && d.count ? UI.boardEl(d, mine && mine.id, 10, id) : h('p', { class: 'hint' }, d ? D.none : 'Loading the board\u2026'),
       ],
       !before.length ? null : [
@@ -2254,7 +2346,9 @@
               h('div', { class: 'cta' }, button(`Play ${D.that}`, () => playDaily(id, past), 'primary'))) : null);
         })) : null,
         open && shown.length < before.length ? h('div', { class: 'more' }, button('Show Earlier Days', () => { P.shown += 28; render(); }, 'small')) : null,
-      ]);
+      ],
+      // Every daily game is on Daily Deals.
+      h('p', { class: 'dall' }, pageLink('All Daily Deals', dailyUrl(), () => nav('daily'), 'btn small')));
   }
 
   // ---------- the Results page ----------
@@ -2383,7 +2477,7 @@
         return r && won.length ? `${won.join(' and ')} Won at ${GAMES[r.game] ? GAMES[r.game].name : r.game} · ${site}` : `Result · ${site}`;
       }
       case 'about': return `About and Privacy · ${site}`;
-      case 'daily': return `Daily Deals · ${site}`;
+      case 'daily': return `${GUIDE.DAILY_DEALS.title} · ${site}`; // (as the server's page has it)
       default: return `${site}: Free Card Games Online, No Sign-Up`;
     }
   }
@@ -2966,7 +3060,9 @@
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
         h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Leave This Game?' },
           h('h2', null, 'Leave This Game?'),
-          h('p', null, app.conn.local ? 'The game in progress will be lost.'
+          // (A daily game is one player against the clock: nobody plays on in their place, and it is not kept.)
+          h('p', null, dailyRun(app.view) ? 'This run ends here and is not kept. You can start the same deal again, from the beginning.'
+            : app.conn.local ? 'The game in progress will be lost.'
             : app.view.cover ? 'The computer plays your seat while you are away. Open the table again in this browser to take it back.'
               : 'The game waits for you. Open the table again in this browser to take your seat back.'),
           h('div', { class: 'cta' },
@@ -3169,10 +3265,28 @@
         if (st && st.d > 0 && st.prev === to && location.href !== to) return history.back();
         history.replaceState(st, '', to);
       }
+      const top = app.leftTop;
+      app.leftTop = false;
       app.ask = null; app.ui.sharing = null; app.newPage = true; route(); render();
+      // (A daily game left: the top of the page, now and after the browser has had its say, and the
+      // page scrolls back to where it was as usual from here on.)
+      if (top) {
+        const up = () => window.scrollTo(0, 0);
+        up(); requestAnimationFrame(up);
+        try { history.scrollRestoration = 'auto'; } catch (e) { /* as in sitDown */ }
+      }
     });
+    // What was typed into the server's box for a table's code before the app took the page over is
+    // kept, and the focus with it.
+    const typed = root.querySelector('.codejoin input[name=code]'), code = typed ? typed.value : '', inBox = !!typed && document.activeElement === typed;
     route();
     render();
+    const box = (code || inBox) && !app.joinCode ? root.querySelector('.codejoin input[name=code]') : null;
+    if (box) { box.value = code; if (inBox) box.focus({ preventScroll: true }); }
+    // The server's Join With a Code link leads to the box by its id (#join-with-a-code): followed
+    // before the app started, or opened afresh, the page as drawn is put there too.
+    const toCodeBox = () => { const el = location.hash === '#' + CODE_BOX && app.page === 'home' && !app.joinCode && document.getElementById(CODE_BOX); if (el) el.scrollIntoView(); };
+    toCodeBox();
     // Is there a server behind this page? "No such address" means static hosting (or a file opened
     // from disk): play against the computer only. Anything else (too busy to answer, a dropped
     // connection) is a server having a bad moment, and is asked again shortly.

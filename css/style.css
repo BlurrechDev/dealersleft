@@ -168,6 +168,8 @@ h1[tabindex="-1"]:focus { outline: none; }
 /* A daily game's run of days, beside its name. */
 .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dhead .dstreak { font: 600 12.5px var(--sans); color: var(--gold); }
+/* At the foot of a daily game's part of a page, the way to all of them (Daily Deals). */
+.dall { display: flex; justify-content: center; margin: 14px 0 0; }
 /* Daily Deals: a card for each daily game, one column on a phone, two or three across on wider screens */
 .dlead { margin: -4px 0 14px; }
 .dgrid { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
@@ -194,13 +196,31 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the tile it was */
 /* The tiles as the server writes them, before the app sets the columns (see gridColumns in js/app.js):
-   as many as it would set at each width, for the games there are now, and the last of an odd number
-   centred where there are two. */
+   as many columns as fit at each width, and a short last row centred as the app centres it, its
+   first tile starting a half-tile in for each tile the row is short. (With the games there are now,
+   the app sets as many columns as fit at every width: test/server.js checks that it stays so.) */
 @media (max-width: 339px) { .gamegrid.pre { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 340px) and (max-width: 501px) { .gamegrid.pre > .gamecard:last-child:nth-child(odd) { grid-column: 2 / span 2; } }
-@media (min-width: 502px) { .gamegrid.pre { grid-template-columns: repeat(6, 1fr); } }
-@media (min-width: 664px) { .gamegrid.pre { grid-template-columns: repeat(8, 1fr); } }
-@media (min-width: 826px) { .gamegrid.pre { grid-template-columns: repeat(10, 1fr); } }
+@media (min-width: 340px) and (max-width: 501px) {
+  .gamegrid.pre > :nth-child(2n+1):last-child { grid-column: 2 / span 2; }
+}
+@media (min-width: 502px) and (max-width: 663px) {
+  .gamegrid.pre { grid-template-columns: repeat(6, 1fr); }
+  .gamegrid.pre > :nth-child(3n+1):nth-last-child(2) { grid-column: 2 / span 2; }
+  .gamegrid.pre > :nth-child(3n+1):last-child { grid-column: 3 / span 2; }
+}
+@media (min-width: 664px) and (max-width: 825px) {
+  .gamegrid.pre { grid-template-columns: repeat(8, 1fr); }
+  .gamegrid.pre > :nth-child(4n+1):nth-last-child(3) { grid-column: 2 / span 2; }
+  .gamegrid.pre > :nth-child(4n+1):nth-last-child(2) { grid-column: 3 / span 2; }
+  .gamegrid.pre > :nth-child(4n+1):last-child { grid-column: 4 / span 2; }
+}
+@media (min-width: 826px) {
+  .gamegrid.pre { grid-template-columns: repeat(10, 1fr); }
+  .gamegrid.pre > :nth-child(5n+1):nth-last-child(4) { grid-column: 2 / span 2; }
+  .gamegrid.pre > :nth-child(5n+1):nth-last-child(3) { grid-column: 3 / span 2; }
+  .gamegrid.pre > :nth-child(5n+1):nth-last-child(2) { grid-column: 4 / span 2; }
+  .gamegrid.pre > :nth-child(5n+1):last-child { grid-column: 5 / span 2; }
+}
 @media (hover: hover) { .gamecard:hover, .gamecard:active { border-color: var(--gold); background: #153d2f; } }
 /* Under a finger a tile lights once the finger has rested on it a tenth of a second. A finger that is
    starting a scroll has moved on by then (the browser lets go of :active as the page moves), so a
@@ -315,27 +335,19 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
 
 .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
 .sheet h2 { font-size: 20px; margin-bottom: 12px; }
-/* The words the server writes into the page for search engines (server.js, guidePage): seen for a
-   moment before the app starts, and by anyone whose browser does not run it. */
+/* The words of a page the app never takes over (a page of games for a number of players, or the page
+   saying there is no such page: server.js, hubPage), under the same bar as every other page. */
 .guide { max-width: 720px; margin: 0 auto; padding: 24px 18px 40px; }
 .guide h1 { font-size: 32px; margin-bottom: 4px; }
 .guide h2 { font-size: 21px; margin: 26px 0 10px; }
 .guide p { margin: 0 0 10px; line-height: 1.5; }
 .guide .lead { color: var(--gold); font-family: var(--serif); font-size: 18px; margin-bottom: 14px; }
-.guide .crumb a, .guide .facts { color: var(--muted); font-size: 13px; }
-.guide .cta { display: block; margin: 18px 0; }
-.guide .cta a { display: inline-flex; align-items: center; text-decoration: none; }
+.guide .facts { color: var(--muted); font-size: 13px; }
 .guide a { color: var(--gold); }
 .guide h3 { font-size: 17px; margin: 16px 0 6px; }
 .guide ul:not(.glist) { margin: 0 0 10px; padding-left: 20px; line-height: 1.5; }
 .guide ol.glist { list-style: decimal; padding-left: 24px; }
-/* A page the app never takes over (a page of games for a number of players, or the page saying there is
-   no such page): the logo at the top leads to the game list, and each game's name to its page. */
-.guide.plain { padding-top: 14px; }
-/* Under the top of the game list or a game's page, which the server writes as the app draws it. */
 .home > .guide { padding: 4px 2px 0; }
-.guide .brand a { display: block; width: fit-content; margin: 0 auto; }
-@media (min-width: 520px) { .guide .brand a { margin: 0; } }
 .guide h2 a { text-decoration: none; }
 .guide h2 a:hover, .guide h2 a:focus-visible { text-decoration: underline; }
 /* Words for screen readers and search engines, not shown: the game list's heading is the logo. */

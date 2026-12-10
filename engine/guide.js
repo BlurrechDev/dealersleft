@@ -163,40 +163,48 @@
     // The daily games, each with a page of its own (/daily-freecell) for people who look for it by name.
     // daily: its board, as js/app.js and the server name it (52 Pickup has two, the Scatter and the
     // Flutter). The page has today's date and fastest times in it, and its Play button opens the day's game.
+    // lead: what the day's game is, in a line or two, above its Play button and on its card on Daily Deals.
     {
       id: 'solitaire', path: 'daily-solitaire', name: 'Daily Solitaire', players: [1, 1], daily: 'solitaire',
       title: 'Daily Solitaire: a New Deal Every Day, Free',
       blurb: 'One Klondike Deal a Day, the Same for Everyone',
+      lead: 'The same deal for everyone, new every day, and one that can always be solved. Get every card home as fast as you can.',
     },
     {
       id: 'pyramid', path: 'daily-pyramid', name: 'Daily Pyramid', aka: 'Daily Pyramid Solitaire', players: [1, 1], daily: 'pyramid',
       title: 'Daily Pyramid Solitaire: a New Deal Each Day',
       blurb: 'One Pyramid Deal a Day, the Same for Everyone',
+      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear the pyramid as fast as you can.',
     },
     {
       id: 'tripeaks', path: 'daily-tripeaks', name: 'Daily TriPeaks', aka: 'Daily TriPeaks Solitaire', players: [1, 1], daily: 'tripeaks',
       title: 'Daily TriPeaks: a New Deal Every Day, Free',
       blurb: 'One TriPeaks Deal a Day, the Same for Everyone',
+      lead: 'The same deal for everyone, new every day, and one that can always be cleared. Clear all three peaks as fast as you can.',
     },
     {
       id: 'freecell', path: 'daily-freecell', name: 'Daily FreeCell', players: [1, 1], daily: 'freecell',
       title: 'Daily FreeCell: a New Deal Every Day, Free',
       blurb: 'One FreeCell Deal a Day, the Same for Everyone',
+      lead: 'The same deal for everyone, new every day, and always one that can be won. Get every card home as fast as you can.',
     },
     {
       id: 'spider', path: 'daily-spider', name: 'Daily Spider', aka: 'Daily Spider Solitaire', players: [1, 1], daily: 'spider',
       title: 'Daily Spider Solitaire: a New Deal Each Day',
       blurb: 'One Spider Deal a Day in One Suit, the Same for Everyone',
+      lead: 'One suit, the same deal for everyone, new every day, and always one that can be won. Get all eight runs off as fast as you can.',
     },
     {
       id: 'pickup', path: 'daily-scatter', name: 'Daily Scatter', aka: 'Daily 52 Pickup', players: [1, 1], daily: 'pickup',
       title: 'Daily Scatter: 52 Pickup Against the Clock',
       blurb: 'The Same 52 Cards in the Same Places for Everyone',
+      lead: 'The same 52 cards in the same places for everyone, new every day. Pick them all up as fast as you can.',
     },
     {
       id: 'pickup', path: 'daily-flutter', name: 'Daily Flutter', players: [1, 1], daily: 'flutter',
       title: 'Daily Flutter: 52 Pickup, Ace to King',
       blurb: 'Every Suit in Order, Ace to King, All at Once',
+      lead: 'The deck flutters down, Kings first, the same way for everyone, new every day. Pick up every suit in order from the Ace to the King, all four suits at once, as fast as you can.',
     },
     {
       id: 'blackjack', path: 'pontoon', name: 'Pontoon', players: [1, 5],
@@ -432,9 +440,19 @@
     browserNote: 'Clearing this site’s data in your browser removes all of it.',
   };
 
+  // Daily Deals (/daily), every daily game on one page: its title, the line at its top, how the daily
+  // games work, and the order its cards are in, by board. The server writes the page and the app draws
+  // it, both from here.
+  const DAILY_DEALS = {
+    title: 'Daily Card Games: A New Deal Every Day',
+    lead: 'A new deal of every game each day, the same for everyone, against the clock. Your best time of the day goes on that game’s board.',
+    how: 'Each daily game deals the same cards to everyone on the day, played alone against the clock after a countdown of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.',
+    order: ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks', 'pickup', 'flutter'],
+  };
+
   // The long words, from engine/guidetext.js, put with each game and way of playing by its page's
   // address. text says whether they are here yet; onText, if the page has set it, is told when they arrive.
-  const api = { GAMES, VARIANTS, HUBS, FRIENDS, ABOUT, byId, byPath, variantsOf, hubByPath, hubsOf, hubsFor, players, title, names, akaText, text: false, onText: null };
+  const api = { GAMES, VARIANTS, HUBS, FRIENDS, ABOUT, DAILY_DEALS, byId, byPath, variantsOf, hubByPath, hubsOf, hubsFor, players, title, names, akaText, text: false, onText: null };
   api.addText = (words) => {
     for (const g of GAMES.concat(VARIANTS)) if (words[g.path]) Object.assign(g, words[g.path]);
     api.text = true;

@@ -112,10 +112,19 @@ to the Daily Deals page and the row is only for carrying on. A first visit has n
 **Daily Deals** (`/daily`, linked in the row of links on the front page). Every daily game on one
 page, a card each: today's best time (a tick) or Not Played Yet, its streak, the day's fastest and
 how many have played, **Play**, and **Past Days** (the game's own daily page, with the whole board
-and earlier days). One column on a phone, two or three wider. The server writes the same address as
-a page of its own for searching (each daily game's page linked, with what it is), in the sitemap.
-Added 9 December 2026 at the owner's request; on a phone the dailies stay on the front page's row
-as well, where the owner found them handy.
+and earlier days). One column on a phone, two or three wider. The server writes the page as the app
+draws it (the bar, the line under it, a card for each daily in the same order, `order` in
+`DAILY_DEALS` in `engine/guide.js`, with a Play link, `#/daily/freecell`, and Past Days), with how
+the daily games work and each one's own sentence under the cards for searching, and it is in the
+sitemap. The day's boards go out in the page as data (`<script type="application/json" id="boards">`),
+which the app reads as it starts: its first drawing is the page already there, and it asks for no
+board and draws nothing twice. Boards asked for together later (coming to the page from the game
+list) are drawn together, once. Each daily game's part of a page, on its own page and its game's,
+ends with **All Daily Deals**, and the page of games for one links there too. Leaving a daily game
+begun on Daily Deals leads back to it, at the top (one begun on its game's page, to the top of
+that), and the Leave box says what is true of a game for one: the run ends and is not kept, and
+the same deal can be started again. Added 9 December 2026 at the owner's request; on a phone the
+dailies stay on the front page's row as well, where the owner found them handy.
 
 **Daily streaks.** Each daily game counts the days running it has been played on the day, on this
 device, to today or, while today's is still to play, to yesterday: "5-Day Streak" beside its name
@@ -143,7 +152,9 @@ from the same per-address allowance as joining an unknown table, so codes cannot
 and once it has run out an invitation's preview stops looking.
 
 **About and Privacy.** `/about` is written by the server as a plain page (no app), from `ABOUT` in
-`engine/guide.js`, which the app also draws at that address: what the server keeps (names at a table,
+`engine/guide.js`, which the app also draws at that address, and the two are set out alike (the bar
+with the chevron and the small logo leading to the game list, the page's name as its heading, a
+sheet for each part, the list of games and the foot): what the server keeps (names at a table,
 public results, every daily board, tables in play, that somebody is playing the computer, network
 addresses briefly) and what the browser keeps (choices and rules, table preferences, results, a
 patience game in progress and the Vegas total, best times, the seat key). It is in the sitemap.
@@ -157,11 +168,18 @@ sets its own title ("Play Rummy Online, Free · Dealer's Left").
 **Each game's own page.** Every game has an address of its own: `/poker`, `/hearts`, `/bridge`,
 `/rummy`, `/shed`, `/blackjack`, `/solitaire`, `/freecell`, `/spider-solitaire`, `/pyramid-solitaire`, `/tripeaks`, `/tripoley`, `/kalooki` and `/52-pickup`. The
 server sends the page itself there, with that game's title, description, canonical address and
-link-preview tags, and with the game written into the page where the app will go: its name and
-line from the game list, a sentence on what it is, how many can play, How to Play, a button to
-play and links to the other games. A search engine reads all of that without running a script;
-the app then starts and shows the game's page as usual, which has the same How to Play at the
-bottom. The game list is written in the same way, as a link to each game's page. All of these
+link-preview tags, and with the game written into the page where the app will go, as the app draws
+it, sheet for sheet: its name and line from the game list, how many can play, New Game with its
+buttons, Join a Table, How to Play, tips, questions, playing with friends and links to the other
+games. A search engine reads all of that without running a script; the app then starts and draws
+the same page in its place, so nothing moves (`node test/server.js` checks the shapes; the
+positions were measured in a browser at 375, 768 and 1280 wide with scripts blocked and then on).
+The game list is written in the same way: the logo, the row of links, a tile for each game (set out
+by `.gamegrid.pre` in the style sheet as the app sets them, a short last row centred), the box for
+a table's code and the sheet of other pages. Join With a Code, a button in the app, is a link to
+that box until the app starts, `#join-with-a-code`: an address with hyphens, which the app cannot
+take for a table's code as it once took `#friends`. What only the browser knows (a record, a game
+in progress, rules chosen before, open tables) the app adds as it starts. All of these
 addresses are in `sitemap.xml`. The words come from one file, `engine/guide.js`, which the page
 also uses for the game list and for How to Play at the table (every game has How to Play now,
 including Poker, Hearts, Bridge and 52 Pickup). With the server behind the page, going to a game
@@ -185,6 +203,17 @@ fingerprints, nor the lists of other games many pages share, so adding a game ch
 that really say something new) is kept in `DATA_DIR/page-dates.json` with the day it was first seen.
 The game list's structured data names the site by its other names (`alternateName`: Dealers Left,
 dealersleft.com) and who makes it, an `Organization` with the logo (`apple-touch-icon.png`).
+
+**The New Game panel in the page.** The rules under New Game (the rule sets, the players, and
+Customise the Rules shut beneath them) are the app's own to draw, from `SCHEMA` in `js/app.js`,
+and the Play button sits under them. So that the button is in its place before the app starts, the
+server writes the panel into the page from `panels.json`, which holds what the app first draws
+there for every game's page and way of playing's, for a visitor who has never been. It is drawn by
+`node deploy/panels.js` (Node 22 and Google Chrome, no packages: it runs the site on a spare port
+and opens each page): run it again after changing a game's rule sets, its numbers of players or
+the words about them, or adding a game or a page, and commit the file. `node deploy/panels.js
+--check` says whether it is out of date. A panel out of date does no harm but the one it was made
+to prevent: the app draws its own and the page moves by the difference.
 
 **The long words load last.** How to Play, tips, questions, descriptions and the rules a host can
 set are in `engine/guidetext.js`, apart from the names and lines in `engine/guide.js`. The page
@@ -217,15 +246,19 @@ board's name, in `engine/guide.js`) each have their own title, description, How 
 Go countdown included), questions, preview picture and a link from their game's page, and the day's
 date and fastest times written in (the server's day, UTC), so each says something new every day; the
 sitemap gives them today's `lastmod` and `changefreq` daily. Their Play button, `#/daily/freecell`,
-opens the day's game; in the app the daily's own section comes first on its page.
+opens the day's game; the daily's own section comes first on its page, written by the server as the
+app draws it (and on its game's page, after New Game), with the day beside Today's Fastest and the
+board in the page as data, as on Daily Deals. Their breadcrumb data runs Dealer's Left, Daily
+Deals, the game.
 
 **Card games by number of players.** For people who know how many are playing but not which
 game, `/card-games-for-one`, `/card-games-for-two`, `/card-games-for-three`, `/card-games-for-four`
 and `/card-games-for-groups` (five to eight) say how each game that suits that number plays with
 it (three-handed Hearts takes out a 2 and deals seventeen each; Singapore Bridge for three has a
 face-down hand to swap for), each with a link to the game's page (`HUBS` in `engine/guide.js`).
-They are sent without the app, as there is nothing on them to play: the logo at the top leads to
-the game list. They are in the sitemap, carry `CollectionPage` and breadcrumb structured data, and
+They are sent without the app, as there is nothing on them to play, under the same bar as the
+app's pages: the chevron and the small logo lead to the game list. (The page that says there is no
+such page has it too.) They are in the sitemap, carry `CollectionPage` and breadcrumb structured data, and
 are linked from the game list and from each game's page (the ones that game is on). Under each game
 they list its ways of playing that suit that number (Pontoon and Spanish 21 under Blackjack, the
 Omaha and Stud pages under Poker; on the page for one, all of them, the daily games too), so every
