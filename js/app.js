@@ -1385,6 +1385,10 @@
     }
     else if (game && GAMES[game[1]]) {
       app.page = game[2] === '/new' ? 'new' : 'game'; app.gameId = game[1]; loadDailies(dailiesOf(game[1]));
+      // (New Game reached on a way of playing's own page, /seven-card-stud: the server's Play link,
+      // pressed before the app had started. The rules are that page's, as its Play button's are in the app.)
+      const way = game[2] === '/new' ? pathWay(game[1]) : null;
+      if (way && way.options) { app.opts[game[1]] = Object.entries(way.options).reduce((o, [k, val]) => applyOption(game[1], o, k, val), app.opts[game[1]]); saveSetup(); }
       if (game[2] === '/play') history.replaceState(Object.assign({}, history.state, { table: false }), '', pageUrl());
     } else if (hash === '/results') { app.page = 'results'; loadResults(); }
     else if (hash === '/about' || (!hash && pathAbout())) app.page = 'about';
@@ -1532,6 +1536,9 @@
     // Leaving it leads back to Daily Deals when it was begun there, else to its game's page, at the
     // top of either (see sitDown and leave).
     app.backTo = app.page === 'daily' ? 'daily' : null;
+    // (Begun on its own page, /daily-tripeaks: that page, not the game's.)
+    const here = pathGame();
+    app.backPath = app.page !== 'daily' && here && here.daily === id ? here.path : null;
     dailyStart = true;
     app.gameId = D.game;
     if (!app.server) return startLocal(opts);
@@ -1744,14 +1751,15 @@
     // top of the page, not to wherever its Play button was.
     const daily = dailyRun(app.view);
     if (app.view && GAMES[app.view.gameId]) { app.gameId = app.view.gameId; app.page = daily && app.backTo === 'daily' ? 'daily' : 'game'; }
-    if (!stay) { app.backTo = null; app.leftTop = daily; }
+    const dayPage = !stay && daily && app.backPath && ownAddresses() ? siteDir() + app.backPath + plainSearch() : null;
+    if (!stay) { app.backTo = null; app.backPath = null; app.leftTop = daily; }
     app.conn = null; app.view = null; app.down = false; app.seen = null; app.rulesSeen = null;
     app.ui = { sel: [], drawer: false };
     // The table's entry in the browser's history is stepped back out of, so that Back from the game's
     // page goes where it went before the table; the entry stepped back to becomes the game's page (see
     // the popstate listener in boot).
     const st = history.state;
-    if (!stay && st && st.table && st.d > 0) { app.leftTo = pageUrl(); history.back(); } else if (!stay) history.replaceState(st && st.table ? null : st, '', pageUrl());
+    if (!stay && st && st.table && st.d > 0) { app.leftTo = dayPage || pageUrl(); history.back(); } else if (!stay) history.replaceState(st && st.table ? null : st, '', dayPage || pageUrl());
     soloBeat();
     refreshRooms();
     app.newPage = !stay;
@@ -3317,6 +3325,7 @@
     const tappedNote = !byKeyboard && !boxBefore && tapped && root.contains(tapped) ? focusNote(tapped) : null;
     // (The drawer, shut from inside it, gives the focus back to the button that opens it.)
     const inDrawer = !!document.activeElement && root.contains(document.activeElement) && !!document.activeElement.closest('.drawer.open');
+    const nowhereWas = !document.activeElement || document.activeElement === document.body;
     const drawerWas = !!root.querySelector('.drawer.open'), mainWas = !!tableMain();
     const phase = app.view && app.view.started && app.view.game ? app.view.game.phase : null, phaseWas = focusPhase;
     focusPhase = phase;
@@ -3351,7 +3360,7 @@
     if (app.view && app.view.started) UI.keepSeatsIn();
     announce();
     const box = root.querySelector('.modal');
-    const drawerShut = inDrawer && where === 'table' && focusWhere === 'table' && !root.querySelector('.drawer.open') ? root.querySelector('.bar > [aria-expanded]') : null;
+    const drawerShut = (inDrawer || (drawerWas && nowhereWas)) && where === 'table' && focusWhere === 'table' && !root.querySelector('.drawer.open') ? root.querySelector('.bar > [aria-expanded]') : null;
     if (box && !boxBefore) {
       focusOpener = focused || tappedNote;
       const first = box.querySelector('.btn.primary') || box.querySelector(FOCUSABLE);
@@ -3359,8 +3368,12 @@
     } else if (!box && boxBefore) {
       if (byKeyboard && where === focusWhere) focusRestore(focusOpener);
       focusOpener = null;
-    } else if (!byKeyboard) { if (!box) focusOpener = null; }
-    else if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
+    } else if (!byKeyboard) {
+      if (!box) focusOpener = null;
+      // (Rules and Log shut with a finger or the mouse: the focus to its button all the same, not left on
+      // nothing, for a screen reader on a touch screen to go on from. No ring is drawn for it.)
+      if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
+    } else if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
     // (And opened with the keys, takes it: its Close button, at its head, with all of it a Tab away,
     // not fifteen. It is the last thing on the page, and on a phone lies over the rest of it.)
     else if (!box && where === 'table' && !drawerWas && root.querySelector('.drawer.open .dhead button')) root.querySelector('.drawer.open .dhead button').focus({ preventScroll: true });
@@ -3410,6 +3423,8 @@
       if (idle) tableMain().focus({ preventScroll: true });
     }
     if (scroll != null) window.scrollTo(0, scroll);
+    // (A table's lobby, come to from a page scrolled down to its Host button: its top, the invitation and the code.)
+    else if (where === 'lobby' && focusWhereWas !== 'lobby') window.scrollTo(0, 0);
     // From a game's page, Customise the Rules opens them on the New Game page and brings them up the
     // screen: the rule sets and players just chosen are above, a scroll away, not in the way.
     if (app.ui.toCustom) {

@@ -543,8 +543,10 @@
   // Another player's hand: its cards face down, packed tightly, so how much they hold can be seen
   // at a glance as well as read. A very large hand packs tighter still, and past thirty cards the
   // number alone says the rest. bare: without the number (when the seat already gives it in words).
-  function backsEl(count, bare) {
-    if (!count) return null;
+  // (room: with no cards left, the fan's room all the same, unseen: a seat that has played its last
+  // card is no shorter for it, and does not move, till the next deal.)
+  function backsEl(count, bare, room) {
+    if (!count) return room ? h('div', { class: 'backs gone', 'aria-hidden': 'true' }, h('span', { class: 'bfan' }, h('span', { class: 'card back tiny' })), bare ? null : '\u00a0') : null;
     const drawn = Math.min(count, 30), step = drawn > 1 ? Math.min(4, 58 / (drawn - 1)) : 0;
     const fan = h('span', { class: 'bfan', style: { '--bs': step.toFixed(2) + 'px' } }, Array.from({ length: drawn }, () => h('span', { class: 'card back tiny' })));
     return h('div', { class: 'backs', title: plural(count, 'Card') }, fan, bare ? null : String(count));
@@ -792,7 +794,7 @@
           g.phase === 'pass' && g.waitingOn.includes(i) && !(seated && i === me) ? h('span', { class: 'choosing' }, ' \u00b7 Choosing') : null], // (still choosing the cards to pass)
         cls: (g.turn === i ? 'turn ' : '') + (g.phase === 'pass' && g.waitingOn.includes(i) ? 'thinking' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
-        extra: [backsEl(g.counts[i]), pens(i)],
+        extra: [backsEl(g.counts[i], false, g.phase === 'play' || g.phase === 'handOver'), pens(i)],
       };
     }
     // Our own penalty cards lie where our seat would be, at the near edge of the table.
@@ -955,7 +957,7 @@
     // (To a screen reader: the level chosen is a pressed button in a row named Level, and each bid
     // is named in words, "1 Club", as is the button that makes it.)
     const go = waiting ? button(waiting, null, 'primary confirm', true)
-      : button(!chosen ? 'Choose a Call' : named[chosen] || ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen);
+      : button(!chosen ? 'Choose a Call' : named[chosen] ? 'Confirm ' + named[chosen] : ['Bid ', bidText(chosen[0], chosen[1])], confirm, 'primary confirm', !chosen);
     if (!waiting && chosen && !named[chosen]) go.setAttribute('aria-label', 'Bid ' + bidName(chosen[0], chosen[1]));
     return h('div', { class: 'bidbox' },
       h('div', { class: 'brow', role: 'group', 'aria-label': 'Level' }, [1, 2, 3, 4, 5, 6, 7].map((lv) =>
@@ -1124,7 +1126,7 @@
       else sub = bridge.COMPASS[i] + (g.vul[i % 2] ? ' · Vul' : '') + (g.mini && g.points ? ` · ${g.points[i]} Pts` : ''); // (Minibridge: the points announced)
       out.plates[i] = {
         sub, badges, cls: (g.turn === i ? 'turn ' : '') + (!sg && g.vul[i % 2] ? 'vul' : ''),
-        extra: g.dummy === i && g.dummyHand ? null : [g.swapped === i && g.phase !== 'handOver' && g.phase !== 'gameOver' ? swappedTag() : null, backsEl(g.counts[i])],
+        extra: g.dummy === i && g.dummyHand ? null : [g.swapped === i && g.phase !== 'handOver' && g.phase !== 'gameOver' ? swappedTag() : null, backsEl(g.counts[i], false, g.phase === 'play' || g.phase === 'handOver')],
       };
     }
 
@@ -1241,11 +1243,12 @@
       if (g.dummyHand && !(seated && g.dummy === me)) { out.felt.push(dummyEl(T, fromDummy)); out.plates[g.dummy].hidden = true; }
       if (fromDummy) out.prompt = 'Play a Card From Dummy';
       else if (fromHand) {
-        if (!g.trick.length) out.prompt = sg && g.trump && !g.trumpBroken && !anyTrump ? 'Your Lead (Trumps Not Broken Yet)' : 'Your Lead';
+        if (!g.trick.length) out.prompt = sg && g.trump && !g.trumpBroken && !anyTrump ? (sizes.narrow ? 'Your Lead: Trumps Not Broken' : 'Your Lead (Trumps Not Broken Yet)') : 'Your Lead';
         else { const st = g.trick[0].card[1]; out.prompt = ['Your Turn: ', g.hand.some((x) => x[1] === st) ? 'Follow ' : 'No ', h('span', { class: 's' + st }, SYM[st])]; }
       } else if (g.turn != null) out.prompt = `Waiting for ${v.seats[g.actor].name}${g.actor !== g.turn ? ' to Play From Dummy' : ''}`;
       else if (g.trickWinner != null) out.prompt = `${T.name(g.trickWinner)} ${g.trickWinner === v.you ? 'Win' : 'Wins'} the Trick`;
-      if (iHold && !g.calling) out.prompt = [out.prompt, h('span', { class: 'gold' }, `  ·  You Are ${bidder}’s Partner`)];
+      // (Not on a phone, where the line has no room for it: the tag beside the player's own name says whose partner.)
+      if (iHold && !g.calling) out.prompt = [out.prompt, sizes.narrow ? null : h('span', { class: 'gold' }, `  ·  You Are ${bidder}’s Partner`)];
       if (g.mayClaim) out.controls = [claimButton(T)];
       if (seated) {
         out.hand = handEl(g.hand, {
@@ -1378,7 +1381,9 @@
     const last = g.log && g.log.length ? g.log[g.log.length - 1] : '';
     return [h('div', { class: 'pot' }, h('span', null, 'Total Pot ', h('b', null, fmt(g.pot)))),
       side ? h('div', { class: 'pots' }, side) : null,
-      h('div', { class: 'slast plast' }, last ? rich(logLine(T, last)) : '\u00a0')];
+      // (On a phone the hand's first line is who has the button, or the bring-in: its number and the
+      // blinds are in the bar, and there is no room here for both.)
+      h('div', { class: 'slast plast' }, last ? rich(logLine(T, sizes.narrow ? last.replace(/^Hand \d+: (?:.*, )?/, '') : last)) : '\u00a0')];
   }
   // At a showdown, the cards that play for the winners lit, and the rest of a winner's (or the board's) dimmed.
   function lightCards(els, lit) {
@@ -1386,10 +1391,11 @@
     for (const el of els) if (el.dataset.card) el.classList.add(lit.includes(el.dataset.card) ? 'lit' : 'unlit');
   }
   // Under a seat: the bet in front of it, and what the player did last this betting round.
-  // (`short`: beside the bet itself the word alone, "Call" and not "Call 20", where the room is a seat's width.)
+  // (`short`: beside the bet itself the word alone, "Call" and not "Call 20", "Raise" and not "Raise to 60",
+  // where the room is a seat's width.)
   const betRow = (p, showDid, short) => (p.bet > 0 || (showDid && p.did) ? h('div', { class: 'betrow' },
     p.bet > 0 ? h('span', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null,
-    showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : ''), title: p.did }, short && p.bet > 0 ? p.did.replace(/ [\d,.]+$/, '') : p.did) : null) : null);
+    showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : ''), title: p.did }, short && p.bet > 0 ? p.did.replace(/ [\d,.]+$/, '').replace(/ to$/, '') : p.did) : null) : null);
   // A seat's bet and its cards. On a phone the bet lies on the backs of the cards, at their foot, so
   // the seat is no taller for it and nothing on the table moves as bets come and go. Cards on view
   // (a showdown, Stud's up cards) are never covered: the bet stands over them, as on a wider screen.
@@ -1587,6 +1593,8 @@
     // A seat's cards: in Draw five backs (faces once shown); in Stud and Razz the cards dealt down
     // (backs, close together) and those dealt up (faces), as the table sees them.
     const cardsOf = (p, i) => {
+      // (Folded: the cards go and their room stays to the end of the hand, as in Hold'em, so the seat does not move.)
+      if (!p.count && p.folded && !p.out && i !== v.you) return h('div', { class: (draw ? 'holes many' : 'studcards') + ' mucked', 'aria-hidden': 'true' }, cardEl(null, 'mini'));
       if (!p.count || i === v.you) return null;
       if (draw) return h('div', { class: 'holes many' }, p.cards.map((c) => cardEl(c, 'mini')));
       const downs = p.cards.filter((c, k) => !p.up[k]), ups = p.cards.filter((c, k) => p.up[k]);
@@ -1630,6 +1638,12 @@
 
     const mine = seated ? g.players[me] : null;
     if (mine && !mine.out) out.hold = kind ? 'raise' : 'row'; // (room kept for the buttons through a hand: see renderTable)
+    // The tallest the buttons will be in that room, for it to be as tall from the first hand: the
+    // draw's hint over its button, and the hint under the two bets an open pair allows.
+    const drawHint = g.opts.drawMax === 'ace' ? 'Up to three cards, or four if the card you keep is an Ace.' : `Up to ${g.opts.drawMax === 5 ? 'all five' : 'three'} cards.`;
+    const pairHint = (isBet) => `An open pair is showing: you may ${isBet ? 'bet' : 'raise by'} the small bet or the big bet.`;
+    if (out.hold) out.tallest = draw ? () => [h('p', { class: 'hint' }, drawHint), h('div', { class: 'actions' }, button('Stand Pat', null, 'primary'))]
+      : !kind && !razz ? () => [h('div', { class: 'actions' }, button('Fold'), button('Call'), button('Raise'), button('Raise')), h('p', { class: 'hint' }, pairHint(false))] : null;
     const drawing = g.drawing;
     if (!drawing && ui.drawSel) ui.drawSel = null;
     // Stud and Razz: each street's cards are heard as they are dealt, the up-cards by whose they
@@ -1670,9 +1684,9 @@
     if (drawing) {
       const sel = ui.drawSel || [], kept = mine.cards.filter((c) => !sel.includes(c)), most = E.drawLimit(g.opts, kept);
       const ok = sel.length <= most;
-      out.prompt = 'Your Draw: Tap the Cards to Throw Away';
+      out.prompt = isTouch() ? 'Your Draw: Tap the Cards to Throw Away' : 'Your Draw: Choose the Cards to Throw Away';
       const go = () => { const cards = sel.slice(); ui.drawSel = null; ctx.act({ type: 'draw', cards }); };
-      out.controls = [h('p', { class: 'hint' }, g.opts.drawMax === 'ace' ? 'Up to three cards, or four if the card you keep is an Ace.' : `Up to ${g.opts.drawMax === 5 ? 'all five' : 'three'} cards.`),
+      out.controls = [h('p', { class: 'hint' }, drawHint),
         h('div', { class: 'actions' },
           button(!sel.length ? 'Stand Pat' : ok ? `Draw ${sel.length}` : g.opts.drawMax === 'ace' ? 'Four Only Keeping an Ace' : `${most} Cards at Most`, go, 'primary', !ok))];
     } else if (L) {
@@ -1684,7 +1698,7 @@
       else if (L.sizes) {
         // An open pair on fourth street: the bet or raise may be small or big.
         out.controls = [h('div', { class: 'actions' }, stay, L.sizes.map((x) => button(allInLabel(x, `${L.isBet ? 'Bet' : 'Raise to'} ${fmt(x)}`), () => ctx.act({ type: 'raise', amount: x }), 'primary'))),
-          L.sizes.length > 1 ? h('p', { class: 'hint' }, `An open pair is showing: you may ${L.isBet ? 'bet' : 'raise by'} the small bet or the big bet.`) : null];
+          L.sizes.length > 1 ? h('p', { class: 'hint' }, pairHint(L.isBet)) : null];
       } else {
         const label = (amt) => allInLabel(amt, `${L.complete ? 'Complete to' : L.isBet ? 'Bet' : 'Raise to'} ${fmt(amt)}`);
         out.controls = amountControls(T, { key: `${g.handNo}/${g.phase}/${g.currentBet}`, min: L.minTo, max: L.maxTo, start: L.minTo, label,
@@ -4215,7 +4229,7 @@
       }));
       out.hand = h('div', { class: 'handwrap' },
         h('div', { class: 'handkey' },
-          kal && !g.opened[me] ? h('span', null, g.turnPts ? `First Melds: ${g.turnPts} of ${o.open}` : `Not Down Yet: First Melds Must Come to ${o.open}`) : null,
+          kal && !g.opened[me] ? h('span', null, g.turnPts ? `First Melds: ${g.turnPts} of ${o.open}` : sizes.narrow ? `Not Down Yet: ${o.open} Needed` : `Not Down Yet: First Melds Must Come to ${o.open}`) : null, // (a phone has room for the short of it, beside the card drawn and the sorting)
           // (The contract itself is in the top bar and the prompt; a phone has room here for one note and the draw.)
           con && !g.opened[me] ? h('span', null, g.met ? 'Contract Laid' : g.fresh ? `Contract: ${g.fresh} of ${g.contract.length} Laid` : `Buys Left: ${g.buysMax - g.buys[me]}`) : null,
           r5 ? h('span', null, `Melded ${g.melded[me]} \u00b7 In Hand ${E.handWorth(g.hand, o)}`) : null,
@@ -4326,6 +4340,8 @@
       } else if (r.clean && r.winner === v.you) tell = con ? 'I went out in one go at Contract Rummy.' : kal ? 'I went out in one go at Kalooki.' : 'I went rummy: out in one go.';
       out.controls = endControls(T, r.void ? 'Deal Again' : con ? 'Next Deal' : 'Deal Next Hand', tell);
     }
+    // (The buttons come and go with every turn: their room is kept through the hand, as Hearts' and Poker's is. See renderTable.)
+    if (seated) out.hold = 'row';
     return out;
   }
 
@@ -4494,6 +4510,7 @@
       } else if (seated && k === me && (r.kind === 'gin' || r.kind === 'bigGin')) tell = r.kind === 'bigGin' ? 'I went big gin at Gin Rummy.' : 'I went gin at Gin Rummy.';
       out.controls = endControls(T, r.kind === 'draw' ? 'Deal Again' : 'Deal Next Hand', tell);
     }
+    if (seated) out.hold = 'row'; // (as the other rummy games)
     return out;
   }
 
@@ -4639,10 +4656,16 @@
     let hold = 0;
     if (out.hold && seated && playing) {
       const key = g.game + out.hold + (isTouch() ? 't' : '') + sizes.w, big = isTouch() ? 44 : 42, small = isTouch() ? 44 : 34;
-      if (held.key !== key) held = { key, h: out.hold === 'raise' ? 8 + 34 + 6 + small + 6 + small + 8 + big : 8 + big };
+      if (held.key !== key) held = { key, h: out.hold === 'raise' ? 8 + 34 + 6 + small + 6 + small + 8 + big : 8 + big, tallest: out.tallest || null };
       hold = held.h;
     }
-    const felt = h('div', { class: 'felt' + (hold && !out.controls ? ' holding' : ''), style: hold && !out.controls ? { borderBottomWidth: hold + 'px' } : null }, h('div', { class: 'ring' }));
+    // The hand's end: the dock is shorter then (one button, and often no hand of cards), and the felt
+    // would grow and every seat move, to move back at the deal. The dock and the room kept, as tall
+    // together as they were when the hand's last card was played, are kept so until the deal: the
+    // difference is bare felt at the felt's foot, set once the page is drawn (see keepSeatsIn).
+    const footKey = seated && myStatus === 'here' ? g.game + (isTouch() ? 't' : '') + sizes.w + 'x' + window.innerHeight : null;
+    const felt = h('div', { class: 'felt' + (hold && !out.controls ? ' holding' : ''), style: hold && !out.controls ? { borderBottomWidth: hold + 'px' } : null,
+      'data-foot': footKey && playing ? footKey : null, 'data-after': footKey && g.phase === 'handOver' ? footKey : null }, h('div', { class: 'ring' }));
     for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
     felt.append(...out.felt.filter(Boolean));
     if (out.panel) felt.append(out.panel);
@@ -4661,7 +4684,9 @@
       out.controls && !low ? h('div', { class: 'controls' + (hold ? ' held' : ''), style: hold ? { minHeight: hold + 'px' } : null }, out.controls) : null,
       out.hand);
 
-    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') + (low ? ' lowtable' : '') },
+    // (A long name, 'Hearts, British (Black Maria)': on the smallest phones Share goes into the drawer to make room for it, as at a poker table.)
+    const longName = String(ctx.title(v)).length > 18;
+    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') + (low ? ' lowtable' : '') + (longName ? ' longname' : '') },
       h('header', { class: 'bar' },
         backButton('Leave Table', ctx.leave),
         h('h1', { class: 'title' }, ctx.title(v)),
@@ -4677,12 +4702,35 @@
   // an edge, as Hold'em's top seats on a phone with the buttons showing) is moved back in, with room
   // above it for a Dealer tag. Measured, so it holds for every game and every size of screen.
   let held = { key: '', h: 0 }; // the room kept for Poker's buttons: which table and size of screen, and how tall
+  let foot = { key: '', h: 0 }; // the dock and that room together, while a hand is played: kept so at the hand's end
   function keepSeatsIn() {
     const felt = document.querySelector('.felt');
     if (!felt) return;
+    const dock = document.querySelector('.screen.table > .dock');
     // Buttons taller than the room kept for them (a hint over them, a row that wrapped): as much is kept from now on.
     const ctl = document.querySelector('.dock > .controls.held');
+    // (The tallest a game says its buttons will be, measured in the dock, unseen, the first time: so
+    // the room is as tall from the first hand, and the seats do not move when those buttons come.)
+    if (held.tallest && dock && (ctl || felt.classList.contains('holding'))) {
+      const probe = h('div', { class: 'controls held', style: { position: 'absolute', left: '0', right: '0', top: '0', visibility: 'hidden' } }, held.tallest());
+      dock.prepend(probe); // (not last in the dock, where the foot of the page is added to it)
+      held.h = Math.max(held.h, probe.offsetHeight);
+      probe.remove();
+      held.tallest = null;
+      if (ctl) ctl.style.minHeight = held.h + 'px'; else felt.style.borderBottomWidth = held.h + 'px';
+    }
     if (ctl && ctl.offsetHeight > held.h) held.h = ctl.offsetHeight;
+    // The hand's end (see renderTable): bare felt at the felt's foot for what the dock has lost, so
+    // the seats stay where they were. A sheet of scores too tall for the felt that leaves has the
+    // room it needs back.
+    if (dock && felt.dataset.foot) foot = { key: felt.dataset.foot, h: dock.offsetHeight + (felt.classList.contains('holding') ? parseFloat(felt.style.borderBottomWidth) || 0 : 0) };
+    else if (dock && felt.dataset.after && felt.dataset.after === foot.key && foot.h > dock.offsetHeight) {
+      let room = foot.h - dock.offsetHeight;
+      felt.classList.add('holding');
+      felt.style.borderBottomWidth = room + 'px';
+      const panel = felt.querySelector(':scope > .panel'), short = panel ? panel.scrollHeight - panel.clientHeight : 0;
+      if (short > 0) { room = Math.max(0, room - Math.ceil(short / 0.94) - 2); felt.style.borderBottomWidth = room + 'px'; }
+    }
     // (The felt inside its border: the room kept at its foot for Poker's buttons is no place for a seat.)
     const fb = felt.getBoundingClientRect(), f = { left: fb.left, right: fb.right, top: fb.top, bottom: fb.top + felt.clientHeight, height: felt.clientHeight };
     const plates = felt.querySelectorAll(':scope > .plate');

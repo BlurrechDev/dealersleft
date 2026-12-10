@@ -148,6 +148,30 @@ Play is not broken anywhere that was reached, and no run logged a console error.
     - after choosing Pass in Bridge's bid box, two buttons both read "Pass";
     - Stud at 320 (seen while checking the seats): the box naming the winner touches the corner of the winner's own name.
 
+**What was done about these** (10 and 11 December; the numbers are the list's):
+
+1. Rummy, Kalooki, Gin and the other rummy games keep a row for their buttons through a hand, as Hearts does. Measured at 390×844 and 360×640: the felt is the same height on every turn.
+2. At a hand's end the dock and the room kept are as tall together as they were when the last card was played, the difference bare felt, until the deal: in every table game. Measured in Hold'em, Hearts, Five-Card Draw and Stud: the felt does not change. A sheet of scores too tall for the felt that leaves is given the room back. A seat still moves a few pixels when its own plate grows (a hand's name under a showdown).
+3. On a phone the status line has two lines' room always, and where it does not fit beside the player's name it takes the line under it. Singapore Bridge says "Your Lead: Trumps Not Broken" there, and leaves whose partner you are to the tag beside your name. Measured at 320: the bar is 46 px through a whole deal of Singapore Bridge, a hand of Hold'em and a FreeCell hint.
+4. Poker's last thing done has two lines on a phone, and a hand opens with who has the button, or the bring-in, alone (the hand's number and the blinds are in the bar). No line was cut through a hand at 320.
+5. The tag beside a bet says "Raise" and "Complete". Nothing left the screen through a hand at 320.
+6. Draw's and Stud's tallest buttons are measured, unseen, at the first hand, and the room is as tall from the start (88 and 106 px at 390).
+7. New Game reached from a way of playing's page takes that page's rules: /seven-card-stud and /razz open with Seven-Card Stud and Razz chosen.
+8. A lobby opens at its top.
+9. Bridge's bidding at 320 is wider and its names are whole. ("PassPass" was the reading of the page's text, which holds each call twice, once for a screen reader: on the screen they were always apart.) The Partner tag stays on the screen.
+10. A table with a long name ("Hearts, British (Black Maria)") puts Share in the drawer on the smallest phones, as a poker table does, and the name is whole.
+11. Kalooki's note is "Not Down Yet: 40 Needed" on a phone, and the line over a hand cannot be wider than the screen.
+12. A daily begun on its own page is left to that page.
+13. The small ones: the game list's shortest links are 44 px wide under a finger; Rules and Log shut by pointer gives the focus to its button; "Your Draw: Choose the Cards to Throw Away" on a desktop; a seat with no cards left, in Hearts and Bridge, and a folded seat in Stud and Draw, keep their cards' room; Bridge's button reads "Confirm Pass".
+
+Also, on the smallest phones at a poker table, the backs of the cards tuck a little further under the names, to make up the room the taller status line takes.
+
+Left as they were: `/api/create` with a game's name that is no game makes a Hearts table on purpose (an old page may ask for a game since renamed; the comment in server.js says so). In Stud at 320 the box naming the winner and the winner's name touch at a corner, and both can be read.
+
+Found by the tests after the deploy of 5d9b94e, and put right here: the description of the page for groups of five to eight was 161 characters, one more than a search result shows.
+
+Not checked: Bridge and Hearts through a last trick for the seat with no cards; a real phone; Safari and Firefox.
+
 **The third audit's fixes:** all found in place. Seen in the browser: 1, 4, 8, 11, 17–22, 27–29. In place with a note: 2 (by keyboard only), 9 (from /daily only, see 12), 25 (see 10), 26 (see 2 and 6). By the tests or by reading only: 3, 5, 6, 12, 13, 15, 16.
 
 **Checked and fine:** Hearts' Pass room holds through the hand; a folded Poker seat keeps its room and the line naming your hand was right every time; Gin's, Rummy's and Bridge's scores add up; Bridge and Singapore Bridge played for two and three deals; the TriPeaks, FreeCell and Scatter dailies played to the board, a past day stays off it; FreeCell, TriPeaks, Spider and Solitaire solved by hints at several sizes; Solitaire's save, resume, Give Up and Play Again.

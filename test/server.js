@@ -301,7 +301,7 @@ async function main() {
       assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
       assert(page.includes('1 of 4 seated'), 'and how many are seated');
       const none = await (await fetch(`${A}/?t=QQQQQQ`)).text();
-      assert(none.includes('<meta property="og:title" content="Join a Table at Dealer\'s Left">') && none.includes('noindex') && !none.includes('og/hearts.png'), 'a code that is no table');
+      assert(none.includes('<meta property="og:title" content="Join a Table at Dealer’s Left">') && none.includes('noindex') && !none.includes('og/hearts.png'), 'a code that is no table');
     }
 
     // Tables can only be created so fast from one address.
@@ -325,7 +325,7 @@ async function main() {
     assert.strictEqual((await post('/api/action', { room: code, pid, action: { type: 'here' } })).status, 200, 'a player at their own table is not put out by the guessing');
     // So is looking tables up for an invitation, and an invitation's preview no longer looks.
     assert.strictEqual((await fetch(`${A}/api/table?code=${invited}`)).status, 429, 'looking up a table, once guessing is cut off');
-    assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer\'s Left"'), 'an invitation\'s preview, once guessing is cut off');
+    assert((await (await fetch(`${A}/?t=${invited}`)).text()).includes('content="Join a Table at Dealer’s Left"'), 'an invitation\'s preview, once guessing is cut off');
     console.log('server   ok  home network: files, headers, table codes, invitations, name filter, players against the computer and at the daily games, limits, JSON and Origin only, the wrong kind of thing refused and no fault');
   } finally { child.kill(); }
 
@@ -396,7 +396,7 @@ async function main() {
     assert.strictEqual((await fetch(B + '/pickup')).status, 404, 'a game\'s page is at its own address only');
     assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
     assert(require('../engine/guide.js').GAMES.every((g) => html.includes(`<a class="gamecard g-${g.id}" href="${g.path}">`)), 'the game list links to every game\'s page');
-    assert(html.includes('"@type": "WebSite", "name": "Dealer\'s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
+    assert(html.includes('"@type": "WebSite", "name": "Dealer’s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
     // Structured data on every page parses, and says what is there: the site and its games on the game
     // list, the game itself (a VideoGame, for how many, free) and where it sits on each game's page.
     const lds = (text) => Array.from(text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g), (m) => JSON.parse(m[1]));
@@ -492,7 +492,7 @@ async function main() {
     const r5Game = lds(r5Text)[0]['@graph'].find(isGame);
     assert.deepStrictEqual([r5Game.name, r5Game.alternateName, r5Game.numberOfPlayers.minValue, r5Game.numberOfPlayers.maxValue, r5Game.image],
       ['Rummy 500', ['500 Rum', 'Pinochle Rummy'], 2, 8, 'https://cards.example/og/rummy-500.png'], 'rummy 500\'s structured data');
-    assert(mapText.includes('<loc>https://cards.example/rummy-500</loc>') && r5Text.includes('<title>Play Rummy 500 (500 Rum) Online, Free · Dealer\'s Left</title>'), 'rummy 500 in the sitemap, with its own title');
+    assert(mapText.includes('<loc>https://cards.example/rummy-500</loc>') && r5Text.includes('<title>Play Rummy 500 (500 Rum) Online, Free · Dealer’s Left</title>'), 'rummy 500 in the sitemap, with its own title');
     assert.deepStrictEqual(GUIDE.hubsOf('rummy500').map((x) => x.count), [2, 3, 4, 5], 'and on the pages for two, three, four and groups');
     // FreeCell and Spider, for one to four, each with its picture, in the sitemap; Spider by its other name.
     for (const [p, name, aka] of [['freecell', 'FreeCell', undefined], ['spider-solitaire', 'Spider', ['Spider Solitaire']]]) {
@@ -582,7 +582,7 @@ async function main() {
       // (One small script and no more: it tells the site the page was opened, for its counts.)
       assert.deepStrictEqual(Array.from(text.matchAll(/<script src="([^"]+)"/g), (m) => m[1]), ['js/seen.js'], 'no app on it: ' + hub.path);
       assert(!text.includes('<noscript>'), 'no app on it: ' + hub.path);
-      assert(text.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer\'s Left" title="All Games"><svg') && text.includes('<span class="barlogo"><svg aria-hidden="true"'), 'the same bar as the app\'s pages, its chevron and logo leading to the game list: ' + hub.path);
+      assert(text.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer’s Left" title="All Games"><svg') && text.includes('<span class="barlogo"><svg aria-hidden="true"'), 'the same bar as the app\'s pages, its chevron and logo leading to the game list: ' + hub.path);
       assert(/<footer class="foot sitefoot"><p><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a><\/p>/.test(text), 'and the same foot: ' + hub.path);
       assert(!text.includes('data-words'), 'and no app, so not the long words either: ' + hub.path);
       assert(hub.games.length >= 5, 'enough games to be worth a page: ' + hub.path);
@@ -699,7 +699,7 @@ async function main() {
     assert(dailyText.includes('"@type":"CollectionPage"') && /<script src=/.test(dailyText), 'a collection, and the app to draw it');
     assert(mapText.includes('<loc>https://cards.example/daily</loc>'), 'Daily Deals is in the sitemap');
     for (const text of [html, tripText, dailyText]) assert(/<\/main>\n(?:<noscript>[^]*?<\/noscript>\n)?<footer class="foot sitefoot"><p><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a><\/p><a class="tip line" href="https:\/\/example\.com\/tip" target="_blank" rel="noopener noreferrer">Enjoying the Games\? Buy Me a Coffee /.test(text), 'a foot with About and Privacy, Results and the tip link, as the app draws it');
-    assert(html.includes('<meta property="og:title" content="Dealer\'s Left: Free Card Games Online, No Sign-Up">'), 'the game list\'s preview title');
+    assert(html.includes('<meta property="og:title" content="Dealer’s Left: Free Card Games Online, No Sign-Up">'), 'the game list\'s preview title');
     assert.strictEqual((await (await fetch(B + '/api/result?id=abc123def456')).json()).result.players[1].score, 268);
     assert.strictEqual((await fetch(B + '/api/result?id=nope')).status, 404);
     const info = await (await fetch(B + '/api/info')).json();

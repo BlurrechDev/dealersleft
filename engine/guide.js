@@ -370,7 +370,7 @@
       path: 'card-games-for-groups', count: 5, name: 'Card Games for Groups',
       title: 'Card Games for Five to Eight Players, Free',
       lead: 'Five, Six, Seven or Eight Players at One Table',
-      about: 'Free card games for groups of five to eight online: Texas Hold’em, Rummy and Shed for up to eight, Tripoley for seven, 52 Pickup for six. Send one link and play.',
+      about: 'Free card games online for groups of five to eight: Hold’em, Rummy and Shed for up to eight, Tripoley for seven, 52 Pickup for six. Send one link and play.',
       intro: 'Most card games stop at four. These go further, so a whole group can sit at one table: send everyone the same link, and the computer fills any seat left empty.',
       games: [
         ['poker', 'Up to eight at one table, at Texas Hold’em, Pot-Limit Omaha or Short-Deck. The blinds can double as the game goes on, so it ends in an evening.'],

@@ -679,7 +679,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Two seats one above the other on a felt too short for both (keepSeatsIn in js/ui.js): the backs of
    the cards are tucked under the name, which is drawn over them. */
 .felt.tight > .plate .pbox { z-index: 1; background: rgb(9, 37, 28); }
-.felt.tight > .plate .holes { margin-top: -12px; }
+.felt.tight > .plate .holes { margin-top: -18px; }
 /* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
 .plate.covered .pbox { border: 1px dashed #7cc7ff; background: #12324a; }
 .plate.away .pbox { border: 1px dashed var(--gold); }
@@ -732,7 +732,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .did.allin { color: var(--gold); }
 /* On a phone the bet lies on the backs of the seat's cards, at their foot (see betAndCards in js/ui.js). */
 .betover { position: relative; }
-.holes.mucked { visibility: hidden; } /* a folded seat: its cards' room, kept */
+.holes.mucked, .studcards.mucked, .backs.gone { visibility: hidden; } /* a folded seat, or one with no cards left: its cards' room, kept */
 .betover:has(> .mucked) > .betrow { bottom: auto; top: 0; }
 .betover > .betrow { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); z-index: 1; gap: 3px; }
 .betover > .betrow .did { background: rgba(8, 20, 16, .84); }
@@ -1088,6 +1088,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .hand .card.dim { filter: brightness(.6); }
 .hand .card.mark { box-shadow: 0 0 0 2px #7cc7ff, 0 1px 3px rgba(0, 0, 0, .4); }
 .handkey { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 3px 10px 1px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+/* (Never wider than the screen: a note gives way, cut short, before the line runs off both sides.) */
+.handkey > span:not(.passed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.handkey > .rsort { flex: none; }
 .handkey .passed { display: flex; gap: 4px; }
 .handkey .pen { margin-left: 0; }
 .handkey.mymade { display: block; text-align: center; overflow: hidden; text-overflow: ellipsis; color: var(--gold); } /* Poker on a phone: the hand you hold */
@@ -1134,10 +1137,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dshare .btn { display: inline-flex; align-items: center; gap: 6px; }
 .dshare svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* The smallest phones (320 wide), at a poker table: four buttons in the bar leave a long name and
-   the stakes no room, so Share goes into the drawer (drawerEl in js/ui.js). */
+   the stakes no room, so Share goes into the drawer (drawerEl in js/ui.js). And at any table whose
+   name is a long one, "Hearts, British (Black Maria)", which three buttons leave no room either. */
 @media (max-width: 340px) {
-  .table:has(.bar .ranksbtn) .bar > .sharebtn { display: none; }
-  .table:has(.bar .ranksbtn) .dshare { display: block; }
+  .table:has(.bar .ranksbtn) .bar > .sharebtn, .table.longname .bar > .sharebtn { display: none; }
+  .table:has(.bar .ranksbtn) .dshare, .table.longname .dshare { display: block; }
 }
 .drawer .pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
 .drawer .pref .seg { flex-wrap: nowrap; }
@@ -1844,7 +1848,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
   .hint .more { position: relative; }
   .hint .more::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
   .glist li { margin-bottom: 0; }
-  .glist a { display: inline-block; padding: 10px 0 9px; }
+  .glist a { display: inline-block; padding: 10px 6px 9px 0; margin-right: -6px; } /* (the shortest name, Razz, is 44 wide with the 6 that reach past it) */
 }
 
 /* ---------- the site's numbers (/stats/<key>, written by stats.js): a plain page of tables ---------- */
@@ -1868,3 +1872,19 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .ntable meter::-webkit-meter-bar { height: 10px; border: 0; border-radius: 5px; background: rgba(255, 255, 255, .1); }
 .ntable meter::-webkit-meter-optimum-value { border-radius: 5px; background: var(--gold); }
 .ntable meter::-moz-meter-bar { border-radius: 5px; background: var(--gold); }
+
+/* On a phone (the fourth audit's play-through). The line that says whose turn it is has two lines'
+   room always, so that one that wraps ("Choose 3 Cards to Pass Right to Clara") does not push the
+   table up; and Poker's last thing done, under the pot, has two lines in place of one cut short. */
+@media (max-width: 480px) {
+  .screen.table .dockbar { min-height: 46px; flex-wrap: wrap; align-content: center; row-gap: 0; }
+  /* (Beside the player's own name where both fit; where they do not, on a line of its own under it, not squeezed into what the name leaves.) */
+  .screen.table .dockbar .prompt { flex: 1 1 auto; }
+  .slast.plast { white-space: normal; height: 30px; line-height: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
+/* Bridge's bidding on the smallest phones: as wide as the seats beside it leave, the names whole or
+   cut plainly, so that four columns can be read. */
+@media (max-width: 340px) {
+  .auction { width: calc(100% - 176px); padding: 4px 3px; }
+  .ahead { text-overflow: clip; font-size: 10.5px; padding-left: 0; padding-right: 0; }
+}
