@@ -69,7 +69,7 @@
       ],
     },
     bridge: {
-      settings: 'Contract Bridge scored as duplicate (vulnerability going round in fours, or by board), Chicago or rubber bridge, with or without honours, Minibridge with no bidding, or Singapore Bridge for three or four, with weak hands played as dealt or thrown in and dealt again, a bidder allowed to call their own card and play alone, and trumps led once broken or at any time; and how many deals or rubbers to play.',
+      settings: 'Contract Bridge scored as duplicate (vulnerability going round in fours, or by board), Chicago or rubber bridge, with or without honours, Minibridge with no bidding, or Singapore Bridge for three or four, with weak hands played as dealt or thrown in and dealt again, a bidder allowed to call their own card and play alone, trumps led once broken or at any time, and a hand stopped early only when it gives no secret partner away, or as soon as it is settled; and how many deals or rubbers to play.',
       about: 'Play Contract Bridge or Singapore Bridge free online, with the computer as partner and opponents or with friends at a shared table. No sign-up.',
       how: [
         'Contract Bridge is played by two partnerships, North and South against East and West, with all 52 cards dealt. Each side bids in turn for the number of tricks over six it will take and the suit that will be trumps, or no trumps. The highest bid becomes the contract.',
@@ -572,6 +572,7 @@
         'In a suit contract the player on the bidder’s left leads; in no trumps the bidder leads. Everyone follows suit if they can. Trumps cannot be led until one has been played on another suit, unless a player holds nothing else; some tables let trumps be led at any time.',
         'Some tables let the bidder call a card in their own hand: they then play alone against everyone, and nobody knows until that card is played.',
         'The bidder and partner need six more tricks than the number bid: seven for a bid of 1, all thirteen for 7. Make it and they score a point each; fall short and everyone else does. After the deals the table plays, the most points wins.',
+        'A hand stops early once everyone can see how it must end. While nobody has seen who the partner is, it is not stopped on the strength of the partner’s tricks, which would give them away: it is played on until the called card appears, unless the bidder has the tricks alone or the contract fails whoever the partner is. A table can choose to stop the moment the result is settled.',
         'With three players, before the bidding each player in turn may swap their whole hand for the face-down one, unseen; only one swap is allowed. Where the table chooses it, a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit) is thrown in and dealt again.',
       ],
       faq: [

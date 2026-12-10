@@ -141,6 +141,8 @@
         hint: 'Allowed: the bidder may call a card from their own hand and play alone against everyone else. Nobody else knows until that card is played.' },
       { key: 'trumps', label: 'Leading Trumps', choices: [['broken', 'Once Broken'], ['any', 'At Any Time']], when: (o) => o.style === 'singapore',
         hint: 'Once broken: trumps cannot be led until one has been played on another suit, unless a player has nothing else. At any time: trumps may be led from the first trick.' },
+      { key: 'finish', label: 'Stopping a Hand Early', choices: [['known', 'Not on a Secret Partner'], ['settled', 'As Soon as It Is Settled']], when: (o) => o.style === 'singapore',
+        hint: 'Not on a secret partner: a hand stops early only when everyone can see how it must end. While nobody has seen who the partner is, that means the bidder has the tricks alone, or the contract fails whoever the partner turns out to be; otherwise it is played on until the called card appears. As soon as it is settled: the hand stops the moment the bidder and partner have their tricks or can no longer get them, even though that gives the partner away.' },
       { key: 'wash', label: 'Weak Hands', choices: [[false, 'Played as Dealt'], [true, 'Dealt Again']], when: (o) => o.style === 'singapore',
         hint: 'Dealt Again: if anyone holds a hand worth under four points (ace 4, king 3, queen 2, jack 1, and 1 for each card past four in a suit), the cards are thrown in and dealt again. With 3 players that is checked after the swapping.' },
       { key: 'scoring', label: 'Scoring', choices: [['chicago', 'Duplicate, Chicago Style'], ['duplicate', 'Duplicate, by Board'], ['four', 'Chicago'], ['rubber', 'Rubber']], when: (o) => o.style === 'contract', pairs: true,

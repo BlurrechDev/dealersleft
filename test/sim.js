@@ -899,6 +899,20 @@ function run(game, s, check) {
     return B.legalPlays(t).some((c) => c[1] === 'S');
   };
   assert.deepStrictEqual([lead({}), lead({ trumps: 'any' }), lead({ trumps: 'any' }, true)], [false, true, false]);
+  // Stopping a hand early (10 December 2026). While the partner is a secret the hand is not stopped on
+  // the strength of who it is; a table can choose the old way, and a game saved before plays that way.
+  assert.deepStrictEqual([N({ style: 'singapore' }).finish, N({ style: 'singapore', finish: 'settled' }).finish, N({ finish: 'settled' }).finish], ['known', 'settled', 'known'], 'Singapore only');
+  const stop = (opts, tricks, winner, shown, strip) => { // 2♠ needs 8; West (1) holds the called Q♦. Null: played on.
+    const t = sing(opts); B.act(t, 0, { type: 'partner', card: 'QD' }); B.advance(t);
+    t.tricks = tricks.slice(); t.trick = [0, 1, 2, 3].map((seat) => ({ seat, card: t.hands[seat].pop() })); t.trickWinner = winner; t.partnerRevealed = !!shown;
+    if (strip) delete t.opts.finish;
+    B.advance(t);
+    return t.phase === 'play' ? null : t.result.made;
+  };
+  assert.deepStrictEqual([stop({}, [4, 3, 0, 0], 1), stop({}, [4, 3, 0, 0], 1, true), stop({ finish: 'settled' }, [4, 3, 0, 0], 1), stop({}, [4, 3, 0, 0], 1, false, true)], [null, true, true, true], 'made with the partner\u2019s tricks: played on while the partner is a secret');
+  assert.strictEqual(stop({}, [7, 0, 0, 0], 0), true, 'made with the bidder\u2019s own tricks: over, whoever the partner is');
+  assert.deepStrictEqual([stop({}, [1, 0, 3, 2], 2), stop({}, [1, 0, 3, 2], 2, true), stop({ finish: 'settled' }, [1, 0, 3, 2], 2)], [null, false, false], 'defeated only if North or East is not the partner: played on');
+  assert.strictEqual(stop({}, [0, 3, 3, 3], 1), false, 'defeated whoever the partner is: over');
   // Minibridge: points announced, the side with more declares, dummy down, declarer chooses.
   let mini = 0, made = 0, redeals = 0, firstSaid = 0;
   const levels = { 1: 0, game: 0, slam: 0 };

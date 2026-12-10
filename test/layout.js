@@ -235,4 +235,20 @@ console.log('layout   ok  Shed says what the next card has to be, an Ace include
   Object.assign(UI.sizes, { w: 1600, h: 780, narrow: false, low: false });
   console.log(`layout   ok  Solitaire, FreeCell and Spider: no corner cut in any column (${boards} boards on ${SCREENS.length} screens, ${closed} columns closed up, ${smaller} boards with smaller cards)`);
 }
+
+// ---------- a table of scores: the leader first, and how each place moved ----------
+{
+  const T = (rounds, phase) => ({ v: { rounds }, g: { phase: phase || 'handOver' } });
+  const rows = (scores) => scores.map((n, i) => ({ i, n }));
+  const read = (list) => list.map((r) => [r.i, r.move]);
+  // Hearts, the fewest points leading: after hand 1 seat 2 led; hand 2 puts seat 0 in front.
+  assert.deepStrictEqual(read(UI.placed(T([[10, 6, 0, 10], [0, 13, 13, 0]]), rows([10, 19, 13, 10]), true)), [[0, 2], [3, 2], [2, -2], [1, -2]], 'the lowest score first; level players share a place and keep seat order');
+  // The most points leading: seat 1 overtakes seat 0.
+  assert.deepStrictEqual(read(UI.placed(T([[5, 3, 1], [0, 4, 0]]), rows([5, 7, 1]))), [[1, 1], [0, -1], [2, 0]], 'the highest score first');
+  // After the first hand there is nothing to compare: sorted, with no arrows; nor during a hand, nor with no sheet.
+  assert.deepStrictEqual(read(UI.placed(T([[5, 3, 1]]), rows([5, 3, 1]))), [[0, undefined], [1, undefined], [2, undefined]], 'no arrows after the first hand');
+  assert.deepStrictEqual(read(UI.placed(T([[5, 3], [0, 4]], 'play'), rows([5, 7]))), [[1, undefined], [0, undefined]], 'none during a hand');
+  assert.deepStrictEqual(read(UI.placed(T(null), rows([2, 9]))), [[1, undefined], [0, undefined]], 'none without a sheet');
+  console.log('layout   ok  score tables: the leader first after every hand, level players sharing a place, and each place\u2019s move from the hand before');
+}
 console.log('all good');

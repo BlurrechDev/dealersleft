@@ -1037,6 +1037,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .scores { width: 100%; border-collapse: collapse; }
 .scores td { padding: 6px 4px; border-top: 1px solid var(--line); }
 .scores tr.win td { color: var(--gold); font-weight: 700; }
+.scores td.pmove { width: 1.9em; padding-right: 0; font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } /* a place gained or lost with the hand */
+.scores td.pmove .up { color: #8fdca9; }
+.scores td.pmove .down { color: var(--red); }
 /* Tripoley's deal result: headed columns, and what the deal won or lost each player */
 .scores.tdeal { font-variant-numeric: tabular-nums; }
 .scores.tdeal th { padding: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -1055,6 +1058,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dock > :last-child { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .tip { color: var(--muted); font-weight: 400; }
 .playbtn { min-width: 200px; }
+.playbtn.beside { min-width: 0; flex: 1 1 0; max-width: 200px; } /* (with a claim offered beside it) */
+.claimbtn { white-space: nowrap; }
 .playbtn.hold { visibility: hidden; } /* (waiting for the others: the button's room, kept) */
 .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 8px 10px 0; }
 .actions { display: flex; gap: 8px; width: 100%; max-width: 520px; }

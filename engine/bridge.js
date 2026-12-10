@@ -32,7 +32,7 @@
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];
   const SUITS = ['S', 'H', 'D', 'C'];
   const COMPASS = ['South', 'West', 'North', 'East'];
-  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true, self: false, trumps: 'broken' };
+  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true, self: false, trumps: 'broken', finish: 'known' };
   const SCORINGS = ['chicago', 'duplicate', 'four', 'rubber'];
   // Duplicate boards, as printed on every board and repeating after sixteen: who deals (North,
   // East, South, West in turn) and who is vulnerable (None, N-S, E-W or Both).
@@ -50,6 +50,9 @@
     o.mini = mini; // Minibridge: no auction (see the top of this file)
     o.self = o.style === 'singapore' && o.self === true; // Singapore: the bidder may call their own card, and play alone
     o.trumps = o.style === 'singapore' && o.trumps === 'any' ? 'any' : 'broken'; // Singapore: trumps led once broken, or at any time
+    // Singapore: a hand stops early once everyone can see how it must end (while the partner is secret,
+    // however that turns out), or the moment it is settled, though that gives the partner away.
+    o.finish = o.style === 'singapore' && o.finish === 'settled' ? 'settled' : 'known';
     o.players = o.style === 'singapore' && Number(o.players) === 3 ? 3 : 4; // contract bridge needs four
     o.wash = o.style === 'singapore' && o.wash === true; // deal again when a hand is worth under four points
     o.deals = Math.max(0, Math.floor(o.deals) || 0);
@@ -353,9 +356,21 @@
       if (s.hands.every((h) => !h.length)) return scoreContract(s);
     } else {
       const got = s.tricks[s.declarer] + (s.partner == null ? 0 : s.tricks[s.partner]);
-      const against = s.tricks.reduce((a, b) => a + b, 0) - got;
-      if (got >= need) return scoreSingapore(s, true);
-      if (against > s.total - need) return scoreSingapore(s, false);
+      const played = s.tricks.reduce((a, b) => a + b, 0), against = played - got;
+      if (s.hands.every((h) => !h.length)) return scoreSingapore(s, got >= need);
+      // While nobody has seen who the partner is, the hand is not stopped on the strength of it: that
+      // would say who. It stops only where it is over whoever the partner turns out to be: the bidder
+      // has the tricks alone, or the others have theirs even without their best player. (A table can
+      // choose to stop the moment it is settled; so does a game from before the rule, which has no
+      // `finish`.)
+      if (s.opts.finish === 'known' && !s.partnerRevealed) {
+        const mine = s.tricks[s.declarer], best = Math.max(...s.tricks.filter((_, i) => i !== s.declarer));
+        if (mine >= need) return scoreSingapore(s, true);
+        if (played - mine - best > s.total - need) return scoreSingapore(s, false);
+      } else {
+        if (got >= need) return scoreSingapore(s, true);
+        if (against > s.total - need) return scoreSingapore(s, false);
+      }
     }
     s.leader = s.turn = w;
   }

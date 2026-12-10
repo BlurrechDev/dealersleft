@@ -692,9 +692,32 @@
       h('tfoot', null, totalRow('Total', 3, g.scores)));
   }
 
-  function standings(T, rows, unit) { // rows: [{label, value, win, extra}]
+  // A table of scores is read from the top: the leader first, after every hand and not only the
+  // last. From the second hand on each line says how that player's place moved with the hand just
+  // played, an arrow up or down, worked out from the score sheet the table keeps (v.rounds: what
+  // each seat's score moved by, hand by hand). Players level on score share a place.
+  // rows: [{ i: the seat, n: the score they are ranked on }]; low: the lowest score leads.
+  function placed(T, rows, low) {
+    const way = low ? 1 : -1, R = T.v.rounds;
+    rows.sort((a, b) => way * (a.n - b.n) || a.i - b.i);
+    if (R && R.length >= 2 && (T.g.phase === 'handOver' || T.g.phase === 'gameOver')) {
+      const totals = (hands) => rows.map((r) => { let t = 0; for (let k = 0; k < hands; k++) t += (R[k] && R[k][r.i]) || 0; return t; });
+      const places = (tot) => tot.map((x) => 1 + tot.filter((y) => way * (y - x) < 0).length);
+      const was = places(totals(R.length - 1)), now = places(totals(R.length));
+      rows.forEach((r, k) => { r.move = was[k] - now[k]; });
+    }
+    return rows;
+  }
+  // The arrow's cell, first on the line; null where the table has no places to compare yet.
+  function moveEl(rows, r) {
+    if (!rows.some((x) => x.move !== undefined)) return null;
+    const by = Math.abs(r.move || 0), said = by ? `${r.move > 0 ? 'Up' : 'Down'} ${plural(by, 'Place')}` : null;
+    return h('td', { class: 'pmove' }, by ? h('span', { class: r.move > 0 ? 'up' : 'down', role: 'img', 'aria-label': said, title: said }, (r.move > 0 ? '\u25b2' : '\u25bc') + (by > 1 ? by : '')) : null);
+  }
+
+  function standings(T, rows, unit) { // rows: [{label, value, win, extra}], and a place moved (see placed)
     return h('table', { class: 'scores' }, rows.map((r) =>
-      h('tr', { class: r.win ? 'win' : '' }, h('td', null, r.label), r.extra != null ? h('td', { class: 'num dimtx' }, r.extra) : null, h('td', { class: 'num' }, r.value, unit ? ' ' + unit : ''))));
+      h('tr', { class: r.win ? 'win' : '' }, moveEl(rows, r), h('td', null, r.label), r.extra != null ? h('td', { class: 'num dimtx' }, r.extra) : null, h('td', { class: 'num' }, r.value, unit ? ' ' + unit : ''))));
   }
 
   // Buttons shown when a hand or the whole game has finished. shareText, when there is something
@@ -717,10 +740,14 @@
   // ---------- Hearts ----------
 
   // A claim, Hearts and Bridge: offered on your lead only when your cards must take every trick left.
+  // (On a touch screen it shares its row with the Play button, so it is said shorter and the line
+  // that explains it is left to its title: see renderTable.)
   function claimButton(T) {
+    const n = T.g.hand.length, why = 'These cards take every trick left, whatever anyone holds.';
+    if (isTouch()) return h('button', { class: 'btn claimbtn', type: 'button', title: why, 'aria-label': `Claim the Last ${n} Tricks`, onclick: () => T.ctx.act({ type: 'claim' }) }, `Claim the Last ${n}`);
     return h('div', { class: 'actions claimrow' },
-      button(`Claim the Last ${T.g.hand.length} Tricks`, () => T.ctx.act({ type: 'claim' })),
-      h('span', { class: 'hint' }, 'These cards take every trick left, whatever anyone holds.'));
+      button(`Claim the Last ${n} Tricks`, () => T.ctx.act({ type: 'claim' })),
+      h('span', { class: 'hint' }, why));
   }
   // After a claim: who claimed, and the hand they claimed with, face up.
   function claimShown(T, claim, order) {
@@ -826,8 +853,8 @@
       }
     } else {
       const over = g.phase === 'gameOver';
-      const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: signed(g.handResult.points[i]), value: g.scores[i], win: over && g.winners.includes(i), i }));
-      if (over) rows.sort((a, b) => a.value - b.value);
+      const rows = v.seats.map((s, i) => ({ label: T.name(i), extra: signed(g.handResult.points[i]), value: g.scores[i], win: over && g.winners.includes(i), i, n: g.scores[i] }));
+      placed(T, rows, true); // the fewest points lead
       const r = g.handResult, moon = r.moon, how = r.how || g.opts.moonScore;
       const exact = (r.exact || []).map((i) => `${T.name(i)} ${i === v.you ? 'Land' : 'Lands'} on ${g.opts.target} Exactly: Back to ${g.scores[i]}`);
       out.panel = h('div', { class: 'panel' },
@@ -1204,8 +1231,8 @@
     } else {
       const over = g.phase === 'gameOver', r = g.result;
       let rows;
-      if (sg) rows = v.seats.map((s, i) => ({ label: T.name(i), value: plural(g.scores[i], 'Win'), win: over ? g.winners.includes(i) : r.winners && r.winners.includes(i), n: g.scores[i] })).sort((a, b) => b.n - a.n);
-      else rows = [0, 1].map((t) => ({ label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.got ? (r.got[t] ? '+' + r.got[t] : '') : r.team === t && r.points ? '+' + r.points : '' }));
+      if (sg) rows = v.seats.map((s, i) => ({ label: T.name(i), value: plural(g.scores[i], 'Win'), win: over ? g.winners.includes(i) : r.winners && r.winners.includes(i), n: g.scores[i], i }));
+      else rows = [0, 1].map((t) => ({ i: t, n: g.scores[t], label: `${T.name(t)} & ${T.name(t + 2)}`, value: fmt(g.scores[t]), win: over && g.winners.includes(t), extra: r.got ? (r.got[t] ? '+' + r.got[t] : '') : r.team === t && r.points ? '+' + r.points : '' }));
       // Rubber and Chicago: what went above and below the line this deal, any honours, the games
       // and Chicago's bonuses.
       const pair = (t) => `${T.name(t)} & ${T.name(t + 2)}`;
@@ -1238,7 +1265,7 @@
         g.spareHand ? h('div', { class: 'sleft' }, h('div', { class: 'sgroup' },
           'The Face-Down Hand' + (g.swapped != null ? ` (${g.swapped === v.you ? 'Your' : T.name(g.swapped) + '\u2019s'} Old Hand)` : ''),
           h('div', { class: 'scards' }, sortShown(g.spareHand, order).map((x) => cardEl(x, 'mini' + (x === g.partnerCard ? ' called' : '')))))) : null,
-        standings(T, rows));
+        standings(T, placed(T, rows)));
       out.prompt = over ? 'Game Over' : 'Deal Finished';
       let tell = null;
       if (over && seated) {
@@ -1999,11 +2026,12 @@
       }
       const many = g.rounds > 1;
       const rows = v.seats.map((s, i) => ({
-        label: T.name(i), n: many ? g.scores[i] : g.round[i],
+        i, label: T.name(i), n: many ? g.scores[i] : g.round[i],
         extra: many ? signed(g.round[i]) : points ? plural(g.counts[i], 'Card') : null,
         value: amount(many ? g.scores[i] : g.round[i]),
         win: over ? g.winners.includes(i) : g.round[i] === lead,
-      })).sort((a, b) => b.n - a.n);
+      }));
+      if (many) placed(T, rows); else rows.sort((a, b) => b.n - a.n);
       // A Daily Scatter cleared at the server: where it leaves this player on the day's board.
       let board = null;
       const res = v.result;
@@ -2390,11 +2418,12 @@
         moved: g.dealFrom ? g.chips[i] - g.dealFrom[i] : null,
         win: over ? g.winners.includes(i) : res.winner != null && i === res.winner,
       }));
-      if (over) rows.sort((x, y) => y.n - x.n);
+      placed(T, rows);
       const signed = (x) => (x > 0 ? '+' + fmt(x) : x < 0 ? '−' + fmt(-x) : '0');
       const table = h('table', { class: 'scores tdeal' },
-        h('tr', null, h('th', null, ''), h('th', { class: 'num' }, 'Cards Left'), g.dealFrom ? h('th', { class: 'num' }, over ? 'Last Deal' : 'This Deal') : null, h('th', { class: 'num' }, over && g.rebuys ? 'Less Buy-Backs' : 'Chips')),
+        h('tr', null, rows.some((r) => r.move !== undefined) ? h('th', null, '') : null, h('th', null, ''), h('th', { class: 'num' }, 'Cards Left'), g.dealFrom ? h('th', { class: 'num' }, over ? 'Last Deal' : 'This Deal') : null, h('th', { class: 'num' }, over && g.rebuys ? 'Less Buy-Backs' : 'Chips')),
         rows.map((r) => h('tr', { class: r.win ? 'win' : '' },
+          moveEl(rows, r),
           h('td', null, r.label),
           h('td', { class: 'num dimtx' }, r.left),
           r.moved != null ? h('td', { class: 'num ' + (r.moved > 0 ? 'up' : r.moved < 0 ? 'down' : 'dimtx') }, signed(r.moved)) : null,
@@ -3016,7 +3045,7 @@
       out.prompt = !seated ? 'Hand Over' : (why ? why + ': ' : '') + (r > 0 ? `You Won ${fmt(r)}` : r < 0 ? `You Lost ${fmt(-r)}` : 'Your Bet Comes Back');
       let tell = null;
       if (g.phase === 'gameOver') {
-        const rows = g.net.map((x, i) => ({ label: T.name(i), value: signed(x), win: g.winners.includes(i), x })).sort((a, b) => b.x - a.x);
+        const rows = placed(T, g.net.map((x, i) => ({ i, n: x, label: T.name(i), value: signed(x), win: g.winners.includes(i), x })));
         const mine = seated ? g.net[me] : 0;
         const line = n === 1 ? (g.net[0] >= 0 ? `${T.name(0)} Finished ${fmt(g.net[0])} Ahead` : `${T.name(0)} Finished ${fmt(-g.net[0])} Behind`)
           : `${g.winners.map(T.name).join(' and ')} Finished Furthest Ahead`;
@@ -4223,8 +4252,7 @@
     } else {
       const r = g.handResult, done = g.phase === 'gameOver';
       const names = (list) => list.map(T.name).join(' and ');
-      const rows = v.seats.map((_, i) => i);
-      if (done) rows.sort((a, b) => (low ? g.scores[a] - g.scores[b] : g.scores[b] - g.scores[a]));
+      const ranked = placed(T, v.seats.map((_, i) => ({ i, n: g.scores[i] })), low), rows = ranked.map((x) => x.i);
       const won = done ? g.winners : [];
       out.panel = h('div', { class: 'panel' },
         h('h2', null, done ? 'Game Over' : deal),
@@ -4238,8 +4266,9 @@
         r.out.length ? h('p', null, `${names(r.out)} Went Past ${o.limit} and ${r.out.length > 1 || r.out[0] === v.you ? 'Are' : 'Is'} Out`) : null,
         done ? h('p', null, `${names(won)} ${won.length > 1 || won[0] === v.you ? 'Win' : 'Wins'} ${low ? 'With the Fewest Points' : `With ${g.scores[won[0]]} Points`}`) : null,
         // (Rummy 500: what each melded and what they still held, then their total.)
-        h('table', { class: 'scores rscores' }, r5 ? h('tr', { class: 'dimtx' }, h('th', null), h('th', { class: 'num' }, 'Melded'), h('th', { class: 'num' }, 'In Hand'), h('th', { class: 'num' }, 'Total')) : null,
-          rows.map((i) => h('tr', { class: won.includes(i) ? 'win' : '' },
+        h('table', { class: 'scores rscores' }, r5 ? h('tr', { class: 'dimtx' }, ranked.some((x) => x.move !== undefined) ? h('th', null) : null, h('th', null), h('th', { class: 'num' }, 'Melded'), h('th', { class: 'num' }, 'In Hand'), h('th', { class: 'num' }, 'Total')) : null,
+          rows.map((i, k) => h('tr', { class: won.includes(i) ? 'win' : '' },
+            moveEl(ranked, ranked[k]),
             h('td', null, T.name(i), r.hands[i].length ? h('div', { class: 'rleft' }, r.hands[i].map((c) => chipEl(c))) : null),
             r5 ? h('td', { class: 'num dimtx' }, '+' + r.melded[i]) : null,
             r5 ? h('td', { class: 'num dimtx' }, r.left[i] ? '\u2212' + r.left[i] : '0')
@@ -4402,7 +4431,9 @@
           f.shutout ? line('Shutout', cols.map((i) => (i === (f.reached != null ? f.reached : won[0]) ? '× 2' : ''))) : null,
           line(h('b', null, 'Total'), f.totals.map((x) => h('b', null, x))));
       } else {
-        table = h('table', { class: 'scores rscores' }, [0, 1].map((i) => h('tr', { class: r.winner === i ? 'win' : '' },
+        const ranked = placed(T, [0, 1].map((i) => ({ i, n: g.scores[i] })));
+        table = h('table', { class: 'scores rscores' }, ranked.map(({ i }, k) => h('tr', { class: r.winner === i ? 'win' : '' },
+          moveEl(ranked, ranked[k]),
           h('td', null, T.name(i)), h('td', { class: 'num dimtx' }, r.gained[i] ? '+' + r.gained[i] : ''), h('td', { class: 'num' }, g.scores[i], ' Pts'))));
       }
       out.panel = h('div', { class: 'panel gpanel' },
@@ -4522,8 +4553,10 @@
     if (out.play && isTouch()) {
       const ready = lifted && out.play.legal.includes(lifted);
       // Always present on your turn (disabled until a card is lifted) so the layout does not jump.
-      out.controls = [button(ready ? (out.play.label ? out.play.label(ctx.ui.sel) : ['Play the ', cardText(lifted)]) : 'Tap a Card to Choose It',
-        () => { const sel = ctx.ui.sel; ctx.ui.sel = []; out.play.go(lifted, sel); }, 'primary playbtn', !ready)];
+      // (A claim offered on this lead keeps its button, beside this one.)
+      const also = out.controls || [];
+      out.controls = [button(ready ? (out.play.label ? out.play.label(ctx.ui.sel) : ['Play the ', cardText(lifted)]) : also.length ? 'Tap a Card' : 'Tap a Card to Choose It',
+        () => { const sel = ctx.ui.sel; ctx.ui.sel = []; out.play.go(lifted, sel); }, 'primary playbtn' + (also.length ? ' beside' : ''), !ready)].concat(also);
     } else if (out.waitPlay && isTouch() && !out.controls) {
       // The rest of the trick: the button keeps its room, so the table does not jump twice a trick,
       // but is not drawn: the line above it says who is to play, and need not be said twice.
@@ -4639,7 +4672,7 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };
