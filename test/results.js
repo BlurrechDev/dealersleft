@@ -576,14 +576,17 @@ async function main() {
       }).catch(() => {});
       return w;
     };
-    // One person clears today's scatter at a table of their own, taking at least `ms`.
-    const go = async ([code, pid, w], ms, first) => {
+    // One person clears today's scatter at a table of their own, taking at least `ms`: a card at a
+    // time, evenly, as hands do. burst: as a program might instead, 51 cards the moment the count
+    // down ends and the last when the time is up.
+    const go = async ([code, pid, w], ms, first, burst) => {
       await post('/api/action', { room: code, pid, action: { type: first ? 'start' : 'again' } });
       await sleep(5600); // the throw and the countdown
       const t0 = Date.now();
-      for (const c of cards.slice(0, 51)) await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: c } } });
-      await sleep(Math.max(0, ms - (Date.now() - t0)));
-      await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: cards[51] } } });
+      for (let i = 0; i < 52; i++) {
+        await sleep(Math.max(0, (burst ? (i < 51 ? 0 : ms) : ((i + 1) * ms) / 52) - (Date.now() - t0)));
+        await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab', card: cards[i] } } });
+      }
       for (let i = 0; !(w.view && w.view.result && w.view.game.phase === 'gameOver'); i++) { assert(i < 200, 'no result arrived'); await sleep(20); }
       return w.view.result;
     };
@@ -597,9 +600,10 @@ async function main() {
     try {
       const empty = await board();
       assert.deepStrictEqual([empty.day, empty.today, empty.count, empty.top], [GAMES.pickup.today(), GAMES.pickup.today(), 0, []]);
-      const [ann, bob] = [await seat('Ann', 'key-ann-daily'), await seat('Bob', 'key-bob-daily')];
-      const [quick, slow] = await Promise.all([go(ann, 0, true), go(bob, 6600, true)]);
+      const [ann, bob, dot] = [await seat('Ann', 'key-ann-daily'), await seat('Bob', 'key-bob-daily'), await seat('Dot', 'key-dot-daily')];
+      const [quick, slow, program] = await Promise.all([go(ann, 0, true), go(bob, 6600, true), go(dot, 6600, true, true)]);
       assert(quick.daily && quick.board === null, 'a time no hands could manage is not put on the board');
+      assert(program.daily && program.board === null && program.ms >= 6000 && !program.off, 'nor is a time hands could manage, made of moves they could not: 51 cards at once and a wait');
       assert.deepStrictEqual([slow.board.rank, slow.board.count, slow.board.improved], [1, 1, true]);
       const again = await go(ann, 6100, false);
       assert.deepStrictEqual([again.board.rank, again.board.count], [1, 2], 'playing again at the same table counts too');

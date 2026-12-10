@@ -29,8 +29,17 @@
   const MISSED = 16;             // how many of the moves played for an absent player are kept to show them
 
   const MAX_MEMBERS = 40; // players and watchers at one table
+  const PACE_RUN = 12;    // a player's pace is kept as the least time this many of their moves in a row took (see paced)
   // A game by its id, from what a request says: only the games themselves ("constructor" is not one).
   const isGame = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(GAMES, id);
+  // What a request, or the move in one, is made of: a few words, numbers and switches, and lists of
+  // those (the cards of a meld). Nothing else is ever sent by a page, so a request carrying anything
+  // else (a list within a list, an object where a card should be) is refused before any game reads
+  // it: a game then never has to turn something strange into a word or a number. `but`: the fields
+  // looked at where they are used (a table's `options`, a move's `action`).
+  const plainValue = (v) => v == null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+  const plainFields = (a, but) => !!a && typeof a === 'object' && !Array.isArray(a)
+    && Object.keys(a).every((k) => (but && but.includes(k)) || plainValue(a[k]) || (Array.isArray(a[k]) && a[k].every(plainValue)));
   // How long a computer player takes over a move. `quick` on a table is false (Normal), 'fast'
   // (Fast: the pace Normal used to be) or true (Instant).
   const NORMAL_PACE = 1.2;
@@ -137,7 +146,7 @@
     return false;
   }
   function cleanName(name) {
-    let s = String(name || '').slice(0, 200);
+    let s = (typeof name === 'string' ? name : '').slice(0, 200); // (anything but a word is no name)
     if (s.normalize) s = s.normalize('NFKC');
     const shown = Array.from(s.replace(PRINTABLE, ' ').replace(/\s+/g, ' ').trim()).slice(0, 16).join('').trim();
     // As typed (where a star is still a star) and as it would be shown (where one has become a gap).
@@ -266,6 +275,10 @@
       this.clock = {};  // seat -> the time by which that player must move
       this.afk = null;  // the timer for the next thing that happens because somebody did nothing
       this.nextAt = null; this.overAt = null; this.leftAt = null;
+      // When the game here was played to its end, until another is started: kept when the table goes
+      // back to its lobby with the result read, so the server can tell a table that is done with
+      // (a daily run finished, its page left open) from one waiting to begin (see finished in server.js).
+      this.endedAt = null;
       this.notices = []; this.noticeSeq = 0; // short announcements shown to everyone at the table
       this.closed = false;
       this.touched = Date.now();
@@ -378,7 +391,8 @@
       if (isHost) { this.hostSeen = Date.now(); this.hostIdle = false; }
       const hostOnly = () => { if (!isHost) throw new Error('Only the Host Can Do That'); };
       const lobbyOnly = () => { if (this.state) throw new Error('The Game Has Already Started'); };
-      switch (a && a.type) {
+      if (!plainFields(a, ['options', 'action'])) throw new Error('Unknown Move');
+      switch (a.type) {
         case 'join': {
           const name = cleanName(a.name) || 'Player';
           // A secret kept by the player's browser: it, not the name, is what gets a seat back.
@@ -472,7 +486,7 @@
         }
         case 'remove': { // the host gives an absent player's seat to the computer for the rest of the game
           hostOnly();
-          const s = this.seats[a.seat];
+          const s = Number.isInteger(a.seat) ? this.seats[a.seat] : null;
           if (!this.state || !s || s.kind !== 'human' || s.pid === pid || !this.isAway(s.pid)) throw new Error('Only a Player Who Has Gone Can Be Replaced');
           this.seats[a.seat] = { kind: 'bot', name: s.name, took: true };
           this.notice(`The Computer Has Taken ${s.name}’s Seat for the Rest of the Game`);
@@ -499,13 +513,15 @@
           if (this.state && this.state.phase === 'handOver') this.game.next(this.state);
           break;
         case 'game': {
-          const seat = this.seatOf(pid);
+          const seat = this.seatOf(pid), move = a.action == null ? {} : a.action;
+          if (!plainFields(move)) throw new Error('Unknown Move');
           if (!this.state || seat < 0) throw new Error('You Are Not Playing at This Table');
           if (!this.game.pending(this.state).includes(seat)) {
             if (this.game.realtime) return; // a grab that arrives a moment late is simply too slow
             throw new Error('It Is Not Your Turn');
           }
-          this.game.act(this.state, seat, a.action || {});
+          this.game.act(this.state, seat, move);
+          this.paced(seat, move);
           this.seats[seat].strikes = 0;
           if (!this.seats[seat].wasAway) this.forget(seat); // they were watching: nothing to tell them
           delete this.clock[seat]; // a fresh allowance if it is still (or again) their turn
@@ -519,6 +535,30 @@
     forget(seat) {
       const s = this.seats[seat];
       delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway;
+    }
+
+    // How fast a player's own moves have come at a shared table, kept with the seat: how many cards
+    // they have moved (or picked up), and the least time any PACE_RUN of those in a row took. A
+    // day's board has a use for it (see PACE in server.js): hands cannot do what a program can.
+    // Turning the stock and taking a move back are not counted: a stock can be clicked through as
+    // fast as a finger will go.
+    paced(seat, move) {
+      if (!this.hosted || (move.type !== 'move' && move.type !== 'grab')) return;
+      const s = this.seats[seat], now = Date.now(), p = s.pace || (s.pace = { n: 0, at: [], run: null });
+      p.n++;
+      p.at.push(now);
+      if (p.at.length > PACE_RUN) p.at.shift();
+      if (p.at.length === PACE_RUN && (p.run == null || now - p.at[0] < p.run)) p.run = now - p.at[0];
+    }
+
+    // Would starting now (or with this request, "again") mean looking for a day's deal that is not
+    // kept yet? Asked by the server before it lets the request through.
+    dealToFind(a) {
+      const g = this.game;
+      if (!g.dealToFind || !a || (a.type !== 'start' && a.type !== 'again')) return false;
+      let o = this.options;
+      if (a.type === 'again' && o && o.daily && this.state && !this.state.past && typeof a.day === 'string' && a.day.length <= 10) o = Object.assign({}, o, { day: a.day });
+      try { return !!g.dealToFind(o); } catch (e) { return false; }
     }
 
     botName() {
@@ -563,10 +603,10 @@
         const key = s.name.toLowerCase();
         seen[key] = (seen[key] || 0) + 1;
         if (seen[key] > 1) s.name = `${s.name} ${seen[key]}`;
-        s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway; delete s.helped;
+        s.strikes = 0; s.status = 'here'; delete s.missed; delete s.missedCount; delete s.missedHand; delete s.wasAway; delete s.helped; delete s.pace;
       }
       this.state = this.game.create(this.options, this.seats.map((s) => s.name));
-      this.startedAt = Date.now(); this.result = null; this.sheet = null;
+      this.startedAt = Date.now(); this.result = null; this.sheet = null; this.endedAt = null;
     }
 
     // Write the hand just finished on the score sheet: what each player's score moved by. It is
@@ -830,6 +870,7 @@
       const s = this.state;
       if (!s || s.phase !== 'gameOver') { this.result = null; return; }
       if (this.result) return;
+      this.endedAt = Date.now();
       try {
         const r = finalResult(this.gameId, s, this.seats);
         r.secs = this.startedAt ? Math.round((Date.now() - this.startedAt) / 1000) : null;
@@ -869,7 +910,7 @@
         onTimeout: this.onTimeout, hostPid: this.hostPid, hostIdle: this.hostIdle,
         members: [...this.members].map(([pid, m]) => [pid, { name: m.name, key: m.key || null, gone: !!m.gone, idle: !!m.idle }]),
         seats: this.seats, state: this.state, notices: this.notices.slice(-6), noticeSeq: this.noticeSeq,
-        startedAt: this.startedAt, result: this.result, sheet: this.sheet || null,
+        startedAt: this.startedAt, endedAt: this.endedAt, result: this.result, sheet: this.sheet || null,
       };
     }
 
@@ -897,6 +938,7 @@
       r.notices = Array.isArray(data.notices) ? data.notices : [];
       r.noticeSeq = Number(data.noticeSeq) || 0;
       r.startedAt = data.startedAt || null;
+      r.endedAt = Number(data.endedAt) || null;
       r.result = data.result || null;
       r.sheet = data.sheet && Array.isArray(data.sheet.rounds) && Array.isArray(data.sheet.totals) ? data.sheet : null;
       for (const [pid, m] of data.members) r.members.set(pid, { name: m.name, key: m.key || undefined, gone: !!m.gone, idle: !!m.idle, connected: true, lostAt: 0 });
@@ -961,5 +1003,5 @@
     }
   }
 
-  return { Room, GAMES, cleanName, TURN_LIMITS, finalResult, deckChoice };
+  return { Room, GAMES, cleanName, TURN_LIMITS, finalResult, deckChoice, plainFields };
 });

@@ -185,8 +185,8 @@
     // The day's deal is made from the date alone, so everyone gets the same one, and it is one that
     // can be cleared: shuffles are made from the date, one after another, until the computer clears
     // one (it is given a few goes at each, its choices made from the date as well). Worked out once
-    // a day and kept.
-    const DAILY_DEALS = 400, DAILY_GOES = 8, dealt = new Map();
+    // for each day and kept (see dealsKept in cards.js).
+    const DAILY_DEALS = 400, DAILY_GOES = 8, dealt = C.dealsKept();
     function comesOut(deck, chance) {
       const opts = normalise({ daily: true });
       const s = { game: G.id, opts, names: [''], n: 1, boards: [board(deck, opts)], t0: null, ms: null, day: null, deal: 0, phase: 'play', winners: null, auto: 0, log: [] };
@@ -195,17 +195,24 @@
     }
     function dailyDeck(day) {
       day = String(day);
-      if (!dealt.has(day)) {
+      let deal = dealt.get(day);
+      if (!deal) {
         let found = null, first = null;
         for (let k = 0; k < DAILY_DEALS && !found; k++) {
           const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/${G.id}/${k}`)));
           first = first || deck;
           for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(deck, C.seeded(hash(`${day}/${G.id}/${k}/${go}`)))) found = deck;
         }
-        if (dealt.size > 3) dealt.clear();
-        dealt.set(day, found || first);
+        if (!found) C.unchecked(G.id, day); // none was cleared: the first, as it is (the server's log says so)
+        deal = dealt.set(day, found || first);
       }
-      return dealt.get(day).slice();
+      return deal.slice();
+    }
+    // Would dealing with these rules mean looking for a day's deal that is not kept yet? (The
+    // server asks, so that nobody can keep it looking: see dealing in server.js.)
+    function dealToFind(opts) {
+      const o = normalise(opts);
+      return o.daily && !dealt.has(C.dayFor(o.day, null, G.since));
     }
 
     // How long a computer player takes over its next move: turning the stock is quick, a move is
@@ -245,7 +252,7 @@
     return Object.assign({
       id: G.id, name: G.name, realtime: true, patience: true, dailyBoard: true, lone: true, total: TOTAL,
       defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
-      cleared, homeCount: cleared, today: () => C.dayFor(), since: G.since, dailyDeck, choose: G.choose, stuck: G.stuck, score: G.score,
+      cleared, homeCount: cleared, today: () => C.dayFor(), since: G.since, dailyDeck, dealToFind, choose: G.choose, stuck: G.stuck, score: G.score,
     }, G.extra || {});
   }
 

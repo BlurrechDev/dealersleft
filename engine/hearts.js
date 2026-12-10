@@ -252,7 +252,7 @@
   function act(s, seat, a) {
     if (a.type === 'pass') {
       if (s.phase !== 'pass' || s.passSel[seat]) throw new Error('You Cannot Pass Cards Now');
-      const cards = Array.from(new Set(a.cards || []));
+      const cards = Array.from(new Set(Array.isArray(a.cards) ? a.cards : [])); // (anything but a list is no cards)
       if (cards.length !== s.opts.passCount || !cards.every((c) => s.hands[seat].includes(c))) {
         throw new Error(`Choose ${s.opts.passCount} Cards to Pass`);
       }

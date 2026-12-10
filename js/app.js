@@ -2079,15 +2079,19 @@
   // words it needs (another game's page, the rules at a table), which is drawn again when they arrive.
   // Where the file is, with its fingerprint, the server writes into the page (data-words on the body).
   // A script's address goes through a policy of its own where the browser has Trusted Types, as the
-  // logo's markup does (see logoMarkup), and that policy passes this address and no other.
+  // logo's markup does (see logoMarkup), and that policy passes this address and no other: the file
+  // by its name, alone or with the fingerprint the server gives it (?v= and hexadecimal digits). The
+  // policy holds the pattern itself and looks at nothing on the page, so whatever the page's
+  // data-words may be made to say, it can pass no other address.
+  const WORDS_AT = /^engine\/guidetext\.js(?:\?v=[0-9a-f]{1,64})?$/;
   let wordsAsked = false, wordsWanted = false, wordsPolicy = null;
   function loadWords() {
     const at = document.body.dataset.words;
-    if (GUIDE.text || wordsAsked || !at || !/^engine\/guidetext\.js(\?v=\w+)?$/.test(at)) return;
+    if (GUIDE.text || wordsAsked || !at || !WORDS_AT.test(at)) return;
     wordsAsked = true;
     let src = at;
     if (window.trustedTypes && window.trustedTypes.createPolicy) {
-      wordsPolicy = wordsPolicy || window.trustedTypes.createPolicy('words', { createScriptURL: (url) => (url === document.body.dataset.words ? url : 'about:blank') });
+      wordsPolicy = wordsPolicy || window.trustedTypes.createPolicy('words', { createScriptURL: (url) => (typeof url === 'string' && WORDS_AT.test(url) ? url : 'about:blank') });
       src = wordsPolicy.createScriptURL(at);
     }
     // (Should it not arrive, it is asked for again the next time it is needed.)

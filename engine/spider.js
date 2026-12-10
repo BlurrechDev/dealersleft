@@ -424,8 +424,9 @@
     return x >>> 0;
   }
   // Shuffles made from the date, one after another, until the computer gets one out (a few goes
-  // at each, its choices made from the date too). Worked out once a day and kept.
-  const DAILY_DEALS = 60, DAILY_GOES = 3, dealt = new Map();
+  // at each, its choices made from the date too). Worked out once for each day and kept (see
+  // dealsKept in cards.js).
+  const DAILY_DEALS = 60, DAILY_GOES = 3, dealt = C.dealsKept();
   function comesOut(cards, chance) {
     const s = { game: 'spider', opts: normalise({ suits: DAILY_SUITS }), names: [''], n: 1, boards: [board(cards)], t0: null, ms: null, day: null, deal: 0, phase: 'play', winners: null, auto: 0, log: [] };
     for (let guard = 0; guard < 3000 && s.phase === 'play'; guard++) act(s, 0, bot(s, 0, chance));
@@ -433,17 +434,23 @@
   }
   function dailyDeck(day) {
     day = String(day);
-    if (!dealt.has(day)) {
+    let deal = dealt.get(day);
+    if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < DAILY_DEALS && !found; k++) {
         const cards = C.shuffle(deck(DAILY_SUITS), C.seeded(hash(`${day}/spider/${k}`)));
         first = first || cards;
         for (let go = 0; go < DAILY_GOES && !found; go++) if (comesOut(cards, C.seeded(hash(`${day}/${k}/${go}`)))) found = cards;
       }
-      if (dealt.size > 3) dealt.clear();
-      dealt.set(day, found || first);
+      if (!found) C.unchecked('spider', day); // none came out: the first, as it is (the server's log says so)
+      deal = dealt.set(day, found || first);
     }
-    return dealt.get(day).slice();
+    return deal.slice();
+  }
+  // Would dealing with these rules mean looking for a day's deal that is not kept yet? (The server asks.)
+  function dealToFind(opts) {
+    const o = normalise(opts);
+    return o.daily && !dealt.has(C.dayFor(o.day, null, DAILY_SINCE));
   }
 
   // ---------- what a player sees ----------
@@ -470,6 +477,6 @@
   return {
     id: 'spider', name: 'Spider', realtime: true, defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
     canMove, targets, sendTo, runLength, canDeal, runsOff, stuck, score, deck, board, rank, POINTS,
-    today, since: DAILY_SINCE, dailyDeck,
+    today, since: DAILY_SINCE, dailyDeck, dealToFind,
   };
 });

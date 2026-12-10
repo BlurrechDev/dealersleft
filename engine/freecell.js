@@ -593,21 +593,27 @@
     return x >>> 0;
   }
   // Shuffled from the date, a shuffle after another until the computer finds a way through (nearly
-  // always the first). Worked out once a day and kept.
-  const dealt = new Map();
+  // always the first). Worked out once for each day and kept (see dealsKept in cards.js).
+  const dealt = C.dealsKept();
   function dailyDeck(day) {
     day = String(day);
-    if (!dealt.has(day)) {
+    let deal = dealt.get(day);
+    if (!deal) {
       let found = null, first = null;
       for (let k = 0; k < 20 && !found; k++) {
         const deck = C.shuffle(C.deck(), C.seeded(hash(`${day}/freecell/${k}`)));
         first = first || deck;
         if (solve(board(deck, 4), { budget: 15000, tries: 3 })) found = deck;
       }
-      if (dealt.size > 3) dealt.clear();
-      dealt.set(day, found || first);
+      if (!found) C.unchecked('freecell', day); // no way through any of them: the first, as it is (the server's log says so)
+      deal = dealt.set(day, found || first);
     }
-    return dealt.get(day).slice();
+    return deal.slice();
+  }
+  // Would dealing with these rules mean looking for a day's deal that is not kept yet? (The server asks.)
+  function dealToFind(opts) {
+    const o = normalise(opts);
+    return o.daily && !dealt.has(C.dayFor(o.day, null, DAILY_SINCE));
   }
 
   // ---------- what a player sees ----------
@@ -636,6 +642,6 @@
   return {
     id: 'freecell', name: 'FreeCell', realtime: true, defaults, normalise, seats, shared, create, act, advance, next: () => {}, pending, view, bot, botDelay, say,
     canMove, targets, sendTo, tooMany, capacity, runLength, canFinish, homeCount, stuck, solve, msDeck, board, autoHome, rank, red, SUITS, DEALS, UNSOLVABLE,
-    today, since: DAILY_SINCE, dailyDeck,
+    today, since: DAILY_SINCE, dailyDeck, dealToFind,
   };
 });

@@ -358,6 +358,36 @@ function playOut(G, opts, names, seed) {
   if (process.env.PIN) console.log(JSON.stringify(got));
   for (const id of Object.keys(pins)) for (const day of Object.keys(pins[id])) if (pins[id][day]) assert.strictEqual(got[id][day], pins[id][day], `the Daily ${id} for ${day} is no longer the deal it was`);
   console.log('patience ok  the day\'s deal: the same for everyone, new each day, different for each game, always one the computer clears, pinned, hidden until Go');
+
+  // A deal once found is kept: the days asked for most lately, the one longest unasked for going
+  // first, and never all of them at once (finding one is the heaviest thing the server is asked for).
+  const kept = C.dealsKept(3);
+  for (const d of ['a', 'b', 'c']) kept.set(d, [d]);
+  assert.deepStrictEqual(kept.get('a'), ['a']);
+  kept.set('d', ['d']);
+  assert.deepStrictEqual(['a', 'b', 'c', 'd'].map((d) => kept.has(d)), [true, false, true, true], 'the one asked for longest ago made way, and only that one');
+  assert.strictEqual(kept.get('b'), null);
+  assert.strictEqual(kept.size, 3);
+  // A game the computer can never clear: every day's deal is then the first shuffle, unchecked, and
+  // whoever is listening hears which game and day, once for each day, however often it is dealt.
+  const never = P.make({
+    id: 'never', name: 'Never', since: '2026-12-08', defaults: {}, fit() {}, deal: (deck) => ({ lay: deck.slice(0, 28), stock: deck.slice(28), waste: [] }),
+    act() {}, undo() {}, canDraw: () => false, stuck: () => true, seen: (s, b) => ({ lay: b.lay }), choose: () => null, score: () => null, words: { cleared: 'Cleared' },
+  });
+  const heard = [], week = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  assert.deepStrictEqual(never.dailyDeck(week[0]), C.shuffle(C.deck(), C.seeded(P.hash(`${week[0]}/never/0`))), 'with nobody listening, the first shuffle and not a word');
+  C.onUnchecked((game, day) => heard.push(game + ' ' + day));
+  try {
+    const decks = week.map((day) => never.dailyDeck(day));
+    assert.deepStrictEqual(heard, week.slice(1).map((day) => 'never ' + day), 'said for each day as it is first dealt');
+    assert.deepStrictEqual(week.map((day) => never.dailyDeck(day)), decks);
+    assert.strictEqual(heard.length, 5, 'six days and more are kept: none is looked for twice');
+    assert.strictEqual(never.dealToFind({ daily: true, day: C.dayFor() }), !week.includes(C.dayFor()), 'and the game can say whether a day\'s deal is still to find');
+    // The real games' deals come out, so nothing is said of them.
+    pyramid.dailyDeck('2026-12-08'); tripeaks.dailyDeck('2027-06-15');
+    assert.strictEqual(heard.length, 5);
+  } finally { C.onUnchecked(null); }
+  console.log('patience ok  deals kept: each day\'s found once, the longest unasked for making way; a day with no deal the computer clears is said to whoever listens');
 }
 
 // ---------- at the table ----------

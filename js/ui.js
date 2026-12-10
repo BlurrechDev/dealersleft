@@ -1960,7 +1960,7 @@
       if (over && solo && g.day && v.hosted && res && res.daily) {
         const b = res.board, d = ctx.daily && ctx.daily(dk, g.day), listed = d && d.day === g.day && d.count ? d : null;
         board = [
-          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${secs(b.best)} Seconds`}` : 'Too Fast to Count for the Board'),
+          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${secs(b.best)} Seconds`}` : res.off || 'Too Fast to Count for the Board'),
           listed ? boardEl(listed, ctx.dailyMine(dk), 8) : null,
         ];
       } else if (over && solo && g.day && g.past) {
@@ -3406,7 +3406,7 @@
       if (g.won && counted) {
         const b = res.board, d = ctx.daily && ctx.daily('solitaire', g.day), listed = d && d.day === g.day && d.count ? d : null;
         board = [
-          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${dayTime(b.best)}`}` : 'Too Fast to Count for the Board'),
+          h('p', { class: 'gold' }, b ? `${ordinal(b.rank)} of ${b.count} on Today\u2019s Board${b.improved ? '' : ` With ${dayTime(b.best)}`}` : res.off || 'Too Fast to Count for the Board'),
           listed ? boardEl(listed, ctx.dailyMine('solitaire'), 8, 'solitaire') : null,
         ];
       } else if (g.won && g.past) {
@@ -3537,7 +3537,7 @@
       if (g.won && ui.solBestFor !== g.game + g.deal) { ui.solBestFor = g.game + g.deal; ui.solBest = dailyBest(g.day, refused ? 0 : g.ms, P.best, g.past); }
       const old = g.won ? ui.solBest : 0, d = ctx.daily && ctx.daily(P.daily, g.day), listed = d && d.day === g.day && d.count ? d : null;
       let board = null;
-      if (g.won && counted) board = [h('p', { class: 'gold' }, res.board ? `${ordinal(res.board.rank)} of ${res.board.count} on Today’s Board${res.board.improved ? '' : ` With ${dayTime(res.board.best)}`}` : 'Too Fast to Count for the Board'), listed ? boardEl(listed, ctx.dailyMine(P.daily), 8, P.daily) : null];
+      if (g.won && counted) board = [h('p', { class: 'gold' }, res.board ? `${ordinal(res.board.rank)} of ${res.board.count} on Today’s Board${res.board.improved ? '' : ` With ${dayTime(res.board.best)}`}` : res.off || 'Too Fast to Count for the Board'), listed ? boardEl(listed, ctx.dailyMine(P.daily), 8, P.daily) : null];
       else if (g.won && g.past) board = [h('p', { class: 'dimtx' }, 'A Previous Day Played Again: It Stays Off the Board'), listed ? [h('h3', { class: 'bhead' }, 'That Day’s Fastest'), boardEl(listed, null, 8, P.daily)] : null];
       else if (g.won && g.hints) board = h('p', { class: 'dimtx' }, 'Played With a Hint: It Stays Off the Board');
       else if (g.won && v.hosted) board = h('p', { class: 'dimtx' }, 'The Computer Played Part of This One: It Stays Off the Board');

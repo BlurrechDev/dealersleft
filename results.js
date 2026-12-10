@@ -215,6 +215,12 @@ class Daily {
     }
   }
 
+  // Has this player a line on that day's board already? (A better time of theirs adds no line.)
+  has(day, who) {
+    const board = this.byDay.get(day);
+    return !!board && board.has(who);
+  }
+
   // A finished run. Returns where it leaves that player on the day's board, or null if the run
   // does not count (a time no pair of hands could manage, or a day long gone).
   add(run) {

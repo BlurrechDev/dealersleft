@@ -775,6 +775,143 @@ async function main() {
   }
   assert.strictEqual(Room.prototype.canFinish.call({ state: { phase: 'play' }, game: GAMES.hearts }), false, 'only a game that says who is still in it');
   console.log('room     ok  Shed: a player who is out can finish a game of computer players at once, but not while a person is still playing');
+
+  // ---------- a game played to its end, and the pace of its moves ----------
+  {
+    // A table of one, its game finished: it goes back to its lobby after a while (five minutes,
+    // 300 ms here) with the page still open, and is still known to have been played to the end.
+    const r = table('pickup', { options: { players: 1, rounds: 1 } });
+    join(r, 'p1', 'Ann');
+    assert.strictEqual(r.endedAt, null, 'nothing played yet');
+    const play = async (gap) => {
+      r.handle('p1', { type: 'start' });
+      for (let i = 0; r.state.phase !== 'play'; i++) { assert(i < 500, 'no Go'); await sleep(2); }
+      for (const c of r.state.cards.slice()) { r.handle('p1', { type: 'game', action: { type: 'grab', card: c.card } }); if (gap) await sleep(gap); }
+      assert.strictEqual(r.state.phase, 'gameOver');
+    };
+    await play(0);
+    assert(r.endedAt > 0 && r.snapshot().endedAt === r.endedAt, 'played to its end: the table says when, and keeps it across a restart');
+    // Every card at once: the pace kept with the seat says so (the least time twelve in a row took).
+    assert.deepStrictEqual([r.seats[0].pace.n, r.seats[0].pace.at.length], [52, 12]);
+    assert(r.seats[0].pace.run < 50, 'all 52 at once: ' + r.seats[0].pace.run);
+    assert(r.viewFor('p1').seats.every((x) => !('pace' in x)), 'the pace is the table\'s own, not sent out');
+    await sleep(420);
+    assert(!r.state && !r.closed && r.endedAt > 0, 'back in its lobby, and still a table whose game is done');
+    await play(4);
+    assert(r.seats[0].pace.n === 52 && r.seats[0].pace.run >= 40, 'a new game is paced afresh, and twelve cards a few milliseconds apart took eleven times that: ' + r.seats[0].pace.run);
+    r.handle('p1', { type: 'again' });
+    assert(r.endedAt === null && !r.seats[0].pace, 'a new game started: no longer finished');
+    r.handle('p1', { type: 'lobby' });
+    assert(!r.state && r.endedAt === null, 'nor is a game the host stopped part-way');
+    r.handle('p1', { type: 'leave' });
+    // Turning the stock is not a move for the pace: only cards moved are.
+    const sol = table('solitaire', { options: { players: 1, daily: true } });
+    join(sol, 'p1', 'Ann');
+    sol.handle('p1', { type: 'start' });
+    for (let i = 0; sol.state.phase !== 'play'; i++) { assert(i < 500, 'no Go'); await sleep(2); }
+    for (let i = 0; i < 3; i++) sol.handle('p1', { type: 'game', action: { type: 'draw' } });
+    assert(!sol.seats[0].pace, 'three turns of the stock');
+    for (let i = 0; i < 200 && !sol.seats[0].pace; i++) sol.handle('p1', { type: 'game', action: GAMES.solitaire.bot(sol.state, 0) });
+    assert.strictEqual(sol.seats[0].pace.n, 1, 'and then a card moved');
+    sol.handle('p1', { type: 'leave' });
+    // A game in the player's own browser keeps no pace: nobody is asking.
+    const own = new Room({ gameId: 'pickup', options: { players: 1 }, speed: 0.001, timeScale: 0.001 });
+    own.handle('me', { type: 'join', name: 'Ann' }); own.handle('me', { type: 'start' });
+    for (let i = 0; own.state.phase !== 'play'; i++) { assert(i < 500, 'no Go'); await sleep(2); }
+    own.handle('me', { type: 'game', action: { type: 'grab', card: own.state.cards[0].card } });
+    assert(own.state.left === 51 && !own.seats[0].pace);
+    clearTimeout(own.timer);
+  }
+  console.log('room     ok  finished: a game played to its end is remembered in the lobby until another starts; the pace of a player\'s moves, cards only');
+
+  // ---------- a day's deal still to be found ----------
+  {
+    // Finding a day's deal is real work, so the table can say beforehand whether a start would mean
+    // finding one (the server counts those: see dealing in server.js).
+    const day = '2026-12-07', other = '2026-12-08';
+    const r = table('solitaire', { options: { players: 1, daily: true, day, past: true } });
+    join(r, 'p1', 'Ann');
+    assert.strictEqual(r.dealToFind({ type: 'start' }), true, 'not found yet');
+    for (const a of [{ type: 'join' }, { type: 'game', action: { type: 'draw' } }, null, 'start', {}]) assert.strictEqual(r.dealToFind(a), false, JSON.stringify(a));
+    r.handle('p1', { type: 'start' });
+    assert.strictEqual(r.state.day, day);
+    assert.strictEqual(r.dealToFind({ type: 'start' }), false, 'found once, it is kept');
+    r.handle('p1', { type: 'lobby' });
+    r.handle('p1', { type: 'configure', options: { players: 1, daily: true, day: other, past: true } });
+    assert.strictEqual(r.dealToFind({ type: 'start' }), true, 'another day');
+    r.handle('p1', { type: 'configure', options: { players: 1, daily: true, day, past: true } });
+    assert.strictEqual(r.dealToFind({ type: 'start' }), false, 'the first again: still kept');
+    r.handle('p1', { type: 'leave' });
+    for (const id of ['hearts', 'pickup', 'poker']) assert.strictEqual(table(id, { options: { daily: true, players: 1 } }).dealToFind({ type: 'start' }), false, id + ' has no deal to look for');
+    for (const id of ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks']) {
+      assert.strictEqual(table(id, { options: { players: 2 } }).dealToFind({ type: 'start' }), false, id + ': a race is shuffled, not found');
+      assert.strictEqual(typeof GAMES[id].dealToFind, 'function');
+    }
+  }
+  console.log('room     ok  a day\'s deal: a table says whether starting would mean finding one');
+
+  // ---------- requests that are not the right kind of thing ----------
+  {
+    // A page only ever sends words, numbers, switches and lists of those. Whatever else arrives is
+    // refused in plain words (the server answers 400), never a fault (a TypeError, which it would
+    // answer 500 and put in its log). The strange things are ones JSON can carry.
+    const told = (e) => e instanceof Error && Object.getPrototypeOf(e) === Error.prototype && !e.code; // (as server.js tells them apart)
+    const odd = () => [JSON.parse('{"toString":1,"valueOf":1}'), JSON.parse('['.repeat(3000) + ']'.repeat(3000)), [[]], [{}], [['AS']], { length: 3 }, { card: 'AS' }];
+    const scalars = [true, 1.5, -1, 1e308, '', 'x', '__proto__', null, [], ['AS'], [null], [0, 0]];
+    const tried = (room, pid, a, what) => { try { room.handle(pid, a); } catch (e) { assert(told(e), `${what}: ${e && e.stack}`); return e.message; } return null; };
+    const FIELDS = ['amount', 'card', 'cards', 'call', 'level', 'seat', 'take', 'sc', 'suit', 'at', 'hand', 'i', 'jump', 'up', 'upAt', 'from', 'key', 'kind', 'lo', 'meld', 'min', 'pass', 'short', 'big', 'melds', 'give', 'side', 'back', 'count', 'to'];
+    const TYPES = {
+      poker: ['call', 'check', 'discard', 'fold', 'raise', 'bring', 'draw'], hearts: ['pass', 'play', 'claim'], bridge: ['call', 'play', 'contract', 'partner', 'swap'], pickup: ['grab'],
+      tripoley: ['bid', 'raise', 'play', 'lead', 'sell'], shed: ['play', 'swap', 'ready', 'flip', 'pickup'], rummy: ['draw', 'meld', 'layoff', 'discard', 'buy', 'undo'], kalooki: ['draw', 'meld', 'layoff', 'discard'],
+      contract: ['draw', 'meld', 'layoff', 'discard', 'buy'], rummy500: ['draw', 'meld', 'layoff', 'discard'], gin: ['draw', 'discard', 'knock', 'pass'], blackjack: ['bet', 'hit', 'double', 'insure'],
+      solitaire: ['move', 'draw', 'undo'], pyramid: ['move', 'draw', 'undo'], tripeaks: ['move', 'draw', 'undo'], freecell: ['move', 'undo'], spider: ['move', 'deal', 'undo'],
+    };
+    assert.deepStrictEqual(Object.keys(TYPES).sort(), Object.keys(GAMES).sort(), 'every game is tried');
+    for (const id of Object.keys(GAMES)) {
+      const r = table(id, { quick: false, speed: 1000 }); // (computer players too slow to get a move in)
+      join(r, 'p1', 'Ann');
+      // In the lobby: a name, a seat, a game, a key, rules and anything else that is not what it should be.
+      for (const v of odd().concat(scalars)) {
+        for (const a of [{ type: 'join', name: v, key: v }, { type: 'removeBot', seat: v }, { type: 'remove', seat: v }, { type: 'configure', gameId: v, options: v, public: v, quick: v, cover: v, turnLimit: v, onTimeout: v },
+          { type: v }, { type: 'again', day: v }, { type: 'game', action: v }, v]) tried(r, 'p1', a, `${id} lobby ${JSON.stringify(a).slice(0, 80)}`);
+      }
+      assert.strictEqual(tried(r, 'p1', { type: 'join', name: odd()[0] }, 'name'), 'Unknown Move', 'an object for a name');
+      assert.strictEqual(r.seats[0].name, 'Player', 'and a name that is no word is no name: the last one sent was a list');
+      join(r, 'p1', 'Ann');
+      if (id === 'poker') r.handle('p1', { type: 'addBot' });
+      r.handle('p1', { type: 'start' });
+      const s = r.state, G = r.game;
+      for (let i = 0; i < 50 && s.auto; i++) { s.auto = 0; G.advance(s); }
+      for (const type of TYPES[id]) {
+        for (const v of odd()) {
+          // Something strange in any field is refused before the game sees it, whoever's turn it is.
+          for (const f of FIELDS) assert.strictEqual(tried(r, 'p1', { type: 'game', action: { type, [f]: v } }, `${id} ${type} ${f}`), 'Unknown Move', `${id} ${type} ${f}=${JSON.stringify(v).slice(0, 30)}`);
+        }
+        // And the wrong plain thing (a number for a card, a word for a list) is the game's to refuse, in its own words.
+        for (const v of scalars) {
+          const all = { type };
+          for (const f of FIELDS) { all[f] = v; tried(r, 'p1', { type: 'game', action: { type, [f]: v } }, `${id} ${type} ${f}=${JSON.stringify(v)}`); }
+          tried(r, 'p1', { type: 'game', action: all }, `${id} ${type} all=${JSON.stringify(v)}`);
+        }
+      }
+      for (const v of odd()) assert.strictEqual(tried(r, 'p1', { type: 'game', action: { type: v } }, `${id} move`), 'Unknown Move');
+      for (const v of odd().filter(Array.isArray).concat('grab', 7, true)) assert.strictEqual(tried(r, 'p1', { type: 'game', action: v }, `${id} move`), 'Unknown Move', 'a move is a thing with fields');
+      assert.strictEqual(Object.keys(Object.prototype).length, 0, 'and nothing was left on every object');
+      r.state && JSON.stringify(r.viewFor('p1')); // the table can still be shown
+      clearTimeout(r.timer); clearTimeout(r.afk); for (const k in r.hands) clearTimeout(r.hands[k]);
+      r.onUpdate = () => {}; r.close();
+    }
+    // Hearts' pass, which every seat makes at once, so it is always this player's to make: cards that are no list.
+    const h = table('hearts', { quick: false, speed: 1000 });
+    join(h, 'p1', 'Ann'); h.handle('p1', { type: 'start' });
+    for (let i = 0; i < 50 && h.state.auto; i++) { h.state.auto = 0; GAMES.hearts.advance(h.state); }
+    assert.strictEqual(h.state.phase, 'pass');
+    for (const cards of [1, true, 'ASKS2C', -0.5]) assert.throws(() => h.handle('p1', { type: 'game', action: { type: 'pass', cards } }), (e) => told(e) && /Choose 3 Cards to Pass/.test(e.message), JSON.stringify(cards));
+    h.handle('p1', { type: 'game', action: { type: 'pass', cards: h.state.hands[0].slice(0, 3) } });
+    assert(h.state.passSel[0], 'and three of the hand are passed as ever');
+    clearTimeout(h.timer); clearTimeout(h.afk); h.onUpdate = () => {}; h.close();
+  }
+  console.log('room     ok  wrong kinds of thing: an object, a list within a list or a deep one, anywhere in a request, is refused in plain words in every game, never a fault');
   console.log('all good');
 }
 

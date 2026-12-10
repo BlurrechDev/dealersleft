@@ -118,6 +118,37 @@
   const hide = (cards) => cards.map((c) => (c == null ? c : DOWN));
   const pastDay = (day, now) => typeof day === 'string' && day < dayAt(now, -12);
 
+  // A day's deal is looked for once and kept (see dailyDeck in the patience games). Looking is real
+  // work, a tenth of a second and more for a Spider day, so a deal once found is never thrown away
+  // with the rest to be found again: the days asked for most lately are kept, a year and more of
+  // them, and past that the one longest unasked for goes, by itself.
+  const DEALS_KEPT = 400;
+  function dealsKept(most) {
+    const kept = new Map(); // day -> the deal, the one asked for longest ago first
+    most = most || DEALS_KEPT;
+    return {
+      has: (day) => kept.has(day),
+      get(day) {
+        const deal = kept.get(day);
+        if (deal) { kept.delete(day); kept.set(day, deal); }
+        return deal || null;
+      },
+      set(day, deal) {
+        kept.delete(day);
+        kept.set(day, deal);
+        while (kept.size > most) kept.delete(kept.keys().next().value);
+        return deal;
+      },
+      get size() { return kept.size; },
+    };
+  }
+  // Every day's deal is one the computer has got out. Should none of a day's shuffles come out, the
+  // first is dealt as it is, unchecked, and whoever is listening is told which game and which day:
+  // the server listens (server.js) and puts a line in its log. A page has nobody listening.
+  const heard = { unchecked: null };
+  function unchecked(game, day) { if (typeof heard.unchecked === 'function') heard.unchecked(game, day); }
+  const onUnchecked = (tell) => { heard.unchecked = tell; };
+
   // A player who has not given a name plays as "You", and a log line written for a name then reads
   // "You Discards the 9♥". Put the verb after "You" in the right form, and "Their" with it in that line.
   const YOU_VERB = { Has: 'Have', Is: 'Are', Was: 'Were', Does: 'Do', Goes: 'Go' };
@@ -145,5 +176,5 @@
   // The same through a whole log, in place; a line already put right stays as it is.
   function youLog(log) { if (Array.isArray(log)) for (let i = 0; i < log.length; i++) if (typeof log[i] === 'string') log[i] = youLine(log[i]); }
 
-  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, COUNT_MS, DOWN, hide, youLine, youLog };
+  return { SUITS, RANKS, SYM, RANK_WORD, rv, suitOf, label, deck, shuffle, seeded, sortHand, trickWinner, beats, winsAll, lowest, highest, dayFor, pastDay, dealsKept, unchecked, onUnchecked, COUNT_MS, DOWN, hide, youLine, youLog };
 });

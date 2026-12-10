@@ -1608,6 +1608,28 @@ decides who got there first.
   about the clock but not proof against a determined cheat: a program can still play through the
   server at just over the limit. Boards are kept for three weeks (`data/daily.jsonl`). Opened
   without a server, the scatter is played in the browser and only that device keeps the time.
+- **Fair play on every daily board** (10 December 2026, `PACE` and `BOARD_LINES` in `server.js`).
+  The least time for a whole run did not stop a program taking 51 cards the moment the count down
+  ended and waiting out the clock, so the table also keeps the pace of each player's own moves
+  (`paced` in `engine/room.js`: cards moved or picked up, not turns of the stock), and a run is
+  left off its board, with the page's "Too Fast to Count for the Board", when any twelve moves in
+  a row took less than 0.9 seconds on the Scatter, 1.4 on the Flutter or 1.2 at a patience game,
+  or when a patience game's moves averaged under a fifth of a second each from Go to the last
+  card. It is twelve in a row, not the gap between two, because two cards can honestly arrive
+  together (two fingers, or a phone's connection letting several go at once). And one address
+  (an IPv6 /64 is one) may put five lines on a day's board for each game; a player bettering
+  their own line adds none. A sixth player from it is timed as ever and told "Five Players From
+  Your Network Are on This Board Today: This Time Stays Off It". The count is kept in memory
+  only, so it starts afresh when the server does. A program that keeps to all of this still gets
+  on a board at just over the least time: the floors only take away what it gained by being one.
+- **A day's deal is found once and kept.** Finding one the computer gets out is the heaviest
+  thing the server does for a request (a tenth of a second and more for a Spider day), so each
+  game keeps the deals of the 400 days asked for most lately (`dealsKept` in `engine/cards.js`),
+  the one longest unasked for making way, and a start that has a deal still to find is counted
+  against its address like a new table (thirty at once, then one every three seconds), so that
+  nobody can keep the server looking by asking for one past day after another. Should none of a
+  day's shuffles come out, the first is dealt unchecked, as before, and the server's log now says
+  so: "No winnable deal was found for the daily spider of 2026-12-10…".
 
 The result can be shared from the Game Over panel. On a phone or tablet that opens the device's own
 share sheet; elsewhere, our own panel (copy, WhatsApp, Telegram, email and so on). A table's link is
@@ -1665,17 +1687,25 @@ What the server takes from anyone (security review of 9 December 2026):
 
 - One address may have 20 tables open at once (its own deserted one makes way for a new one, as on
   a full server; a table whose game is over, such as a daily run done, does not count, up to 40 in
-  all), 40 event streams, and 4 streams for one player at one table. A new stream for a player at
+  all, and nor does it once it has gone back to its lobby after five minutes with its one player's
+  page left open, until another game is started there; at 40 a deserted table makes way, or else a
+  finished one, one nobody is watching before one with its result still on a screen), 40 event
+  streams, and 4 streams for one player at one table. A new stream for a player at
   that limit closes the player's oldest instead of being refused (after a phone changes network its
   old streams linger, dead), and so does one for an address at its limit when the same player holds
   one of its streams. A daily refused a table plays in the page, off the board, and says why.
 - Posts must be JSON, said in `Content-Type`, and from the site itself (`Sec-Fetch-Site`, or `Origin`
   in older browsers); a request body must be one object.
+- A request is made of words, numbers, switches and lists of those. One carrying anything else (an
+  object for a name or a card, a list within a list) is refused before a game reads it, 400, as
+  "Unknown Request", "Unknown Move" or "Bad Table Code".
 - A move refused is told to the player in the game's words; a fault in the server (a TypeError, say)
   is logged, and the player is told only "Something Went Wrong: try again." A refusal is a short
   message in Title Case and, where there is more to say, a sentence after its first colon ("Keep One
   Card Back: you go out by discarding your last card."): the page shows the message in bold with
   the sentence under it, for longer the more there is to read (`toast` in `js/app.js`).
+- One address may put five lines on each day's board for each daily game, and a start that has a
+  day's deal still to find is counted like a new table (see the Daily Scatter's notes).
 - `/api/status` answers `{"ok":true}`; the numbers (tables, connections, memory, uptime) only with
   `Authorization: Bearer` and the `STATUS_TOKEN` setting.
 - The service runs walled in by systemd (`deploy/dealersleft.service`): no privileges, no devices,
