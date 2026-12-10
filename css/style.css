@@ -99,7 +99,7 @@ input[type=text] {
 /* Under a finger, everything to press is at least 44 pixels tall (Apple's measure), the small buttons,
    the rows of choices and the icons in the bar too. Only taller: a row that fits across a phone still does. */
 @media (pointer: coarse) {
-  .btn.small, .pills button, .seg button { min-height: 44px; }
+  .btn, .btn.small, .pills button, .seg button { min-height: 44px; }
   .icon, .icon.back { height: 44px; }
   .icon { width: 44px; }
 }
@@ -169,7 +169,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dhead .dstreak { font: 600 12.5px var(--sans); color: var(--gold); }
 /* Daily Deals: a card for each daily game, one column on a phone, two or three across on wider screens */
-.dlead { margin: -4px 0 14px; }
+.hint.dlead { margin: -4px 0 14px; } /* (.hint's own margin, further down, would close it up to the first card) */
 .dgrid { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
 .dgrid .dcard { margin: 0; display: flex; flex-direction: column; }
 .dcard.done { border-color: rgba(228, 184, 92, .45); }
@@ -307,7 +307,10 @@ a.gamecard { color: inherit; text-decoration: none; } /* a link, drawn as the ti
   .gamecard { min-height: 0; padding: 10px 12px 12px; gap: 2px; }
   .gamecard .logo { zoom: .68; margin-bottom: 4px; }
   .gamecard b { font-size: 19px; }
-  .gamecard small { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* What a game is, whole, in two lines or the three the longest take (one line cut it short on every
+     tile: "Hold’em, Omaha, Stu…"). Each tile keeps room for two, and the two in a row are as tall as
+     the taller. */
+  .gamecard small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-width: 100%; min-height: 2.6em; overflow: hidden; text-wrap: balance; }
 }
 .opencount, .solocount { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 10px; white-space: nowrap; }
 .opencount { background: var(--gold); border: 1px solid var(--gold); color: #1d1608; }
@@ -585,6 +588,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .bar .info { flex: 1; display: flex; justify-content: flex-end; gap: 12px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .tag { border: 1px solid var(--line); border-radius: 20px; padding: 0 8px; }
 .lobby .bar { margin: 0 -14px 14px; }
+/* The lobby on a phone: Start (or who is being waited for) in a bar at the foot of the screen, which
+   stays there as the page scrolls under it. */
+.lobbyfoot { position: sticky; bottom: 0; z-index: 6; margin: 14px -14px calc(-28px - env(safe-area-inset-bottom)); padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--chrome); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0, 0, 0, .35); }
+.lobbyfoot .btn { width: 100%; }
+.lobbyfoot .lfseats { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lobbyfoot .lfseats b { color: var(--ink); font-weight: 600; }
+.lobbyfoot .wait { margin: 2px 0 4px; text-align: center; }
 
 /* ---------- cards ---------- */
 
@@ -624,6 +634,12 @@ a.tip { color: var(--gold); font-weight: 600; }
    notice, keep the page's own. */
 .felt { --muted: var(--muted-felt); }
 .felt .pbox, .felt .panel, .felt .callbox, .felt .swapnote { --muted: rgba(244, 240, 227, .66); }
+/* Poker, waiting for a turn: the room the buttons will stand in is kept at the foot of the felt, as
+   bare felt (a clear border, which the seats are placed above: see renderTable in js/ui.js), so
+   nothing on the table moves when they open. The buttons, when they come, fill the same room from
+   its foot up. */
+.felt.holding { border-bottom: 0 solid transparent; background-origin: border-box; }
+.controls.held { align-content: flex-end; }
 .ring { position: absolute; inset: 7% 5%; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .055); pointer-events: none; }
 
 .plate { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 3; }
@@ -878,6 +894,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* (On a dark pill, as the swap notice is, to be read over the cards strewn across the table.) */
 .game-pickup .shout:not(.count):not(.go) { padding: 8px 18px 10px; background: rgba(5, 22, 16, .9); border: 1.5px solid var(--gold); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); white-space: normal; max-width: 86%; }
 .game-pickup .shout.count span { padding: 2px 12px; border-radius: 10px; background: rgba(5, 22, 16, .9); font-weight: 600; }
+/* The count itself on a dark disc, and Go! with a dark edge: gold on the white of the cards could not be read. */
+.game-pickup .shout.count b { min-width: 1.3em; line-height: 1.3; margin-bottom: 6px; border-radius: 50%; background: rgba(5, 22, 16, .9); border: 2px solid var(--gold); box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
+.game-pickup .shout.go b { text-shadow: 0 0 2px #051610, 0 0 4px #051610, 0 0 6px #051610, 0 2px 14px rgba(0, 0, 0, .9); }
 /* 52 Pickup on a phone: a big haul as a squared-up stack with its count. */
 .phaul { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 18px 10px calc(8px + env(safe-area-inset-bottom)); min-height: calc(var(--cw) * 1.4 + 26px); }
 .pstack { position: relative; width: calc(var(--cw) + 8px); height: calc(var(--cw) * 1.4 + 8px); }
@@ -1017,6 +1036,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dock > :last-child { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .tip { color: var(--muted); font-weight: 400; }
 .playbtn { min-width: 200px; }
+.playbtn.hold { visibility: hidden; } /* (waiting for the others: the button's room, kept) */
 .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 8px 10px 0; }
 .actions { display: flex; gap: 8px; width: 100%; max-width: 520px; }
 .actions .btn { flex: 1; padding: 8px 6px; }
@@ -1037,6 +1057,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .handkey { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 3px 10px 1px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .handkey .passed { display: flex; gap: 4px; }
 .handkey .pen { margin-left: 0; }
+.handkey.hold { visibility: hidden; } /* (Hearts: the line's room, kept while it has nothing to say) */
 .hand .card.sel, .hand.choosing .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .5); }
 .hand.faded { opacity: .45; }
 @media (hover: hover) {
@@ -1079,6 +1100,10 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tag.crack { display: inline-block; color: var(--red); border-color: var(--red); animation: crack .9s ease-out both; }
 @keyframes crack { 0% { transform: scale(1.6) rotate(-6deg); } 20% { transform: scale(1.25) rotate(5deg); } 40% { transform: scale(1.15) rotate(-3deg); } 100% { transform: none; } }
 .drawer h3 { font-size: 13px; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
+/* A heading that folds what is under it away (How to Play, on a phone): the whole line is the button. */
+.drawer h3 .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.drawer h3 .fold .chev { font-size: 15px; }
+.drawer .log + .btn { margin-top: 10px; width: 100%; }
 .lasttrick { display: flex; gap: 10px; }
 .lt { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .lt.win { color: var(--gold); }
@@ -1270,13 +1295,14 @@ a.tip { color: var(--gold); font-weight: 600; }
   .psub .tclock.soon, .psub .tclock.mine { display: block; }
   .psub { font-size: 11px; }
   .bar .title { font-size: 15px; }
-  .table .bar .title { flex-shrink: 0; max-width: 62%; } /* a game's whole name ("Seven-Card Stud"), the stakes beside it giving way */
-  /* (On the narrowest phones a long name, "Poker (Custom Rules)", is cut short too, after the stakes:
-     the menu button beside it must never be pushed off the screen.) */
-  @media (max-width: 399px) { .table .bar .title { flex-shrink: 1; min-width: 0; } }
+  /* A game's name gives way before the facts beside it (the hand, the stakes: two lines, said short
+     on a phone, see infoLines in js/ui.js): a long one ("Pot-Limit Omaha", "Seven-Card Stud") goes
+     onto two lines of its own, and is cut short only after that. Both blinds always show. The facts
+     are cut short last of all: the menu button beside them must never be pushed off the screen. */
+  .table .bar .title { flex: 0 100 auto; min-width: 3.4em; white-space: normal; line-height: 1.15; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
-  /* The game's name keeps its room: the stakes beside it shrink first, and are cut short if they must be. */
-  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 10 auto; min-width: 0; margin-left: auto; }
+  @media (max-width: 380px) { .table .bar { gap: 2px; padding-left: 3px; padding-right: 3px; } .table .bar .title { font-size: 14px; } } /* (the smallest phones: "Five-Card Draw", its blinds and its bets) */
+  .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 1 auto; min-width: 0; margin-left: auto; font-variant-numeric: tabular-nums; }
   .bar .info span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .gametabs button { padding: 8px; min-height: 58px; }
   .gametabs b { font-size: 16px; }
@@ -1308,7 +1334,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .more { display: flex; justify-content: center; gap: 10px; margin: 0 0 14px; }
 .hint.first { margin-top: 0; }
 /* The Results page: two rows of choices, then a heading for each day and a card for each game. */
-.rfilter { margin: 14px 0 4px; }
+.rfilter { margin: 14px 0 14px; }
 .rtabs { flex-wrap: nowrap; margin-bottom: 10px; }
 .rtabs button { flex: 1 1 0; }
 /* A drop-down of our own: a button showing the choice made, and the list of choices under it. */
@@ -1627,6 +1653,27 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .sol .card.enter, .bjcards .card.enter { animation: none; }
 }
+/* A phone on its side at Solitaire, FreeCell or Spider (.lowtable, set by renderTable in js/ui.js):
+   Undo, Hint and Give Up sit in the bar and the dock is one line, so the cards have the rest of a
+   short screen. The game's name gives way to them first, then what is said beside it. */
+.barctl { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 6px; }
+.barctl .btn { min-height: 34px; padding: 3px 12px; font-size: 13.5px; }
+.barctl .btn.hintb { min-width: 5.6em; }
+@media (pointer: coarse) { .barctl .btn { min-height: 44px; } }
+.counting .barctl { visibility: hidden; }
+.lowtable .bar .title { flex-shrink: 1; min-width: 0; max-width: none; }
+.lowtable .bar .info { min-width: 0; }
+.lowtable .bar .info span { overflow: hidden; text-overflow: ellipsis; }
+/* (A phone on its side has its camera or its corners at one end: the bar and the dock keep clear.) */
+.lowtable .bar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+.lowtable .dockbar { min-height: 0; padding: 4px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
+.lowtable .dock > :last-child { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+/* On a wider screen the line about a patience game (the moves, the clock, what a hint said) sits in
+   the middle, over the buttons, rather than out at the right-hand edge. */
+@media (min-width: 700px) {
+  .game-solitaire .dockbar, .game-freecell .dockbar, .game-spider .dockbar, .game-pyramid .dockbar, .game-tripeaks .dockbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .game-solitaire .prompt, .game-freecell .prompt, .game-spider .prompt, .game-pyramid .prompt, .game-tripeaks .prompt { text-align: center; }
+}
 
 /* Pyramid and TriPeaks (js/patience.js): Solitaire's board (.sol), with a layout of their own in the
    middle of the felt. Cards lie where the table puts them; later rows lie over earlier ones. */
@@ -1735,4 +1782,10 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
    rules, and Sort, Score Sheet and Show the Hands. */
 @media (pointer: coarse) {
   .quick a, .quick button, .rsort { min-height: 44px; }
+  /* The More that runs on in a hint's sentence keeps its place in the line, and takes a finger for
+     44 pixels round it. The links under the game list (More Ways to Play) each stand 44 tall. */
+  .hint .more { position: relative; }
+  .hint .more::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; transform: translateY(-50%); }
+  .glist li { margin-bottom: 0; }
+  .glist a { display: inline-block; padding: 10px 0 9px; }
 }
