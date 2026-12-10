@@ -722,6 +722,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .betrow { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .did { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .35); color: var(--ink); }
 .did.allin { color: var(--gold); }
+/* On a phone the bet lies on the backs of the seat's cards, at their foot (see betAndCards in js/ui.js). */
+.betover { position: relative; }
+.holes.mucked { visibility: hidden; } /* a folded seat: its cards' room, kept */
+.betover:has(> .mucked) > .betrow { bottom: auto; top: 0; }
+.betover > .betrow { position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); z-index: 1; gap: 3px; }
+.betover > .betrow .did { background: rgba(8, 20, 16, .84); }
+.betover > .betrow > * { box-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
 .made.showing { color: var(--muted-felt); }
 .pill { font-size: 12px; font-weight: 700; padding: 0 8px; border-radius: 10px; background: var(--gold); color: #1d1608; font-variant-numeric: tabular-nums; }
 .allin { color: var(--gold-felt); font-weight: 700; }
@@ -1069,6 +1076,9 @@ a.tip { color: var(--gold); font-weight: 600; }
 .handkey { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 3px 10px 1px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .handkey .passed { display: flex; gap: 4px; }
 .handkey .pen { margin-left: 0; }
+.handkey.mymade { display: block; text-align: center; overflow: hidden; text-overflow: ellipsis; color: var(--gold); } /* Poker on a phone: the hand you hold */
+.handwrap.close > .hand { padding-top: 4px; padding-bottom: 0; min-height: 0; }
+.handwrap.inert { pointer-events: none; opacity: .45; }
 .handkey.hold { visibility: hidden; } /* (Hearts: the line's room, kept while it has nothing to say) */
 .hand .card.sel, .hand.choosing .card.sel { transform: translateY(-16px); box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .5); }
 .hand.faded { opacity: .45; }
@@ -1106,6 +1116,15 @@ a.tip { color: var(--gold); font-weight: 600; }
 .dhead { display: flex; align-items: center; justify-content: space-between; }
 .dhead h2 { font-size: 20px; }
 .drawer section { margin-top: 14px; }
+.dshare { display: none; margin-top: 10px; }
+.dshare .btn { display: inline-flex; align-items: center; gap: 6px; }
+.dshare svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The smallest phones (320 wide), at a poker table: four buttons in the bar leave a long name and
+   the stakes no room, so Share goes into the drawer (drawerEl in js/ui.js). */
+@media (max-width: 340px) {
+  .table:has(.bar .ranksbtn) .bar > .sharebtn { display: none; }
+  .table:has(.bar .ranksbtn) .dshare { display: block; }
+}
 .drawer .pref { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
 .drawer .pref .seg { flex-wrap: nowrap; }
 .drawer .pref .seg button { padding: 5px 10px; font-size: 12.5px; white-space: nowrap; }
@@ -1311,7 +1330,8 @@ a.tip { color: var(--gold); font-weight: 600; }
      on a phone, see infoLines in js/ui.js): a long one ("Pot-Limit Omaha", "Seven-Card Stud") goes
      onto two lines of its own, and is cut short only after that. Both blinds always show. The facts
      are cut short last of all: the menu button beside them must never be pushed off the screen. */
-  .table .bar .title { flex: 0 100 auto; min-width: 3.4em; white-space: normal; line-height: 1.15; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* (The name's share of any squeeze is all of it: a fraction of a pixel off the facts would put dots on them.) */
+  .table .bar .title { flex: 0 100000 auto; min-width: 3.4em; white-space: normal; line-height: 1.15; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .table .bar { gap: 4px; } /* room for the poker hands button beside the menu */
   @media (max-width: 380px) { .table .bar { gap: 2px; padding-left: 3px; padding-right: 3px; } .table .bar .title { font-size: 14px; } } /* (the smallest phones: "Five-Card Draw", its blinds and its bets) */
   .bar .info { font-size: 11px; gap: 0; flex-direction: column; align-items: flex-end; line-height: 1.25; flex: 0 1 auto; min-width: 0; margin-left: auto; font-variant-numeric: tabular-nums; }

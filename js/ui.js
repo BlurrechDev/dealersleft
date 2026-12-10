@@ -856,6 +856,9 @@
       out.hand = h('div', { class: 'handwrap' },
         h('div', { class: 'handkey hold', 'aria-hidden': 'true' }, '\u00a0', h('span', { class: 'passed' }, h('span', { class: 'pen sS' }, h('b', null, 'A'), h('i', null, SYM.S)))), out.hand);
     }
+    // The Pass button's row keeps its room too, as bare felt, once the cards are passed and (with a
+    // mouse, which has no Play button) through the tricks: see renderTable.
+    if (seated) out.hold = 'row';
     return out;
   }
 
@@ -1331,9 +1334,23 @@
     for (const el of els) if (el.dataset.card) el.classList.add(lit.includes(el.dataset.card) ? 'lit' : 'unlit');
   }
   // Under a seat: the bet in front of it, and what the player did last this betting round.
-  const betRow = (p, showDid) => (p.bet > 0 || (showDid && p.did) ? h('div', { class: 'betrow' },
+  // (`short`: beside the bet itself the word alone, "Call" and not "Call 20", where the room is a seat's width.)
+  const betRow = (p, showDid, short) => (p.bet > 0 || (showDid && p.did) ? h('div', { class: 'betrow' },
     p.bet > 0 ? h('span', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null,
-    showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : '') }, p.did) : null) : null);
+    showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : ''), title: p.did }, short && p.bet > 0 ? p.did.replace(/ [\d,.]+$/, '') : p.did) : null) : null);
+  // A seat's bet and its cards. On a phone the bet lies on the backs of the cards, at their foot, so
+  // the seat is no taller for it and nothing on the table moves as bets come and go. Cards on view
+  // (a showdown, Stud's up cards) are never covered: the bet stands over them, as on a wider screen.
+  const betAndCards = (p, showDid, cards, backs) => {
+    const over = !!(cards && backs && sizes.narrow), row = betRow(p, showDid, over);
+    return row && over ? [h('div', { class: 'betover' }, cards, row)] : [row, cards];
+  };
+
+  // On a phone the hand you hold is named on a line of its own over your cards: beside your chips
+  // it pushed the words of your turn onto a second line, and the table up with them. The line keeps
+  // its room through a hand, so nothing moves as it comes and changes.
+  // (`close`: cards that are never lifted out of the hand need no room over them, and give it to the line.)
+  const madeLine = (hand, text, close) => h('div', { class: 'handwrap' + (close ? ' close' : '') }, h('div', { class: 'handkey mymade' + (text ? '' : ' hold') }, text || '\u00a0'), hand);
 
   function pokerUI(T) {
     const { g, v, me, seated, ctx, n } = T, ui = ctx.ui;
@@ -1361,10 +1378,12 @@
       const holes = 'holes' + (p.cards > 4 ? ' many' : '');
       if (p.hole && i !== v.you) cards = h('div', { class: holes }, p.hole.map((c) => cardEl(c, 'mini')));
       else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: holes }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
+      // (Folded: the cards go and their room stays to the end of the hand, so the name does not drop into it.)
+      else if (p.cards && p.folded && !p.out && i !== v.you) cards = h('div', { class: holes + ' mucked', 'aria-hidden': 'true' }, cardEl(null, 'mini'));
       const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       if (cards && g.lit && g.lit[i]) lightCards(cards.children, g.lit[i]);
       out.plates[i] = {
-        sub, badges, extra: [betRow(p, !res && !p.folded && !p.out), cards, res && res.hands[i] && i !== v.you ? made(i) : null],
+        sub, badges, tagRoom: true, extra: [betAndCards(p, !res && !p.folded && !p.out, cards, !p.hole), res && res.hands[i] && i !== v.you ? made(i) : null],
         cls: (g.turn === i || p.toss ? 'turn ' : '') + (p.folded || p.out ? 'folded ' : '') + (won.has(i) ? 'won' : ''),
       };
     }
@@ -1462,7 +1481,9 @@
       out.prompt = ['You Are Out of Chips', out.prompt ? ' · ' : '', out.prompt];
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', twoMine ? null : g.myHand ? h('span', { class: 'gold' }, ' · ' + g.myHand + (g.myLow ? ' · ' + g.myLow : '')) : res && res.hands[me] ? h('span', { class: 'gold' }, ' · ' + res.hands[me] + (res.lows && res.lows[me] ? ' · ' + res.lows[me] : '')) : null];
+    const named = !mine || twoMine ? null : g.myHand ? g.myHand + (g.myLow ? ' · ' + g.myLow : '') : res && res.hands[me] ? res.hands[me] + (res.lows && res.lows[me] ? ' · ' + res.lows[me] : '') : null;
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', named && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + named) : null];
+    if (sizes.narrow && told && out.hand) out.hand = madeLine(out.hand, named, true);
     return out;
   }
 
@@ -1533,8 +1554,8 @@
       const cards = cardsOf(p, i);
       if (cards && g.lit && g.lit[i]) lightCards(cards.querySelectorAll('.card'), g.lit[i]);
       out.plates[i] = {
-        sub, badges,
-        extra: [betRow(p, !res && !p.folded && !p.out), cards, drew,
+        sub, badges, tagRoom: true,
+        extra: [betAndCards(p, !res && !p.folded && !p.out, cards, draw && !(p.cards || []).some(Boolean)), drew,
           // Stud and Razz: what the up cards show, read for the player (they are on view to everyone).
           p.showing && i !== v.you ? h('div', { class: 'made showing' }, `Showing ${p.showing}`) : null,
           res && res.hands[i] && i !== v.you ? h('div', { class: 'made' }, res.hands[i]) : null],
@@ -1643,7 +1664,8 @@
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
     const myMade = g.myHand || (res && res.hands[me]);
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', myMade ? h('span', { class: 'gold' }, ' · ' + myMade) : null];
+    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', myMade && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + myMade) : null];
+    if (sizes.narrow && told && mine && out.hand) out.hand = madeLine(out.hand, myMade, !draw);
     return out;
   }
 
@@ -4414,7 +4436,7 @@
     const p = T.pos(seat), s = T.v.seats[seat], until = T.until(seat);
     // A seat the computer is playing for someone, or one the game is waiting on, says so in words.
     const tag = s.status === 'away' ? 'Waiting for' : s.status === 'covered' || s.took ? 'Computer for' : null;
-    return h('div', { class: 'plate ' + (info.cls || '') + (tag ? (s.status === 'away' ? ' away' : ' covered') : '') + (p.top != null || p.bottom != null ? ' hung' : ''), style: p.bottom != null ? { left: p.x + '%', bottom: p.bottom + 'px' } : { left: p.x + '%', top: p.top != null ? p.top + 'px' : p.y + '%' } },
+    return h('div', { class: 'plate ' + (info.cls || '') + (tag ? (s.status === 'away' ? ' away' : ' covered') : '') + (p.top != null || p.bottom != null ? ' hung' : '') + (info.tagRoom ? ' tagroom' : ''), style: p.bottom != null ? { left: p.x + '%', bottom: p.bottom + 'px' } : { left: p.x + '%', top: p.top != null ? p.top + 'px' : p.y + '%' } },
       h('div', { class: 'pbox' },
         tag ? h('div', { class: 'ptag' }, tag) : null,
         h('div', { class: 'pname' }, s.name, !tag && !s.connected ? h('span', { class: 'off', title: 'Connection Lost' }, ' ⌁') : null),
@@ -4443,6 +4465,9 @@
       all ? null : button(`Show All ${lines.length} Lines`, () => { ctx.ui.logAll = true; ctx.rerender(); }, 'small'));
     return h('aside', { class: 'drawer' + (ctx.ui.drawer ? ' open' : '') },
       h('div', { class: 'dhead' }, h('h2', null, 'Rules and Log'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
+      // The smallest phones, at a poker table: Share is here and not in the bar, which has the poker
+      // hands button to fit beside a long name ("Seven-Card Stud") and the stakes (see the style sheet).
+      ctx.shareHere ? h('div', { class: 'dshare' }, h('button', { class: 'btn small', type: 'button', onclick: ctx.shareHere }, shareIcon(), ' Share')) : null,
       last ? h('section', null, h('h3', null, 'Last Trick'),
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
       // On a phone the log comes first (what just happened is what the drawer is opened for most),
@@ -4563,7 +4588,7 @@
         h('h1', { class: 'title' }, ctx.title(v)),
         h('div', { class: 'info' }, infoLines(out.info.filter(Boolean)).map((line) => h('span', null, line.map((x, i) => [i ? ' · ' : null, x])))),
         low ? h('div', { class: 'barctl' }, out.controls) : null,
-        ctx.shareHere ? h('button', { class: 'icon', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
+        ctx.shareHere ? h('button', { class: 'icon sharebtn', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
         out.ranks || null,
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', 'aria-expanded': String(!!ctx.ui.drawer), onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
       felt, dock, drawerEl(T), out.modal || null);
@@ -4596,7 +4621,8 @@
     }
     const rects = Array.from(plates, (p) => p.getBoundingClientRect()); // all read, then all written: one layout
     plates.forEach((p, i) => {
-      const r = rects[i], top = p.querySelector('.badges') ? 18 : 6;
+      // (Poker's tags come and go through a hand, the blinds' after the flop: their room is always kept.)
+      const r = rects[i], top = p.querySelector('.badges') || p.classList.contains('tagroom') ? 18 : 6;
       const dy = r.top < f.top + top ? f.top + top - r.top : r.bottom > f.bottom - 4 ? Math.max(f.top + top - r.top, f.bottom - 4 - r.bottom) : 0;
       const dx = r.left < f.left + 4 ? f.left + 4 - r.left : r.right > f.right - 4 ? f.right - 4 - r.right : 0;
       if (dx || dy) p.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
