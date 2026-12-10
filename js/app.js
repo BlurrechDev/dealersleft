@@ -1999,9 +1999,11 @@
             streak > 1 ? [' \u00b7 ', h('span', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
           h('p', { class: 'hint' }, D.lead),
           serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          // (Seven of each on the page: each is named with its game, after the words it shows, so
+          // that a list of the page's buttons or links tells them apart and its spoken name starts as it reads.)
           h('div', { class: 'dbtns' },
-            h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${D.today}${best ? ' Again' : ''}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
-            page ? h('a', { class: 'btn', href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
+            h('button', { type: 'button', class: 'btn primary', 'aria-label': `${best ? 'Play Again' : 'Play'}: ${D.today}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
+            page ? h('a', { class: 'btn', 'aria-label': `Past Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
       })));
   }
 
@@ -2317,7 +2319,8 @@
     const rounds = alone ? null : sheetOf(r), open = !!R.open[r.id];
     // A public game has a page of its own to link to; one played here or at a private table goes as words and the game's link.
     const linked = !mine || r.where === 'public';
-    const shareBtn = app.page === 'result' ? null : h('button', { type: 'button', class: 'rsort', onclick: () => shareResult(r, linked) }, 'Share');
+    // (One on every card: named with the game and when it was played.)
+    const shareBtn = app.page === 'result' ? null : h('button', { type: 'button', class: 'rsort', 'aria-label': `Share: ${variantName(r.game, { style: r.style || 'custom' })}, ${whenText(r.at)}`, onclick: () => shareResult(r, linked) }, 'Share');
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
@@ -2464,7 +2467,7 @@
         : !shown.length ? h('div', { class: 'sheet' }, h('p', { class: 'hint first' }, mine ? `No finished ${which}games in this browser yet.` : `No finished public ${which}games yet.`),
           h('div', { class: 'more' }, pageLink('Choose a Game to Play', homeUrl(), () => nav('home'), 'btn')))
           : days.map((d) => [
-            h('h3', { class: 'rday' }, d.day, h('small', null, plural(d.list.length, 'Game'))),
+            h('h2', { class: 'rday' }, d.day, h('small', null, plural(d.list.length, 'Game'))),
             h('ul', { class: 'results' }, d.list.map((r) => resultRow(r, mine)))]),
       mine && all.length ? h('div', { class: 'more' }, button('Clear Your Results', () => { app.ui.clearing = true; render(); }, 'small')) : null);
   }
@@ -2828,7 +2831,7 @@
   // for each suit, are told apart.)
   const focusSig = (el) => { const g = el.parentElement && el.parentElement.closest('[role=group][aria-label], [role=radiogroup][aria-label]');
     return [el.tagName, ((el.closest('[data-keys]') || el.parentElement).classList[0]) || '', g ? g.getAttribute('aria-label') : '', el.getAttribute('aria-label') || '', el.name || '', el.textContent.trim().slice(0, 80)].join('|'); };
-  let focusWhere = null, focusOpener = null;
+  let focusWhere = null, focusOpener = null, focusPhase = null;
   // Only for someone using the keyboard: with a mouse or a finger the focus is of no use after a
   // press, and putting it back would leave a ring on a button pressed rounds ago.
   let byKeyboard = false;
@@ -2911,7 +2914,38 @@
       keep.before(...kids.slice(0, at));
       keep.after(...kids.slice(at + 1));
     }
-    return document.activeElement === el;
+    // (A control kept that can no longer be seen or pressed, as the drawer's Close once the drawer has
+    // shut, is still the page's focused element for a moment, and then nothing is: it does not count.)
+    return document.activeElement === el && seen(el) && !el.disabled && !el.closest('[inert]');
+  }
+
+  // While a box is up, the rest of the page is out of reach: Tab goes round the box and not on to the
+  // page behind it, and a screen reader reads only the box. (Not the line saying the connection is lost.)
+  function boxOnly() {
+    const boxes = root.querySelectorAll('.modal'), top = boxes[boxes.length - 1] || null;
+    for (const x of root.querySelectorAll(':scope > * > *')) x.inert = !!top && x !== top && !x.classList.contains('banner');
+    const foot = document.querySelector('body > footer.foot');
+    if (foot) foot.inert = !!top;
+  }
+  // Escape shuts the box on top, as a tap beside it does (a box that must be answered has neither);
+  // with no box up, the Rules and Log drawer. The focus goes back to what opened it (see drawPage).
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    const boxes = root.querySelectorAll('.modal'), top = boxes[boxes.length - 1];
+    if (top) { e.preventDefault(); top.click(); }
+    else if (app.view && app.view.started && app.ui.drawer) { e.preventDefault(); app.ui.drawer = false; render(); }
+  });
+
+  // Where the keys start from at a table: in your hand, the card the arrow keys start from; in
+  // patience, with no hand, the stock, or the card at the foot of the first column (FreeCell, which
+  // has no stock), or else the first card that can be pressed.
+  const rowOf = (el) => el.closest('[data-keys]') || el.parentElement;
+  function focusStart() {
+    const el = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt .stock[data-press]') || root.querySelector('.felt .scol > [data-press]:last-child')
+      || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
+    if (!el) return;
+    for (const x of root.querySelectorAll('[data-press]')) if (rowOf(x) === rowOf(el)) x.tabIndex = x === el ? 0 : -1;
+    el.focus({ preventScroll: true });
   }
 
   // A screen drawn again that would come out the same as the one shown (the markup, word for word, and
@@ -3020,6 +3054,12 @@
     const stripScroll = root.querySelector('.tstrip') ? root.querySelector('.tstrip').scrollLeft : 0; // (the front page's row, scrolled sideways on a phone)
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
+    // (What a box was opened from, with a finger or the mouse: for Escape to give the focus back to.)
+    const tappedNote = !byKeyboard && !boxBefore && tapped && root.contains(tapped) ? focusNote(tapped) : null;
+    // (The drawer, shut from inside it, gives the focus back to the button that opens it.)
+    const inDrawer = !!document.activeElement && root.contains(document.activeElement) && !!document.activeElement.closest('.drawer.open');
+    const phase = app.view && app.view.started && app.view.game ? app.view.game.phase : null, phaseWas = focusPhase;
+    focusPhase = phase;
     const headHeld = !!document.activeElement && document.activeElement.tagName === 'H1' && root.contains(document.activeElement), focusWhereWas = focusWhere;
     // What was just pressed stays where it is on the screen. A choice can add or take away lines above
     // it (the list of what has changed from the rule set grows, or appears when the first rule changes),
@@ -3047,18 +3087,21 @@
     else foot.remove();
     const held = byKeyboard && focused && where === 'table' && focusWhere === 'table' && !!screen.querySelector('.modal') === boxBefore ? keepFocus(screen) : null;
     if (held == null) root.replaceChildren(screen);
+    boxOnly();
     if (app.view && app.view.started) UI.keepSeatsIn();
     announce();
     const box = root.querySelector('.modal');
-    if (!byKeyboard) focusOpener = null;
-    else if (box && !boxBefore) {
-      focusOpener = focused;
+    const drawerShut = inDrawer && where === 'table' && focusWhere === 'table' && !root.querySelector('.drawer.open') ? root.querySelector('.bar > [aria-expanded]') : null;
+    if (box && !boxBefore) {
+      focusOpener = focused || tappedNote;
       const first = box.querySelector('.btn.primary') || box.querySelector(FOCUSABLE);
-      if (first) first.focus({ preventScroll: true });
+      if (first && byKeyboard) first.focus({ preventScroll: true });
     } else if (!box && boxBefore) {
-      if (where === focusWhere) focusRestore(focusOpener);
+      if (byKeyboard && where === focusWhere) focusRestore(focusOpener);
       focusOpener = null;
-    } else if (where === focusWhere && !held) focusRestore(focused);
+    } else if (!byKeyboard) { if (!box) focusOpener = null; }
+    else if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
+    else if (where === focusWhere && !held) focusRestore(focused);
     focusWhere = where;
     // A new page (gone to, or stepped back or forward to) takes the focus to its heading, as a page
     // loaded afresh would start there: a screen reader says where it now is, and Tab goes on from the
@@ -3082,11 +3125,19 @@
       for (const x of all) x.tabIndex = x === keep ? 0 : -1;
     }
     // Sitting down at a table (a game begun or joined) puts the focus in your hand, on the card the
-    // arrow keys start from, or (in patience, with no hand) on the first card that can be pressed:
-    // not lost with the page before.
-    if (where === 'table' && focusWhereWas !== 'table' && !box && !root.contains(document.activeElement)) {
-      const card = root.querySelector('.hand [data-press][tabindex="0"]') || root.querySelector('.felt [data-press][tabindex="0"]:not([aria-disabled])');
-      if (card) card.focus({ preventScroll: true });
+    // arrow keys start from, or (in patience, with no hand) on the stock or the first card to press
+    // (see focusStart): not lost with the page before.
+    const inPage = root.contains(document.activeElement), reading = inPage && !!document.activeElement.closest('.drawer.open, input, textarea');
+    if (where === 'table' && focusWhereWas !== 'table' && !box && !inPage) focusStart();
+    // A deal that counts down (the daily ones, and 52 Pickup) has nothing to press until Go, so
+    // sitting down found nothing to focus: at Go the focus goes to the board, wherever it had been
+    // left in the meantime (but not out of the drawer, open and being read).
+    else if (where === 'table' && phaseWas === 'count' && phase === 'play' && !box && !reading) focusStart();
+    // A hand or the game just finished: the focus goes to the button that deals the next, not to
+    // whatever now stands where the card or button last pressed was.
+    else if (byKeyboard && where === 'table' && focusWhereWas === 'table' && !box && !reading && (phase === 'handOver' || phase === 'gameOver') && phaseWas && phaseWas !== phase) {
+      const next = root.querySelector('.dock .controls .btn.primary:not([disabled])');
+      if (next) next.focus({ preventScroll: true });
     }
     if (scroll != null) window.scrollTo(0, scroll);
     // From a game's page, Customise the Rules opens them on the New Game page and brings them up the

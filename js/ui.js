@@ -78,8 +78,9 @@
 
   // A card (or a place on the table) that does something when pressed is a button to the keyboard
   // too: Tab reaches it, Enter or Space presses it, a screen reader names it ("Queen of Spades"),
-  // and the arrow keys step to the next or previous one in the same row (a hand, a column, the
-  // table). A card that cannot be pressed just now (not your turn) can still be reached and read.
+  // and the arrow keys step to the next or previous one in the same row (a hand, the table), Home
+  // and End to its first and last. A card that cannot be pressed just now (not your turn) can still
+  // be reached and read.
   const RANK_NAME = { A: 'Ace', K: 'King', Q: 'Queen', J: 'Jack', T: '10' };
   const SUIT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' };
   const cardName = (c) => (!c || c === DOWN ? 'Face-Down Card' : c === JOKER ? 'Joker' : `${RANK_NAME[c[0]] || c[0]} of ${SUIT_NAME[c[1]]}`);
@@ -95,16 +96,44 @@
         if (press && !e.repeat) press();
         return;
       }
-      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-      if (!step) return;
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key], end = e.key === 'Home' || e.key === 'End';
+      if ((!step && !end) || e.ctrlKey || e.metaKey || e.altKey) return;
       // (The card the key was pressed on, which is not always el: a redraw keeps the focused card
       // on the page and gives it this drawing's listeners. See keepFocus in app.js.)
       const me = e.currentTarget, row = me.closest('[data-keys]') || me.parentElement, all = Array.from(row.querySelectorAll('[data-press]'));
-      const next = all[all.indexOf(me) + step];
+      const next = me.closest('.scols, .stop') ? columnKey(me, e.key) : end ? all[e.key === 'Home' ? 0 : all.length - 1] : all[all.indexOf(me) + step];
       e.preventDefault();
-      if (next) { me.tabIndex = -1; next.tabIndex = 0; next.focus(); }
+      if (next && next !== me) { me.tabIndex = -1; next.tabIndex = 0; next.focus(); }
     });
     return el;
+  }
+  // A patience board laid out in columns under a top row (Solitaire, FreeCell, Spider) is one stop
+  // for Tab with as many as 60 cards in it, so its arrow keys go the way they point: Up and Down
+  // along a column, Left and Right to the column beside it, on the card nearest across, Home and End
+  // to the column's first and last card. Up from the head of a column is the place in the top row
+  // nearest above it, and Down from there the head of the column nearest below; along the top row,
+  // Left and Right step and Home and End go to its ends.
+  function columnKey(me, key) {
+    const press = (box) => Array.from(box.querySelectorAll('[data-press]')), mid = (x) => { const r = x.getBoundingClientRect(); return (r.left + r.right) / 2; };
+    const nearest = (list, far) => list.reduce((best, x) => (!best || far(x) < far(best) ? x : best), null);
+    const across = (list) => { const at = mid(me); return nearest(list, (x) => Math.abs(mid(x) - at)); };
+    const col = me.closest('.scol'), board = me.closest('.sol');
+    if (!col) {
+      const top = press(me.closest('.stop')), at = top.indexOf(me);
+      if (key === 'ArrowDown') return across(Array.from(board.querySelectorAll('.scol'), (c) => press(c)[0]).filter(Boolean));
+      return key === 'Home' ? top[0] : key === 'End' ? top[top.length - 1] : key === 'ArrowUp' ? null : top[at + (key === 'ArrowLeft' ? -1 : 1)];
+    }
+    const mine = press(col), at = mine.indexOf(me);
+    if (key === 'Home' || key === 'End') return mine[key === 'Home' ? 0 : mine.length - 1];
+    if (key === 'ArrowDown') return mine[at + 1];
+    if (key === 'ArrowUp') return at ? mine[at - 1] : across(press(board.querySelector('.stop')));
+    // (The column beside it that has something to press: one of face-down cards only is passed over.)
+    const cols = Array.from(board.querySelectorAll('.scol')), way = key === 'ArrowLeft' ? -1 : 1, top = me.getBoundingClientRect().top;
+    for (let i = cols.indexOf(col) + way; i >= 0 && i < cols.length; i += way) {
+      const there = press(cols[i]);
+      if (there.length) return nearest(there, (x) => Math.abs(x.getBoundingClientRect().top - top));
+    }
+    return null;
   }
 
   function callEl(call) {
@@ -406,7 +435,9 @@
       const ce = cardEl(c, cls);
       if (opts.tags && opts.tags[c] != null) ce.append(h('span', { class: 'ctag' + (opts.tags[c] < 0 ? ' bad' : '') }, signed(opts.tags[c])));
       if (ok) ce.addEventListener('click', () => opts.onTap(c, at));
-      pressable(ce, cardName(c), ok ? () => opts.onTap(c, at) : null, { pressed: opts.selected || opts.selAt ? chosen : null });
+      // (Pressed or not only where a press chooses a card, to pass, swap or throw away, or lifts it under
+      // a finger for the Play button: a card that is played by its press has no such state.)
+      pressable(ce, cardName(c), ok ? () => opts.onTap(c, at) : null, { pressed: opts.onTap && (opts.selected || opts.selAt) ? chosen : null });
       // Cards on their way to the hand (a pile being picked up) stay out of sight until they land.
       if (opts.arrive && (opts.arrive.at ? opts.arrive.at.includes(at) : opts.arrive.cards.includes(c))) { ce.classList.add('arrive'); ce.style.setProperty('--ad', opts.arrive.delay + 'ms'); }
       el.append(ce);
@@ -422,6 +453,8 @@
     ui.sel = ui.sel[0] === card ? [] : [card];
     T.ctx.rerender();
   }
+  // Whether a press lifts a card (for the Play button) or plays it: only a lifted card is a pressed one.
+  const lifting = (ui) => isTouch() || ui.sel.length > 0;
 
   // The mark for passing something on: an arrow rising out of a tray. Drawn here, as the page's
   // policy allows no pictures from elsewhere and no markup written as text.
@@ -761,7 +794,7 @@
         // above it says what they were and who passed them.
         const got = g.received || [];
         out.hand = handEl(g.hand, {
-          legal: myTurn ? g.legal : null, selected: myTurn ? ui.sel : null, marks: got,
+          legal: myTurn ? g.legal : null, selected: myTurn && lifting(ui) ? ui.sel : null, marks: got,
           onTap: myTurn ? (c) => tapToPlay(T, c, out.play.go) : null,
         });
         if (got.length) {
@@ -948,7 +981,7 @@
         if (ok) {
           const go = () => tapToPlay(T, c, (card) => ctx.act({ type: 'play', card }));
           ce.addEventListener('click', go);
-          pressable(ce, `${cardName(c)}, From Dummy`, go, { pressed: ui.sel[0] === c });
+          pressable(ce, `${cardName(c)}, From Dummy`, go, { pressed: lifting(ui) ? ui.sel[0] === c : null });
         }
         row.append(ce);
       }
@@ -1117,7 +1150,7 @@
       if (g.mayClaim) out.controls = [claimButton(T)];
       if (seated) {
         out.hand = handEl(g.hand, {
-          order, called: iHold || (iBid && alone) ? called : null, legal: fromHand ? g.legal : fromDummy ? [] : null, selected: fromHand ? ctx.ui.sel : null,
+          order, called: iHold || (iBid && alone) ? called : null, legal: fromHand ? g.legal : fromDummy ? [] : null, selected: fromHand && lifting(ctx.ui) ? ctx.ui.sel : null,
           onTap: fromHand ? (card) => tapToPlay(T, card, (x) => ctx.act({ type: 'play', card: x })) : null,
         });
       }
