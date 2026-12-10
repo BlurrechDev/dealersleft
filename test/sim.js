@@ -3923,7 +3923,7 @@ function run(game, s, check) {
     R.act(s, 0, { type: 'draw', from: 'discard', at: 1 });
     assert.deepStrictEqual([s.discard, s.hands[0].length, s.took, s.owe, R.view(s, 0).taken, R.view(s, 0).canUndo], [['9S'], 8, '6H', true, 4, true]);
     assert.match(s.log[s.log.length - 1], /Takes the 6♥ and the 3 Cards Above It/);
-    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KC' }), /meld the 6♥ first: the card you took has to go straight into a meld/i);
+    assert.throws(() => R.act(s, 0, { type: 'discard', card: 'KC' }), /meld the 6♥ first: a card taken from the discard pile is used at once/i);
     assert.throws(() => R.act(s, 0, { type: 'meld', cards: ['QD', 'JS', 'KC'] }), /Those cards do not make/i);
     // Put back: the cards go back where they were, in order.
     R.act(s, 0, { type: 'undo' });
@@ -6385,14 +6385,16 @@ function run(game, s, check) {
     } finally { Math.random = random; }
     return { s, mark: mark([trail, s.log, s.winners, s.scores || s.out]) };
   };
+  // (10 December 2026: Shed's log says ": The Pile Is Burned" with a capital, and a mark takes in the
+  // log, so Shed's marks were taken again; with that line as it was they are the old marks, card for card.)
   const SHED = {
-    house: [{ style: 'house' }, 4, '297e5c59b5967197 9bc71b05b6f33328 d50876dd21f09900'],
-    standard: [{ style: 'standard' }, 3, '8f5e764f9985f925 b365fb17cf7bfdbe 04ebbe3583c6a396'],
-    mix1: [{ style: 'custom', seven: 'under', eight: 'see', jack: '9', three: 'value', ten: 'notFace' }, 4, '98eb9062ff74151c 27a2c88b135bcdd8 fadf881a419b08db'],
-    mix2: [{ style: 'custom', jokers: 'reverse', jump: 'same', dealt: 4, threeBurn: true }, 5, '63cf5617f8f97063 371daa5a0df192cf 9f016778ecea388c'],
-    mix3: [{ style: 'custom', jokers: 'take', stack: false, challenge: false, first: 'lowest', mustPlay: false }, 6, '5d155bfd30d11721 8cae26770b3d8d36 41d8bfaf0e234b85'],
-    two: [{ style: 'house', decks: 2 }, 3, '0e94ba8082c56fca 52e776ce7ab2f45a 814eaed3a8a276cf'],
-    saved: [{}, 4, '297e5c59b5967197 9bc71b05b6f33328 d50876dd21f09900'],
+    house: [{ style: 'house' }, 4, 'c71ddc1492e09f96 a489f6798816f7b1 d36f265492d405fa'],
+    standard: [{ style: 'standard' }, 3, 'c12dd9cc0f406378 663cd7f24b562339 2ba0214e4c159ef3'],
+    mix1: [{ style: 'custom', seven: 'under', eight: 'see', jack: '9', three: 'value', ten: 'notFace' }, 4, 'd622b95e38fa3725 5f7ece111e34e056 527406638a11960e'],
+    mix2: [{ style: 'custom', jokers: 'reverse', jump: 'same', dealt: 4, threeBurn: true }, 5, '9e548251d77a5981 0fabe69e30f2824f 474d44c0cbf5fd70'],
+    mix3: [{ style: 'custom', jokers: 'take', stack: false, challenge: false, first: 'lowest', mustPlay: false }, 6, '2b95bb2c75130b56 8072e7c5434586e9 b619cfd387011d0c'],
+    two: [{ style: 'house', decks: 2 }, 3, 'ca3662b0cd3e18c1 dfaae12101617576 eee3aa574bb77ff2'],
+    saved: [{}, 4, 'c71ddc1492e09f96 a489f6798816f7b1 d36f265492d405fa'],
   };
   const HEARTS = {
     american: [{ style: 'american' }, 4, '25e94b46f4042518 2744879b4c6a9f6b'],

@@ -520,7 +520,7 @@
       if (!hand.includes(card)) return 'You Do Not Hold That Card';
       if (hand.length === 1 && barred(s, seat)) return NOT_CALLED;
       if (s.loose > 0) return 'Meld the Joker First: the Joker you took has to go into a meld this turn.';
-      if (r5 && s.owe) return `Meld the ${label(s.took)} First: the card you took has to go straight into a meld.`;
+      if (r5 && s.owe) return `Meld the ${label(s.took)} First: a card taken from the discard pile is used at once.`;
       if (kal && !s.opened[seat]) {
         if (s.turnPts > 0 && s.turnPts < o.open) return `Your First Melds Must Come to ${o.open} or More: these come to ${s.turnPts}.`;
         if (s.took && !isOpen(s, seat)) return 'Meld the Top Discard First: before your first meld, it can only be taken to meld it at once.';
