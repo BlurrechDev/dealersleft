@@ -460,7 +460,7 @@
     a = a || {};
     const b = s.boards[seat];
     if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
-    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (!b) throw new Error('You Are Not Playing at This Table');
     if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'draw': {

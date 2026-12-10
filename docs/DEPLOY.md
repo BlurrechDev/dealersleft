@@ -184,7 +184,7 @@ Open tables are kept in `/var/lib/dealersleft/tables.json`, beside the results f
   sites, no content-type sniffing.
 - **Posts.** JSON only (said in `Content-Type`), and refused when the browser says they come from
   another site (`Sec-Fetch-Site`, or `Origin` in older browsers). A fault in the server is logged
-  and answered "Something Went Wrong: Try Again", never with the error itself.
+  and answered "Something Went Wrong: try again.", never with the error itself.
 - **The service, walled in.** `dealersleft.service` takes away everything the server does not use:
   privileges, devices, kernel settings, other processes, sockets other than the network's, system
   calls outside an ordinary service's. The watchdog (`dealersleft-watch.service`, root) gets the

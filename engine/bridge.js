@@ -307,7 +307,7 @@
       const got = s.tricks[s.declarer] + (s.partner == null ? 0 : s.tricks[s.partner]);
       return scoreSingapore(s, got >= 6 + s.contract.level);
     }
-    throw new Error('Unknown Action');
+    throw new Error('Unknown Move');
   }
 
   // A claim is offered on the claimer's lead, with at least two tricks left, when the cards on lead

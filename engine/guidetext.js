@@ -44,7 +44,7 @@
       how: [
         'All the cards are dealt, and before each hand everyone passes three cards to another player: to the left, to the right, across, or none, changing each hand.',
         'Whoever holds the 2♣ leads it. Everyone must follow suit if they can; if not, they may play anything. The highest card of the suit led takes the trick, and whoever takes it leads the next. There are no trumps.',
-        'Each heart taken counts a point against you and the Q♠ counts 13. Hearts cannot be led until one has been played on another suit, and no hearts or Q♠ may be played on the first trick.',
+        'Each heart taken counts a point against you and the Q♠ counts 13. Hearts cannot be led until one has been played on another suit, and no hearts or Q♠ may be played on the first trick, unless you hold nothing else.',
         'Take every heart and the Q♠ in one hand and you have shot the moon: everyone else takes the points instead. When someone reaches the score the table plays to, 100 unless it is set otherwise, the game ends and the lowest score wins.',
         'On your lead, once your cards must take every trick left whatever anyone holds, you may claim them: your hand goes face up, the tricks are yours, and the hand is scored at once.',
         'Black Maria, the British game, always passes to the right, lets the player on the dealer’s left lead any card, lets hearts be led at any time, and has no shooting the moon. Some tables add the K♠ at 10 and the A♠ at 7. The Rules list says how this table plays.',
@@ -313,7 +313,7 @@
         'Tap the stock to deal a new card face up onto every column at once. There are five deals, and none can be made while a column is empty: fill it first.',
         'One suit plays with eight sets of spades and is the gentlest; two suits use spades and hearts; four suits are the two decks as they are, and few deals come out. Undo takes back a move at a time.',
         'Playing alone you are timed, or scored as Windows Spider scores: 500 to start, a point off for every move and deal, and 100 for every suit completed. Once the stock is used up and nothing could ever turn a card over or take a run off, the table says there are no more moves.',
-        'With two to four players it is a race on the same deal. The first to get all eight suits off wins; if nobody does, the most suits off, level whoever got there first.',
+        'With two to four players it is a race on the same deal. The first to get all eight runs off wins; if nobody does, the most runs off, level whoever got there first.',
       ],
       faq: [
         ['How Many Suits Should I Play Spider With?', 'Start with one suit: every card fits on every card a rank higher, and most deals can be won. Two suits is the usual next step; four suits is hard, and many deals cannot be won at all.'],
@@ -530,7 +530,7 @@
       how: [
         'Omnibus Hearts is American Hearts with one card more to fight for: the J♦. Whoever wins it in a trick takes 10 points off their score for the hand.',
         'All the cards are dealt, and before each hand everyone passes three cards: to the left, to the right, across, then none, in turn. Whoever holds the 2♣ leads it.',
-        'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
+        'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick unless they hold nothing else. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
         'Each heart taken counts a point against you and the Q♠ counts 13, so a hand has 26 penalty points in it, and the J♦ takes 10 off. A hand can score below nothing.',
         'Take every heart and the Q♠ and you have shot the moon: everyone else takes the 26 points instead. The J♦ plays no part in it. When someone reaches 100 the game ends, and the lowest score wins.',
       ],
@@ -546,7 +546,7 @@
       how: [
         'Spot Hearts is American Hearts with bigger penalties. Every heart counts its face value against you: the 2♥ counts 2, the 10♥ 10, the J♥ 11, the Q♥ 12, the K♥ 13 and the A♥ 14. The Q♠ counts 25.',
         'All the cards are dealt, and before each hand everyone passes three cards: to the left, to the right, across, then none, in turn. Whoever holds the 2♣ leads it.',
-        'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
+        'Everyone must follow suit if they can; if not, they may play anything, except that no heart or Q♠ may be played on the first trick unless they hold nothing else. The highest card of the suit led takes the trick and leads the next. There are no trumps, and hearts cannot be led until one has been played on another suit.',
         'A hand holds 129 penalty points. Take all of them, every heart and the Q♠, and you have shot the moon: everyone else takes the 129 instead.',
         'With so many points in every hand the game is played to 500, and when someone reaches it the lowest score wins.',
       ],
@@ -641,7 +641,7 @@
       ],
       faq: [
         ['What Is Oklahoma Gin?', 'Gin Rummy in which the first upcard of each hand sets the knock: its value, with picture cards counting 10, is the most deadwood you may knock with. An ace upcard means gin only, and a spade doubles the hand.'],
-        ['What Happens if the Upcard Is an Ace in Oklahoma Gin?', 'Nobody may knock that hand. The only way to end it is to go gin, with every card in a meld, or to reach the last two cards of the stock, which draws the hand.'],
+        ['What Happens If the Upcard Is an Ace in Oklahoma Gin?', 'Nobody may knock that hand. The only way to end it is to go gin, with every card in a meld, or to reach the last two cards of the stock, which draws the hand.'],
         ['Does a Spade Upcard Double Everything?', 'Everything that hand scores: the difference in deadwood and any gin or undercut bonus. The game and box bonuses at the end are not doubled by it.'],
       ],
       tips: [
@@ -917,7 +917,7 @@
       faq: [
         ['How Many Cards Can You Draw in Five-Card Draw?', 'Up to three here, or four if the one card you keep is an Ace, the most common house rule. A table can allow three at most, or all five.'],
         ['Blinds or Antes in Five-Card Draw?', 'Card rooms play with blinds and home games usually with antes. Blinds are the default here. With antes, everyone puts in half a small bet each hand, the player on the dealer’s left speaks first, and after the draw whoever opened the betting speaks first.'],
-        ['What Happens if the Deck Runs Out During the Draw?', 'The cards thrown away so far and the folded hands, but not the cards the player drawing has just thrown away, are shuffled and dealt from, as in a card room.'],
+        ['What Happens If the Deck Runs Out During the Draw?', 'The cards thrown away so far and the folded hands, but not the cards the player drawing has just thrown away, are shuffled and dealt from, as in a card room.'],
       ],
       tips: [
         'Open with a pair of Jacks or better. With a smaller pair, play when it is cheap and few players have come in.',
@@ -940,7 +940,7 @@
       faq: [
         ['Who Brings It In in Seven-Card Stud?', 'The player with the lowest card showing, an Ace counting high. On a tie, suits decide: clubs are lowest, then diamonds, hearts and spades, so the 2♣ always brings it in.'],
         ['Who Bets First After Third Street?', 'The best hand showing, counting only the face-up cards, so a pair beats an Ace. On a tie, the player nearest the dealer’s left.'],
-        ['What Happens if the Cards Run Out?', 'Eight players need 56 cards and the deck has 52. If too few are left for seventh street, one card is dealt face up in the middle, and every player uses it as their seventh.'],
+        ['What Happens If the Cards Run Out?', 'Eight players need 56 cards and the deck has 52. If too few are left for seventh street, one card is dealt face up in the middle, and every player uses it as their seventh.'],
         ['Do Folded Cards Stay on the Table?', 'No: a folded hand is taken away, as online. Remember what was showing, because those cards are dead; the computer players remember them.'],
       ],
       tips: [
@@ -1086,7 +1086,7 @@
 
   // The daily deals: a tip of their own first, for the rules that are fixed for the day and the clock
   // that runs from Go, then their games' tips (the Daily Solitaire's without the one about Draw Three:
-  // the daily deal is always draw one). The Daily Scatter and the Daily Flutter: 52 Pickup's that suit
+  // the daily deal is always draw one; the Daily TriPeaks' without the one its own first tip says). The Daily Scatter and the Daily Flutter: 52 Pickup's that suit
   // each (not those for cards scored by value, mystery cards or the other daily).
   TEXT['daily-solitaire'].tips = [
     'The daily deal is draw one with no limit on the stock, so no card in it is ever lost: free the columns first, and go through the stock when they are stuck.',
@@ -1098,7 +1098,8 @@
   TEXT['daily-tripeaks'].tips = [
     'On the daily deal a card turned from the stock cannot be taken back, so play every card you can before you turn: a hasty turn is for good.',
     'A King goes on an Ace and an Ace on a King, so a run can carry on round the corner: Queen, King, Ace, 2.',
-  ].concat(TEXT.tripeaks.tips);
+    'There are 28 cards to clear, and only 24 for them to go on: the card that starts the waste and the 23 in the stock, gone through once. One card a turn is not enough, so look for the play that lets two or three follow before the next turn.',
+  ].concat(TEXT.tripeaks.tips.filter((t) => !/^Do not hurry to the stock/.test(t)));
   TEXT['daily-freecell'].tips = [
     'The cards stay covered until Go, so all your planning is on the clock: find the Aces and 2s at once, and save the long thinking for where the way divides.',
   ].concat(TEXT.freecell.tips);

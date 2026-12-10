@@ -249,7 +249,7 @@
       if (s.phase === 'play') throw new Error('You Have Already Drawn');
       let card;
       if (a.from === 'discard') {
-        if (s.firstDraw) throw new Error('The Upcard Was Passed by You Both: Draw From the Stock');
+        if (s.firstDraw) throw new Error('Draw From the Stock: you both passed the upcard.');
         if (!s.discard.length) throw new Error('There Is No Card to Take');
         card = s.discard.pop(); s.took = card; s.taken[seat].push(card);
         log(s, s.phase === 'offer' ? `${name} Takes the Upcard, the ${label(card)}` : `${name} Takes the ${label(card)}`);
@@ -283,7 +283,7 @@
       if (why) throw new Error(why);
       const rest = without(hand, [card]), dw = deadwood(rest);
       if (dw > s.limit) {
-        throw new Error(s.limit ? `Your Deadwood Would Come to ${dw}: You Can Knock With ${s.limit} or Less` : 'This Hand Is Gin Only: Knock With No Deadwood at All');
+        throw new Error(s.limit ? `You Cannot Knock Yet: your deadwood would come to ${dw}, and you can knock with ${s.limit} or less.` : 'This Hand Is Gin Only: knock with no deadwood at all.');
       }
       hand.splice(hand.indexOf(card), 1);
       s.discard.push(card);
@@ -348,7 +348,7 @@
     s.totals = totals;
     s.winners = winners;
     s.phase = 'gameOver';
-    log(s, `${s.names[winner]} Reaches ${s.opts.target}` + (shutout ? ': a Shutout, and the Total Is Doubled' : ''));
+    log(s, `${s.names[winner]} Reaches ${s.opts.target}` + (shutout ? ': A Shutout, and the Total Is Doubled' : ''));
     if (winners.length > 1) log(s, `The Game Is Drawn, ${top} Each`);
     else log(s, `${s.names[winners[0]]} Wins the Game by ${s.final.margin}, ${top} to ${totals[other(winners[0])]}`);
   }

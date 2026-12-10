@@ -1672,7 +1672,10 @@ What the server takes from anyone (security review of 9 December 2026):
 - Posts must be JSON, said in `Content-Type`, and from the site itself (`Sec-Fetch-Site`, or `Origin`
   in older browsers); a request body must be one object.
 - A move refused is told to the player in the game's words; a fault in the server (a TypeError, say)
-  is logged, and the player is told only "Something Went Wrong: Try Again".
+  is logged, and the player is told only "Something Went Wrong: try again." A refusal is a short
+  message in Title Case and, where there is more to say, a sentence after its first colon ("Keep One
+  Card Back: you go out by discarding your last card."): the page shows the message in bold with
+  the sentence under it, for longer the more there is to read (`toast` in `js/app.js`).
 - `/api/status` answers `{"ok":true}`; the numbers (tables, connections, memory, uptime) only with
   `Authorization: Bearer` and the `STATUS_TOKEN` setting.
 - The service runs walled in by systemd (`deploy/dealersleft.service`): no privileges, no devices,

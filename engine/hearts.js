@@ -286,7 +286,7 @@
       scoreHand(s);
       return;
     }
-    throw new Error('Unknown Action');
+    throw new Error('Unknown Move');
   }
 
   // A claim is offered on the claimer's lead (not on the first trick, which has its own rules), with

@@ -143,7 +143,7 @@ function allow(kind, addr) {
   return true;
 }
 const empty = (kind, addr) => LIMITS_ON && bucket(kind, addr).tokens < 1;
-const slowDown = (res, error) => { res.setHeader('Retry-After', '5'); send(res, 429, { error: error || 'Too Many Requests: Wait a Moment and Try Again' }); };
+const slowDown = (res, error) => { res.setHeader('Retry-After', '5'); send(res, 429, { error: error || 'Too Many Requests: wait a moment and try again.' }); };
 
 // This machine's addresses on the local network, real network cards before virtual ones
 // (VM bridges, VPN tunnels and the like would give other players a link that goes nowhere).
@@ -432,7 +432,7 @@ function readJson(req) {
 function failed(res, e) {
   const meant = e instanceof Error && Object.getPrototypeOf(e) === Error.prototype && !e.code;
   if (!meant) console.error(e && e.stack ? e.stack : e);
-  if (!res.headersSent) send(res, meant ? 400 : 500, { error: meant ? e.message : 'Something Went Wrong: Try Again' });
+  if (!res.headersSent) send(res, meant ? 400 : 500, { error: meant ? e.message : 'Something Went Wrong: try again.' });
 }
 
 // Does a request's Origin name this site? Its public address, or (on a home network, or wherever
@@ -455,7 +455,7 @@ const validPid = (pid) => typeof pid === 'string' && /^[\w-]{8,40}$/.test(pid);
 function findRoom(res, addr, code) {
   if (empty('miss', addr)) { slowDown(res); return null; }
   const entry = lookUp(addr, code);
-  if (!entry) { send(res, 404, { error: 'That Table No Longer Exists' }); return null; }
+  if (!entry) { send(res, 404, { error: 'There Is No Table With That Code' }); return null; }
   return entry;
 }
 // The same for a page (an invitation's link, below), which is never refused: a code not found costs
@@ -549,9 +549,9 @@ async function api(req, res, url) {
     const body = await readJson(req);
     // (A game id that names no game is the default game, as an old page may ask for one since
     // renamed; one that is not even a name is a broken or hostile request.)
-    if (body.gameId != null && typeof body.gameId !== 'string') return send(res, 400, { error: 'No such game' });
-    if (!roomFor(addr)) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
-    if (!makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: Try Again in a Few Minutes' });
+    if (body.gameId != null && typeof body.gameId !== 'string') return send(res, 400, { error: 'No Such Game' });
+    if (!roomFor(addr)) return send(res, 429, { error: 'Too Many Tables Are Open From Your Network: leave one and try again.' });
+    if (!makeRoom()) return send(res, 503, { error: 'Too Many Tables Are Open Right Now: try again in a few minutes.' });
     const entry = newEntry(false, addr);
     addRoom(new Room(Object.assign({ code: newCode(), gameId: body.gameId, options: body.options, isPublic: body.public === true, quick: body.quick, hosted: true }, hooksFor(entry))), entry);
     return send(res, 200, { code: entry.room.code });
@@ -591,7 +591,7 @@ async function api(req, res, url) {
       if (mine && mine.size >= MAX_STREAMS) {
         let oldest = null;
         for (const st of mine) if (st.pid === pid) { oldest = st; break; }
-        if (!oldest) return slowDown(res, 'Too Many Tables Are Open From Your Network: Leave One and Try Again');
+        if (!oldest) return slowDown(res, 'Too Many Tables Are Open From Your Network: leave one and try again.');
         replaced(oldest);
       }
     }
@@ -963,7 +963,7 @@ function aboutPage(html, origin, own) {
   };
   return plainPage(retitle(html, origin, 'About and Privacy', "What Dealer's Left is, and exactly what it keeps: no accounts, no cookies, no adverts and no tracking. Free card games in the browser.", url)
     .replace(LD, () => ldBlock(data)), '', `<h1>About and Privacy</h1>
-<h2>About Dealer's Left</h2>
+<h2>About Dealer’s Left</h2>
 <p>${esc(A.lead)}</p>
 ${TIP_URL ? `<p>${esc(A.tip)} <a href="${esc(TIP_URL)}" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a></p>\n` : ''}<h2>What the Site Does Not Do</h2>
 <ul>${A.not.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -1029,13 +1029,13 @@ function dailyHubPage(html, origin, own) {
       { '@type': 'BreadcrumbList', itemListElement: [[home, "Dealer's Left"], [url, 'Daily Deals']].map(([at, name], i) => ({ '@type': 'ListItem', position: i + 1, name, item: at })) },
     ],
   };
-  return retitle(html, origin, 'Daily Card Games: a New Deal Every Day', DAILY_ABOUT, url)
+  return retitle(html, origin, 'Daily Card Games: A New Deal Every Day', DAILY_ABOUT, url)
     .replace(LD, () => ldBlock(data))
     .replace('<main id="app"></main>', () => `<main id="app"><article class="guide">
 <p class="crumb"><a href="./">Dealer's Left</a></p>
 <h1>Daily Deals</h1>
 <p class="lead">A New Deal Every Day, the Same for Everyone</p>
-<p>Each daily game deals the same cards to everyone on the day, played alone against the clock after a count down of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.</p>
+<p>Each daily game deals the same cards to everyone on the day, played alone against the clock after a countdown of 3, 2, 1. Your best time of the day goes on that game’s board, and earlier days can be played again.</p>
 ${days.map((g) => `<h2><a href="${g.path}">${esc(g.name)}</a></h2>
 <p>${esc(g.about)}</p>`).join('\n')}
 ${own ? '' : `<h2>All Card Games</h2>
@@ -1088,6 +1088,7 @@ ${HUB_LIST('')}<h2 id="friends">Play With Friends</h2>
   // A daily game's page is the day's game: "Play the Daily Spider Online", and its button "Play Today’s
   // Spider", as the app's says and as the line under it (pick) names it.
   const heading = g.daily ? `Play the ${g.name} Online` : `Play ${g.name} Online`, play = g.daily ? `Play Today’s ${g.name.replace(/^Daily /, '')}` : `Play ${g.name}`;
+  const named = g.daily ? `the ${g.name}` : g.name; // as the heading has it, in the headings beneath
   return retitle(html, origin, title, g.about, url)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, g)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => `${start}${esc(g.name)}: ${esc(g.blurb)}, on a green card table"`)
@@ -1100,11 +1101,11 @@ ${HOME_BAR}
 <article class="guide">
 ${g.aka ? `<p class="facts">${esc(GUIDE.akaText(g))}</p>\n` : ''}<p>${esc(g.about)}</p>
 <p class="cta"><a class="btn primary big" href="#/${g.daily ? 'daily/' + g.daily : g.id + (alone ? '' : '/new')}">${esc(play)}</a></p>
-${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(g.name)}</h2>
+${g.pick ? `<p class="facts">${esc(g.pick)}</p>\n` : ''}${todayBoard(g)}<h2>How to Play ${esc(named)}</h2>
 ${g.how.map((line) => `<p>${suited(line)}</p>`).join('\n')}
-${tips.length ? `<h2>Tips for Winning at ${esc(g.name)}</h2>
+${tips.length ? `<h2>Tips for Winning at ${esc(named)}</h2>
 <ul>${tips.map((t) => `<li>${suited(t)}</li>`).join('')}</ul>
-` : ''}${faq.length ? `<h2>Questions About ${esc(g.name)}</h2>
+` : ''}${faq.length ? `<h2>Questions About ${esc(named)}</h2>
 ${faq.map(([q, a]) => `<h3>${esc(q)}</h3>\n<p>${suited(a)}</p>`).join('\n')}
 ` : ''}${alone ? '' : `<h2>Play With Friends</h2>
 <p>${esc(GUIDE.FRIENDS)}</p>
@@ -1290,7 +1291,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   const plain = Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURE);
-  if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too Many Requests: Wait a Moment and Try Again'); }
+  if (!allow('page', addressOf(req))) { res.writeHead(429, Object.assign({ 'Retry-After': '5' }, plain)); return res.end('Too Many Requests: wait a moment and try again.'); }
   // Each page has one address. /Tripoley, /tripoley/ and /index.html are sent on to /tripoley and /,
   // for good, so that a search engine sees one page where a mistyped or old link might suggest two.
   if (req.method === 'GET' || req.method === 'HEAD') {

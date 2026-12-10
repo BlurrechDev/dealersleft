@@ -218,7 +218,7 @@
     // What a hint said, in words: the King or the pair to take, by name (both ringed on the layout).
     const named = hint && hint.type === 'move' ? hint.cards.map(cardOf).filter(Boolean) : [];
     const say = hint && hint.type === 'none' ? 'Nothing to Take: Give Up' : hint && hint.type === 'draw' ? (g.stock ? 'Hint: Turn a Card From the Stock' : 'Hint: Turn the Waste Over')
-      : named.length === 1 ? ['Hint: Take the ', cardText(named[0])] : named.length === 2 ? ['Hint: Take ', cardText(named[0]), ' and ', cardText(named[1])] : null;
+      : named.length === 1 ? ['Hint: Take the ', cardText(named[0])] : named.length === 2 ? ['Hint: Take the ', cardText(named[0]), ' and the ', cardText(named[1])] : null;
     return frame(T, { el: pyr, style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } }, {
       send, info: [g.stock || g.canDraw ? `Stock: ${g.stock}` : null], say,
       stuckLine: 'Nothing on Show or in the Stock Makes 13',

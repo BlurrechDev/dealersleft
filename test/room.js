@@ -379,7 +379,7 @@ async function main() {
     assert.strictEqual(r.gameId, 'rummy', 'alone at the table the host may change the game');
     r.handle('p1', { type: 'configure', gameId: 'hearts', options: {} });
     join(r, 'p2', 'Bob');
-    assert.throws(() => r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} }), /cannot be changed at a public table once other players have joined/i);
+    assert.throws(() => r.handle('p1', { type: 'configure', gameId: 'rummy', options: {} }), /cannot be changed now: other players have joined this public table/i);
     assert.strictEqual(r.gameId, 'hearts');
     const before = JSON.stringify(r.options);
     r.handle('p1', { type: 'configure', gameId: 'hearts', options: Object.assign({}, r.options, { style: r.options.style === 'british' ? 'american' : 'british' }) });

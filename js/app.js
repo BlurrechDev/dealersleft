@@ -86,7 +86,7 @@
         } },
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5']],
         hint: 'With 3 the 2♦ is taken out, or the 2♣ where the dealer\u2019s left leads, and everyone has 17 cards. With 5 the 2♦ and the 2♣ are taken out, everyone has 10 cards, and the 3♣ leads in place of the 2♣.' },
-      { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', "Dealer's Left Leads Any Card"]] },
+      { key: 'firstLead', label: 'Opening Lead', choices: [['twoClubs', '2♣ Must Lead'], ['dealerLeft', 'Dealer’s Left Leads Any Card']] },
       { key: 'heartsLead', label: 'Leading Hearts', choices: [['broken', 'Only Once Broken'], ['queen', 'Once a Heart or the Q♠ Has Been Played'], ['anytime', 'At Any Time']],
         hint: 'Hearts are broken when one is played on a trick of another suit; some tables count the Q♠ as breaking them too. A player holding nothing but hearts may always lead one.' },
       { key: 'safeFirstTrick', label: 'First Trick', choices: [[true, 'No Penalty Cards'], [false, 'Anything Goes']],
@@ -296,7 +296,7 @@
       { key: 'threeBurn', label: 'Threes in Four of a Kind', relabel: ['ranks', 'Copying Cards in Four of a Kind', { hint: 'Break it up: the pile only burns for four of the same card played one straight after another, with no copying card before, after or between them counting.' }], choices: [[false, 'Break It Up'], [true, 'Count as the Card Copied']], when: (o) => (typeof o.ranks === 'string' ? (o.ranks.length === 13 ? o.ranks.includes('c') : o.ranks[2] !== '-') : o.three !== 'none'),
         hint: 'Break it up: the pile only burns for four of the same card played one straight after another, with no 3 before, after or between them counting.' },
       { key: 'swap', label: 'Swapping Before Play', choices: [[true, 'On'], [false, 'Off']] },
-      { key: 'first', label: 'First to Play', choices: [['left', "Dealer's Left"], ['lowest', 'Lowest Card']] },
+      { key: 'first', label: 'First to Play', choices: [['left', 'Dealer’s Left'], ['lowest', 'Lowest Card']] },
       { key: 'takeUp', label: 'Stuck on Face-Up Cards', choices: [[true, 'Take the Pile and the Cards Tried'], [false, 'Take the Pile Only']] },
       { key: 'mustPlay', label: 'Picking Up the Pile', choices: [[true, 'Only When You Cannot Play'], [false, 'Whenever You Like']] },
     ],
@@ -390,7 +390,11 @@
       { key: 'scoring', label: 'Scoring', choices: [['none', 'Time'], ['streaks', 'Streaks']], when: (o) => o.players === 1,
         hint: 'Streaks: each card in a run from the peaks scores one more than the last (1, 2, 3 and on), each card turned from the stock costs 5 and starts the run again, and clearing a peak scores 15, the last of the three 30.' },
       { key: 'undoTurn', label: 'Undo a Stock Turn', choices: [[false, 'Not Allowed'], [true, 'Allowed']],
-        hint: 'Not allowed: a card turned from the stock stays turned, and the moves before it can no longer be taken back either, so nobody can turn the stock to see what is coming and then undo it for free. Allowed: Undo takes the turn back, with its points and streak. The Daily TriPeaks never allows it.' },
+        // What the choice made does, alone, as Stud's Open Pair has it.
+        about: {
+          false: 'A card turned from the stock stays turned, and the moves before it can no longer be taken back. The Daily TriPeaks plays this way.',
+          true: 'Undo takes a stock turn back, with its points and streak. Never in the Daily TriPeaks.',
+        } },
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
         hint: 'Say so: as soon as no card on show goes on the waste, or on any card left in the stock, you are told, and can take back your last move or give up. Always on for the Daily TriPeaks.' },
     ],
@@ -414,7 +418,7 @@
       { key: 'scoring', label: 'Scoring', choices: [['time', 'Time'], ['points', 'Points']], when: (o) => o.players === 1,
         hint: 'Time: how long it takes. Points, as Windows Spider scores them: 500 to start, a point off for every move and deal, and 100 for each suit completed. Taking a move back does not give its point back.' },
       { key: 'stuck', label: 'No More Moves', choices: [[true, 'Say So'], [false, 'Say Nothing']],
-        hint: 'Say so: once the stock is used up and nothing on the columns could ever turn a card over or complete a suit, you are told, and can take back your last move or give up. Always on for the Daily Spider.' },
+        hint: 'Say so: once the stock is used up and nothing on the columns could ever turn a card over or complete a run, you are told, and can take back your last move or give up. Always on for the Daily Spider.' },
     ],
   };
 
@@ -1026,7 +1030,7 @@
     view.at = performance.now(); // turn clocks arrive as "milliseconds left as of now"
     // Announcements (the computer taking a seat, someone coming back) are shown once, as they happen.
     const latest = (view.notices || []).reduce((n, x) => Math.max(n, x.seq), 0);
-    if (app.noticeSeq != null) for (const x of view.notices || []) if (x.seq > app.noticeSeq) toast(x.text, 'notice');
+    if (app.noticeSeq != null) for (const x of view.notices || []) if (x.seq > app.noticeSeq) toast(x.text, 'notice', true);
     app.noticeSeq = latest;
     // The host's changes are the host's own; anyone else keeps what they first saw until they have read the difference.
     if (!was || was.code !== view.code || view.host || !app.rulesSeen) app.rulesSeen = view.hosted ? tableRules(view) : null;
@@ -1087,7 +1091,7 @@
   }
   // How far a kept game has got (on the front page, with when it was left), and the same in a line
   // with the way it is played (on its game's page).
-  const savedFar = (sv) => { const v = sv.view, id = sv.gameId; return id === 'spider' ? `${v.home} of 8 Suits Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`; };
+  const savedFar = (sv) => { const v = sv.view, id = sv.gameId; return id === 'spider' ? `${v.home} of 8 Runs Off` : id === 'solitaire' || id === 'freecell' ? `${v.home} of 52 Cards Home` : `${v.home} of 28 Cleared`; };
   function savedText(sv) {
     const v = sv.view, id = sv.gameId;
     if (sv.kind === 'table') return tableText(sv);
@@ -1210,14 +1214,26 @@
   }
 
   // Toasts stack in one corner so several at once (two notices, say) do not sit on top of each other.
-  function toast(message, kind) {
+  // A refusal is a short message in Title Case, and may go on after its first colon to say why, or
+  // what to do instead, in a sentence: "Keep One Card Back: you go out by discarding your last
+  // card." The message is shown in bold with the sentence under it as a hint, and a screen reader
+  // is told both, as two sentences. A toast stays up for as long as it takes to read: a second and
+  // 60 ms a letter, no less than 2.6 seconds (4.6 for a notice) and no more than nine. A table's
+  // announcements are lines of its log, in Title Case throughout, and are shown whole.
+  function refusal(text) {
+    const s = String(text), at = s.indexOf(': '), hint = at < 0 ? '' : s.slice(at + 2).trim();
+    return hint ? [s.slice(0, at), hint[0].toUpperCase() + hint.slice(1)] : [s, ''];
+  }
+  function toast(message, kind, whole) {
     let box = document.getElementById('toasts');
     if (!box) { box = h('div', { id: 'toasts' }); document.body.append(box); }
-    const long = kind === 'notice';
-    const el = h('div', { class: 'toast ' + (kind || ''), role: 'alert' }, message);
+    const [said, hint] = whole ? [String(message), ''] : refusal(message);
+    const el = h('div', { class: 'toast ' + (kind || ''), role: 'alert' },
+      hint ? [h('strong', null, said), h('span', { class: 'vh' }, '. '), h('span', { class: 'why' }, hint)] : said);
     box.append(el);
-    setTimeout(() => el.classList.add('gone'), long ? 4600 : 2600);
-    setTimeout(() => el.remove(), long ? 5200 : 3200);
+    const stay = Math.min(9000, Math.max(kind === 'notice' ? 4600 : 2600, 1000 + 60 * (said.length + hint.length)));
+    setTimeout(() => el.classList.add('gone'), stay);
+    setTimeout(() => el.remove(), stay + 600);
   }
 
   // A secret kept by this browser. It, not the player's name, is what gets a seat back after the
@@ -1504,7 +1520,7 @@
           // words. The day's game is the same cards wherever it is played, so nobody is turned
           // away: it is played here, off the board.
           const said = why && why.status === 429 && why.message.split(':')[0].trim();
-          toast(`${said || 'The Server Is Busy'}: This Run Is Played Here and Stays Off the Board`, 'notice');
+          toast(`${said || 'The Server Is Busy'}: this game is played on your device and stays off the board.`, 'notice');
           await startLocal(opts);
         }
       } catch (e) { fail(e); }
@@ -1573,7 +1589,7 @@
         return conn.open();
       } catch (e) {
         if (conn) conn.close();
-        store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: Here Is a New Deal'); saved = null;
+        store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: here is a new deal.'); saved = null;
       }
     }
     app.conn = localConn(app.gameId, opts);
@@ -1585,7 +1601,7 @@
         for (let i = 0; i < bots; i++) await app.conn.send({ type: 'addBot' });
       }
       await app.conn.send({ type: 'start' });
-      if (saved && !app.conn.resume(saved)) { store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: Here Is a New Deal'); }
+      if (saved && !app.conn.resume(saved)) { store.del(saveKey(saved.gameId)); toast('That Game Could Not Be Opened: here is a new deal.'); }
     } catch (e) { fail(e); leave(); }
   }
 
@@ -1629,7 +1645,8 @@
   // How a table reads in a line: "Hearts, American · Paul's Table · 2 of 4 Seated · In Play".
   const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}’s Table`, `${t.players} of ${t.seats} Seated`,
     t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
-  const joinTitle = (t, code) => (t ? `Join ${t.host ? t.host + "'s" : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
+  // (plain: for the browser tab's title, with the apostrophe the server's title has.)
+  const joinTitle = (t, code, plain) => (t ? `Join ${t.host ? t.host + (plain ? "'s" : '’s') : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
 
   // A code typed in, or a table picked from the list: a code that is no table is said at once, before
   // a name is asked for.
@@ -1986,7 +2003,7 @@
       h('header', { class: 'bar' },
         homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'Daily Deals')),
-      h('p', { class: 'hint dlead' }, 'A new deal of each every day, the same for everyone, against the clock. Your best time of the day goes on that game\u2019s board.',
+      h('p', { class: 'hint dlead' }, 'A new deal of every game each day, the same for everyone, against the clock. Your best time of the day goes on that game\u2019s board.',
         played ? ` You have played ${played} of ${ids.length} today.` : ''),
       h('ul', { class: 'dgrid' }, ids.map((id) => {
         const D = DAILY[id], times = UI.dailyTimes(D.best), best = times[day] > 0 ? times[day] : 0, streak = UI.dailyStreak(D.best, day);
@@ -1998,7 +2015,7 @@
             best ? [h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713 '), `Played Today: ${D.short(best)}`] : 'Not Played Yet',
             streak > 1 ? [' \u00b7 ', h('span', { class: 'dstreak' }, `${streak}-Day Streak`)] : null),
           h('p', { class: 'hint' }, D.lead),
-          serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
+          serverLikely() ? h('p', { class: 'hint dboard' }, !d ? 'Loading the board\u2026' : top ? `Fastest Today: ${top.name}, ${D.short(top.ms)} \u00b7 ${plural(d.count, 'Player')}` : D.none) : null,
           h('div', { class: 'dbtns' },
             h('button', { type: 'button', class: 'btn primary', 'aria-label': `Play ${D.today}${best ? ' Again' : ''}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
             page ? h('a', { class: 'btn', href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Past Days') : null));
@@ -2014,7 +2031,7 @@
       h('header', { class: 'bar' },
         homeLink(),
         h('h1', { class: 'title', tabindex: '-1' }, 'About and Privacy')),
-      sheet("About Dealer's Left",
+      sheet('About Dealer’s Left',
         h('p', null, A.lead),
         app.server && app.server.tip ? [h('p', null, A.tip), tipLink(null, 'Buy Me a Coffee')] : null),
       sheet('What the Site Does Not Do', h('ul', null, A.not.map((x) => h('li', null, x)))),
@@ -2136,7 +2153,7 @@
         codeJoin()),
       // The same words the server writes into this game's own page (/hearts) for search engines.
       h('div', { class: 'sheet' },
-        h('h2', null, `How to Play ${shown.name}`),
+        h('h2', null, `How to Play ${shown.daily ? 'the ' : ''}${shown.name}`),
         h('p', { class: 'leadlabel' }, `${GUIDE.players(shown)}. ${shown.blurb}`),
         shown.aka ? h('p', { class: 'leadlabel aka' }, GUIDE.akaText(shown)) : null,
         how ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : h('p', { class: 'hint' }, 'Loading…')),
@@ -2155,10 +2172,10 @@
     const ways = [game].concat(GUIDE.variantsOf(game.id)).filter((x) => x !== shown);
     return [
       tips && tips.length ? h('div', { class: 'sheet' },
-        h('h2', null, `Tips for Winning at ${shown.name}`),
+        h('h2', null, `Tips for Winning at ${shown.daily ? 'the ' : ''}${shown.name}`),
         h('ul', { class: 'howto tips' }, tips.map((t) => h('li', null, rich(t))))) : null,
       faq && faq.length ? h('div', { class: 'sheet faq' },
-        h('h2', null, `Questions About ${shown.name}`),
+        h('h2', null, `Questions About ${shown.daily ? 'the ' : ''}${shown.name}`),
         faq.map(([q, a]) => [h('h3', null, q), h('p', { class: 'howto' }, rich(a))])) : null,
       alone ? null : h('div', { class: 'sheet' },
         h('h2', null, 'Play With Friends'),
@@ -2325,7 +2342,7 @@
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
-        : (r.game === 'freecell' || r.game === 'spider') && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : r.game === 'spider' ? ` Got ${r.players[0].score} of 8 Suits Off` : ` Got ${r.players[0].score} of 52 Cards Home`)
+        : (r.game === 'freecell' || r.game === 'spider') && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : r.game === 'spider' ? ` Got ${r.players[0].score} of 8 Runs Off` : ` Got ${r.players[0].score} of 52 Cards Home`)
           + (r.points == null ? '' : ` · ${r.points.toLocaleString()} Points`))
         : GAMES[r.game] && GAMES[r.game].patience && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Cleared It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Cleared ${r.players[0].score} of 28 Cards`)
           + (r.points == null ? '' : ` · ${r.points.toLocaleString()} Points`))
@@ -2373,7 +2390,7 @@
   function pageTitle() {
     const site = "Dealer's Left", R = app.res;
     if (app.view) return `${variantName(app.view.gameId, app.view.options)} · ${site}`;
-    if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode) : 'Join a Table'} · ${site}`; }
+    if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode, true) : 'Join a Table'} · ${site}`; }
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
     switch (app.page) {
       case 'game': case 'new': { const way = app.page === 'game' && pathWay(app.gameId); return way ? `${GUIDE.title(way)} · ${site}` : game ? `${GUIDE.title(game)} · ${site}` : site; }
@@ -2410,7 +2427,7 @@
     if (GAMES[r.game] && GAMES[r.game].patience && alone) return first.won ? `${first.name} cleared ${GAMES[r.game].name}${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} cleared ${first.score} of 28 cards at ${GAMES[r.game].name} at Dealer's Left.`;
     if (r.game === 'solitaire' && alone) return first.won ? `${first.name} solved Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at Solitaire at Dealer's Left.`;
     if (r.game === 'freecell' && alone) return first.won ? `${first.name} solved FreeCell${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 52 cards home at FreeCell at Dealer's Left.`;
-    if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 8 suits off at Spider Solitaire at Dealer's Left.`;
+    if (r.game === 'spider' && alone) return first.won ? `${first.name} solved Spider Solitaire${r.ms ? ' in ' + clockText(r.ms) : ''} at Dealer's Left.` : `${first.name} got ${first.score} of 8 runs off at Spider Solitaire at Dealer's Left.`;
     if (alone && r.ms) return `${first.name} picked up all 52 cards in ${(r.ms / 1000).toFixed(1)} seconds at Dealer's Left.`;
     const names = won.map((p) => p.name).join(' and ');
     const score = r.unit === 'Place' || r.game === 'blackjack' ? '' : r.unit === 'Net Chips' ? ` ${first.score.toLocaleString()} chips ahead` : ` with ${first.score.toLocaleString()} ${unitWord(r.unit, first.score).toLowerCase().replace(/^pts$/, 'points').replace(/^pt$/, 'point')}`;
@@ -2432,7 +2449,7 @@
         r && game ? button(`Play ${game.name}`, () => nav('game', r.game), 'primary') : null,
         r ? button('Share', () => shareResult(r)) : null,
         button('All Results', () => { app.res.game = 'all'; nav('results'); })),
-      h('p', { class: 'hint center' }, "Dealer's Left: traditional card games in the browser, free and with no account. Play the computer or share a table with friends."));
+      h('p', { class: 'hint center' }, 'Dealer’s Left: traditional card games in the browser, free and with no account. Play the computer or share a table with friends.'));
   }
 
   function resultsScreen() {
@@ -2524,7 +2541,7 @@
     return h('div', { class: 'screen home' },
       brand(),
       gone ? h('div', { class: 'sheet' },
-        h('h2', null, 'That Table Has Closed'),
+        h('h2', null, 'There Is No Table With That Code'),
         h('p', { class: 'hint first' }, `There is no table ${code} now: everyone may have left it, or the link may be mistyped. You can still play any game against the computer, or host a table of your own.`),
         h('div', { class: 'cta' }, pageLink('See All Games', homeUrl(), () => nav('home'), 'btn primary big')))
         : h('form', { class: 'sheet', onsubmit: (e) => { e.preventDefault(); enterTable(code); } },
@@ -2535,7 +2552,7 @@
           h('div', { class: 'cta' },
             h('button', { class: 'btn primary big', type: 'submit' }, t && t.started ? 'Go to the Table' : 'Take a Seat'),
             button('Not Now', () => nav('home'), 'big'))),
-      h('p', { class: 'hint center' }, "Dealer's Left: traditional card games in the browser, free, with nothing to install and no account. Play the computer, or with friends at a table like this one."));
+      h('p', { class: 'hint center' }, 'Dealer’s Left: traditional card games in the browser, free, with nothing to install and no account. Play the computer, or with friends at a table like this one.'));
   }
 
   function nameModal() {

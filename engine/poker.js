@@ -402,7 +402,7 @@
       p.folded = true; log(s, `${name} Folds`);
       p.did = 'Fold';
     } else if (a.type === 'check') {
-      if (toCall > 0) throw new Error('You Cannot Check, There Is a Bet to Call');
+      if (toCall > 0) throw new Error('You Cannot Check: there is a bet to call.');
       log(s, `${name} Checks`);
       p.did = 'Check';
     } else if (a.type === 'call') {
@@ -412,7 +412,7 @@
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You Cannot Raise Here');
-      if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
+      if (!(to >= L.minTo && to <= L.maxTo)) throw new Error(`A Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
       // (A fixed-limit raise is always a full one, the straddle's two big blinds before the flop included.
       // Fixed-limit, an all-in of half a bet or more counts as a whole bet or raise, as Robert's Rules have it.)
       const fixed = s.opts.limit === 'fixed', allIn = to === p.bet + p.chips, base = fullBase(s);
@@ -433,7 +433,7 @@
       log(s, `${name} ${how[0]} ${to}${p.allIn ? ' and Is All-In' : ''}`);
       p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
     } else {
-      throw new Error('Unknown Action');
+      throw new Error('Unknown Move');
     }
     p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);

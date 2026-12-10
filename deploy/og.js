@@ -46,7 +46,7 @@ const VARIANT_CARDS = {
   'pineapple-poker': ['AS', 'KH', '7C'], // three hole cards, the third to go
   'crazy-pineapple': ['QH', 'JH', 'AC'],
   'five-card-draw': ['JS', 'JH', '7D', '7C', 'AS'], // two pair, drawing one
-  'seven-card-stud': ['KS', 'KH', 'KD', '9C', '9S', '4D', '2H'], // seven cards: a full house
+  'seven-card-stud': ['--', '--', 'KS', 'KH', '9C', '9S', '--'], // as dealt: two down, four up (two pair showing), one down
   'razz': ['5D', '4C', '3H', '2S', 'AD'], // the wheel, the best low
   'rummoli': ['AD', 'KD'], // the board's pair that pays only together
   'oklahoma-gin': ['7S'], // an upcard that sets the knock at 7, and a spade, so the hand counts double
@@ -70,13 +70,21 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const r1 = (n) => Math.round(n * 10) / 10;
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const RED = '#c5222b', BLACK = '#171b20', JOKER = '#6a3fb5';
+const DOWN = '--'; // a face-down card, as in engine/cards.js
 const SERIF = "Georgia, 'Times New Roman', serif";
 const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif";
 
 // One card face up, as css/style.css draws .card: cream face, the rank over its suit at the top left,
-// a big pip at the bottom right. w is its width; it is 1.4 times as tall.
+// a big pip at the bottom right. w is its width; it is 1.4 times as tall. A face-down card ('--') is
+// drawn as .card.back: red, hatched both ways, inside a cream border.
 function card(code, x, y, rot, w) {
   const h = w * 1.4, l = -w / 2, t = -h / 2;
+  if (code === DOWN) {
+    const b = w * 0.06, inner = `x="${r1(l + b)}" y="${r1(t + b)}" width="${r1(w - 2 * b)}" height="${r1(h - 2 * b)}" rx="${r1(w * 0.04)}"`;
+    return `<g transform="translate(${r1(x)} ${r1(y)}) rotate(${r1(rot)})">`
+      + `<rect x="${r1(l)}" y="${r1(t)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(w * 0.09)}" fill="#f6f0df" stroke="#000" stroke-opacity=".25"/>`
+      + `<rect ${inner} fill="#8c2f39"/><rect ${inner} fill="url(#hatch)"/></g>`;
+  }
   const out = [`<g transform="translate(${r1(x)} ${r1(y)}) rotate(${r1(rot)})">`,
     `<rect x="${r1(l)}" y="${r1(t)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(w * 0.09)}" fill="url(#face)" stroke="#000" stroke-opacity=".25"/>`];
   const ix = r1(l + w * 0.2), rankY = r1(t + h * 0.04 + w * 0.28);
@@ -126,11 +134,15 @@ const DEFS = `<defs>
     <filter id="tsh" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".35"/></filter>
   </defs>`;
 
+// The hatching of a card's back, only in a picture that has one face down.
+const HATCH = `
+  <defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M-2.5 2.5l5-5M0 10 10 0M7.5 12.5l5-5M7.5-2.5l5 5M0 0l10 10M-2.5 7.5l5 5" stroke="#fff" stroke-opacity=".13" stroke-width="2.8"/></pattern></defs>`;
+
 // size: { name, blurb } font sizes, fitted to the width beforehand.
 function svg(p, size) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <!-- Written by deploy/og.js from engine/guide.js: run it again rather than editing this. -->
-  ${DEFS}
+  ${DEFS}${p.cards.includes(DOWN) ? HATCH : ''}
   <rect width="${W}" height="${H}" fill="url(#felt)"/>
   ${logo(44, 30, 330)}
   <g font-family="${SERIF}" font-weight="700" filter="url(#sh)">${spread(p)}</g>

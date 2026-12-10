@@ -137,7 +137,7 @@
     if (!col) throw new Error('No Such Pile');
     count = Number(count) || 1;
     if (!Number.isInteger(count) || count < 1 || count > col.length) throw new Error('Those Cards Cannot Be Moved');
-    if (count > runLength(col)) throw new Error('Only a Run in Order, Alternating Colours, Moves Together');
+    if (count > runLength(col)) throw new Error('Only a Run Moves Together: the cards must be in order, in alternating colours.');
     return col.slice(-count);
   }
 
@@ -482,7 +482,7 @@
     a = a || {};
     const b = s.boards[seat];
     if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
-    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (!b) throw new Error('You Are Not Playing at This Table');
     if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'move': {
@@ -490,7 +490,7 @@
         const cards = lift(b, from, a.count);
         if (!canMove(b, from, to, cards.length)) {
           const col = colOf(b, to), fits = col && to !== from && (!col.length || fitsOn(top(col), cards[0]));
-          throw new Error(cards.length > 1 && fits ? 'Not Enough Free Cells and Empty Columns to Move That Many' : 'That Card Cannot Go There');
+          throw new Error(cards.length > 1 && fits ? 'Not Enough Free Cells: moving that many cards takes more free cells or empty columns.' : 'That Card Cannot Go There');
         }
         const dest = to === 'f' ? 'f' + cards[0][1] : to;
         shift(b, from, dest, cards.length);

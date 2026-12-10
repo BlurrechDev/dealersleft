@@ -159,7 +159,7 @@ async function main() {
     assert.deepStrictEqual(await (await post('/api/action', { room: code, pid, action: { type: 'game', action: { type: 'grab' } } })).json(), { error: 'You Are Not Playing at This Table' });
     child.quiet = true;
     res = await post('/api/action', { room: code, pid: 'testplayer0009', action: { type: 'join', name: { toString: 1 } } });
-    assert.deepStrictEqual([res.status, await res.json()], [500, { error: 'Something Went Wrong: Try Again' }]);
+    assert.deepStrictEqual([res.status, await res.json()], [500, { error: 'Something Went Wrong: try again.' }]);
     child.quiet = false;
     assert(/TypeError: Cannot convert object to primitive value\n\s+at /.test(child.log), 'and the fault is in the log, where it happened');
     const stream = await fetch(`${A}/api/events?room=${code}&pid=${pid}`);
@@ -253,7 +253,7 @@ async function main() {
       await post('/api/action', { room: invited, pid: 'hostplayer0009', action: { type: 'join', name: "Ann O'Brien" } });
       const facts = await (await fetch(`${A}/api/table?code=${invited.toLowerCase()}`)).json();
       assert.deepStrictEqual([facts.code, facts.gameId, facts.style, facts.host, facts.players, facts.seats, facts.started, facts.over], [invited, 'hearts', 'american', "Ann O'Brien", 1, 4, false, false]);
-      assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'That Table No Longer Exists' });
+      assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'There Is No Table With That Code' });
       const page = await (await fetch(`${A}/?t=${invited}`)).text();
       assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer's Left</title>`), 'the preview names the host and the game');
       assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
@@ -481,7 +481,7 @@ async function main() {
       assert(text.includes(`<h2>Today’s ${v.name}: ${dateText}</h2>`), 'today\'s date: ' + v.path);
       assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play Today’s ${v.name.replace(/^Daily /, '')}</a>`), 'a Play button for the day\'s game: ' + v.path);
       assert(text.includes('<a href="card-games-for-one">') && !/card-games-for-(two|three|four|groups)/.test(text), 'one player: linked from the page of games for one only: ' + v.path);
-      assert(text.includes('3, 2, 1, Go') && text.includes('<h2>Questions About ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
+      assert(text.includes('3, 2, 1, Go') && text.includes('<h2>How to Play the ' + v.name + '</h2>') && text.includes('<h2>Questions About the ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
       assert(lds(text).find((x) => x['@type'] === 'FAQPage') && lds(text)[0]['@graph'].find(isGame).playMode === 'https://schema.org/SinglePlayer', 'its structured data: ' + v.path);
       assert(mapText.includes(`<loc>https://cards.example/${v.path}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'in the sitemap, changing daily: ' + v.path);
       assert(fs.existsSync(path.join(__dirname, '..', 'og', v.path + '.png')) && text.includes(`property="og:image" content="https://cards.example/og/${v.path}.png"`), 'its own picture: ' + v.path);
@@ -597,7 +597,7 @@ async function main() {
     // the app, in the sitemap.
     const daily = await fetch(B + '/daily'), dailyText = await daily.text();
     assert.strictEqual(daily.status, 200);
-    assert(dailyText.includes('<title>Daily Card Games: a New Deal Every Day · Dealer\'s Left</title>') && dailyText.includes('rel="canonical" href="https://cards.example/daily"') && dailyText.includes('<h1>Daily Deals</h1>'));
+    assert(dailyText.includes('<title>Daily Card Games: A New Deal Every Day · Dealer\'s Left</title>') && dailyText.includes('rel="canonical" href="https://cards.example/daily"') && dailyText.includes('<h1>Daily Deals</h1>'));
     for (const at of ['daily-solitaire', 'daily-freecell', 'daily-spider', 'daily-pyramid', 'daily-tripeaks', 'daily-scatter', 'daily-flutter']) assert(dailyText.includes(`<h2><a href="${at}">`), 'Daily Deals links to ' + at);
     assert(dailyText.includes('"@type":"CollectionPage"') && /<script src=/.test(dailyText), 'a collection, and the app to draw it');
     assert(mapText.includes('<loc>https://cards.example/daily</loc>'), 'Daily Deals is in the sitemap');
@@ -616,8 +616,8 @@ async function main() {
     for (let i = 0; i < 3; i++) two.push((await create('spoofed, 203.0.113.8')).status);
     // Twenty tables open from one address at most, and then only so many tries a minute.
     assert(one.slice(0, 20).every((r) => r.status === 200), 'one visitor may open twenty tables: ' + one.map((r) => r.status));
-    assert.deepStrictEqual(one[20], { status: 429, error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' });
-    assert.deepStrictEqual(one[33], { status: 429, error: 'Too Many Requests: Wait a Moment and Try Again' });
+    assert.deepStrictEqual(one[20], { status: 429, error: 'Too Many Tables Are Open From Your Network: leave one and try again.' });
+    assert.deepStrictEqual(one[33], { status: 429, error: 'Too Many Requests: wait a moment and try again.' });
     assert.deepStrictEqual(two, [200, 200, 200], 'another visitor is unaffected: ' + two);
     // When all twenty are open, the visitor's own table everybody has left makes way, as on a full server (EVICT_MS here is a second and a half).
     const three = [];
@@ -645,7 +645,7 @@ async function main() {
       for (let i = 0; i < 3; i++) assert.strictEqual(await listen(pids[9]), 200);
       assert.strictEqual(open.length, 40);
       const r = await fetch(`${B}/api/events?room=${table}&pid=${pids[10]}`, { headers: { 'X-Forwarded-For': from } });
-      assert.deepStrictEqual([r.status, await r.json()], [429, { error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' }], 'forty for one address');
+      assert.deepStrictEqual([r.status, await r.json()], [429, { error: 'Too Many Tables Are Open From Your Network: leave one and try again.' }], 'forty for one address');
       // The same player as one of the forty, at a table where they hold fewer than four: their oldest
       // stream from this address (at the other table) makes way.
       const was = open.findIndex((x) => x.url.includes(other));
@@ -681,7 +681,7 @@ async function main() {
         assert.strictEqual(await act(code, pid, { type: 'start' }), 200);
       }
       const live = await create(from);
-      assert.deepStrictEqual(live, { status: 429, error: 'Too Many Tables Are Open From Your Network: Leave One and Try Again' }, 'twenty games going are the most');
+      assert.deepStrictEqual(live, { status: 429, error: 'Too Many Tables Are Open From Your Network: leave one and try again.' }, 'twenty games going are the most');
       await new Promise((ok) => setTimeout(ok, 5800)); // the throw and the count down
       const cards = []; for (const rank of 'A23456789TJQK') for (const suit of 'SHDC') cards.push(rank + suit);
       await Promise.all(made.map(async ([code, pid]) => { for (const card of cards) assert.strictEqual(await act(code, pid, { type: 'game', action: { type: 'grab', card } }), 200); }));
@@ -693,7 +693,7 @@ async function main() {
     // A game id that is not even a name is refused (one that names no game is the default game).
     for (const gameId of [{ a: 1 }, ['hearts'], 7, true]) {
       const x = await postB('/api/create', { gameId }, '203.0.113.21');
-      assert.deepStrictEqual([x.status, await x.json()], [400, { error: 'No such game' }], JSON.stringify(gameId));
+      assert.deepStrictEqual([x.status, await x.json()], [400, { error: 'No Such Game' }], JSON.stringify(gameId));
     }
     // A post naming this site's public address as where it came from is this site's; any other is not.
     assert.strictEqual((await postB('/api/solo', { id: 'mark-bbbbbbbb-0001', game: null }, '203.0.113.12', { Origin: 'https://cards.example' })).status, 200);

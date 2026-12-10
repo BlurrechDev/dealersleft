@@ -257,7 +257,7 @@
   const cornerMax = (s, seat) => (cornerAny(s) ? Math.max(1, s.chips[seat]) : 1);
   function cornerMove(s, seat, a) {
     const c = s.corner, name = s.names[seat], answered = cornerAnswered(s);
-    if (answered[seat]) throw new Error('You Have Answered Already');
+    if (answered[seat]) throw new Error('You Have Already Answered');
     if (a.suit != null && !C.SUITS.includes(a.suit)) throw new Error('Choose One of the Four Corners');
     if (a.suit != null && s.chips[seat] < 1) throw new Error('You Have No Chips to Bet');
     const amount = a.amount == null ? 1 : Number(a.amount);
@@ -379,7 +379,7 @@
   function openBid(s, seat, a) {
     const sale = s.sale;
     if (a.type !== 'bid' && a.type !== 'fold') throw new Error('Bid for the Spare Hand, or Fold');
-    if (seat === s.dealer) throw new Error('The Dealer Kept Their Hand: The Others Bid for the Spare');
+    if (seat === s.dealer) throw new Error('The Dealer Does Not Bid: you kept your hand, and the others bid for the spare.');
     if (seat === sale.bidder) throw new Error('Yours Is Already the Highest Bid');
     if (folded(s).includes(seat)) throw new Error('You Have Folded');
     if (a.type === 'fold') {
@@ -740,7 +740,7 @@
       if (a.type === 'fold') {
         b.live[seat] = false; log(s, `${name} Folds`);
       } else if (a.type === 'check') {
-        if (!L.canCheck) throw new Error('You Cannot Check, There Is a Bet to Call');
+        if (!L.canCheck) throw new Error('You Cannot Check: there is a bet to call.');
         log(s, `${name} Checks`);
       } else if (a.type === 'call') {
         pay(s, seat, L.toCall); log(s, `${name} Calls ${L.toCall}`);
@@ -760,9 +760,9 @@
     if (a.type === 'pass' && s.phase === 'rummy') {
       if (!jumping(s)) throw new Error('There Is No Card to Pass On');
       // Playing the next card is compulsory: its holder cannot pass on it.
-      if (seat === s.turn) throw new Error(`You Hold the ${C.label(s.next.card)}: Play It`);
+      if (seat === s.turn) throw new Error(`You Cannot Pass: you hold the ${C.label(s.next.card)}, so play it.`);
       if (!s.passes) s.passes = [];
-      if (s.passes.includes(seat)) throw new Error('You Have Passed Already');
+      if (s.passes.includes(seat)) throw new Error('You Have Already Passed');
       s.passes.push(seat);
       // Everyone has passed: the card is in the spare hand (its holder cannot pass), so the run stops at
       // once rather than wait out a card nobody can play.

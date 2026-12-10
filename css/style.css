@@ -1129,6 +1129,8 @@ a.tip { color: var(--gold); font-weight: 600; }
   max-width: 100%; padding: 10px 16px; border-radius: 12px; background: #2b1a19; border: 1px solid var(--danger);
   box-shadow: 0 8px 30px rgba(0, 0, 0, .5); transition: opacity .5s; text-align: center;
 }
+/* A refusal's second part, why or what to do instead: under its message, as a hint. */
+.toast .why { display: block; max-width: 34em; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; }
 /* Table announcements: the computer taking a seat, someone coming back, a change of host. */
 .toast.notice { background: #12324a; border-color: #7cc7ff; font-weight: 600; }
 .toast.gone { opacity: 0; }

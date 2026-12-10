@@ -165,27 +165,27 @@
     // Flutter). The page has today's date and fastest times in it, and its Play button opens the day's game.
     {
       id: 'solitaire', path: 'daily-solitaire', name: 'Daily Solitaire', players: [1, 1], daily: 'solitaire',
-      title: 'Daily Solitaire: a New Deal Every Day, Free',
+      title: 'Daily Solitaire: A New Deal Every Day, Free',
       blurb: 'One Klondike Deal a Day, the Same for Everyone',
     },
     {
       id: 'pyramid', path: 'daily-pyramid', name: 'Daily Pyramid', aka: 'Daily Pyramid Solitaire', players: [1, 1], daily: 'pyramid',
-      title: 'Daily Pyramid Solitaire: a New Deal Each Day',
+      title: 'Daily Pyramid Solitaire: A New Deal Each Day',
       blurb: 'One Pyramid Deal a Day, the Same for Everyone',
     },
     {
       id: 'tripeaks', path: 'daily-tripeaks', name: 'Daily TriPeaks', aka: 'Daily TriPeaks Solitaire', players: [1, 1], daily: 'tripeaks',
-      title: 'Daily TriPeaks: a New Deal Every Day, Free',
+      title: 'Daily TriPeaks: A New Deal Every Day, Free',
       blurb: 'One TriPeaks Deal a Day, the Same for Everyone',
     },
     {
       id: 'freecell', path: 'daily-freecell', name: 'Daily FreeCell', players: [1, 1], daily: 'freecell',
-      title: 'Daily FreeCell: a New Deal Every Day, Free',
+      title: 'Daily FreeCell: A New Deal Every Day, Free',
       blurb: 'One FreeCell Deal a Day, the Same for Everyone',
     },
     {
       id: 'spider', path: 'daily-spider', name: 'Daily Spider', aka: 'Daily Spider Solitaire', players: [1, 1], daily: 'spider',
-      title: 'Daily Spider Solitaire: a New Deal Each Day',
+      title: 'Daily Spider Solitaire: A New Deal Each Day',
       blurb: 'One Spider Deal a Day in One Suit, the Same for Everyone',
     },
     {
@@ -409,7 +409,7 @@
   // from a link or a search. Each kept thing is [what it is, what is said about it].
   const ABOUT = {
     lead: 'Traditional card games in the browser: play the computer, or share a table with friends. It is free, there is nothing to install, there are no accounts and no adverts, and chips and points are play money with no value.',
-    tip: "I make Dealer's Left in my spare time on my own dime. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation.",
+    tip: 'I make Dealer’s Left in my spare time out of my own pocket. If it has given you a good evening at the card table, a coffee is a lovely way to show your appreciation.',
     not: ['No accounts, passwords or email addresses.', 'No cookies, adverts, analytics or tracking.', 'Nothing is loaded from any other company: every file comes from this site.', 'No log of visits is kept.'],
     server: [
       ['Your name at a table.', 'The name you type is shown to the other people at that table, to anyone opening its link, and to anyone looking at the list of open public tables. Use any name you like.'],

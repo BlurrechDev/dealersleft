@@ -390,7 +390,7 @@
           // key) is the same person. A computer player in the lobby gives its name up instead.
           const same = (n) => !!n && n.toLowerCase() === name.toLowerCase();
           const theirs = (x, other) => other !== pid && !(key && x.key === key);
-          const taken = () => { throw new Error(`Someone at This Table Is Already Called ${name}: Choose Another Name`); };
+          const taken = () => { throw new Error(`Someone at This Table Is Already Called ${name}: choose another name.`); };
           for (const [other, om] of this.members) if (!om.gone && theirs(om, other) && same(om.name)) taken();
           this.seats.forEach((st) => {
             if (!same(st.name)) return;
@@ -444,7 +444,7 @@
             // At a public table whoever has sat down chose this game from the list, and may be a stranger:
             // once anybody but the host has a seat the game stays. Its rules may still change, and so may
             // the game at a private table, among friends; either way their pages show them what changed.
-            if (this.public && this.seats.some((s) => s.kind === 'human' && s.pid !== this.hostPid)) throw new Error('The Game Cannot Be Changed at a Public Table Once Other Players Have Joined');
+            if (this.public && this.seats.some((s) => s.kind === 'human' && s.pid !== this.hostPid)) throw new Error('The Game Cannot Be Changed Now: other players have joined this public table.');
             this.gameId = a.gameId;
           }
           this.options = this.fit(a.options && typeof a.options === 'object' ? cleanOptions(a.options) : this.options);
@@ -480,7 +480,7 @@
         }
         case 'finish': { // play the rest of the game at once, when everyone still in it is the computer
           if (this.seatOf(pid) < 0 && !isHost) throw new Error('Only Players Can Finish the Game');
-          if (!this.canFinish()) throw new Error('The Game Can Only Be Finished Once Everyone Still Playing Is the Computer');
+          if (!this.canFinish()) throw new Error('The Game Cannot Be Finished Yet: it can only be finished once everyone still playing is the computer.');
           this.finishNow();
           break;
         }
@@ -511,7 +511,7 @@
           delete this.clock[seat]; // a fresh allowance if it is still (or again) their turn
           break;
         }
-        default: throw new Error('Unknown Request');
+        default: throw new Error('Unknown Move');
       }
       this.changed();
     }
@@ -551,7 +551,7 @@
       let seats = this.seats;
       if (this.gameId === 'poker') {
         seats = seats.filter((s) => s.kind !== 'empty');
-        if (seats.length < 2) throw new Error('Poker Needs at Least Two Players: Add a Computer Player or Wait for Someone to Join');
+        if (seats.length < 2) throw new Error('Poker Needs at Least Two Players: add a computer player, or wait for someone to join.');
         this.seats = seats;
       } else {
         this.resize();

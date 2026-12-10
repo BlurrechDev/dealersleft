@@ -137,7 +137,7 @@
     const c = s.cards.find((x) => x.card === a.card);
     if (!c) throw new Error('No Such Card');
     if (c.owner != null) return; // somebody else got there first: not an error, just too slow
-    if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: Each Suit in Order, Ace to King');
+    if (s.opts.flutter && !flutterNext(s, seat).includes(c.card)) throw new Error('Not That One: each suit in order, Ace to King.');
     c.owner = seat;
     s.counts[seat]++;
     s.round[seat] += worth(s.opts, c);

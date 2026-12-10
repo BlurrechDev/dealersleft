@@ -253,7 +253,7 @@
       log(s, `${name} Folds`);
       p.did = 'Fold';
     } else if (a.type === 'check') {
-      if (toCall > 0) throw new Error('You Cannot Check, There Is a Bet to Call');
+      if (toCall > 0) throw new Error('You Cannot Check: there is a bet to call.');
       log(s, `${name} Checks`);
       p.did = 'Check';
     } else if (a.type === 'call') {
@@ -263,7 +263,7 @@
     } else if (a.type === 'raise') {
       const L = limits(s, seat), to = Math.floor(Number(a.amount));
       if (!L.canRaise) throw new Error('You Cannot Raise Here');
-      if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The Bet Is ${L.sizes.join(' or ')}` : `Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
+      if (L.sizes ? !L.sizes.includes(to) : !(to >= L.minTo && to <= L.maxTo)) throw new Error(L.sizes ? `The Bet Is ${L.sizes.join(' or ')}` : `A Raise Must Be Between ${L.minTo} and ${L.maxTo}`);
       const fixed = s.opts.limit === 'fixed', base = P.fullBase(s), third = completing(s) || s.bringing;
       const opening = s.currentBet === 0 && !s.bringing, nothingIn = s.currentBet === 0, size = to - base, allIn = to === p.bet + p.chips;
       // The open pair: a big bet or raise on fourth street makes it a big-bet round.
@@ -289,7 +289,7 @@
       p.did = p.allIn ? 'All-In' : `${how[1]} ${to}`;
       s.bringing = false;
     } else {
-      throw new Error('Unknown Action');
+      throw new Error('Unknown Move');
     }
     p.acted = true; p.faced = s.currentBet; // the bet they last faced, for short all-ins after
     moveOn(s);
@@ -308,7 +308,7 @@
     const p = s.players[seat], name = s.names[seat];
     if (!a || a.type !== 'draw' || !Array.isArray(a.cards)) throw new Error('Choose the Cards to Throw Away, or None to Stand Pat');
     const out = Array.from(new Set(a.cards));
-    if (!out.every((c) => p.cards.includes(c))) throw new Error('That Card Is Not in Your Hand');
+    if (!out.every((c) => p.cards.includes(c))) throw new Error('You Do Not Hold That Card');
     const kept = p.cards.filter((c) => !out.includes(c));
     if (out.length > drawLimit(s.opts, kept)) throw new Error(s.opts.drawMax === 'ace' ? 'You May Draw Three Cards, or Four Keeping an Ace' : `You May Draw at Most ${drawLimit(s.opts, kept)} Cards`);
     p.cards = kept; p.up = kept.map(() => false);

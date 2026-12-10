@@ -3137,13 +3137,13 @@
   }
   const money = (x) => (x < 0 ? '−$' + fmt(-x) : '$' + fmt(x));
 
-  // A Solitaire hint's move in words: the card on top of the run picked up (from a column, the waste
+  // A Solitaire hint's move in words: the run picked up (from a column, or one card from the waste
   // or a foundation), and the card it goes on, its foundation, or an empty column.
   function solHintWords(g, m) {
     const col = (from) => g.tab[Number(from.slice(1))] || { up: [] };
-    const card = m.from === 'waste' ? g.waste[g.waste.length - 1] : m.from[0] === 'f' ? (g.found.find((f) => 'f' + f.suit === m.from) || {}).top : col(m.from).up.slice(-m.count)[0];
-    if (!card) return null;
-    return hintWords(card, m.count, m.to[0] === 'f' ? 'f' : col(m.to).up[col(m.to).up.length - 1]);
+    const cards = m.from === 'waste' ? g.waste.slice(-1) : m.from[0] === 'f' ? [(g.found.find((f) => 'f' + f.suit === m.from) || {}).top] : col(m.from).up.slice(-m.count);
+    if (!cards[0]) return null;
+    return hintWords(cards, m.to[0] === 'f' ? 'f' : col(m.to).up[col(m.to).up.length - 1]);
   }
 
   function solitaireUI(T) {
@@ -3390,7 +3390,7 @@
   // Two more patience games drawn as Solitaire is: tapping or dragging cards, a race's bars, the
   // clock, Undo and Give Up, No More Moves, the day's deal and its board, and the piles flying apart
   // when it comes out. patienceUI does what the two share; each draws its own cards (P.board).
-  // P: { total, unit ('Cards Home', 'Suits Off'), daily (the daily game's id), best (where this
+  // P: { total, unit ('Cards Home', 'Runs Off'), daily (the daily game's id), best (where this
   // device keeps its best times), dailyName, board(race, send, live), extra(send) (more buttons while
   // playing), won (the share line for a game that came out), sub (more words under the panel) }.
   function patienceUI(T, P) {
@@ -3589,10 +3589,10 @@
   // The keys named on the buttons and the stock, for whoever looks.
   const keyTip = (el, tip) => { if (el) el.title = tip; return el; };
   // A hint in words, for the line above the cards (and so for a screen reader, which hears it as it
-  // changes): the card to move and where it goes, as "Hint: 7♠ Onto 8♥". card: the card picked up
-  // (the top of a run of `count`); onto: the card it goes on, 'f' (its foundation), 'cell' (a free
-  // cell), or nothing (an empty column).
-  const hintWords = (card, count, onto) => ['Hint: ', cardText(card), count > 1 ? ` With ${count - 1} Below` : '',
+  // changes): the cards to move and where they go, as "Hint: 7♠ Onto 8♥". cards: the run picked up,
+  // its top card first, named by both its ends ("9♥ and 8♠" for two, "9♥ Down to 6♠" for more);
+  // onto: the card it goes on, 'f' (its foundation), 'cell' (a free cell), or nothing (an empty column).
+  const hintWords = (cards, onto) => ['Hint: ', cardText(cards[0]), cards.length > 1 ? [cards.length > 2 ? ' Down to ' : ' and ', cardText(cards[cards.length - 1])] : '',
     onto === 'f' ? ' to Its Foundation' : onto === 'cell' ? ' to a Free Cell' : onto ? [' Onto ', cardText(onto)] : ' to an Empty Column'];
   // The cards a hint rings (green, which a screen reader cannot see) are named as the hint's too: each
   // card's own button, or the place it lies in where that is the button (a free cell).
@@ -3603,13 +3603,13 @@
     }
   };
 
-  // A FreeCell hint's move in words: the card on top of the run picked up (from a column or a free
+  // A FreeCell hint's move in words: the run picked up (from a column, or the card in a free
   // cell), and the card it goes on, its foundation, a free cell, or an empty column.
   function fcHintWords(g, m) {
     const col = (from) => g.tab[Number(from.slice(1))] || [];
-    const card = m.from[0] === 'c' ? g.cells[Number(m.from.slice(1))] : col(m.from).slice(-m.count)[0];
-    if (!card) return null;
-    return [' · ', hintWords(card, m.count, m.to[0] === 'f' ? 'f' : m.to[0] === 'c' ? 'cell' : col(m.to)[col(m.to).length - 1])];
+    const cards = m.from[0] === 'c' ? [g.cells[Number(m.from.slice(1))]] : col(m.from).slice(-m.count);
+    if (!cards[0]) return null;
+    return [' · ', hintWords(cards, m.to[0] === 'f' ? 'f' : m.to[0] === 'c' ? 'cell' : col(m.to)[col(m.to).length - 1])];
   }
 
   function freecellUI(T) {
@@ -3683,20 +3683,20 @@
   }
 
   const SUITS_TEXT = { 1: 'One Suit', 2: 'Two Suits', 4: 'Four Suits' };
-  // A Spider hint's move in words: the card on top of the run picked up, and the card it goes on or
+  // A Spider hint's move in words: the run picked up, and the card it goes on or
   // an empty column.
   function spHintWords(g, m) {
     const up = (from) => (g.tab[Number(from.slice(1))] || { up: [] }).up;
-    const card = up(m.from).slice(-m.count)[0];
-    return card ? [' · ', hintWords(card, m.count, up(m.to)[up(m.to).length - 1])] : null;
+    const cards = up(m.from).slice(-m.count);
+    return cards[0] ? [' · ', hintWords(cards, up(m.to)[up(m.to).length - 1])] : null;
   }
 
   function spiderUI(T) {
     const { g, n, ctx } = T, E = CT.spider, racing = n > 1, ui = ctx.ui;
     return patienceUI(T, {
-      name: 'Spider', total: 8, unit: 'Suits Off', none: 'Nobody Got a Suit Off', daily: 'spider', best: 'dailySpider', dailyName: 'Daily Spider',
+      name: 'Spider', total: 8, unit: 'Runs Off', none: 'Nobody Got a Run Off', daily: 'spider', best: 'dailySpider', dailyName: 'Daily Spider',
       info: [g.day ? 'Daily Spider' : SUITS_TEXT[g.suits], g.tab ? (g.deals ? `${plural(g.deals, 'Deal')} Left` : 'No Deals Left') : null],
-      stuckLine: 'Nothing Can Turn a Card Over or Complete a Suit',
+      stuckLine: 'Nothing Can Turn a Card Over or Complete a Run',
       note: !g.hint ? null : g.hint.from ? spHintWords(g, g.hint) : g.hint.deal ? ' · Hint: Deal a Row' : g.canUndo ? ' · Nothing Found That Helps: Try Undo' : ' · The Computer Found Nothing That Helps',
       won: (sc) => `I solved Spider Solitaire (${SUITS_TEXT[g.suits]}) in ${g.moves} moves and ${upText(g.ms)}${sc ? `, ${fmt(sc.total)} points` : ''}.`,
       extra: () => [],
@@ -4207,7 +4207,7 @@
   function ginResult(g, won, says, name) {
     const f = g.final, t = f.totals;
     if (won.length > 1) return `A Drawn Game, ${t[0]} Each`;
-    const w = won[0], by = `${says(w, 'Win', 'Wins')} by ${Math.abs(t[0] - t[1])}, ${t[w]} to ${t[1 - w]}` + (f.shutout ? ': a Shutout' : '');
+    const w = won[0], by = `${says(w, 'Win', 'Wins')} by ${Math.abs(t[0] - t[1])}, ${t[w]} to ${t[1 - w]}` + (f.shutout ? ': A Shutout' : '');
     return f.reached != null && f.reached !== w ? `${name(f.reached)} Reached ${g.opts.target} First, but ${by}` : by;
   }
 

@@ -411,7 +411,7 @@
     if (s.phase === 'gameOver') return;
     if (burn) {
       s.turn = o.burnAgain && isIn(s, seat) ? seat : onFrom(s, seat, 1).seat;
-      return log(s, `${what}: the Pile Is Burned`);
+      return log(s, `${what}: The Pile Is Burned`);
     }
     if (power === 'X' && o.jokers === 'take') {
       // The Joker goes out of the game (handed on, it would go round for ever), the next player

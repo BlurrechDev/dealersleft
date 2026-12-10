@@ -218,7 +218,7 @@
     s.phase = 'gameOver';
     for (const b of s.boards) { b.undo = []; b.hint = null; }
   }
-  const runsText = (n) => `${n} of 8 Suits`;
+  const runsText = (n) => `${n} of 8 Runs`;
   function settle(s) {
     if (s.phase !== 'play') return;
     const solved = s.boards.findIndex((b) => b.out === 'won');
@@ -234,7 +234,7 @@
       const level = best > 0 ? s.boards.map((b, i) => (runsOff(b) === best ? i : -1)).filter((i) => i >= 0) : [];
       const first = Math.min(...level.map((i) => s.boards[i].homeAt || 0));
       const winners = level.filter((i) => (s.boards[i].homeAt || 0) === first);
-      s.log.push(winners.length ? `${winners.map((i) => s.names[i]).join(' and ')} Won the Race With ${runsText(best)} Off` : 'Nobody Got a Suit Off');
+      s.log.push(winners.length ? `${winners.map((i) => s.names[i]).join(' and ')} Won the Race With ${runsText(best)} Off` : 'Nobody Got a Run Off');
       return finish(s, winners);
     }
     if (live.length === 1 && runsOff(s.boards[live[0]]) > best) {
@@ -257,7 +257,7 @@
       b.out = 'won';
       b.ms = elapsed(s);
       b.undo = [];
-      s.log.push(s.n > 1 ? `${s.names[seat]} Got All Eight Suits Off in ${b.moves} Moves` : `Solved in ${b.moves} Moves`);
+      s.log.push(s.n > 1 ? `${s.names[seat]} Got All Eight Runs Off in ${b.moves} Moves` : `Solved in ${b.moves} Moves`);
     }
     settle(s);
   }
@@ -272,7 +272,7 @@
     a = a || {};
     const b = s.boards[seat];
     if (s.phase !== 'play') throw new Error(s.phase === 'count' ? 'Wait for Go' : 'The Game Is Over');
-    if (!b) throw new Error('You Are Not Playing in This Game');
+    if (!b) throw new Error('You Are Not Playing at This Table');
     if (b.out) throw new Error('You Have Stopped Playing');
     switch (a.type) {
       case 'move': {
