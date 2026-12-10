@@ -67,6 +67,17 @@ async function main() {
     // logo as the heading, and a tile for each game, a link to its page.
     assert(/<main id="app"><div class="screen home wide">\n<div class="brand"><h1><svg aria-hidden="true" [^]*<span class="vh">Dealer's Left<\/span><\/h1>/.test(html), 'the logo, as the heading');
     assert(html.includes('<div class="gamegrid pre"><a class="gamecard g-poker" href="poker"><span class="logo" aria-hidden="true"><div class="card black l1" data-card="AS">'), 'each game a tile');
+    assert(html.includes('<i>♠\uFE0E</i></span><span class="pip">♠\uFE0E</span>') && !/[♠♥♦♣](?!\uFE0E)/.test(/<div class="gamegrid pre">.*?<\/a><\/div>/.exec(html)[0]), 'each suit with the mark that keeps it a letter on a phone, as the app writes it');
+    // Join With a Code leads to the box for a code, by an address the app cannot take for a table's
+    // code (four to eight letters); the box is there, in a sheet as the app draws it, and so are the
+    // words and links under the tiles.
+    assert(html.includes('<a href="#join-with-a-code">Join With a Code</a>') && html.includes('<div class="sheet" id="join-with-a-code"><form class="codejoin"><span class="flabel">Have a Table Code?</span>'), 'Join With a Code leads to the code box');
+    assert(!html.includes('id="friends"') && /<div class="sheet">\n<h2>More Ways to Play<\/h2>[^]*<h2>Card Games by Number of Players<\/h2>[^]*<h2>Play With Friends<\/h2>\n<p class="howto">/.test(html), 'the rest of the game list, in a sheet as the app draws it');
+    // The style sheet centres a short last row of tiles on the server's page for as many columns as fit
+    // at each width (.gamegrid.pre), which is what the app sets (gridColumns in js/app.js) so long as
+    // evening out the rows never takes a column away: true of the games there are now.
+    const games = require('../engine/guide.js').GAMES.length;
+    for (const fit of [2, 3, 4, 5]) assert.strictEqual(Math.ceil(games / Math.ceil(games / fit)), fit, `with ${games} games the app sets ${fit} columns where ${fit} fit: else .gamegrid.pre in css/style.css needs the columns the app sets`);
     // The page names each of its files by fingerprint. Asked for that way a file may be kept for a year;
     // asked for plainly, or by a fingerprint that is no longer the file's, the browser must check each time.
     const linked = Array.from(html.matchAll(/(?:src|href|data-words)="((?:css|js|engine)\/[\w.-]+|favicon\.svg|apple-touch-icon\.png)\?v=([0-9a-f]{16})"/g));
@@ -350,7 +361,7 @@ async function main() {
     assert(tripText.includes('rel="canonical" href="https://cards.example/tripoley"') && tripText.includes('property="og:url" content="https://cards.example/tripoley"'));
     assert(/<meta name="description" content="Play Tripoley \(Tripoli, or Michigan Rummy\) free online[^"]*">/.test(tripText) && !tripText.includes('noindex'));
     // The other names a game goes by: on its page, and in its structured data.
-    assert(tripText.includes('<p class="facts">Also Known As Tripoli and Michigan Rummy</p>'), 'its other names, on the page');
+    assert(tripText.includes('<p class="leadlabel aka">Also Known As Tripoli and Michigan Rummy</p>'), 'its other names, on the page');
     const shedText = await fetch(B + '/shed').then((r) => r.text());
     assert(shedText.includes('Also Known As Shithead, Palace and Karma'));
     const shedLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(shedText)[1]);
@@ -370,7 +381,13 @@ async function main() {
     const key = await fetch(B + '/indexnow.txt');
     assert.strictEqual(key.status, 200);
     assert.strictEqual((await key.text()).trim(), fs.readFileSync(path.join(__dirname, '..', 'indexnow.txt'), 'utf8').trim());
-    assert(/<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="\.\/"[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<article class="guide">[\s\S]*<h2>How to Play Tripoley<\/h2>[\s\S]*<span class="sH">♥<\/span>/.test(tripText), 'how to play, written in');
+    assert(/<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="\.\/"[\s\S]*<h1>Play Tripoley Online<\/h1>[\s\S]*<div class="sheet">\n<h2>How to Play Tripoley<\/h2>\n<p class="leadlabel">3 to 7 Players\. [\s\S]*<p class="howto">[\s\S]*<span class="sH">♥\uFE0E<\/span>/.test(tripText), 'how to play, written in, in a sheet as the app draws it');
+    // New Game as the app first draws it, from panels.json (node deploy/panels.js): the rules, then the
+    // buttons, links the app acts on as it starts; then Join a Table. Every game's page has one kept.
+    assert(/<div class="sheet"><h2>New Game<\/h2><div class="options"><div class="field"><span class="flabel">[^]*?<details class="custom"><summary>Customise the Rules<\/summary><\/details><\/div><div class="cta"><a class="btn primary big" href="#\/tripoley\/new">Play Against the Computer<\/a><a class="btn big" href="#\/tripoley\/new">Host a Table for Friends<\/a><\/div><\/div>\n<div class="sheet"><h2>Join a Table<\/h2><p class="hint">No open Tripoley tables right now\. Host one above, or join a private table with its code below\.<\/p><form class="codejoin">/.test(tripText), 'New Game and Join a Table, as the app draws them');
+    const panels = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'panels.json'), 'utf8')).pages;
+    for (const g of require('../engine/guide.js').GAMES.concat(require('../engine/guide.js').VARIANTS)) assert(panels[g.path] && panels[g.path].play && typeof panels[g.path].panel === 'string', `a New Game panel kept for /${g.path}: run node deploy/panels.js`);
+    assert(tripText.includes('<div class="more"><a class="btn" href="./#/results">Tripoley Results</a></div>'), 'and the way to its results');
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
     assert(/src="js\/all\.js\?v=\w+"/.test(tripText), 'and the app, to play');
     assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
@@ -498,10 +515,18 @@ async function main() {
     assert((await fetch(B + '/razz').then((r) => r.text())).includes('5-4-3-2-A'), 'razz says how it plays');
     // The Daily Solitaire's page has today's date and fastest times in it, names written safely.
     const dayText = await fetch(B + '/daily-solitaire').then((r) => r.text());
-    const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
-    assert(dayText.includes(`<h2>Today’s Daily Solitaire: ${dateText}</h2>`), 'today\'s date on the daily page');
-    assert(dayText.includes('One player has solved today’s deal.') && dayText.includes('<li>&lt;i&gt;Ada&lt;/i&gt; <span>3:05.3</span></li>'), 'today\'s times on the daily page');
-    assert(!(await fetch(B + '/solitaire').then((r) => r.text())).includes('<h2>Today’s Daily Solitaire:'), 'and only there');
+    const dateText = new Date(today + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    // (As the app draws the day's game: its name, what it is, the button, the day and its fastest.)
+    const dayHead = (n) => `<h3 class="bhead">Today’s Fastest<small>${dateText}${n ? ` · ${n} Player${n === 1 ? '' : 's'}` : ''}</small></h3>`;
+    assert(dayText.includes('<div class="sheet"><h2 class="dhead">Daily Solitaire</h2>\n<p class="hint lead">The same deal for everyone, new every day') && dayText.includes(dayHead(1)), 'today\'s date on the daily page');
+    assert(dayText.includes('<ol class="dboard"><li><span class="bn">1</span><span class="bname">&lt;i&gt;Ada&lt;/i&gt;</span><span class="bt">3:05.3</span></li></ol>'), 'today\'s times on the daily page');
+    // The boards again as data, for the app to draw the same page without asking for them.
+    const boardsOf = (text) => JSON.parse(/<script type="application\/json" id="boards">(.*?)<\/script>/.exec(text)[1]);
+    assert(dayText.includes('"name":"\\u003ci>Ada\\u003c/i>"') && boardsOf(dayText).solitaire.day === today && boardsOf(dayText).solitaire.top[0].ms === 185300 && boardsOf(dayText).solitaire.count === 1, 'and the board as data, names written safely');
+    const solText = await fetch(B + '/solitaire').then((r) => r.text());
+    assert(solText.includes(dayHead(1)) && solText.indexOf('<h2 class="dhead">Daily Solitaire</h2>') > solText.indexOf('<h2>New Game</h2>') && dayText.indexOf('<h2 class="dhead">Daily Solitaire</h2>') < dayText.indexOf('<h2>New Game</h2>'), 'on its game\'s page too, after New Game, as the app has it; first on its own');
+    assert.deepStrictEqual(Object.keys(boardsOf(await fetch(B + '/52-pickup').then((r) => r.text()))), ['pickup', 'flutter'], '52 Pickup\'s page has both its boards');
+    assert(!tripText.includes('id="boards"'), 'and a game with no daily has none');
     assert(mapText.includes(`<loc>https://cards.example/daily-solitaire</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'the sitemap says the daily page changes daily');
     // And so has every other daily game's page (/daily-freecell): its own words with the countdown,
     // its questions, a Play button that opens the day's game, its picture, in the sitemap as changing
@@ -511,23 +536,31 @@ async function main() {
       ['daily-freecell', 'freecell'], ['daily-spider', 'spider'], ['daily-scatter', 'pickup'], ['daily-flutter', 'flutter']], 'a page for each daily game');
     for (const v of dailies) {
       const text = await fetch(B + '/' + v.path).then((r) => r.text()), game = GUIDE.byId(v.id);
-      assert(text.includes(`<h2>Today’s ${v.name}: ${dateText}</h2>`), 'today\'s date: ' + v.path);
+      assert(text.includes(`<h2 class="dhead">${v.name}</h2>\n<p class="hint lead">${v.lead}</p>`) && text.includes(`<h3 class="bhead">Today’s Fastest<small>${dateText}`), 'today\'s date: ' + v.path);
+      assert(text.includes('<p class="dall"><a class="btn small" href="daily">All Daily Deals</a></p>'), 'the way to Daily Deals: ' + v.path);
+      assert.deepStrictEqual(lds(text)[0]['@graph'].find((x) => x['@type'] === 'BreadcrumbList').itemListElement.map((x) => [x.name, x.item]),
+        [["Dealer's Left", 'https://cards.example/'], ['Daily Deals', 'https://cards.example/daily'], [v.name, 'https://cards.example/' + v.path]], 'found from Daily Deals: ' + v.path);
       assert(text.includes(`<a class="btn primary big" href="#/daily/${v.daily}">Play Today’s ${v.name.replace(/^Daily /, '')}</a>`), 'a Play button for the day\'s game: ' + v.path);
       assert(text.includes('<a href="card-games-for-one">') && !/card-games-for-(two|three|four|groups)/.test(text), 'one player: linked from the page of games for one only: ' + v.path);
       assert(text.includes('3, 2, 1, Go') && text.includes('<h2>How to Play the ' + v.name + '</h2>') && text.includes('<h2>Questions About the ' + v.name + '</h2>'), 'how it is played, the countdown and all, and questions: ' + v.path);
       assert(lds(text).find((x) => x['@type'] === 'FAQPage') && lds(text)[0]['@graph'].find(isGame).playMode === 'https://schema.org/SinglePlayer', 'its structured data: ' + v.path);
       assert(mapText.includes(`<loc>https://cards.example/${v.path}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq>`), 'in the sitemap, changing daily: ' + v.path);
       assert(fs.existsSync(path.join(__dirname, '..', 'og', v.path + '.png')) && text.includes(`property="og:image" content="https://cards.example/og/${v.path}.png"`), 'its own picture: ' + v.path);
-      assert((await fetch(B + '/' + game.path).then((r) => r.text())).includes(`<li><a href="${v.path}">${v.name}</a>`), 'linked from its game\'s page: ' + v.path);
+      const gameText = await fetch(B + '/' + game.path).then((r) => r.text());
+      assert(gameText.includes(`<li><a href="${v.path}">${v.name}</a>`) && gameText.includes('<a class="btn small" href="daily">All Daily Deals</a>'), 'linked from its game\'s page, which links to Daily Deals: ' + v.path);
     }
     const fcDayText = await fetch(B + '/daily-freecell').then((r) => r.text());
-    assert(fcDayText.includes('One player has solved today’s deal.') && fcDayText.includes('<li>Bea <span>4:01.0</span></li>'), 'the Daily FreeCell\'s board on its page');
-    assert((await fetch(B + '/daily-flutter').then((r) => r.text())).includes('<p class="facts">Nobody has cleared today’s Flutter yet. Be the first.</p>'), 'and the Flutter\'s, in its own words');
-    assert(!(await fetch(B + '/freecell').then((r) => r.text())).includes('<h2>Today’s Daily FreeCell:'), 'the board on the daily\'s page only');
+    assert(fcDayText.includes(dayHead(1)) && fcDayText.includes('<span class="bname">Bea</span><span class="bt">4:01.0</span>'), 'the Daily FreeCell\'s board on its page');
+    assert((await fetch(B + '/daily-flutter').then((r) => r.text())).includes(dayHead(0) + '\n<p class="hint">Nobody has cleared today’s Flutter yet. Be the first.</p>'), 'and the Flutter\'s, in its own words');
+    assert(!tripText.includes('All Daily Deals') && !tripText.includes('class="dhead"'), 'no daily game on a page whose game has none');
     // Every page's title and description are its own.
+    const dailyPage = await fetch(B + '/daily').then((r) => r.text());
     const pages = await Promise.all(['', ...GUIDE.GAMES.map((g) => g.path), ...GUIDE.VARIANTS.map((v) => v.path), ...GUIDE.HUBS.map((x) => x.path), 'about'].map((p) => fetch(B + '/' + p).then((r) => r.text())));
     const titles = pages.map((t) => /<title>([^<]*)<\/title>/.exec(t)[1]), descs = pages.map((t) => /<meta name="description" content="([^"]*)"/.exec(t)[1]);
     assert.strictEqual(new Set(titles).size, pages.length, 'titles all different: ' + titles);
+    // No link on any page leads to a bare #word of four to eight letters, which the app would take for
+    // a table's code (an invitation as they once were: /#ABCDEF).
+    for (const t of pages.concat(dailyPage)) assert(!/href="[^"]*#[A-Za-z]{4,8}"/.test(t), 'no link the app would read as a table code: ' + (/href="[^"]*#[A-Za-z]{4,8}"/.exec(t) || [])[0]);
     assert.strictEqual(new Set(descs).size, pages.length, 'descriptions all different');
     // And short enough to be shown whole in search results: a title of 60 characters at most, the site's
     // name and all, and a description of 160.
@@ -545,7 +578,8 @@ async function main() {
       assert(text.includes(`<title>${hub.title} · Dealer's Left</title>`) && text.includes(`rel="canonical" href="https://cards.example/${hub.path}"`) && !text.includes('noindex'), 'its own title and address: ' + hub.path);
       assert((text.match(/<h1>/g) || []).length === 1 && text.includes(`<h1>${hub.name}</h1>`), 'one heading: ' + hub.path);
       assert(!/<script src=/.test(text) && !text.includes('<noscript>'), 'no app on it: ' + hub.path);
-      assert(text.includes('<div class="brand"><a href="./"><svg'), 'the logo leads to the game list: ' + hub.path);
+      assert(text.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./" aria-label="All Games: Dealer\'s Left" title="All Games"><svg') && text.includes('<span class="barlogo"><svg aria-hidden="true"'), 'the same bar as the app\'s pages, its chevron and logo leading to the game list: ' + hub.path);
+      assert(/<footer class="foot sitefoot"><p><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a><\/p>/.test(text), 'and the same foot: ' + hub.path);
       assert(!text.includes('data-words'), 'and no app, so not the long words either: ' + hub.path);
       assert(hub.games.length >= 5, 'enough games to be worth a page: ' + hub.path);
       for (const [at, words] of hub.games) {
@@ -568,6 +602,7 @@ async function main() {
     assert(hubText(5).includes('<h2><a href="rummoli">Rummoli</a></h2>'), 'Rummoli on the page for groups');
     assert(/<h2><a href="blackjack">Blackjack<\/a><\/h2>[^]*?<h3>More Ways to Play Blackjack<\/h3>\n<ul class="glist"><li><a href="pontoon">Pontoon<\/a>[^]*?<a href="spanish-21">Spanish 21<\/a>/.test(hubText(1)), 'Pontoon and Spanish 21 under Blackjack, on the page for one');
     assert(hubText(1).includes('<li><a href="daily-freecell">Daily FreeCell</a>') && !hubText(2).includes('<a href="daily-freecell">'), 'a daily game on the page for one only');
+    assert(hubText(1).includes('<h2><a href="daily">Daily Deals</a></h2>') && hubText(1).includes('<a href="daily">All Daily Deals</a>') && !hubText(2).includes('href="daily"'), 'Daily Deals linked from the page for one');
     assert(hubText(2).includes('<a href="oklahoma-gin">Oklahoma Gin</a>') && !hubText(3).includes('<a href="oklahoma-gin">'), 'Oklahoma Gin, for two, on the page for two only');
     assert(hubText(4).includes('<a href="liverpool-rummy">Liverpool Rummy</a>') && !hubText(2).includes('<a href="liverpool-rummy">'), 'Liverpool Rummy, for three to eight, not on the page for two');
     assert.strictEqual((await fetch(B + '/Card-Games-For-Two/', { redirect: 'manual' })).headers.get('location'), '/card-games-for-two', 'one address for these too');
@@ -578,7 +613,7 @@ async function main() {
       assert.strictEqual(r.status, 404, missing);
       assert(/text\/html/.test(r.headers.get('content-type')) && text.includes('<h1>Page Not Found</h1>') && text.includes('<meta name="robots" content="noindex">'), 'a page saying so: ' + missing);
       assert(!text.includes('rel="canonical"') && !text.includes('og:url') && !/<script src=/.test(text), 'with no address of its own, and no app: ' + missing);
-      assert(text.includes('<a href="/tripoley">Tripoley</a>') && text.includes('<a href="/card-games-for-two">') && text.includes('<a href="/">') && /href="\/css\/style\.css\?v=\w+"/.test(text), 'and links that work from there: ' + missing);
+      assert(text.includes('<a href="/tripoley">Tripoley</a>') && text.includes('<a href="/card-games-for-two">') && text.includes('<header class="bar"><a class="icon back homelink" href="/"') && text.includes('<a href="/about">About and Privacy</a> · <a href="/#/results">Results</a>') && /href="\/css\/style\.css\?v=\w+"/.test(text), 'and links that work from there: ' + missing);
     }
     const noFile = await fetch(B + '/js/nothing.js');
     assert.strictEqual(noFile.status, 404);
@@ -622,24 +657,44 @@ async function main() {
       assert(usd.includes(`<meta name="description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`) && usd.includes(`<meta property="og:description" content="$1 $&amp; $' Sam: 3 Pts · Big $$ Lou: 40 Pts">`), 'in the title and in the scores');
     }
     // About and Privacy: a plain page written by the server, in the sitemap, linked from the foot of
-    // the game list and of each game's page, saying what the server and the browser keep.
+    // the game list and of each game's page, saying what the server and the browser keep. It is set
+    // out as the app draws it when it is opened from the game list: the bar, with the chevron and the
+    // logo leading to the game list and its name as the heading, and a sheet for each part.
     const about = await fetch(B + '/about'), aboutText = await about.text();
     assert.strictEqual(about.status, 200);
     assert(aboutText.includes("<title>About and Privacy · Dealer's Left</title>") && aboutText.includes('rel="canonical" href="https://cards.example/about"') && !aboutText.includes('noindex'));
-    assert((aboutText.match(/<h1>/g) || []).length === 1 && !/<script src=/.test(aboutText), 'one heading, and no app');
+    assert((aboutText.match(/<h1[ >]/g) || []).length === 1 && !/<script src=/.test(aboutText), 'one heading, and no app');
+    assert(aboutText.includes('<main id="app"><div class="screen home lobby">\n<header class="bar"><a class="icon back homelink" href="./"') && aboutText.includes('</a><h1 class="title">About and Privacy</h1></header>'), 'the bar, as the app draws it');
+    assert(['About Dealer’s Left', 'What the Site Does Not Do', 'What the Server Keeps', 'What Your Browser Keeps'].every((x) => aboutText.includes(`<div class="sheet prose"><h2>${x}</h2>`)) && aboutText.includes('<div class="sheet"><h2>Card Games</h2>'), 'a sheet for each part');
+    assert(/<footer class="foot sitefoot"><p><a href="\.\/#\/results">Results<\/a><\/p>/.test(aboutText), 'its foot without a link to itself');
     for (const words of ['Daily Flutter', 'Daily Pyramid', 'Daily TriPeaks', 'Daily FreeCell', 'Daily Spider', 'Games in progress.', 'Your best times.', 'Your preferences at the table.']) assert(aboutText.includes(words), 'the about page says: ' + words);
-    assert(aboutText.includes('<a href="https://example.com/tip" target="_blank" rel="noopener noreferrer">Buy Me a Coffee<span class="vh"> (opens in a new tab)</span></a>'), 'and has the tip link');
+    assert(aboutText.includes('<span class="tipwrap"><a class="tip" href="https://example.com/tip" target="_blank" rel="noopener noreferrer">Buy Me a Coffee <span aria-hidden="true">\u2615</span><span class="vh"> (opens in a new tab)</span></a></span>'), 'and has the tip link');
     assert(mapText.includes('<loc>https://cards.example/about</loc>'), 'the about page is in the sitemap');
     assert.strictEqual((await fetch(B + '/About/', { redirect: 'manual' })).headers.get('location'), '/about');
-    // Daily Deals: every daily game on one page, written by the server for searching and drawn over by
-    // the app, in the sitemap.
+    // Daily Deals: every daily game on one page, written by the server as the app draws it (the bar,
+    // a card for each in the app's order with the day's fastest, a link that plays it and a link to
+    // its page, and under them each one's own sentence for searching), with the day's boards as data
+    // for the app, and in the sitemap.
     const daily = await fetch(B + '/daily'), dailyText = await daily.text();
     assert.strictEqual(daily.status, 200);
-    assert(dailyText.includes('<title>Daily Card Games: A New Deal Every Day · Dealer\'s Left</title>') && dailyText.includes('rel="canonical" href="https://cards.example/daily"') && dailyText.includes('<h1>Daily Deals</h1>'));
-    for (const at of ['daily-solitaire', 'daily-freecell', 'daily-spider', 'daily-pyramid', 'daily-tripeaks', 'daily-scatter', 'daily-flutter']) assert(dailyText.includes(`<h2><a href="${at}">`), 'Daily Deals links to ' + at);
+    assert(dailyText.includes(`<title>${GUIDE.DAILY_DEALS.title} · Dealer's Left</title>`) && dailyText.includes('rel="canonical" href="https://cards.example/daily"'));
+    assert(dailyText.includes('<main id="app"><div class="screen home lobby wide">\n<header class="bar"><a class="icon back homelink" href="./"') && dailyText.includes('</a><h1 class="title">Daily Deals</h1></header>\n<p class="hint dlead">' + GUIDE.DAILY_DEALS.lead + '</p>'), 'the bar and the line under it, as the app draws them');
+    const order = [['daily-solitaire', 'solitaire'], ['daily-freecell', 'freecell'], ['daily-spider', 'spider'], ['daily-pyramid', 'pyramid'], ['daily-tripeaks', 'tripeaks'], ['daily-scatter', 'pickup'], ['daily-flutter', 'flutter']];
+    assert.deepStrictEqual(GUIDE.DAILY_DEALS.order, order.map((x) => x[1]), 'the order of Daily Deals, the app\'s and the server\'s');
+    let from = 0;
+    for (const [at, id] of order) {
+      const v = GUIDE.byPath(at), card = dailyText.indexOf(`<li class="sheet dcard"><h2 class="dhead">${v.name}</h2><p class="dstat">Not Played Yet</p><p class="hint">${v.lead}</p>`, from);
+      assert(card > from, 'a card for each daily game, in the app\'s order: ' + at);
+      from = card;
+      assert(dailyText.includes(`<a class="btn primary" href="#/daily/${id}" aria-label="Play: Today’s ${v.name.replace(/^Daily /, '')}">Play</a><a class="btn" aria-label="Past Days: ${v.name}" href="${at}">Past Days</a>`), 'a link that plays it and one to its page: ' + at);
+      assert(dailyText.includes(`<li><a href="${at}">${v.name}</a> <span>${v.about.replace(/&/g, '&amp;')}</span></li>`), 'its own sentence, for searching: ' + at);
+    }
+    assert(dailyText.includes('<p class="hint dboard">Fastest Today: &lt;i&gt;Ada&lt;/i&gt;, 3:05.3 · 1 Player</p>') && dailyText.includes('<p class="hint dboard">Nobody has cleared today’s Flutter yet. Be the first.</p>'), 'the day\'s fastest on each card');
+    assert.deepStrictEqual(Object.keys(boardsOf(dailyText)), order.map((x) => x[1]), 'and all seven boards as data');
+    assert.deepStrictEqual(lds(dailyText)[0]['@graph'].find((x) => x['@type'] === 'CollectionPage').mainEntity.itemListElement.map((x) => x.url), order.map((x) => 'https://cards.example/' + x[0]), 'listed in that order');
     assert(dailyText.includes('"@type":"CollectionPage"') && /<script src=/.test(dailyText), 'a collection, and the app to draw it');
     assert(mapText.includes('<loc>https://cards.example/daily</loc>'), 'Daily Deals is in the sitemap');
-    for (const text of [html, tripText]) assert(/<footer class="foot"><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a> · <a href="https:\/\/example\.com\/tip"/.test(text), 'a foot with About and Privacy, Results and the tip link');
+    for (const text of [html, tripText, dailyText]) assert(/<\/main>\n(?:<noscript>[^]*?<\/noscript>\n)?<footer class="foot sitefoot"><p><a href="about">About and Privacy<\/a> · <a href="\.\/#\/results">Results<\/a><\/p><a class="tip line" href="https:\/\/example\.com\/tip" target="_blank" rel="noopener noreferrer">Enjoying the Games\? Buy Me a Coffee /.test(text), 'a foot with About and Privacy, Results and the tip link, as the app draws it');
     assert(html.includes('<meta property="og:title" content="Dealer\'s Left: Free Card Games Online, No Sign-Up">'), 'the game list\'s preview title');
     assert.strictEqual((await (await fetch(B + '/api/result?id=abc123def456')).json()).result.players[1].score, 268);
     assert.strictEqual((await fetch(B + '/api/result?id=nope')).status, 404);
