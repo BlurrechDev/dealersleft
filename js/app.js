@@ -2278,12 +2278,14 @@
   }
 
   // When a game finished, for its card: how long ago within the hour, then the time of day (the
-  // day is the heading the card sits under).
-  function whenText(at) {
+  // day is the heading the card sits under). withDay: a card with no heading over it (a result
+  // shared by its link) says the day as well, "Yesterday, 21:31".
+  function whenText(at, withDay) {
     const mins = Math.floor((Date.now() - at) / 60000);
     if (mins < 1) return 'Just Now';
     if (mins < 60) return `${mins} Min Ago`;
-    return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return withDay ? `${dayHeading(at)}, ${time}` : time;
   }
   // The day a game finished, as a heading: Today, Yesterday, or the date.
   function dayHeading(at) {
@@ -2321,7 +2323,7 @@
     return h('li', { class: 'result' },
       h('div', { class: 'rhead' },
         h('b', null, variantName(r.game, { style: r.style || 'custom' })),
-        h('small', null, whenText(r.at))),
+        h('small', null, whenText(r.at, app.page === 'result'))),
       where || took ? h('p', { class: 'rwhere' }, [where, took].filter(Boolean).join(' · ')) : null,
       r.game === 'solitaire' && alone ? h('p', { class: 'rsolo' }, h('b', null, r.players[0].name), (r.players[0].won ? ` Solved It${r.ms ? ' in ' + clockText(r.ms) : ''}` : ` Got ${r.players[0].score} of 52 Cards Home`)
         + (r.points == null ? '' : r.style === 'standard' ? ` · ${r.points.toLocaleString()} Points` : ` · ${r.points < 0 ? '\u2212$' + (-r.points).toLocaleString() : '$' + r.points.toLocaleString()}`))
@@ -2582,7 +2584,14 @@
     const seated = v.seats.length - empty;
     const threeOk = v.gameId === 'hearts' || (v.gameId === 'bridge' && v.options.style === 'singapore');
     const startShort = v.host && threeOk && v.seats.length === 4 && seated === 3;
-    return h('div', { class: 'screen home lobby' },
+    // On a phone the invitation (the code, the square, the link) fills the screen and more, and Start
+    // was a long way under it: there it stands in a bar of its own at the foot of the screen, which
+    // stays put as the page scrolls, with who has sat down so far said over it.
+    const phone = UI.sizes.narrow;
+    const startButton = () => button(empty && fills ? 'Start (Computer Fills Empty Seats)' : 'Start the Game', () => send({ type: 'start' }), 'primary big');
+    const waitLine = () => h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`);
+    const sat = v.seats.filter((s) => s.kind !== 'empty').map((s, i) => (s.kind === 'bot' ? `${s.name} (Computer)` : s.name));
+    return h('div', { class: 'screen home lobby' + (phone ? ' footed' : '') },
       h('header', { class: 'bar' },
         UI.backButton('Leave Table', leave),
         h('div', { class: 'title' }, `Table ${v.code}`),
@@ -2619,11 +2628,11 @@
             v.host && s.kind === 'bot' ? button('Remove', () => send({ type: 'removeBot', seat: i }), 'small') : null))),
         v.watchers ? h('p', { class: 'hint' }, `Watching: ${v.watchers}`) : null,
         v.host ? h('div', { class: 'cta' },
-          button(empty && fills ? 'Start (Computer Fills Empty Seats)' : 'Start the Game', () => send({ type: 'start' }), 'primary big'),
+          phone ? null : startButton(),
           startShort ? button('Start With 3 Players', () => app.conn.send({ type: 'configure', gameId: v.gameId, options: Object.assign({}, hostRules, { players: 3 }) })
             .then(() => app.conn.send({ type: 'start' })).catch(fail), 'big') : null,
           button('Add a Computer Player', () => send({ type: 'addBot' }), 'big', !empty))
-          : h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`),
+          : phone ? null : waitLine(),
         v.host && humans < 2 ? h('p', { class: 'hint' }, 'Nobody else has joined yet. You can start anyway and play the computer.') : null),
       v.host ? hostGameSheet(v, configure) : [
         h('div', { class: 'sheet' },
@@ -2631,7 +2640,10 @@
           h('dl', { class: 'rules' }, rulesShown(v.gameId, v.options).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
         h('div', { class: 'sheet' },
           h('h2', null, 'If a Player Leaves or Goes Quiet'),
-          h('dl', { class: 'rules' }, tableSummary(v).map(([k, val]) => [h('dt', null, k), h('dd', null, val)])))]);
+          h('dl', { class: 'rules' }, tableSummary(v).map(([k, val]) => [h('dt', null, k), h('dd', null, val)])))],
+      phone ? h('div', { class: 'lobbyfoot' },
+        h('p', { class: 'lfseats' }, h('b', null, `${seated} of ${v.seats.length} Seats Taken`), sat.length ? ': ' + sat.join(', ') : ''),
+        v.host ? startButton() : waitLine()) : null);
   }
 
   // The host's say over what is played. The table was set up a moment ago on the page before, so
@@ -2676,7 +2688,12 @@
       h('h2', null, variantName(v.gameId, v.options)),
       h('div', { class: 'seg ltabs' }, LOBBY_TABS.map(([id, label]) =>
         h('button', { type: 'button', class: id === open ? 'on' : '', 'aria-expanded': String(id === open), 'aria-controls': 'lobbypanel',
-          onclick: () => { app.ui.lobbyTab = id === open ? null : id; render(); } }, label))),
+          onclick: () => {
+            app.ui.lobbyTab = id === open ? null : id; render();
+            // What the tab opened is under it, and on a phone under the foot of the screen: it is brought up.
+            const now = document.getElementById('lobbypanel'), sheet = now && now.closest('.sheet');
+            if (sheet && now.getBoundingClientRect().top > window.innerHeight * 0.6) sheet.scrollIntoView({ block: 'start', behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          } }, label))),
       panel ? h('div', { class: 'lpanel', id: 'lobbypanel' }, panel) : null);
   }
 
