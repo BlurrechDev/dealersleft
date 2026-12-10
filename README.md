@@ -1698,7 +1698,7 @@ What the server takes from anyone (security review of 9 December 2026):
   in older browsers); a request body must be one object.
 - A request is made of words, numbers, switches and lists of those. One carrying anything else (an
   object for a name or a card, a list within a list) is refused before a game reads it, 400, as
-  "Unknown Request", "Unknown Move" or "Bad Table Code".
+  "Unknown Move" or "Bad Table Code".
 - A move refused is told to the player in the game's words; a fault in the server (a TypeError, say)
   is logged, and the player is told only "Something Went Wrong: try again." A refusal is a short
   message in Title Case and, where there is more to say, a sentence after its first colon ("Keep One
