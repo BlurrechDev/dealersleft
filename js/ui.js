@@ -383,8 +383,10 @@
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(type, wake, { passive: true, capture: true });
     document.addEventListener('keydown', wake, true);
   }
-  // Your turn: two soft notes, the second higher. (`soft`: quieter, for a table of computer players,
-  // where it comes every few seconds.)
+  // Your turn: one low, soft note that is gone in a fifth of a second, like a knuckle on the table.
+  // (It was two bright notes ringing for half a second, at every turn: "incredibly annoying", said
+  // the player who had asked for it, the day it went live. `soft`: quieter, for a table of computer
+  // players.)
   function chime(soft) {
     const ac = PREFS.sound === false ? null : audioCtx();
     if (!ac) return false;
@@ -394,35 +396,38 @@
       try { const p = ac.resume(); if (p && p.then) p.then(() => { if (ac.state === 'running' && Date.now() - asked < 1500) chime(soft); }, () => {}); } catch (e) { /* not now */ }
       return false;
     }
-    const t0 = ac.currentTime + 0.02, out = ac.createGain();
-    out.gain.value = soft ? 0.16 : 0.3; out.connect(ac.destination);
-    for (const [f, at] of [[659.25, 0], [987.77, 0.13]]) {
-      for (const [mult, share] of [[1, 1], [2, 0.25]]) {
-        const o = ac.createOscillator(), g = ac.createGain(), t = t0 + at;
-        o.type = 'sine'; o.frequency.value = f * mult;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * share, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-        o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.45);
-      }
+    const t = ac.currentTime + 0.02, out = ac.createGain();
+    out.gain.value = soft ? 0.1 : 0.18; out.connect(ac.destination);
+    for (const [f, share] of [[392, 1], [784, 0.12]]) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * share, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.23);
     }
     return true;
   }
   // The turn coming round to this player (asked for by players, 11 December 2026: it was easy to miss).
-  // Everyone sees it: a gold bar over their own cards that glows, and a wash of gold as the turn
-  // arrives (see .dock.turn in the style sheet). It is heard and felt as well: the chime, and a short
-  // double buzz on a phone that can give one (an iPhone cannot), both following the Sound setting.
-  // Against the computer alone too (asked for the same day: it was first left out there, where a
-  // turn comes round every few seconds, and the player who tried it alone took it for broken), but
-  // quieter. With other people at the table the tab's title leads with Your Turn (see pageTitle in
-  // js/app.js).
-  let turnWas = { id: '', mine: false, told: false };
+  // Everyone sees it, every time: a gold bar over their own cards that glows, and a wash of gold as
+  // the turn arrives (see .dock.turn in the style sheet). It is heard and felt only when it is news:
+  // when the player has been waiting six seconds or more since their last turn (or since sitting
+  // down), or the page is out of sight. Then the note above, and a short buzz on a phone that can
+  // give one (an iPhone cannot), both following the Sound setting; against the computer as with
+  // people, the note quieter there. (At first it was only with people, and the player who tried it
+  // alone took it for broken; then at every turn, which against the computer is every few seconds,
+  // and was a nuisance. A turn that comes straight back needs no telling.) With other people at the
+  // table the tab's title leads with Your Turn (see pageTitle in js/app.js).
+  const TURN_NEWS = 6000;
+  let turnWas = { id: '', mine: false, told: false, since: 0 };
   function turnBegins(v, g, myTurn) {
-    const id = (v.code || '') + ':' + g.game, began = myTurn && !(turnWas.id === id && turnWas.mine);
+    const id = (v.code || '') + ':' + g.game, same = turnWas.id === id, now = Date.now(), began = myTurn && !(same && turnWas.mine);
     const company = v.seats.some((seat, i) => i !== v.you && seat.kind === 'human');
-    turnWas = { id, mine: myTurn, told: myTurn && company };
-    if (began && PREFS.sound !== false) {
+    // (`since`: when this player's last turn ended, or when they sat down at this game.)
+    const since = !same || (turnWas.mine && !myTurn) ? now : turnWas.since;
+    turnWas = { id, mine: myTurn, told: myTurn && company, since };
+    if (began && PREFS.sound !== false && (now - since >= TURN_NEWS || document.hidden)) {
       chime(!company && !document.hidden);
       // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
-      try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([70, 60, 70]); } catch (e) { /* not allowed here */ }
+      try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(60); } catch (e) { /* not allowed here */ }
     }
     return began;
   }
