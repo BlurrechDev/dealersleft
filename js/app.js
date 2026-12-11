@@ -2709,6 +2709,14 @@
     return h('div', { class: 'qr', role: 'img', 'aria-label': 'QR Code of the Link to This Table', title: url }, svg);
   }
 
+  // Why a player's seat went when the host cut the number of seats: said in the lobby, and in the
+  // box that tells them what the host changed.
+  function bumpedWhy(v) {
+    const b = v.bumped, seats = `${b.seats} ${b.seats === 1 ? 'seat' : 'seats'}`;
+    return `${b.by || 'The host'} changed the table to ${seats} while ${b.people} people were sitting. `
+      + `Computer players are taken out first, but there were still more people than seats, so the ${b.seats === 1 ? 'seat' : seats} stayed with the ${b.seats === 1 ? 'player' : 'players'} listed first.`;
+  }
+
   function lobbyScreen(v) {
     const url = shareUrl(v.code);
     const copyIt = () => copyText(url, 'Link Copied');
@@ -2766,6 +2774,12 @@
               : h('span', { class: 'who' }, h('b', null, s.name), s.kind === 'bot' ? ' · Computer' : '', s.host ? ' · Host' : '', i === v.you ? ' · You' : '', s.connected ? '' : ' · Away'),
             v.host && s.kind === 'bot' ? button('Remove', () => send({ type: 'removeBot', seat: i }), 'small') : null))),
         v.watchers ? h('p', { class: 'hint' }, `Watching: ${v.watchers}`) : null,
+        // The host cut the number of seats and this player's went. They are told exactly why, and how to sit again.
+        v.bumped ? h('div', { class: 'bumped', role: 'status' },
+          h('h3', null, 'You Have Lost Your Seat'),
+          h('p', { class: 'hint' }, bumpedWhy(v)),
+          empty ? button('Take a Seat', () => send({ type: 'join', name: myName(), key: seatKey() }), 'primary')
+            : h('p', { class: 'hint' }, 'You can watch from here, and take a seat if one comes free.')) : null,
         v.host ? h('div', { class: 'cta' },
           phone ? null : startButton(),
           startShort ? button('Start With 3 Players', () => app.conn.send({ type: 'configure', gameId: v.gameId, options: Object.assign({}, hostRules, { players: 3 }) })
@@ -3300,6 +3314,7 @@
           h('h2', null, changed.some((c) => c.label === 'Game') ? 'The Game Has Changed' : 'The Rules Have Changed'),
           h('p', null, `${v.hostName || 'The host'} changed ${changed.length === 1 ? 'this' : 'these'}${v.started ? ' before the game started' : ''}:`),
           h('dl', { class: 'rules changed' }, changed.map((c) => [h('dt', null, c.label), h('dd', null, rich(c.now), c.was == null ? null : h('small', null, 'Was: ', rich(c.was)))])),
+          v.bumped ? [h('h3', { class: 'bumph' }, 'You Have Lost Your Seat'), h('p', null, bumpedWhy(v))] : null,
           h('div', { class: 'cta' }, button('Got It', () => { app.rulesSeen = tableRules(app.view); render(); }, 'primary big')))));
     }
     if (app.ui.clearing && !app.view) {

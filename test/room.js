@@ -80,6 +80,39 @@ async function main() {
   }
   console.log('room     ok  leaving the lobby: seat freed, host passes, table closes, seat kept by browser key');
 
+  // ---------- fewer seats: the computer's players go before anybody ----------
+  {
+    const kinds = (r) => r.seats.map((x) => (x.kind === 'human' ? x.name : x.kind === 'bot' ? 'bot' : '-')).join(' ');
+    const r = table('hearts');
+    join(r, 'p1', 'Ann');
+    r.handle('p1', { type: 'addBot' }); r.handle('p1', { type: 'addBot' });
+    join(r, 'p2', 'Bob'); // the fourth seat, behind two computer players
+    assert.strictEqual(kinds(r), 'Ann bot bot Bob');
+    r.handle('p1', { type: 'configure', gameId: 'hearts', options: Object.assign({}, r.options, { players: 3 }) });
+    assert.strictEqual(kinds(r), 'Ann bot Bob', 'one seat fewer: a computer player goes, the last of them, and Bob stays');
+    assert.strictEqual(r.viewFor('p2').bumped, undefined, 'nobody who kept a seat is told they lost one');
+    r.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 2 } });
+    assert.strictEqual(kinds(r), 'Ann Bob', 'two seats: both people keep theirs and the computer goes');
+    join(r, 'p3', 'Cy');
+    assert.strictEqual(r.seatOf('p3'), -1, 'a full table: the newcomer watches');
+    assert.strictEqual(r.viewFor('p3').bumped, undefined, 'and was never sitting, so lost nothing');
+    // More people than seats: the seats stay with those listed first, and whoever loses one is told why.
+    r.handle('p1', { type: 'configure', gameId: 'hearts', options: { players: 4 } });
+    join(r, 'p3', 'Cy'); r.handle('p1', { type: 'addBot' });
+    assert.strictEqual(kinds(r), 'Ann Bob Cy bot');
+    r.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 2 } });
+    assert.strictEqual(kinds(r), 'Ann Bob', 'three people for two seats: the computer goes, then the person listed last');
+    assert.deepStrictEqual(r.viewFor('p3').bumped, { seats: 2, people: 3, by: 'Ann' }, 'Cy is told: two seats, three people sitting, and who changed it');
+    assert.strictEqual(r.viewFor('p1').bumped, undefined); assert.strictEqual(r.viewFor('p2').bumped, undefined);
+    r.handle('p1', { type: 'configure', gameId: 'solitaire', options: { players: 3 } });
+    assert.strictEqual(kinds(r), 'Ann Bob -', 'a seat opens: it is not taken for them');
+    assert(r.viewFor('p3').bumped, 'and they are still told, until they sit');
+    join(r, 'p3', 'Cy');
+    assert.strictEqual(kinds(r), 'Ann Bob Cy');
+    assert.strictEqual(r.viewFor('p3').bumped, undefined, 'sitting again: nothing more to say');
+  }
+  console.log('room     ok  fewer seats: computer players go first, then the people listed last, who are told why');
+
   // ---------- leaving mid-game, replacement on ----------
   {
     const r = table('hearts');

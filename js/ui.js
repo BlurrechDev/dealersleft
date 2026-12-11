@@ -2982,27 +2982,55 @@
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     // A pick-up: the cards tried (or the one that could not be beaten) are held up in the middle
     // for a moment, then go to that player with the pile.
-    let taken = null, arrive = null;
+    // It begins when the pick-up is first seen, with nothing played since, and then runs to its end
+    // whatever happens: the next player (the computer above all) may play within a second, and that
+    // used to cut it off part-way, so that the cards stood in the hand before they had come down to
+    // it. Now they fly on over whatever has been played (`flying`), and land when they were going to.
+    // The hand of the player picking up waits for them as well: it stays as it was, the same cards in
+    // the same places, until the pile reaches it (`landing`), and only then makes room and takes
+    // them in. (It used to make room at once, two seconds early: the hand jumped into its new shape,
+    // with gaps where the cards would be, while the pile was still held up in the middle.)
+    const HELD = 1564, LAND = 2200; // milliseconds from the pick-up: held up in the middle until (68% of the 2.3 seconds it lasts, see `taken` in the styles), and reaching the hand
+    let taken = null, arrive = null, flying = false, landing = null;
     const held = seated ? g.hand : [];
-    if (pk && shown.length && !g.pile.length && g.last && g.last.took != null) {
-      const key = 'take' + pk.no;
-      if (!ctx.ui.take || ctx.ui.take.key !== key) ctx.ui.take = { key, at: Date.now() };
-      const gone = Date.now() - ctx.ui.take.at;
+    const fresh = !g.pile.length && !!g.last && g.last.took != null; // nobody has played since the pick-up
+    const takeKey = pk && shown.length ? 'take' + pk.no : null;
+    if (takeKey && fresh && (!ctx.ui.take || ctx.ui.take.key !== takeKey)) {
+      ctx.ui.take = { key: takeKey, at: Date.now() };
+      // (Drawn afresh as it lands, for the hand to take the cards in, and once more when they are in,
+      // so that nothing of the flight is left lying over the pile.)
+      setTimeout(() => ctx.rerender(), LAND + 20);
+      setTimeout(() => ctx.rerender(), LAND + 420);
+    }
+    if (takeKey && ctx.ui.take && ctx.ui.take.key === takeKey) {
+      const take = ctx.ui.take, mine = seated && pk.seat === me;
+      // Somebody has played on while it was still held up in the middle: it is held up no longer,
+      // and sets off for the hand at once, so it is not left lying over the cards just played.
+      if (!fresh && !take.sped && Date.now() - take.at < HELD) {
+        take.sped = true; take.at = Date.now() - HELD;
+        setTimeout(() => ctx.rerender(), LAND - HELD + 20);
+        setTimeout(() => ctx.rerender(), LAND - HELD + 420);
+      }
+      const gone = Date.now() - take.at;
+      if (mine && !take.cards) take.cards = ctx.ui.shedPrev ? added(held, ctx.ui.shedPrev) : [];
       if (gone < 2400) {
+        flying = !fresh;
         const felt = document.querySelector('.felt'), p = T.pos(pk.seat);
         const fw = felt ? felt.clientWidth : window.innerWidth, fh = felt ? felt.clientHeight : window.innerHeight * 0.6;
-        const mine = seated && pk.seat === me;
         // To the player picking up, the cards fall straight down to the hand, and land in it.
         taken = { '--bd': -gone + 'ms', '--wx': mine ? '0px' : ((p.x - 50) / 100) * fw * 0.8 + 'px', '--wy': mine ? fh * 0.6 + 'px' : ((p.y - room.mid) / 100) * fh * 0.8 + 'px' };
-        if (mine) {
-          if (!ctx.ui.take.cards) ctx.ui.take.cards = ctx.ui.shedPrev ? added(held, ctx.ui.shedPrev) : [];
-          if (gone < 2700) arrive = { cards: ctx.ui.take.cards, at: placesOf(held, ctx.ui.take.cards), delay: Math.round(2150 - gone) };
-          taken['--me'] = 1;
-        }
+        if (mine) taken['--me'] = 1;
+      }
+      if (mine && take.cards.length && gone < LAND + 400) {
+        const at = placesOf(held, take.cards);
+        // (A hand that was empty has nothing to keep as it was: its cards are out of sight where they will lie.)
+        if (gone < LAND && at.length < held.length) landing = at;
+        else arrive = { cards: take.cards, at, delay: Math.round(LAND - gone) };
       }
     }
     ctx.ui.shedPrev = held.slice();
-    const heap = burned || (taken ? shown : g.pile.slice(-5));
+    const heap = burned || (taken && !flying ? shown : g.pile.slice(-5));
+    const mineTaken = !!taken && !!taken['--me'];
     // A burn flares up once. The time is kept from the first draw, so a redraw part-way through
     // carries the flames on from where they were instead of starting them again.
     let ablaze = null;
@@ -3023,13 +3051,15 @@
       out.felt.push(h('div', { class: 'spile' + (room.placed ? ' placed' : ''), style: room.placed ? { top: Math.round(room.pileTop) + 'px' } : null },
         h('div', { class: 'srow' },
           h('div', { class: 'sstock', title: 'Stock' }, g.stock ? [cardEl(null, 'mini'), String(g.stock)] : null),
-          h('div', { class: 'sheap' + (burned ? ' burnt' : '') + (ablaze ? ' ablaze' : '') + (taken ? ' taken' : '') + (taken && taken['--me'] ? ' mine' : ''), style: ablaze || taken },
+          h('div', { class: 'sheap' + (burned ? ' burnt' : '') + (ablaze ? ' ablaze' : '') + (taken && !flying ? ' taken' : '') + (mineTaken && !flying ? ' mine' : ''), style: ablaze || (flying ? null : taken) },
             ablaze ? h('div', { class: 'sflame' }) : null,
-            heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' })),
+            heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' }),
+            // (Somebody has played on already: what was picked up flies on over their cards.)
+            flying ? h('div', { class: 'sfly' + (mineTaken ? ' mine' : ''), style: taken, 'aria-hidden': 'true' }, shown.map((c) => cardEl(c))) : null),
           h('div', { class: 'sside' },
             (fx.reverse.length || g.opts.jokers === 'reverse') && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
             g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
-        swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken ? ' bad' : '') }, burned ? 'Burned' : taken ? `${T.name(pk.seat)} ${how}` : need),
+        swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken && !flying ? ' bad' : '') }, burned ? 'Burned' : taken && !flying ? `${T.name(pk.seat)} ${how}` : need),
         // The swap: how it is done, and what to tap next once a card is chosen.
         swapping && seated && !g.ready[me] ? h('div', { class: 'slast shint' }, !ss ? 'Tap a card in your hand, then one of your face-up cards, to swap them.'
           : ss.from === 'hand' ? 'Now tap one of your face-up cards to swap them.' : 'Now tap a card in your hand to swap them.') : null,
@@ -3186,7 +3216,10 @@
       if (!over) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots, over ? null : { note: does })));
       const keepNotes = (o.jokers && o.jokers !== 'none') || C.RANKS.split('').some((r) => DOES[fx.by[r]]);
       // (Once the game is over the Shed's hand is in the panel, with the rest of what they were left with.)
-      if (hand.length && !over) out.hand = shedHand(hand, Object.assign(handOpts, { arrive, keepNotes }), does);
+      // (A pile on its way down to this hand: the hand is shown as it was, and nothing in it can be
+      // pressed for the two seconds that lasts, since a place in it is not yet the place it will be.)
+      if (hand.length && !over && landing) out.hand = shedHand(hand.filter((_, k) => !landing.includes(k)), { asIs: true, keepNotes }, does);
+      else if (hand.length && !over) out.hand = shedHand(hand, Object.assign(handOpts, { arrive, keepNotes }), does);
       else if (!over && !swapping && !place(me)) {
         const down = !ups.length;
         out.hand = h('div', { class: 'handnote' + (live ? ' turn' : '') }, live

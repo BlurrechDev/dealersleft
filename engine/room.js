@@ -330,10 +330,26 @@
       if (Array.isArray(log)) { log.push(text); if (log.length > LOG_LINES) log.splice(0, log.length - LOG_LINES); }
     }
 
-    // Fit the seat list to the current game, keeping everyone who is already sitting.
+    // Fit the seat list to the current game, keeping everyone who is already sitting. With fewer
+    // seats than sitters the computer's players go first, the last of them first, and a person only
+    // once there is no computer left to send: then the seats stay with those nearest the head of
+    // the table, and each person who loses theirs is told why (see `bumped` in viewFor).
     resize() {
       const n = this.game.seats(this.options);
-      const keep = this.seats.filter((s) => s.kind !== 'empty').slice(0, n);
+      const sitting = this.seats.filter((s) => s.kind !== 'empty');
+      const people = sitting.filter((s) => s.kind === 'human');
+      let keep = sitting;
+      if (sitting.length > n) {
+        let room = n - people.length; // seats left over for the computer's players
+        keep = room >= 0 ? sitting.filter((s) => s.kind === 'human' || room-- > 0) : people.slice(0, n);
+        for (const s of people) {
+          const m = !keep.includes(s) && this.members.get(s.pid);
+          // (Who did it is kept with it: the host may have changed by the time it is read.)
+          const host = this.members.get(this.hostPid);
+          if (m) m.bumped = { seats: n, people: people.length, by: host ? host.name : null };
+        }
+      }
+      keep = keep.slice();
       while (keep.length < n) keep.push({ kind: 'empty' });
       this.seats = keep;
     }
@@ -483,7 +499,7 @@
             }
             if (seat >= 0) this.seats[seat] = { kind: 'human', pid, name, key };
           } else if (seat >= 0 && !this.state) this.seats[seat].name = name;
-          if (seat >= 0) this.seats[seat].strikes = 0;
+          if (seat >= 0) { this.seats[seat].strikes = 0; delete m.bumped; } // (sitting again: no longer somebody whose seat went)
           break;
         }
         case 'leave': { // pressed back, as opposed to the connection dropping
@@ -1054,6 +1070,9 @@
         // setting another has forced off would stick when the host changed something else.)
         rules: pid === this.hostPid ? this.options : undefined,
         host: pid === this.hostPid, hostName: host ? host.name : null, you: seat, watchers,
+        // Their seat went when the host cut the number of seats: how many seats there are now, and how
+        // many people were sitting. Said on their page until they sit again or the game starts.
+        bumped: seat < 0 && !this.state && this.members.has(pid) && this.members.get(pid).bumped || undefined,
         // Nobody else is at this table (those who have left it do not count): it closes when this one leaves.
         alone: this.hosted && ![...this.members].some(([id, m]) => id !== pid && !m.gone),
         seats: this.seats.map((s) => ({

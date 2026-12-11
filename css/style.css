@@ -546,6 +546,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .seats .bot .dot { background: #7fb6a3; }
 .seats .empty .dot { background: none; border: 1px dashed var(--muted); }
 .seats .empty .who { color: var(--muted); }
+/* A player whose seat went when the host cut the number of seats: told why, under the seat list
+   and in the box that says what the host changed. */
+.bumped { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--gold); border-radius: 12px; background: rgba(228, 184, 92, .08); }
+.bumped h3, h3.bumph { font-size: 16px; margin: 0 0 6px; color: var(--gold); }
+h3.bumph { margin-top: 14px; }
+.bumped .hint { margin: 0 0 10px; }
+.bumped .hint:last-child { margin-bottom: 0; }
 .share, .codejoin .row { display: flex; gap: 8px; }
 .codejoin { display: block; }
 .rooms + .codejoin, .hint + .codejoin { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -1604,6 +1611,12 @@ a.tip { color: var(--gold); font-weight: 600; }
   92% { opacity: .85; }
   100% { transform: translate(0, var(--wy)) scale(.95); opacity: 0; }
 }
+/* The same flight when somebody has already played on: the cards picked up go on over whatever lies
+   on the pile now, and land when they were going to. (It used to be cut off there, and the cards
+   stood in the hand before they had come down to it.) */
+.sheap .sfly { position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; min-height: calc(var(--tw) * 1.4); pointer-events: none; }
+.sheap .sfly .card { position: relative; opacity: 1; filter: none; box-shadow: 0 0 0 3px var(--red), 0 2px 10px rgba(0, 0, 0, .5); animation: taken 2.3s ease-in both; animation-delay: var(--bd, 0ms); }
+.sheap .sfly.mine .card { animation-name: takenmine; }
 .hand .card.arrive { animation: arrive .32s ease-out var(--ad, 0ms) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-54px); } to { opacity: 1; transform: none; } }
 .plate .stable.final { --mw: 40px; }
@@ -1821,6 +1834,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
   .shout.go { animation: stillflash .7s ease-out both; }
   .ppop { animation: stillflash 1.3s ease-out both; }
   .sheap.taken.mine .card { animation: none; }
+  .sheap .sfly { display: none; }
   /* (A card that will not go does not shake: its edge shows red for a moment, so the press is still answered.) */
   .pcard.nope, .sol .card.nope, .pat .card.nope { animation: stillnope .45s ease-out; }
   .hand .card.arrive { animation: stillin .32s ease-out var(--ad, 0ms) both; }

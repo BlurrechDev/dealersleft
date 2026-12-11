@@ -146,6 +146,8 @@ Found 11 December 2026, Omaha Hi-Lo against seven computer players, 390×664; th
 
 When the seats do not fit, each seat's cards are tucked 18px under its name (`.felt.tight`). That is right for backs, but at a showdown the cards are face up, and the tuck covers the corner where the rank and suit are written: only the big suit at the foot of each card can be seen. The name of the hand is written underneath, so who won can be followed, but the cards cannot be read. In the Omaha hand it happened with one seat showing and the lower third of the felt empty: the felt was still keeping 121px clear for the bet buttons, which are not there at a hand's end.
 
+Seen again on 11 December 2026 at a Texas Hold'em showdown where two players were all-in and the other six had folded: the winner's two cards were tucked under the name with their ranks hidden, though most of the felt was free.
+
 Fix to consider: never tuck a seat whose cards are face up (as `.packed` already leaves them alone); and at a hand's end give the kept room back first, before any tucking, so the seats spread down the felt. (`keepSeatsIn` in js/ui.js: the order is now tight, packed, then the kept room.)
 
 ### 17. Pyramid on a phone on its side: the rows you play from are cut off (high)
@@ -166,6 +168,8 @@ The hand and the buttons take the same height on a short, wide screen as on a ta
 - **Blackjack, Pontoon, Spanish 21:** the felt is 115px tall. The banker's cards are cut off above it and the side seats' bets and results below it.
 - **Rummy, and the rest of its family:** the felt is 127px tall. The stock and the discard pile are cut off at the top, the melds at the foot, and the seats lie over the line that says what was just played.
 - Poker (bug 1), Shed and Hearts (bug 2) and Pyramid (bug 17) as written up there.
+
+It is not only phones. A short, wide window on a laptop is the same shape, and a laptop zoomed in to 150% or 200% makes one: at 911×420 Hearts has a felt 139px tall and the top seat's cards lie over the line that says which way to pass.
 
 Solitaire, FreeCell, Spider and TriPeaks are sound in this shape, and so is every page that is not a table.
 
@@ -221,14 +225,104 @@ Found 11 December 2026, Texas Hold'em at a shared table of eight, 390×664, afte
 
 Fix to consider: on a narrow screen show All-In as a badge on the plate's corner (as Dealer, SB and BB are), or on its own line under the chips, so the plate keeps its width.
 
+### 25. Tripoley on a phone: who took a stake is written over the names of the stakes beside it (low)
+
+Found 11 December 2026, Tripoley against three computer players, 390×664, late in the rummy of deal 7.
+
+When a stake on the board is won, a label says who took it ("You +28", "Clara +16"). On a phone the board is about 170px across and each label is 50 to 60px wide, so it runs out of its own pocket: "You +28" lay over the name of K♥Q♥, "Ada +4" over the word Pot, and "You +4" over Q♥. With four or five stakes taken the board's own names can no longer be read. (Bug 8 is the poker showdown over the board's foot; this is the board's own labels.)
+
+Fix to consider: on a narrow board keep the label inside its pocket: the name alone, cut short, with the amount where the stake's count was (it is 0 by then); or show who took what in the line under the board and only mark the pocket as taken.
+
+### 26. Poker: calling with your whole stack is offered as Call, not All-In (low)
+
+Found 11 December 2026, Texas Hold'em at a shared table. A player with 990 chips facing a bet of 1,000 was offered "Fold" and "Call 990".
+
+A raise that takes the whole stack is named for what it is ("All-In 1,000"), but a call that does the same is not, so the button does not say that pressing it puts in everything the player has.
+
+Fix to consider: "Call 990, All-In" or "All-In 990" where the call is the whole stack.
+
+### 27. Rummy 500: a score below nothing is written with a hyphen (low)
+
+Found 11 December 2026, Rummy 500 against three computer players, after a hand that left two players below nothing.
+
+On the seats, on your own bar and in the Total column at a hand's end a score below nothing reads "-51 Pts", with a hyphen, where the In Hand column beside it, and every other game, write a true minus sign: "−51". Hearts has a helper for this (`minus`); Rummy's seats and its hand-end table (js/ui.js about lines 4427 and 4668) write the bare number.
+
+Fix to consider: write those scores through the same helper.
+
+### 28. Rummy 500 and Kalooki on a wide screen: the hand's result is squeezed into a narrow panel (low)
+
+Found 11 December 2026, Rummy 500 and Kalooki, 1280×800.
+
+The panel at a hand's end is 380px wide on a felt 1,280px wide. In it the heading In Hand breaks onto two lines, a total such as "−13 Pts" breaks between the number and Pts, and seven cards left in a hand break into a row of six and a row of one. In Kalooki, with thirteen cards left in a hand, each total breaks the same way ("63" over "Pts") and the cards run to two rows. Rummy's own panel, with fewer cards and a column fewer, fits.
+
+Fix to consider: let the panel for these games be wider where the felt has the room (480px or so), and keep the totals and headings from breaking (`white-space: nowrap`).
+
+### 29. Poker on a wide screen: the winner's banner sits to the right of the middle (medium)
+
+Found 11 December 2026, Texas Hold'em against three computer players, 1280×800, at a showdown with five cards on the board. On the live site too.
+
+The banner that says who won is not over the middle of the board: its middle was at 752px on a felt whose middle is 640px, so it began over the third card and ended at the fifth, and its corner lay over the name of the hand under the top seat's cards ("Full House, Kings Over Nines" was cut off at "Kings Over").
+
+The cause is in css/style.css, `.pot.won`: it is centred twice. `margin: 0 auto` centres it in the board, and then `left: 50%; transform: translateX(-50%)` moves it right by half of the difference between the board's width and its own. On a phone the banner is wider than the board, the margin does nothing and the second centring is what is wanted; on a wide screen, where the five cards are wider than the banner, both act.
+
+Fix to consider: drop the auto margin at the sides (`margin: 0 0 8px`) and keep the `left`/`transform` pair, which centres it in both cases; then check that it clears the top seat at a full-board showdown.
+
+### 30. Poker: with side pots, the result does not say which pot is which (low)
+
+Found 11 December 2026, Texas Hold'em, three players all-in for 150, 400 and 700 and a fourth calling.
+
+While the hand runs, the pots are named: "Main 600 · Side 1 750 · Side 2 600". At the end the banner and the line on your bar read "Bertie Wins 600 · Bertie Wins 750 · Clara Wins 600": the same player twice with no word on why, and no pot named. (The sums are right: 600, 750 and 600 went where they should.)
+
+Fix to consider: name them as they were named during the hand ("Bertie Wins the Main Pot, 600" / "Side Pot 1, 750"), or put one player's winnings together: "Bertie Wins 1,350: Main Pot and Side Pot 1".
+
+### 31. Poker: a seat still says All-In after the pot has been paid (low)
+
+Found 11 December 2026, the same hand, and at the shared table earlier the same day.
+
+At a hand's end a player who was all-in and won is shown with their new chips and the old word: "1,350 All-In", "2,100 All-In". They are no longer all-in; the hand is over and the chips are theirs. (The word also makes the name plate wide: bug 24.)
+
+Fix to consider: drop All-In from the plate once the hand has a result.
+
+### 32. Poker: the Game Log does not say what cards came, or who went out (low)
+
+Found 11 December 2026, Texas Hold'em, reading the log after a hand that ended with three players all-in.
+
+The log went from "Paul Calls 680" straight to "Bertie Wins 600 With a Full House, Kings Over Nines". The flop, the turn and the river are never written in it (engine/poker.js logs no board card), so a hand cannot be followed afterwards: the log says who bet and who won but not on what. A player who loses their last chips is not mentioned either; only buying back in is ("Ran Out of Chips and Bought Back In").
+
+Fix to consider: a line for each street as it is dealt ("Flop: 9♥ 3♠ K♣", "Turn: J♦", "River: 9♠"), the cards shown at a showdown, and "Ada Is Out" when a player loses their last chips.
+
+### 33. A score of one is written "1 Pts" (low)
+
+Found 11 December 2026, Hearts against three computer players, at the end of hand 2: "Clara +1 1 Pts".
+
+The seats, your own bar and the table at a hand's end write the score and then "Pts" whatever the number, in Hearts and in the Rummy family (js/ui.js about lines 950, 4427, 4668, 4712 and 4831). The Results page already gets it right ("1 Pt").
+
+Not seen, but the code would do the same with one chip or one trick in a few places: "1 Chips" on your bar at Blackjack and in a Tripoley corner's label, and "Claim the Last 1 Tricks" if a claim is offered with one card left (js/ui.js about lines 916 to 926, 2521 and 3318).
+
+Fix to consider: one helper that writes "1 Pt" and "−1 Pt" and "Pts" otherwise (it could be the same helper that bug 27 needs for the minus sign), used everywhere a score is written.
+
+### 34. Shed on a phone: your own face-down cards can lie over the pile's wording (low)
+
+Found 11 December 2026, Shed against two computer players at 390 by 664, late in a game: two face-down cards of my own left on the table and none face up, a hand of one and then five, me the dealer, straight after picking up the pile from a turned-over card.
+
+My two face-down cards stood about 50px higher than they usually do, over the pile's "Jack or Higher" and the line under it that says who played what, and stayed there while the computer players took their turns. They normally stand 4px above the room kept for the buttons, clear of the wording.
+
+Not seen when the same cards were put on the table by hand in a new game: the cards then stood where they should, on my turn and while waiting.
+
+The likely cause, from the code and from what had happened earlier in that game: the room kept under the felt for the buttons is as tall as the buttons have been at this table so far (`held` in js/ui.js, about line 5034, and `keepSeatsIn`). Earlier in that game I had been asked "You Miss a Go: Challenge With an 8 or a 3?", which has two buttons, one above the other on a phone. From then on about twice the room was kept, my table cards stood that much higher, and the pile's place (`shedRoom`, about line 277, which reckons on the pile resting just above those cards) took no account of it. Not yet run again to be sure.
+
+Fix to consider: in Shed keep room for one row of buttons only and let the two-button prompts push the felt up for as long as they last, or give `shedRoom` the room kept so the pile and its wording move up with the cards.
+
 ## Fixed
 
 Nothing yet.
 
 ## Fixed, Not Yet Live
 
-These are in the working copy, neither committed nor deployed. The full tests (`npm test`) and the engine tests (`test/sim.js`, `test/patience.js`, `test/room.js`) pass on them, 11 December 2026.
+The first three are committed (43ec510) and not deployed; the rest are in the working copy, neither committed nor deployed.
 
 - **Poker seats lay on one another with seven or eight at a phone-sized table.** Found 10 December 2026. Seats down each side are now stood clear of one another, with the backs of their cards tucked away as far as needed, and the pot and board move down clear of the seat above them. On the smallest phone with eight players the seats still lap a little. With eight at a phone-sized table the backs of the other players' cards are down to a 10px strip, and a seat's bet then covers that strip, so only the word Folded tells who is still in. It does not cure bug 16: cards shown at the end still have their ranks under the name when the table is crowded.
 - **Tab from your cards went to Leave Table, not to the button that plays them.** Found 10 December 2026. Tab now goes from the bar to the hand, to the buttons, and on.
 - **A Poker showdown named every hand alike when a kicker settled it.** Found 10 December 2026. Hands of one name are now told apart: "Pair of Fives, Queen Kicker". Stud has the same change, not yet looked at in the browser.
+- **When a table was cut to fewer seats, people lost their seats before the computer's players did.** Asked for 11 December 2026. The computer's players now go first. If there are still more people than seats, the seats stay with the people listed first, as before, and each person who loses one is told so in the lobby, with who changed the table, how many seats and how many people, and a Take a Seat button when a seat comes free. `test/room.js` covers it; seen in the browser with four people cut to three seats.
+- **In Shed the cards picked up stood in the hand before the pile had come down to it.** Asked for 11 December 2026. The hand used to make room at once, and when the next player played within a second or so the flight was cut off and the cards simply appeared. Now the hand stays as it was until the pile lands in it, the pile flies on over whatever has been played since, and it sets off at once if somebody plays while it is still held up. Timed in the browser on a phone-sized screen: the new cards show only as the flight ends.
