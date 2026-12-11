@@ -4158,6 +4158,43 @@
   const homePlace = (f) => ({ cards: 'A23456789TJQK'.slice(0, f.n).split('').map((r) => r + f.suit), to: 'to Its Foundation', many: 'to the Foundations' });
   const solShake = (ui, from, count) => (ui.solNo && ui.solNo.from === from && count <= ui.solNo.count && Date.now() - ui.solNo.at < 400 ? 'nope ' : '');
 
+  // The Tab key at a table goes from your cards to the buttons over them, and on from those past
+  // the cards; Shift and Tab go back the same way. The buttons stand above the hand, and come before
+  // it in the page's own order, so Tab from the cards just chosen went round to Leave Table, and
+  // the button to play them had to be found going backwards. Where a table has no buttons, or no
+  // hand, or a box or the drawer is open over it, the key is left as it is.
+  const tabStops = (el) => Array.from(el.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]'))
+    .filter((x) => x.tabIndex >= 0 && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden' && !x.closest('[inert]'));
+  let tabSet = false;
+  function tabOrder() {
+    if (tabSet) return;
+    tabSet = true;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const dock = document.querySelector('.screen.table > .dock'), ctl = dock && dock.querySelector(':scope > .controls'), at = document.activeElement;
+      if (!ctl || !at || document.querySelector('.modal, .drawer.open')) return;
+      const C = tabStops(ctl);
+      if (!C.length) return;
+      const after = (x) => dock.contains(x) && !ctl.contains(x) && !!(C[0].compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const H = tabStops(dock).filter(after); // the hand's own stop: the card the arrow keys start from
+      if (!H.length) return;
+      const all = tabStops(dock.parentElement), before = all[all.indexOf(C[0]) - 1], inHand = after(at);
+      let to = null;
+      if (!e.shiftKey) {
+        if (inHand) to = H.indexOf(at) >= 0 && at !== H[H.length - 1] ? null : C[0];
+        else if (at === before) to = H[0];
+        else if (at === C[C.length - 1]) {
+          // On from the last button, past the hand: for this one press the hand is out of the key's way.
+          const was = H.map((x) => x.getAttribute('tabindex'));
+          H.forEach((x) => { x.tabIndex = -1; });
+          setTimeout(() => H.forEach((x, i) => { if (was[i] == null) x.removeAttribute('tabindex'); else x.setAttribute('tabindex', was[i]); }));
+        }
+      } else if (at === C[0]) to = H[H.length - 1];
+      else if (inHand && H.indexOf(at) <= 0) to = before || null;
+      if (to) { e.preventDefault(); to.focus(); }
+    });
+  }
+
   // Keys for the patience games: Z or Backspace takes a move back, Space or D draws from the stock
   // (Spider: deals a row), H asks for a hint where there is one. Each drawing of a patience table
   // says what they do there (keys: { undo, draw, hint }, each a function or nothing); they do
@@ -4894,6 +4931,7 @@
     const prev = ctx.seen || new Set(), keys = new Set(), says = [];
     PREFS = ctx.prefs || {};
     patAsked = false;
+    tabOrder();
     const T = {
       v, g, n, me, seated, ctx,
       // Something to be heard that neither the log nor a trick tells of: a call in the bidding, the
@@ -5036,7 +5074,7 @@
     // the seats stay where they were. A sheet of scores too tall for the felt that leaves has the
     // room it needs back.
     if (dock && felt.dataset.foot) foot = { key: felt.dataset.foot, h: dock.offsetHeight + (felt.classList.contains('holding') ? parseFloat(felt.style.borderBottomWidth) || 0 : 0) };
-    else if (dock && felt.dataset.after && felt.dataset.after === foot.key && foot.h > dock.offsetHeight) {
+    else if (dock && felt.dataset.after && felt.dataset.after === foot.key && foot.h > dock.offsetHeight && !felt.dataset.gave) {
       let room = foot.h - dock.offsetHeight;
       felt.classList.add('holding');
       felt.style.borderBottomWidth = room + 'px';
@@ -5068,32 +5106,72 @@
       moved[i] = { dx, dy };
       rects[i] = { left: r.left + dx, right: r.right + dx, top: r.top + dy, bottom: r.bottom + dy };
     });
-    // Poker on the smallest phones, with the room for its buttons kept at the foot of the felt: two
-    // seats one above the other at each side, on a felt too short for both, the lower one's name
-    // under the upper one's cards. They are moved apart as far as the felt allows (the lower one
-    // down, then the upper one up); if that is not far enough, the backs of every seat's cards are
-    // tucked under its name (.tight in the style sheet), each seat is shorter, and they are placed again.
+    // Poker on a phone, with the room for its buttons kept at the foot of the felt: seats one above
+    // another at each side (two, or with seven or eight at the table three), on a felt too short
+    // for them, one seat's name under another's cards. Each side's seats are stood clear of one
+    // another: pushed down from the top, each below the one above, then back up from the foot of
+    // the felt, each above the one below. If the topmost is then off the felt they do not fit: the
+    // backs of every seat's cards are tucked under its name (.tight in the style sheet), then all
+    // but their foot (.packed), each seat being shorter each time, and they are placed again.
+    // (Only pairs were moved apart, the lower one down and the upper one up: of three, with seven
+    // or eight players, one was left lying wholly under another, at any size of phone.)
     if (ctl || felt.classList.contains('holding')) {
       const shift = (i, d) => { moved[i].dy += d; rects[i] = { left: rects[i].left, right: rects[i].right, top: rects[i].top + d, bottom: rects[i].bottom + d }; };
       const order = rects.map((r, i) => i).sort((a, b) => rects[a].top - rects[b].top);
-      let clash = false;
-      for (let a = 0; a < order.length; a++) for (let b = a + 1; b < order.length; b++) {
-        const i = order[a], j = order[b];
-        if (rects[i].right <= rects[j].left || rects[j].right <= rects[i].left) continue; // side by side
-        const over = rects[i].bottom + (tagged(plates[j]) ? 18 : 4) - rects[j].top; // (a tag stands above its seat)
-        if (over <= 0) continue;
-        const down = Math.max(0, Math.min(over, f.bottom - 4 - rects[j].bottom));
-        const up = Math.max(0, Math.min(over - down, rects[i].top - (f.top + (tagged(plates[i]) ? 18 : 6))));
-        shift(j, down); shift(i, -up);
-        if (down + up < over - 1) clash = true;
+      const beside = (i, j) => rects[i].right <= rects[j].left || rects[j].right <= rects[i].left;
+      const above = (j) => (tagged(plates[j]) ? 18 : 4); // (a tag stands above its seat)
+      for (let b = 1; b < order.length; b++) {
+        const j = order[b];
+        let top = rects[j].top;
+        for (let a = 0; a < b; a++) if (!beside(order[a], j)) top = Math.max(top, rects[order[a]].bottom + above(j));
+        if (top > rects[j].top) shift(j, top - rects[j].top);
       }
-      if (clash && !felt.classList.contains('tight')) { felt.classList.add('tight'); return keepSeatsIn(); }
+      const fit = (foot) => {
+        let off = 0; // how far the seat worst off is above the top of the felt
+        for (let a = order.length - 1; a >= 0; a--) {
+          const i = order[a];
+          let bottom = Math.min(rects[i].bottom, foot - 4);
+          for (let b = a + 1; b < order.length; b++) if (!beside(i, order[b])) bottom = Math.min(bottom, rects[order[b]].top - above(order[b]));
+          if (bottom < rects[i].bottom) shift(i, bottom - rects[i].bottom);
+          off = Math.max(off, f.top + (tagged(plates[i]) ? 18 : 6) - rects[i].top);
+        }
+        return off;
+      };
+      const short = fit(f.bottom), clash = short > 1;
+      const tighter = clash && ['tight', 'packed'].find((c) => !felt.classList.contains(c));
+      if (tighter) { felt.classList.add(tighter); return keepSeatsIn(); }
+      // The hand over, and the cards turned up at three seats down one side: whole cards, which
+      // nothing tucks away. The bare felt kept at the foot for the buttons is given up, as much of
+      // it as they need (a seat moves about three quarters as far as the felt grows), and the
+      // seats are placed again.
+      const kept = felt.dataset.after && felt.classList.contains('holding') ? parseFloat(felt.style.borderBottomWidth) || 0 : 0;
+      if (clash && kept > 0) {
+        felt.style.borderBottomWidth = Math.max(0, kept - Math.ceil(short / 0.7) - 4) + 'px';
+        felt.dataset.gave = '1';
+        return keepSeatsIn();
+      }
+      // Still too many for the felt, as tight as seats go (eight players on the smallest phone):
+      // nothing is left off the felt. The seats of a side that runs off the top are spread evenly
+      // down it, from the top of the felt to where the lowest stands, each a little over the next.
+      if (clash) {
+        felt.classList.add('lapped'); // (a bet is then its number alone, with no word beside it to lie over the next seat's tag)
+        const done = new Set();
+        for (const first of order) {
+          if (done.has(first)) continue;
+          const col = order.filter((i) => i === first || (!done.has(i) && !beside(first, i)));
+          col.forEach((i) => done.add(i));
+          const top = f.top + (tagged(plates[col[0]]) ? 18 : 6), last = rects[col[col.length - 1]].top;
+          if (col.length < 2 || rects[col[0]].top >= top - 1) continue;
+          col.forEach((i, k) => shift(i, top + (k * (last - top)) / (col.length - 1) - rects[i].top));
+        }
+      }
     }
     plates.forEach((p, i) => { const { dx, dy } = moved[i]; if (dx || dy) p.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`; });
     // The Bridge bidding history keeps clear of a seat above it, as far as the felt allows (a short
     // table on a small phone, where the seat at the top reaches down to it).
-    const box = felt.querySelector(':scope > .auction');
-    if (box) {
+    // So does Poker's pot and board on a phone, under the seat at the top in the middle that an
+    // even number of players has: the pot was written under that seat's name.
+    for (const box of felt.querySelectorAll(':scope > .auction, :scope > .board')) {
       const b = box.getBoundingClientRect(), mid = (b.top + b.bottom) / 2;
       const over = Math.max(0, ...rects.filter((r) => (r.top + r.bottom) / 2 < mid && r.right > b.left && r.left < b.right).map((r) => r.bottom + 4 - b.top));
       const room = Math.max(0, f.bottom - 4 - b.bottom);

@@ -680,6 +680,10 @@ a.tip { color: var(--gold); font-weight: 600; }
    the cards are tucked under the name, which is drawn over them. */
 .felt.tight > .plate .pbox { z-index: 1; background: rgb(9, 37, 28); }
 .felt.tight > .plate .holes { margin-top: -18px; }
+/* (Seven or eight at a poker table on a phone, three seats down each side: only the foot of the backs shows under the name. Cards turned up are left whole.) */
+.felt.packed > .plate .holes:not(:has(.card:not(.back))) { margin-top: calc(10px - var(--mw) * 1.4); }
+/* (Eight on the smallest phone, each seat a little over the next: a bet is its number alone.) */
+.felt.lapped .betover > .betrow > .stake + .did { display: none; }
 /* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
 .plate.covered .pbox { border: 1px dashed #7cc7ff; background: #12324a; }
 .plate.away .pbox { border: 1px dashed var(--gold); }
@@ -726,6 +730,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Five or six poker hole cards fan closer, to take no more room than four. */
 .holes.many .card + .card { margin-left: calc(var(--mw) * -.62); }
 .made { font-size: 11px; color: var(--gold-felt); max-width: 120px; text-align: center; line-height: 1.2; }
+/* (On a phone a seat's hand is named no wider than the seat: a long one, "Pair of Fives, Ten and Nine Kickers", at a seat on the left ran in under the board.) */
+@media (max-width: 639px) { .felt > .plate .made { max-width: 88px; } }
 /* Under a poker seat: the bet in front of it and what the player did last this round. */
 .betrow { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .did { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .35); color: var(--ink); }

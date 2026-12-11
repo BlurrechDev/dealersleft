@@ -58,6 +58,20 @@ function run(game, s, check) {
   for (let i = 1; i < order.length; i++) assert(poker.cmp(order[i - 1], order[i]) > 0, `hand order at ${i}`);
   assert.strictEqual(poker.describe(order[0]), 'Royal Flush');
   assert.strictEqual(poker.describe(ev('5S 4D 3C 2H AS KD QC')), 'Straight, Five High');
+  // Hands of one name at a showdown are told apart by the card that settles them; hands that tie, or
+  // that no other hand shares a name with, are named as they were.
+  {
+    const board = ' 5D 4H TC KD 5S';
+    assert.deepStrictEqual(poker.describeAll({ 0: ev('9C 2D' + board), 1: ev('QD 3H' + board), 2: ev('9H 7S' + board), 3: ev('QC 6H' + board) }),
+      { 0: 'Pair of Fives, Ten Kicker', 1: 'Pair of Fives, Queen Kicker', 2: 'Pair of Fives, Ten Kicker', 3: 'Pair of Fives, Queen Kicker' });
+    assert.deepStrictEqual(poker.describeAll({ 0: ev('AS QD 5D 5H 3C 8S 2D'), 1: ev('AC QH 5S 5C 2C 7D 4H'), 2: ev('AD TH 5D 5H 9C 8S 2D') }),
+      { 0: 'Pair of Fives, Queen and Eight Kickers', 1: 'Pair of Fives, Queen and Seven Kickers', 2: 'Pair of Fives, Ten Kicker' });
+    assert.deepStrictEqual(poker.describeAll({ 0: ev('AS QS 5S 9S 3S 8D 2D'), 1: ev('AH JH 5H 9H 3H 8D 2D'), 2: ev('KD KH 5D 5H 9C 8S 2D') }),
+      { 0: 'Flush, Ace High, Then Queen', 1: 'Flush, Ace High, Then Jack', 2: 'Two Pair, Kings and Fives' });
+    assert.deepStrictEqual(poker.describeAll({ 0: ev('AS AD 5D 5S 3S 8D KD'), 1: ev('AH AC 5H 5C 3D 8D QS') }), { 0: 'Two Pair, Aces and Fives, King Kicker', 1: 'Two Pair, Aces and Fives, Queen Kicker' });
+    assert.deepStrictEqual(poker.describeAll({ 0: ev('AS AD 5D 5S 3S 8D KD'), 1: ev('AH AC 5H 5C 3D 8D KS') }), { 0: 'Two Pair, Aces and Fives', 1: 'Two Pair, Aces and Fives' });
+    assert.deepStrictEqual(poker.describeAll({ 4: ev('AS KS 5D 9S 3S 8D 2D') }), { 4: 'Ace High' });
+  }
   assert.strictEqual(poker.cmp(ev('AS AD KC KH 2S 2D QC'), ev('AC AH KS KD QS 3D 4C')), 0, 'two pair plays the queen kicker');
   assert(poker.cmp(ev('AS AD AC KH KS 2D 2C'), ev('KC KD KH AS AD 2S 2H')) > 0, 'aces full beats kings full');
 
@@ -2330,7 +2344,9 @@ function run(game, s, check) {
   };
   // (10 December 2026: the marks taken again for the wording of a winning hand, "With a Pair of Jacks"; with
   // the article taken out of those lines, each game's mark was the one it had before.)
-  const was = { holdem: 'fa4637a788b3be7c 29', limit: 'f87389e362415eec 14', omaha: 'b3c1431ebc33588b 61', shortdeck: '123583398a659daa 39', custom: '44be224d64ab57ec 18' };
+  // (11 December 2026: taken again for Hold’em and Short-Deck, where one winning hand each is now named with its
+  // kicker, "With Two Pair, Kings and Sevens, Ten Kicker"; with the kicker taken out of that line, each mark was the one before.)
+  const was = { holdem: 'd3554dc859ba8797 29', limit: 'f87389e362415eec 14', omaha: 'b3c1431ebc33588b 61', shortdeck: '4c8ae44ccc14def6 39', custom: '44be224d64ab57ec 18' };
   const sets = { holdem: { style: 'holdem' }, limit: { style: 'limit' }, omaha: { style: 'omaha' }, shortdeck: { style: 'shortdeck' }, custom: { style: 'custom', hole: 5, ante: 1, limit: 'no', blindsUp: 8 } };
   for (const k of Object.keys(was)) {
     const { s, chips } = playOut(Object.assign({ chips: 500, sb: 25 }, sets[k]), 4, 77);
@@ -6096,7 +6112,10 @@ function run(game, s, check) {
     assert.strictEqual(s.board.length, 1, 'one card shared');
     assert(s.players.every((p) => p.cards.length === 6), 'and six each');
     assert(s.result.showdown && Object.keys(s.result.hands).length === 8);
-    for (const i of s.result.shown) assert.strictEqual(s.result.hands[i], poker.describe(poker.evaluate(s.players[i].cards.concat(s.board))), 'the shared card plays in every hand');
+    // (Each is named with the others, so two hands of one name are told apart by their kickers: see describeAll.)
+    const named = poker.describeAll(Object.fromEntries(s.result.shown.map((i) => [i, poker.evaluate(s.players[i].cards.concat(s.board))])));
+    for (const i of s.result.shown) assert.strictEqual(s.result.hands[i], named[i], 'the shared card plays in every hand');
+    assert(s.result.shown.some((i) => / Kickers?$/.test(s.result.hands[i])), 'and of eight hands some are parted by a kicker');
   }
   // The draw: no more than allowed; with antes, whoever opened bets first after the draw.
   {

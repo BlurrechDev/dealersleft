@@ -170,6 +170,29 @@
     }
   }
 
+  // The hands at a showdown, named together (sc: each seat's score). Where two or more have the
+  // same name and one of them still beats another, each is named with the cards that settle it:
+  // "Pair of Fives, Queen Kicker" against "Pair of Fives, Ten Kicker", and of a flush "Flush, Ace
+  // High, Then Queen". Named from the first card that parts any two of them to the last, so three
+  // hands can read "Queen and Three Kickers", "Queen and Two Kickers" and "Ten Kicker". (Four
+  // hands all read "Pair of Fives" when two of them split the pot on a Queen and two lost to it.)
+  function describeAll(sc, short) {
+    const out = {}, seats = Object.keys(sc), name = {};
+    for (const i of seats) name[i] = describe(sc[i], short);
+    for (const i of seats) {
+      let lo = 99, hi = 0;
+      for (const j of seats) {
+        if (j === i || name[j] !== name[i]) continue;
+        for (let k = 1; k < Math.max(sc[i].length, sc[j].length); k++) if ((sc[i][k] || 0) !== (sc[j][k] || 0)) { lo = Math.min(lo, k); hi = Math.max(hi, k); break; }
+      }
+      const ranks = hi ? sc[i].slice(lo, hi + 1).filter((r) => r >= 2).map(word) : [];
+      const list = ranks.length > 1 ? ranks.slice(0, -1).join(', ') + ' and ' + ranks[ranks.length - 1] : ranks[0];
+      const flush = (short && (sc[i][0] === 5 || sc[i][0] === 6) ? 11 - sc[i][0] : sc[i][0]) === 5;
+      out[i] = !ranks.length ? name[i] : flush ? `${name[i]}, Then ${list}` : `${name[i]}, ${list} Kicker${ranks.length > 1 ? 's' : ''}`;
+    }
+    return out;
+  }
+
   // Best hand for a player. Omaha-style games must use exactly two hole cards and three from the board.
   const PAIRS = {}, TRIPLES = {};
   function combos(n, k, memo) {
@@ -565,6 +588,7 @@
     // Run twice: a score and a hand named for each player on each board.
     const boards = showdown && s.board2 ? [s.board, s.board2] : [s.board];
     const scores = boards.map(() => ({}));
+    let names = []; // each board's hands, named together (see describeAll)
     // Hi-Lo: each player's low on each board (null for none), named in result.lows (and lows2).
     const hilo = s.opts.split === 'hilo', lows = boards.map(() => ({}));
     if (boards.length > 1) { result.hands2 = {}; result.took = {}; } // took: what each won from both boards together
@@ -572,11 +596,12 @@
     if (showdown) {
       for (const i of inHand) {
         boards.forEach((b, k) => { scores[k][i] = best(s.opts, s.players[i].hole, b); if (hilo) lows[k][i] = lowOf(s.opts, s.players[i].hole, b); });
-        result.hands[i] = describe(scores[0][i], s.short);
-        if (result.hands2) result.hands2[i] = describe(scores[1][i], s.short);
         if (hilo) result.lows[i] = lows[0][i] ? describeLow(lows[0][i]) : null;
         if (result.lows2) result.lows2[i] = lows[1][i] ? describeLow(lows[1][i]) : null;
       }
+      names = scores.map((sc) => describeAll(sc, s.short));
+      Object.assign(result.hands, names[0]);
+      if (result.hands2) Object.assign(result.hands2, names[1]);
     }
     // Chips to the winners of a pot or part of one: odd chips go to the first winner clockwise from
     // the button. `extra` marks a Hi-Lo share (half: 'high' or 'low', scoop, noLow).
@@ -599,7 +624,7 @@
         const top = eligible.reduce((b, i) => (cmp(sc[i], sc[b]) > 0 ? i : b));
         winners = eligible.filter((i) => cmp(sc[i], sc[top]) === 0);
       }
-      const how = showdown && eligible.length > 1 ? ` With ${aHand(describe(sc[winners[0]], s.short))}` : '';
+      const how = showdown && eligible.length > 1 ? ` With ${aHand(names[k][winners[0]])}` : '';
       if (!hilo || !showdown || eligible.length < 2) return pay(amount, winners, board, how);
       const lw = lows[k], lowers = eligible.filter((i) => lw[i]);
       if (!lowers.length) return pay(amount, winners, board, how + ': No Low Hand', { noLow: true });
@@ -671,8 +696,8 @@
         hole: i === seat || shown.includes(i) ? p.hole : null, did: p.did || null, // (did: what they did last this betting round)
       }, p.toss ? { toss: true } : null)), // (toss: still to choose a card to throw away)
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
-      myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? describe(best(s.opts, me.hole, s.board), s.short) : null,
-      myHand2: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? describe(best(s.opts, me.hole, s.board2), s.short) : null,
+      myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? (s.result && s.result.showdown && s.result.hands[seat]) || describe(best(s.opts, me.hole, s.board), s.short) : null, // (at a showdown as the table reads it, kicker and all)
+      myHand2: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? (s.result && s.result.showdown && s.result.hands2 && s.result.hands2[seat]) || describe(best(s.opts, me.hole, s.board2), s.short) : null,
       // Hi-Lo: the low you hold, if any, on each board.
       myLow: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? lowText(s.opts, me.hole, s.board) : null,
       myLow2: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? lowText(s.opts, me.hole, s.board2) : null,
@@ -819,6 +844,6 @@
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
     limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, potsShown, fiveOf, // (the betting, for Stud and Draw: stud.js)
     seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
-    evaluate, best, cmp, describe, aHand, sidePots, equity, score, lowOf, cmpLow, describeLow,
+    evaluate, best, cmp, describe, describeAll, aHand, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };
 });

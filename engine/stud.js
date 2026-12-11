@@ -393,6 +393,7 @@
     const result = { showdown, shown: showdown ? live : [], pots: [], hands: {} };
     const sc = {};
     if (showdown) for (const i of live) { sc[i] = valueOf(s, handOf(s, i)); result.hands[i] = nameOf(s, sc[i]); }
+    if (showdown && !isRazz(s)) Object.assign(result.hands, P.describeAll(sc)); // (the kicker named, where it settles two hands of one name)
     const pots = P.sidePots(s);
     pots.forEach((pot, idx) => {
       // A bet nobody could match goes back, less any that came from a player who folded, which is won.
@@ -468,7 +469,7 @@
       actions: myTurn && s.phase !== 'draw' ? limits(s, seat) : null,
       hand: me ? me.cards.slice() : [], // (one's own cards, in the order dealt: the page keeps a choice of them while they are held)
       drawing: myTurn && s.phase === 'draw' ? { max: drawLimit(s.opts, []), ace: s.opts.drawMax === 'ace' } : null,
-      myHand: told ? nameOf(s, valueOf(s, handOf(s, seat))) : null,
+      myHand: told ? (s.result && s.result.showdown && s.result.hands[seat]) || nameOf(s, valueOf(s, handOf(s, seat))) : null,
       result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
       // The main and side pots while someone is all-in; at a showdown, the cards that play for each winner.
       pots: s.result ? null : P.potsShown(s), lit: litCards(s),
