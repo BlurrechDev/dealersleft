@@ -506,6 +506,54 @@
     nudgeArm();
     nudge.flash = setTimeout(nudgeFlash, 40);
   }
+  // The largest clear rectangle of the felt that a box w by h fits in, or null: clear of everything
+  // drawn on the felt (a seat's name, a tag, a card, chips, a button, and every
+  // word, measured as written and not as its line is wide), by 6px or more. The felt is taken in
+  // squares of 4px, and the largest rectangle of clear squares found row by row.
+  function clearPlace(felt, w, h) {
+    const fb = felt.getBoundingClientRect(), C = 4, GAP = 6;
+    const cols = Math.floor(felt.clientWidth / C), rows = Math.floor(felt.clientHeight / C);
+    if (cols < 1 || rows < 1 || !window.getComputedStyle || !document.createRange) return null;
+    const full = new Uint8Array(cols * rows);
+    const mark = (r) => {
+      if (!r || !(r.width > 0) || !(r.height > 0)) return;
+      const x0 = Math.max(0, Math.floor((r.left - GAP - fb.left) / C)), x1 = Math.min(cols, Math.ceil((r.right + GAP - fb.left) / C));
+      const y0 = Math.max(0, Math.floor((r.top - GAP - fb.top) / C)), y1 = Math.min(rows, Math.ceil((r.bottom + GAP - fb.top) / C));
+      for (let y = y0; y < y1; y++) full.fill(1, y * cols + x0, y * cols + Math.max(x0, x1));
+    };
+    const walk = (el) => {
+      for (const kid of el.children) {
+        if (kid.classList.contains('ring')) continue; // (the line round the table: nothing to read)
+        const cs = window.getComputedStyle(kid);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+        const whole = kid.matches('.card, .badge, svg, button, img');
+        // (The outline of a place with no card in it yet, as Poker's board before the flop, hides nothing.)
+        if (kid.matches('.card.slot') && !kid.textContent.trim()) continue;
+        if (whole || kid.matches('.pbox')) mark(kid.getBoundingClientRect());
+        if (whole) continue;
+        for (const t of kid.childNodes) if (t.nodeType === 3 && t.data.trim()) { const range = document.createRange(); range.selectNodeContents(t); mark(range.getBoundingClientRect()); }
+        walk(kid);
+      }
+    };
+    walk(felt);
+    const tall = new Uint16Array(cols); // how many clear squares stand over each square of this row, itself included
+    let best = null;
+    for (let y = 0; y < rows; y++) {
+      const open = []; // columns still growing leftwards: where each began, and how tall
+      for (let x = 0; x <= cols; x++) {
+        if (x < cols) tall[x] = full[y * cols + x] ? 0 : tall[x] + 1;
+        const now = x < cols ? tall[x] : 0;
+        let from = x;
+        while (open.length && open[open.length - 1].h >= now) {
+          const o = open.pop(), rw = (x - o.x) * C, rh = o.h * C;
+          from = o.x;
+          if (rw >= w && rh >= h && (!best || rw * rh > best.w * best.h)) best = { left: fb.left + o.x * C, top: fb.top + (y + 1 - o.h) * C, w: rw, h: rh };
+        }
+        if (now) open.push({ x: from, h: now });
+      }
+    }
+    return best;
+  }
   function nudgeShow() {
     nudge.timer = 0;
     const dock = turnDock(), felt = document.querySelector('.screen.table .felt');
@@ -515,12 +563,37 @@
     // (A clock that went off long after its time was held back while the page was away.)
     if (Date.now() - nudge.armed > NUDGE_AFTER + 2500) { nudgeBack(); return; }
     if (nudge.el) nudge.el.remove();
-    const at = felt.getBoundingClientRect();
-    nudge.el = h('div', { class: 'turnnudge', role: 'alert', style: { top: Math.round(at.top + at.height / 2) + 'px' } },
+    const el = nudge.el = h('div', { class: 'turnnudge', role: 'alert' },
       h('b', null, nudge.says ? nudge.says[0] : 'Your Turn'), nudge.company ? h('span', null, 'The table is waiting for you.') : null);
-    document.body.append(nudge.el);
+    document.body.append(el);
+    // Where it goes: the middle of the largest place on the felt that is clear of every seat, card,
+    // pile and word, with room for it as it throbs and for the glow round it. Where the felt has no
+    // such place (Shed with eight on a phone), the bar at the top, as the flash, where there is
+    // never a card: smaller there (.onbar in the style sheet), and still throbbing.
+    // (It dropped onto the middle of the felt whatever was there: in Rummy the foot of the stock
+    // and the discard pile and the words under them, in Shed the deck, in Blackjack the dealer's
+    // cards, in Hearts the line that says which way to pass.)
+    // And it is put again whenever the table is drawn afresh under it (someone else has passed, a
+    // card has come) or the window changes size, since what was a clear place may no longer be one.
+    nudgePlace(true);
     if (PREFS.sound !== false) { chime(false); buzz([90, 70, 90]); }
-    nudge.watch = setInterval(() => { if (!turnDock()) nudgeOff(); }, 300);
+    nudge.watch = setInterval(() => {
+      if (!turnDock()) return nudgeOff();
+      const now = document.querySelector('.screen.table .felt');
+      if (now && (now !== nudge.on || nudge.size !== window.innerWidth + 'x' + window.innerHeight)) nudgePlace();
+    }, 300);
+  }
+  // (The room it needs is measured as it first stands on the felt, and again at another size of
+  // window: on the bar it is smaller.)
+  function nudgePlace(fresh) {
+    const el = nudge.el, felt = document.querySelector('.screen.table .felt');
+    if (!el || el.classList.contains('brief') || !felt) return;
+    const size = window.innerWidth + 'x' + window.innerHeight;
+    if (fresh || nudge.size !== size) { el.classList.remove('onbar'); nudge.need = [el.offsetWidth * 1.07 + 20, el.offsetHeight * 1.07 + 20]; }
+    nudge.on = felt; nudge.size = size;
+    const place = clearPlace(felt, nudge.need[0], nudge.need[1]);
+    if (place) { el.classList.remove('onbar'); el.style.left = Math.round(place.left + place.w / 2) + 'px'; el.style.top = Math.round(place.top + place.h / 2) + 'px'; }
+    else { el.style.left = el.style.top = ''; el.classList.add('onbar'); }
   }
   if (typeof document !== 'undefined') {
     const touched = () => { if ((nudge.timer || nudge.el) && turnDock()) nudgeArm(); else if (nudge.el) nudgeOff(); };
@@ -749,13 +822,22 @@
     const won = (i) => over && !!(v.result && v.result.players && v.result.players[i] && v.result.players[i].won);
     const cols = v.seats.map((seat, i) => ({ i, name: T.name(i), win: won(i) }));
     const open = ctx.ui.sheet == null ? over : ctx.ui.sheet;
-    const toggle = () => { ctx.ui.sheet = !open; ctx.rerender(); };
+    const toggle = () => { ctx.ui.sheet = !open; ctx.rerender(); if (!open) intoSight('tsheet'); };
     if (bridgeSheetShown(g)) {
-      return h('div', { class: 'rsheetbox' },
+      return h('div', { class: 'rsheetbox tsheet' },
         h('div', { class: 'rbtns' }, h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(!!open), onclick: toggle }, open ? 'Hide the Score Sheet' : 'Score Sheet')),
         open ? bridgeSheet(T) : null);
     }
-    return sheetToggle(g.game, open, toggle, () => sheetEl(g.game, v.rounds, cols));
+    const box = sheetToggle(g.game, open, toggle, () => sheetEl(g.game, v.rounds, cols));
+    box.classList.add('tsheet');
+    return box;
+  }
+  // What a button in the panel at a hand's end has just opened under itself is brought into sight:
+  // the panel scrolls, on a phone, and the button may be at its foot. (In Bridge, with the four
+  // hands showing, Score Sheet opened below the foot of the panel and nothing was seen to happen.)
+  function intoSight(cls) {
+    const el = document.querySelector('.felt > .panel .' + cls);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: stillOnly() ? 'auto' : 'smooth' });
   }
 
   // ---------- Contract Bridge's score sheet ----------
@@ -1158,10 +1240,12 @@
     const { g, ctx } = T, ui = ctx.ui;
     if (!g.dealt) return null;
     const open = ui.allHands === g.dealNo;
-    const toggle = () => { ui.allHands = open ? null : g.dealNo; ctx.rerender(); };
-    return h('div', { class: 'rsheetbox' },
+    const toggle = () => { ui.allHands = open ? null : g.dealNo; ctx.rerender(); if (!open) intoSight('dealt'); };
+    // (Each hand has the panel's whole width and closes up to fit it, thirteen cards in one row:
+    // a row was as wide as its cards wanted, 390px in a panel of 357, and the last card was cut off.)
+    return h('div', { class: 'rsheetbox dealt' },
       h('div', { class: 'rbtns' }, h('button', { type: 'button', class: 'rsort', 'aria-expanded': String(open), onclick: toggle }, open ? 'Hide the Hands' : g.n === 4 ? 'Show All Four Hands' : 'Show All the Hands')),
-      open ? h('div', { class: 'sleft allhands' }, g.dealt.map((cards, i) => h('div', { class: 'sgroup' },
+      open ? h('div', { class: 'sleft allhands' }, g.dealt.map((cards, i) => h('div', { class: 'sgroup wide' },
         T.name(i) + (g.style === 'contract' ? ` (${bridge.COMPASS[i]})` : '') + (i === g.declarer ? ' \u00b7 Declarer' : i === g.dummy ? ' \u00b7 Dummy' : ''),
         shedFan(sortShown(cards, order))))) : null); // (each hand overlapping in a row, as it is held)
   }
@@ -1638,6 +1722,17 @@
   // as a seat's is: with its chips, two amounts in the thousands and a Dealer badge ran past the edge.)
   const myBet = (bet) => (bet > 0 ? h('span', { class: 'mybet' }, h('span', { class: 'mybetl' }, 'Bet'), stakeEl('span', bet, 'Your Bet This Round', null, true)) : null);
 
+  // Under a seat's name: its chips, and All-In. On a phone All-In is a tag on the seat's corner, as
+  // Dealer is on the other: written beside the chips ("2,100 All-In") it made the seat 108px wide
+  // where the rest are 70 or so, and a seat at the side then lay over the first card of the board.
+  // (`over`: the hand has its result. All-In is no longer said then, on any screen: a seat that had
+  // won the pot read "1,350 All-In", beside chips it was no longer all-in with.)
+  const chipsSub = (p, badges, own, over) => {
+    const allIn = p.allIn && !over, tag = allIn && sizes.narrow;
+    if (tag && !own) badges.push({ t: 'All-In', title: 'All-In', cls: 'word gold', lead: true });
+    return [purse(p.chips), fmt(p.chips), allIn && !tag ? h('span', { class: 'allin' }, ' All-In') : null];
+  };
+
   // Under a seat: the bet in front of it, and what the player did last this betting round.
   // (`short`: beside the bet itself the word alone, "Call" and not "Call 20", "Raise" and not "Raise to 60",
   // where the room is a seat's width.)
@@ -1686,7 +1781,7 @@
       else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: holes }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
       // (Folded: the cards go and their room stays to the end of the hand, so the name does not drop into it.)
       else if (p.cards && p.folded && !p.out && i !== v.you) cards = h('div', { class: holes + ' mucked', 'aria-hidden': 'true' }, cardEl(null, 'mini'));
-      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [purse(p.chips), fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : chipsSub(p, badges, i === v.you, !!res);
       if (cards && g.lit && g.lit[i]) lightCards(cards.children, g.lit[i]);
       out.plates[i] = {
         sub, badges, tagRoom: true, extra: [betAndCards(p, !res && !p.folded && !p.out, cards, !p.hole), res && res.hands[i] && i !== v.you ? made(i) : null],
@@ -1858,7 +1953,7 @@
       if (draw && g.phase === 'before' && i === g.sbSeat) badges.push({ t: 'SB', title: 'Small Blind' });
       if (draw && g.phase === 'before' && i === g.bbSeat) badges.push({ t: 'BB', title: 'Big Blind' });
       if (i === g.bringSeat) badges.push({ t: 'Bring-In', title: 'Brings It In', cls: 'word' });
-      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [purse(p.chips), fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : chipsSub(p, badges, i === v.you, !!res);
       const drew = draw && p.drew != null && !p.folded && !over ? h('div', { class: 'made' }, p.drew ? `Drew ${p.drew}` : 'Stood Pat') : null;
       const cards = cardsOf(p, i);
       if (cards && g.lit && g.lit[i]) lightCards(cards.querySelectorAll('.card'), g.lit[i]);
@@ -3047,23 +3142,42 @@
       const gone = Date.now() - ctx.ui.burn.at;
       if (gone < 1300) ablaze = { '--bd': -gone + 'ms' };
     }
+    // A phone, with seats at the sides: the width clear between them, whatever the names (a seat is
+    // 108px at its widest). The words in the middle keep to it; and with seven or eight, who have a
+    // seat each side level with the stock and the pile, so does that row (`close`, and .spile.close
+    // in the style sheet): how many cards there are and which way play goes are written across the
+    // foot of the pile, not beside it, and the pile shows as many of its top cards as there is room
+    // for (`show`, their left edges `step` apart), as near five as may be.
+    // (Beside it, they and the stock went under the seats as the pile fanned out to five cards; and
+    // the hint for the swap ran under the seats' face-up cards at both ends, with four or more.)
+    const between = sizes.narrow && n > 3 ? Math.round(sizes.w - 2 * (Math.max(places * otherW + 3 * (places - 1), 108) + 10)) : 0;
+    const close = sizes.narrow && n >= 7 ? (() => {
+      const tw = Math.round(sizes.cw * 0.86), mw = Math.round(Math.max(28, sizes.cw * 0.52)); // (--tw and --mw: see measure)
+      const spare = between + 8 - mw - 8 - tw; // beside the stock and its gap, and past the pile's first card
+      const step = Math.min(Math.round(tw * 0.3), Math.max(Math.round(tw * 0.22), Math.floor(spare / 4)));
+      return { step, show: Math.max(1, Math.min(5, 1 + Math.floor(spare / step))) };
+    })() : null;
     if (!over) {
-      out.felt.push(h('div', { class: 'spile' + (room.placed ? ' placed' : ''), style: room.placed ? { top: Math.round(room.pileTop) + 'px' } : null },
+      out.felt.push(h('div', { class: 'spile' + (room.placed ? ' placed' : '') + (close ? ' close top' + close.show : ''), style: Object.assign({}, room.placed ? { top: Math.round(room.pileTop) + 'px' } : null, close ? { '--hstep': close.step + 'px' } : null) },
         h('div', { class: 'srow' },
           h('div', { class: 'sstock', title: 'Stock' }, g.stock ? [cardEl(null, 'mini'), String(g.stock)] : null),
           h('div', { class: 'sheap' + (burned ? ' burnt' : '') + (ablaze ? ' ablaze' : '') + (taken && !flying ? ' taken' : '') + (mineTaken && !flying ? ' mine' : ''), style: ablaze || (flying ? null : taken) },
+            // (Somebody has played on already: what was picked up flies on over their cards. First in
+            // the pile's box, and out of its flow, so the pile's own cards are counted as they were.)
+            flying ? h('div', { class: 'sfly' + (mineTaken ? ' mine' : ''), style: taken, 'aria-hidden': 'true' }, shown.map((c) => cardEl(c))) : null,
             ablaze ? h('div', { class: 'sflame' }) : null,
-            heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' }),
-            // (Somebody has played on already: what was picked up flies on over their cards.)
-            flying ? h('div', { class: 'sfly' + (mineTaken ? ' mine' : ''), style: taken, 'aria-hidden': 'true' }, shown.map((c) => cardEl(c))) : null),
+            heap.length ? heap.map((c, i) => cardEl(c, i === heap.length - 1 && !burned && T.isNew('pile' + g.pileCount + c) ? 'enter' : '')) : h('div', { class: 'card slot' })),
           h('div', { class: 'sside' },
             (fx.reverse.length || g.opts.jokers === 'reverse') && n > 2 ? h('span', { class: 'sdir', title: 'Direction of Play' }, g.dir === 1 ? '↻' : '↺') : null,
             g.pileCount > 1 ? h('span', null, plural(g.pileCount, 'Card')) : null)),
         swapping ? null : h('div', { class: 'sneed' + (ablaze ? ' hot' : '') + (taken && !flying ? ' bad' : '') }, burned ? 'Burned' : taken && !flying ? `${T.name(pk.seat)} ${how}` : need),
-        // The swap: how it is done, and what to tap next once a card is chosen.
-        swapping && seated && !g.ready[me] ? h('div', { class: 'slast shint' }, !ss ? 'Tap a card in your hand, then one of your face-up cards, to swap them.'
-          : ss.from === 'hand' ? 'Now tap one of your face-up cards to swap them.' : 'Now tap a card in your hand to swap them.') : null,
-        g.log.length && !swapping ? h('div', { class: 'slast', style: sizes.narrow && n > 3 ? { maxWidth: Math.round(sizes.w - 2 * (Math.max(places * otherW + 3 * (places - 1), 108) + 10)) + 'px' } : null }, rich(logLine(T, g.log[g.log.length - 1]))) : null));
+        // The swap: how it is done, and what to tap next once a card is chosen. (In fewer words where
+        // the seats leave it little width: on the smallest phones the long form ran to six lines,
+        // down behind the player's own cards. The line over the hand says which cards.)
+        swapping && seated && !g.ready[me] ? h('div', { class: 'slast shint', style: between ? { maxWidth: between + 'px' } : null }, between && between < 130 ? (!ss ? 'Tap two cards to swap them.' : ss.from === 'hand' ? 'Now tap a face-up card.' : 'Now tap a card in your hand.')
+          : !ss ? 'Tap a card in your hand, then one of your face-up cards, to swap them.'
+            : ss.from === 'hand' ? 'Now tap one of your face-up cards to swap them.' : 'Now tap a card in your hand to swap them.') : null,
+        g.log.length && !swapping ? h('div', { class: 'slast', style: between ? { maxWidth: between + 'px' } : null }, rich(logLine(T, g.log[g.log.length - 1]))) : null));
     }
 
     if (!g.grace) ctx.ui.graceNow = null;
@@ -4900,7 +5014,9 @@
         tag ? h('div', { class: 'ptag' }, tag) : null,
         h('div', { class: 'pname' }, s.name, !tag && !s.connected ? h('span', { class: 'off', title: 'Connection Lost' }, ' ⌁') : null),
         h('div', { class: 'psub' }, h('span', { class: 'pst' }, info.sub), until ? [' ', clockEl(until)] : null),
-        (info.badges || []).length ? h('div', { class: 'badges' }, info.badges.map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : null),
+        // (`lead`: a tag for the corner on the left, Poker's All-In on a phone; the rest are on the right,
+        // and drawn after it, so Dealer lies over the end of it where the two meet on a narrow seat.)
+        [true, false].map((lead) => { const list = (info.badges || []).filter((b) => !!b.lead === lead); return list.length ? h('div', { class: 'badges' + (lead ? ' lead' : '') }, list.map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : null; })),
       info.extra);
   }
 
@@ -5131,7 +5247,9 @@
     }
     const rects = Array.from(plates, (p) => p.getBoundingClientRect()); // all read, then all written: one layout
     // (Poker's tags come and go through a hand, the blinds' after the flop: their room is always kept.)
-    const tagged = (p) => !!p.querySelector('.badges') || p.classList.contains('tagroom'), moved = [];
+    // (`snug`: a hand's end with cards shown all round a crowded table, where no more tags will come:
+    // room is kept only for the tags that are there. See below.)
+    const tagged = (p) => !!p.querySelector('.badges') || (p.classList.contains('tagroom') && !felt.classList.contains('snug')), moved = [];
     plates.forEach((p, i) => {
       const r = rects[i], top = tagged(p) ? 18 : 6;
       const dy = r.top < f.top + top ? f.top + top - r.top : r.bottom > f.bottom - 4 ? Math.max(f.top + top - r.top, f.bottom - 4 - r.bottom) : 0;
@@ -5146,6 +5264,7 @@
     // the felt, each above the one below. If the topmost is then off the felt they do not fit: the
     // backs of every seat's cards are tucked under its name (.tight in the style sheet), then all
     // but their foot (.packed), each seat being shorter each time, and they are placed again.
+    // Cards turned up are never tucked, by either.
     // (Only pairs were moved apart, the lower one down and the upper one up: of three, with seven
     // or eight players, one was left lying wholly under another, at any size of phone.)
     if (ctl || felt.classList.contains('holding')) {
@@ -5171,18 +5290,29 @@
         return off;
       };
       const short = fit(f.bottom), clash = short > 1;
-      const tighter = clash && ['tight', 'packed'].find((c) => !felt.classList.contains(c));
-      if (tighter) { felt.classList.add(tighter); return keepSeatsIn(); }
-      // The hand over, and the cards turned up at three seats down one side: whole cards, which
-      // nothing tucks away. The bare felt kept at the foot for the buttons is given up, as much of
-      // it as they need (a seat moves about three quarters as far as the felt grows), and the
-      // seats are placed again.
+      // The hand over, and cards turned up at a seat: whole cards, which nothing tucks away (their
+      // ranks are in the corner a tuck would cover). The bare felt kept at the foot for the buttons,
+      // which are not there at a hand's end, is given up first, as much of it as the seats need (a
+      // seat moves about three quarters as far as the felt grows), and the seats are placed again,
+      // spread down the felt. Only when it has all gone are the backs at the other seats tucked.
+      // (It was the other way about: backs and faces were tucked alike, and then the room given
+      // up. A showdown of eight on a phone had every rank under a name, over 120px of bare felt.)
       const kept = felt.dataset.after && felt.classList.contains('holding') ? parseFloat(felt.style.borderBottomWidth) || 0 : 0;
-      if (clash && kept > 0) {
+      const give = () => {
         felt.style.borderBottomWidth = Math.max(0, kept - Math.ceil(short / 0.7) - 4) + 'px';
         felt.dataset.gave = '1';
         return keepSeatsIn();
-      }
+      };
+      if (clash && kept > 0 && felt.querySelector(':scope > .plate .holes .card:not(.back)')) return give();
+      // (At a hand's end one thing more, with the cards shown at three seats down a side, each with
+      // its hand named under it in two or three lines: the room kept over every seat for a tag is
+      // kept only where there is one, as Dealer; the blinds' tags do not come back before the deal.
+      // And .packed lays a hand's name over the foot of the cards it names, clear of their ranks.)
+      const tighter = clash && ['tight', 'packed'].concat(felt.dataset.after ? ['snug'] : []).find((c) => !felt.classList.contains(c));
+      if (tighter) { felt.classList.add(tighter); return keepSeatsIn(); }
+      // (A hand that ends with no cards shown: the seats stay as they were, tucked as in play, and
+      // the room is given up only if they still do not fit.)
+      if (clash && kept > 0) return give();
       // Still too many for the felt, as tight as seats go (eight players on the smallest phone):
       // nothing is left off the felt. The seats of a side that runs off the top are spread evenly
       // down it, from the top of the felt to where the lowest stands, each a little over the next.
@@ -5212,7 +5342,7 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, yourTurn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn: () => { keepSeatsIn(); nudgePlace(); }, yourTurn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { keyWords, pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };

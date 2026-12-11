@@ -316,6 +316,9 @@
     isConnected(pid) { const m = this.members.get(pid); return !!m && m.connected; }
     isPresent(pid) { const m = this.members.get(pid); return !!m && m.connected && !m.gone; }
     isFresh(pid) { const m = this.members.get(pid); return !!m && !!m.fresh; }
+    // Is a seat here kept for the browser with this secret key (see 'join'), to be taken back by
+    // joining again? A seat whose player is at the table now is not: they are here, in another tab.
+    keeps(key) { return typeof key === 'string' && /^[\w-]{8,64}$/.test(key) && this.seats.some((s) => s.kind === 'human' && s.key === key && !this.isPresent(s.pid)); }
     // Has just asked to join, and their page is still on its way.
     coming(pid) { const m = this.members.get(pid); return !!m && !!m.fresh && !m.gone && !this.unmet(m, Date.now()); }
     // Gone for the purposes of the game: left, timed out, or disconnected for longer than the grace period.
