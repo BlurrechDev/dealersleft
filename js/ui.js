@@ -407,31 +407,93 @@
     return true;
   }
   // The turn coming round to this player (asked for by players, 11 December 2026: it was easy to miss).
-  // Everyone sees it, every time: a gold bar over their own cards that glows, and a wash of gold as
-  // the turn arrives (see .dock.turn in the style sheet). It is heard and felt only when it is news:
-  // when the player has been waiting six seconds or more since their last turn (or since sitting
-  // down), or the page is out of sight. Then the note above, and a short buzz on a phone that can
-  // give one (an iPhone cannot), both following the Sound setting; against the computer as with
-  // people, the note quieter there. (At first it was only with people, and the player who tried it
-  // alone took it for broken; then at every turn, which against the computer is every few seconds,
-  // and was a nuisance. A turn that comes straight back needs no telling.) With other people at the
-  // table the tab's title leads with Your Turn (see pageTitle in js/app.js).
-  const TURN_NEWS = 6000;
-  let turnWas = { id: '', mine: false, told: false, since: 0 };
+  // As it arrives, every time: a gold bar over their own cards that glows, a wash of gold, the cards
+  // themselves giving a wiggle (see .dock.turn and .dock.turnin in the style sheet), and the note
+  // above, quieter against the computer; with other people at the table, or the page out of sight,
+  // a short buzz too on a phone that can give one (an iPhone cannot). Sound and buzz follow the
+  // Sound setting. With it, YOUR TURN is flashed up for a second and a half, low on the felt (the
+  // same player again, an hour on: "or maybe it should always appear at the start of your turn").
+  // Then, if ten seconds go by with nothing touched, the nudge below.
+  // (The note was at first only with people, and the player who tried it alone took it for broken;
+  // then two bright notes at every turn, a nuisance; then one soft note but only after a wait of six
+  // seconds, which the same player did not think made sense: so the soft note, every time.) With
+  // other people at the table the tab's title leads with Your Turn (see pageTitle in js/app.js).
+  let turnWas = { id: '', mine: false, told: false, at: 0 };
   function turnBegins(v, g, myTurn) {
-    const id = (v.code || '') + ':' + g.game, same = turnWas.id === id, now = Date.now(), began = myTurn && !(same && turnWas.mine);
+    const id = (v.code || '') + ':' + g.game, began = myTurn && !(turnWas.id === id && turnWas.mine);
     const company = v.seats.some((seat, i) => i !== v.you && seat.kind === 'human');
-    // (`since`: when this player's last turn ended, or when they sat down at this game.)
-    const since = !same || (turnWas.mine && !myTurn) ? now : turnWas.since;
-    turnWas = { id, mine: myTurn, told: myTurn && company, since };
-    if (began && PREFS.sound !== false && (now - since >= TURN_NEWS || document.hidden)) {
+    turnWas = { id, mine: myTurn, told: myTurn && company, at: began ? Date.now() : turnWas.at };
+    if (!myTurn) nudgeOff();
+    else if (began) { nudgeArm(company); nudge.flash = setTimeout(nudgeFlash, 40); }
+    if (began && PREFS.sound !== false) {
       chime(!company && !document.hidden);
-      // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
-      try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(60); } catch (e) { /* not allowed here */ }
+      if (company || document.hidden) buzz(60);
     }
     return began;
   }
+  // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
+  function buzz(pattern) {
+    try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(pattern); } catch (e) { /* not allowed here */ }
+  }
+  // The nudge: a turn left untouched for ten seconds is said again, and loudly. A box, YOUR TURN,
+  // drops onto the middle of the felt and throbs there; the cards wiggle again; the note is played
+  // at full strength and the phone buzzes twice. Asked for with the wiggle: "an aggressive popup
+  // after 10 seconds so the player knows it's their go". It takes no touches, so nothing under it
+  // is out of reach; any touch or key sends it away and starts the ten seconds again, so a player
+  // who is choosing cards is left alone and one who has wandered off is told as often as it takes.
+  // It lives outside the table's own drawing, which is made afresh at every change and would cut it
+  // short, so it looks for itself whether the turn is still this player's, and goes when it is not.
+  const NUDGE_AFTER = 10000;
+  let nudge = { timer: 0, watch: 0, flash: 0, el: null, company: false };
+  const turnDock = () => document.querySelector('.screen.table .dock.turn');
+  function nudgeOff() {
+    if (!nudge.timer && !nudge.el && !nudge.flash) return;
+    clearTimeout(nudge.timer); clearTimeout(nudge.flash); clearInterval(nudge.watch);
+    if (nudge.el) nudge.el.remove();
+    nudge = { timer: 0, watch: 0, flash: 0, el: null, company: nudge.company };
+  }
+  // The flash as the turn arrives: the same words, smaller, low on the felt where they hide neither
+  // the cards in the middle nor the player's own, and gone of themselves. (A moment after the turn
+  // begins, not as it does: the table is still being drawn then, and there is no felt to measure.)
+  function nudgeFlash() {
+    nudge.flash = 0;
+    const felt = document.querySelector('.screen.table .felt');
+    if (!turnDock() || !felt || nudge.el || document.hidden || document.querySelector('.modal')) return;
+    const at = felt.getBoundingClientRect();
+    const el = nudge.el = h('div', { class: 'turnnudge brief', 'aria-hidden': 'true', style: { top: Math.round(at.bottom - 52) + 'px' } }, h('b', null, 'Your Turn'));
+    document.body.append(el);
+    nudge.flash = setTimeout(() => { nudge.flash = 0; if (nudge.el === el) { el.remove(); nudge.el = null; } }, 1500);
+  }
+  function nudgeArm(company) {
+    nudgeOff();
+    if (company != null) nudge.company = company;
+    nudge.timer = setTimeout(nudgeShow, NUDGE_AFTER);
+  }
+  function nudgeShow() {
+    nudge.timer = 0;
+    const dock = turnDock(), felt = document.querySelector('.screen.table .felt');
+    if (!dock || !felt) return;
+    // (Behind a box that is open, the rules say, it would only be in the way: it waits its turn.)
+    if (document.querySelector('.modal') || document.hidden) { nudge.timer = setTimeout(nudgeShow, NUDGE_AFTER); return; }
+    if (nudge.el) nudge.el.remove();
+    const at = felt.getBoundingClientRect();
+    nudge.el = h('div', { class: 'turnnudge', role: 'alert', style: { top: Math.round(at.top + at.height / 2) + 'px' } },
+      h('b', null, 'Your Turn'), nudge.company ? h('span', null, 'The table is waiting for you.') : null);
+    document.body.append(nudge.el);
+    dock.classList.remove('turnin', 'nudge'); void dock.offsetWidth; dock.classList.add('nudge');
+    if (PREFS.sound !== false) { chime(false); buzz([90, 70, 90]); }
+    nudge.watch = setInterval(() => { if (!turnDock()) nudgeOff(); }, 300);
+  }
+  if (typeof document !== 'undefined') {
+    const touched = () => { if ((nudge.timer || nudge.el) && turnDock()) nudgeArm(); else if (nudge.el) nudgeOff(); };
+    document.addEventListener('pointerdown', touched, { passive: true, capture: true });
+    document.addEventListener('keydown', touched, true);
+  }
   const yourTurn = () => turnWas.told;
+  // How long ago this turn began, in milliseconds. The table is drawn afresh at every change, and one
+  // comes a quarter of a second into most turns: the wash and the wiggle are carried on from where
+  // they had got to (see --tin in the style sheet), where they used to be cut off half done.
+  const turnAge = () => (turnWas.mine ? Date.now() - turnWas.at : Infinity);
 
   // Glass breaking, for the moment hearts are broken: a sharp crack, then the shards ringing as they fall.
   function shatter() {
@@ -4840,7 +4902,9 @@
 
     const mine = seated ? out.plates[me] : null;
     const myTurn = seated && (out.asked || (g.actor != null ? g.actor === me : g.turn === me)) && !['handOver', 'gameOver'].includes(g.phase);
-    const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') + (turnBegins(v, g, myTurn) ? ' turnin' : '') },
+    turnBegins(v, g, myTurn);
+    const tin = turnAge();
+    const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') + (tin < 1100 ? ' turnin' : ''), style: tin < 1100 ? { '--tin': -Math.round(tin) + 'ms' } : null },
       out.steps || null,
       h('div', { class: 'dockbar' },
         seated ? h('div', { class: 'meplate ' + (mine.cls || '') },
