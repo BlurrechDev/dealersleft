@@ -1915,12 +1915,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .dock.turnin::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(228, 184, 92, .34), rgba(228, 184, 92, 0) 70%); pointer-events: none; animation: turnin 1.1s ease-out var(--tin, 0s) both; }
 @keyframes turnglow { 50% { box-shadow: 0 0 4px 0 rgba(228, 184, 92, .35); opacity: .7; } }
 @keyframes turnin { from { opacity: 1; } to { opacity: 0; } }
-/* The player's own cards give a wiggle as the turn arrives, and again with the nudge. (The whole
-   row moves, not each card: a card that is chosen is already lifted by a transform of its own.) */
-.dock.turnin > :last-child:not(.dockbar):not(.controls), .dock.nudge > :last-child:not(.dockbar):not(.controls) { animation: wiggle .55s ease-in-out var(--tin, 0s) both; transform-origin: 50% 100%; }
-.dock.nudge > :last-child:not(.dockbar):not(.controls) { animation-delay: 0s; animation-iteration-count: 2; }
-/* (--tin: how far into the turn this drawing of the table was made, as a delay below nought, so a table drawn afresh carries the wash and the wiggle on.) */
-@keyframes wiggle { 0%, 100% { transform: none; } 15% { transform: translateX(-5px) rotate(-1.4deg); } 35% { transform: translateX(5px) rotate(1.4deg); } 55% { transform: translateX(-4px) rotate(-1deg); } 75% { transform: translateX(3px) rotate(.7deg); } }
+/* (--tin: how far into the turn this drawing of the table was made, as a delay below nought, so a table drawn afresh carries the wash on.) */
 /* The nudge: a turn left untouched for ten seconds (see nudgeShow in js/ui.js). It takes no touches. */
 .turnnudge { position: fixed; left: 50%; z-index: 25; transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 30px 20px; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
   background: var(--gold); color: #1c1608; border: 3px solid #fff3cf; border-radius: 18px; box-shadow: 0 0 0 6px rgba(228, 184, 92, .35), 0 14px 44px rgba(0, 0, 0, .6); animation: nudgein .45s cubic-bezier(.2, 1.5, .4, 1) both, nudgethrob 1s ease-in-out .45s infinite; }
@@ -1936,7 +1931,6 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .dock.turn::before { animation: none; }
   .dock.turnin::after { animation: none; opacity: 0; }
-  .dock.turnin > :last-child, .dock.nudge > :last-child { animation: none !important; }
   .turnnudge, .turnnudge.brief { animation: none; }
 }
 
