@@ -1149,7 +1149,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 .tag.crack { display: inline-block; color: var(--red); border-color: var(--red); animation: crack .9s ease-out both; }
 @keyframes crack { 0% { transform: scale(1.6) rotate(-6deg); } 20% { transform: scale(1.25) rotate(5deg); } 40% { transform: scale(1.15) rotate(-3deg); } 100% { transform: none; } }
 .drawer h3 { font-size: 13px; font-family: var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 8px; }
-/* A heading that folds what is under it away (How to Play, on a phone): the whole line is the button. */
+/* A heading that folds what is under it away (the Game Log, How to Play): the whole line is the button. */
 .drawer h3 .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 .drawer h3 .fold .chev { font-size: 15px; }
 .drawer .log + .btn { margin-top: 10px; width: 100%; }
@@ -1927,6 +1927,10 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 /* (The flash as a turn arrives: smaller, low on the felt, in and out in a second and a half.) */
 .turnnudge.brief { padding: 9px 22px 10px; border-width: 2px; border-radius: 14px; box-shadow: 0 0 0 4px rgba(228, 184, 92, .3), 0 8px 26px rgba(0, 0, 0, .55); animation: nudgeflash 1.5s ease both; }
 .turnnudge.brief b { font-size: 24px; }
+/* (Said to the whole table the same way, with a line under it: in Shed, who plays again after a burn.) */
+.turnnudge.brief.said { animation-duration: 2s; gap: 1px; }
+.turnnudge.brief.said b { font-size: 22px; }
+.turnnudge.brief.said span { font-size: 12.5px; }
 @keyframes nudgeflash { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 12% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; } 20%, 78% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .dock.turn::before { animation: none; }

@@ -364,7 +364,8 @@
   let audio = null;
   function audioCtx() {
     const A = window.AudioContext || window.webkitAudioContext;
-    if (!A) return null;
+    // (Nothing is sounded with the page out of sight: a phone keeps it and plays it on coming back.)
+    if (!A || document.hidden) return null;
     try {
       if (!audio) audio = new A();
       // (Not running: asleep until the page is touched, or, on an iPhone, "interrupted" by a call or
@@ -419,14 +420,19 @@
   // annoying"; then one soft note but only after a wait of six seconds, which did not make sense to
   // them; then the soft note at every turn; and then none as the turn arrives, only with the nudge.
   // The cards themselves gave a wiggle as the turn came, for an hour: that was turned off too.)
-  let turnWas = { id: '', mine: false, told: false, at: 0 };
-  function turnBegins(v, g, myTurn) {
-    const id = (v.code || '') + ':' + g.game, began = myTurn && !(turnWas.id === id && turnWas.mine);
+  // (`says`: what to flash up in place of Your Turn, and a line to go under it, where the table is
+  // waiting on this player but it is not their turn. In Shed a player being made to miss a go, who
+  // may answer it, was told YOUR TURN as they were skipped. A turn that follows straight on from
+  // such a question, or the other way about, begins afresh and is said in its own words.)
+  let turnWas = { id: '', mine: false, told: false, at: 0, kind: '' };
+  function turnBegins(v, g, myTurn, says) {
+    const id = (v.code || '') + ':' + g.game, kind = says ? says[0] : '';
+    const began = myTurn && !(turnWas.id === id && turnWas.mine && turnWas.kind === kind);
     const company = v.seats.some((seat, i) => i !== v.you && seat.kind === 'human');
-    turnWas = { id, mine: myTurn, told: myTurn && company, at: began ? Date.now() : turnWas.at };
+    turnWas = { id, mine: myTurn, told: myTurn && company, at: began ? Date.now() : turnWas.at, kind };
     if (!myTurn) nudgeOff();
-    else if (began) { nudgeArm(company); nudge.flash = setTimeout(nudgeFlash, 40); }
-    if (began && PREFS.sound !== false && (company || document.hidden)) buzz(60);
+    else if (began) { nudgeArm(company, says || null); nudge.flash = setTimeout(nudgeFlash, 40); }
+    if (began && PREFS.sound !== false && company && !document.hidden) buzz(60);
     return began;
   }
   // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
@@ -436,61 +442,108 @@
   // The nudge: a turn left untouched for ten seconds is said again, and loudly. A box, YOUR TURN,
   // drops onto the middle of the felt and throbs there, the note is played at full
   // strength and the phone buzzes twice. Asked for in these words: "an aggressive popup after 10
-  // seconds so the player knows it's their go". With the page out of sight there is nobody to show
-  // a box to: the note and the buzz are given then, once, and the box waits for the page to be seen. It takes no touches, so nothing under it
+  // seconds so the player knows it's their go". It takes no touches, so nothing under it
   // is out of reach; any touch or key sends it away and starts the ten seconds again, so a player
   // who is choosing cards is left alone and one who has wandered off is told as often as it takes.
   // It lives outside the table's own drawing, which is made afresh at every change and would cut it
   // short, so it looks for itself whether the turn is still this player's, and goes when it is not.
+  // With the page out of sight nothing is shown and nothing sounded: a phone holds a hidden page's
+  // sounds and its clocks back and lets them all go at once when the page is opened again, which
+  // was a burst of notes on coming back to the tab. A player who comes back to their turn is shown
+  // the flash, quietly, and the ten seconds start again from there.
   const NUDGE_AFTER = 10000;
-  let nudge = { timer: 0, watch: 0, flash: 0, el: null, company: false, rang: false };
+  let nudge = { timer: 0, watch: 0, flash: 0, el: null, company: false, says: null, armed: 0 };
   const turnDock = () => document.querySelector('.screen.table .dock.turn');
   function nudgeOff() {
     if (!nudge.timer && !nudge.el && !nudge.flash) return;
     clearTimeout(nudge.timer); clearTimeout(nudge.flash); clearInterval(nudge.watch);
     if (nudge.el) nudge.el.remove();
-    nudge = { timer: 0, watch: 0, flash: 0, el: null, company: nudge.company, rang: false };
+    nudge = { timer: 0, watch: 0, flash: 0, el: null, company: nudge.company, says: nudge.says, armed: 0 };
   }
   // The flash as the turn arrives: the same words, smaller, low on the felt where they hide neither
   // the cards in the middle nor the player's own, and gone of themselves. (A moment after the turn
   // begins, not as it does: the table is still being drawn then, and there is no felt to measure.)
+  // Where on the felt the flash goes: as low as it can be, near the player's own cards, without
+  // lying over anything: a card, a name, a pile, a line of words. (It was always at the foot of the
+  // felt, which in Shed is where the player's own three cards on the table are: it hid them for a
+  // second and a half at every turn, "which just slows down gameplay for that game".) What is on
+  // the felt is measured as it stands, so this needs to know nothing of any one game; where nowhere
+  // is clear, the place that covers least.
+  function clearOf(felt, at) {
+    const half = Math.min(110, at.width / 2 - 16), tall = 30, cx = at.left + at.width / 2, low = at.bottom - 52;
+    const things = [];
+    for (const x of felt.querySelectorAll('*')) {
+      if (x.classList.contains('ring') || !(x.matches('.card, .pbox, .chips') || !x.firstElementChild) || x.closest('svg')) continue;
+      const r = x.getBoundingClientRect(), wide = Math.min(r.right, cx + half) - Math.max(r.left, cx - half);
+      if (r.height > 0 && wide > 0) things.push([r.top, r.bottom, wide]);
+    }
+    let best = low, least = Infinity;
+    for (let y = low; y >= at.top + 44 && least > 0; y -= 8) {
+      let under = 0;
+      for (const [top, bottom, wide] of things) under += Math.max(0, Math.min(bottom, y + tall) - Math.max(top, y - tall)) * wide;
+      if (under < least) { least = under; best = y; }
+    }
+    return Math.round(best);
+  }
+  // Something else said the same way, to everyone at the table: in Shed, who plays again after a
+  // burn. It is its own thing and not the nudge's, which goes the moment the turn is someone else's.
+  let said = { el: null, timer: 0 };
+  function tableFlash(title, sub) {
+    setTimeout(() => {
+      const felt = document.querySelector('.screen.table .felt');
+      if (!felt || document.hidden || document.querySelector('.modal')) return;
+      clearTimeout(said.timer);
+      if (said.el) said.el.remove();
+      if (nudge.el && nudge.el.classList.contains('brief')) { nudge.el.remove(); nudge.el = null; }
+      const el = said.el = h('div', { class: 'turnnudge brief said', 'aria-hidden': 'true', style: { top: clearOf(felt, felt.getBoundingClientRect()) + 'px' } }, h('b', null, title), sub ? h('span', null, sub) : null);
+      document.body.append(el);
+      said.timer = setTimeout(() => { el.remove(); if (said.el === el) said.el = null; }, 2000);
+    }, 40);
+  }
   function nudgeFlash() {
     nudge.flash = 0;
     const felt = document.querySelector('.screen.table .felt');
     if (!turnDock() || !felt || nudge.el || document.hidden || document.querySelector('.modal')) return;
+    if (said.el) { said.el.remove(); said.el = null; }
     const at = felt.getBoundingClientRect();
-    const el = nudge.el = h('div', { class: 'turnnudge brief', 'aria-hidden': 'true', style: { top: Math.round(at.bottom - 52) + 'px' } }, h('b', null, 'Your Turn'));
+    const el = nudge.el = h('div', { class: 'turnnudge brief' + (nudge.says && nudge.says[1] ? ' said' : ''), 'aria-hidden': 'true', style: { top: clearOf(felt, at) + 'px' } },
+      h('b', null, nudge.says ? nudge.says[0] : 'Your Turn'), nudge.says && nudge.says[1] ? h('span', null, nudge.says[1]) : null);
     document.body.append(el);
-    nudge.flash = setTimeout(() => { nudge.flash = 0; if (nudge.el === el) { el.remove(); nudge.el = null; } }, 1500);
+    nudge.flash = setTimeout(() => { nudge.flash = 0; if (nudge.el === el) { el.remove(); nudge.el = null; } }, nudge.says && nudge.says[1] ? 2000 : 1500);
   }
-  function nudgeArm(company) {
+  function nudgeArm(company, says) {
     nudgeOff();
-    if (company != null) nudge.company = company;
+    if (company != null) { nudge.company = company; nudge.says = says || null; }
+    nudge.armed = Date.now();
     nudge.timer = setTimeout(nudgeShow, NUDGE_AFTER);
+  }
+  // Back to the page, and it is this player's turn: the flash, and ten seconds more.
+  function nudgeBack() {
+    if (!turnDock()) return;
+    nudgeArm();
+    nudge.flash = setTimeout(nudgeFlash, 40);
   }
   function nudgeShow() {
     nudge.timer = 0;
     const dock = turnDock(), felt = document.querySelector('.screen.table .felt');
     if (!dock || !felt) return;
     // (Behind a box that is open, the rules say, it would only be in the way: it waits its turn.)
-    if (document.querySelector('.modal') || document.hidden) {
-      if (document.hidden && !nudge.rang && PREFS.sound !== false) { nudge.rang = true; chime(false); buzz([90, 70, 90]); }
-      nudge.timer = setTimeout(nudgeShow, NUDGE_AFTER);
-      return;
-    }
+    if (document.querySelector('.modal') || document.hidden) { nudge.armed = Date.now(); nudge.timer = setTimeout(nudgeShow, NUDGE_AFTER); return; }
+    // (A clock that went off long after its time was held back while the page was away.)
+    if (Date.now() - nudge.armed > NUDGE_AFTER + 2500) { nudgeBack(); return; }
     if (nudge.el) nudge.el.remove();
     const at = felt.getBoundingClientRect();
     nudge.el = h('div', { class: 'turnnudge', role: 'alert', style: { top: Math.round(at.top + at.height / 2) + 'px' } },
-      h('b', null, 'Your Turn'), nudge.company ? h('span', null, 'The table is waiting for you.') : null);
+      h('b', null, nudge.says ? nudge.says[0] : 'Your Turn'), nudge.company ? h('span', null, 'The table is waiting for you.') : null);
     document.body.append(nudge.el);
-    if (PREFS.sound !== false && !nudge.rang) { chime(false); buzz([90, 70, 90]); }
-    nudge.rang = false;
+    if (PREFS.sound !== false) { chime(false); buzz([90, 70, 90]); }
     nudge.watch = setInterval(() => { if (!turnDock()) nudgeOff(); }, 300);
   }
   if (typeof document !== 'undefined') {
     const touched = () => { if ((nudge.timer || nudge.el) && turnDock()) nudgeArm(); else if (nudge.el) nudgeOff(); };
     document.addEventListener('pointerdown', touched, { passive: true, capture: true });
     document.addEventListener('keydown', touched, true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && (nudge.timer || nudge.el)) nudgeBack(); });
   }
   const yourTurn = () => turnWas.told;
   // How long ago this turn began, in milliseconds. The table is drawn afresh at every change, and one
@@ -2957,7 +3010,14 @@
     let ablaze = null;
     if (burned) {
       const key = 'burn' + g.burnt;
-      if (!ctx.ui.burn || ctx.ui.burn.key !== key) ctx.ui.burn = { key, at: Date.now() };
+      if (!ctx.ui.burn || ctx.ui.burn.key !== key) {
+        ctx.ui.burn = { key, at: Date.now() };
+        // Whoever burned the pile goes again, where the table's rules say so: said out loud, since
+        // nothing else marks it (the turn does not change hands, so there is no Your Turn) and the
+        // player who had burned it sat waiting for someone else. Asked for by a player, 11 December
+        // 2026. (Not at a table just opened or come back to, where the burn is old news.)
+        if (ctx.seen && g.phase === 'play' && g.opts.burnAgain && g.turn === g.last.seat) tableFlash(seated && g.last.seat === me ? 'Play Again' : `${T.name(g.last.seat)} Plays Again`, 'The pile is burned.');
+      }
       const gone = Date.now() - ctx.ui.burn.at;
       if (gone < 1300) ablaze = { '--bd': -gone + 'ms' };
     }
@@ -3035,6 +3095,7 @@
       ctx.ui.graceNow = ch ? g.grace.id : null; // the window we are being asked about, if any
       if (ch) {
         out.asked = true; // it is not our turn, but the table is waiting on us
+        out.turnSays = ['You Miss a Go', ch.can.length ? 'You may challenge it.' : null];
         const gotAt = chosenAt(ch.from).filter((i) => ch.can.includes(poolOf(ch.from)[i])), got = cardsAt(ch.from, gotAt);
         const miss = button('Miss My Go', () => { ctx.ui.ssel = null; ctx.act({ type: 'pass' }); }, ch.can.length ? '' : 'primary');
         if (ch.can.length) {
@@ -3064,6 +3125,7 @@
       const ji = g.jumpIn, left = v.windowIn != null ? clockEl(v.at + v.windowIn, 'mine') : null;
       const word = ji.rank === 'X' ? 'Joker' : rankName(ji.rank), what = (/^[A8]/.test(word) ? 'an ' : 'a ') + word;
       out.asked = true; // it is not our turn, but we may play
+      out.turnSays = ['Jump In?', null];
       const gotAt = chosenAt(ji.from).filter((i) => ji.can.includes(poolOf(ji.from)[i]));
       const allAt = poolOf(ji.from).map((c, i) => (ji.can.includes(c) ? i : -1)).filter((i) => i >= 0);
       const useAt = gotAt.length ? gotAt : allAt;
@@ -4783,9 +4845,15 @@
     const { g, v, ctx } = T;
     const last = g.lastTrick, phone = sizes.narrow, how = ctx.howTo && ctx.howTo(v);
     const LOG_SHORT = 12, lines = g.log.slice().reverse(), all = !phone || ctx.ui.logAll || lines.length <= LOG_SHORT + 3;
-    const logEl = () => h('section', null, h('h3', null, 'Log'),
-      lines.length ? h('ol', { class: 'log' }, (all ? lines : lines.slice(0, LOG_SHORT)).map((line) => h('li', null, rich(logLine(T, line))))) : h('p', { class: 'dimtx' }, 'Nothing Yet'),
-      all ? null : button(`Show All ${lines.length} Lines`, () => { ctx.ui.logAll = true; ctx.rerender(); }, 'small'));
+    // A heading that folds what is under it away: the whole line is the button.
+    const fold = (title, open, toggle) => h('h3', null, h('button', { class: 'fold', type: 'button', 'aria-expanded': String(open), onclick: () => { toggle(); ctx.rerender(); } }, title, h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')));
+    // The Game Log and How to Play both fold away, on every screen (asked for by a player, 11
+    // December 2026; How to Play already did on a phone, the log, called Log then, nowhere). The log
+    // is open until it is shut; How to Play is shut on a phone, where it is long, and open elsewhere.
+    const logOpen = !ctx.ui.logShut, howOpen = ctx.ui.howOpen == null ? !phone : !!ctx.ui.howOpen;
+    const logEl = () => h('section', null, fold('Game Log', logOpen, () => { ctx.ui.logShut = logOpen; }),
+      !logOpen ? null : lines.length ? h('ol', { class: 'log' }, (all ? lines : lines.slice(0, LOG_SHORT)).map((line) => h('li', null, rich(logLine(T, line))))) : h('p', { class: 'dimtx' }, 'Nothing Yet'),
+      all || !logOpen ? null : button(`Show All ${lines.length} Lines`, () => { ctx.ui.logAll = true; ctx.rerender(); }, 'small'));
     return h('aside', { class: 'drawer' + (ctx.ui.drawer ? ' open' : ''), 'aria-label': 'Rules and Log' },
       h('div', { class: 'dhead' }, h('h2', null, 'Rules and Log'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
       // The smallest phones, at a poker table: Share is here and not in the bar, which has the poker
@@ -4798,10 +4866,8 @@
       phone ? logEl() : null,
       bridgeSheetShown(g) ? h('section', null, h('h3', null, 'Score Sheet'), bridgeSheet(T))
         : v.rounds && v.rounds.length ? h('section', null, h('h3', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
-      !how ? null : phone
-        ? h('section', null, h('h3', null, h('button', { class: 'fold', type: 'button', 'aria-expanded': String(!!ctx.ui.howOpen), onclick: () => { ctx.ui.howOpen = !ctx.ui.howOpen; ctx.rerender(); } }, 'How to Play', h('span', { class: 'chev', 'aria-hidden': 'true' }, ctx.ui.howOpen ? '▴' : '▾'))),
-          ctx.ui.howOpen ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : null)
-        : h('section', null, h('h3', null, 'How to Play'), how.map((line) => h('p', { class: 'howto' }, rich(line)))),
+      !how ? null : h('section', null, fold('How to Play', howOpen, () => { ctx.ui.howOpen = !howOpen; }),
+        howOpen ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : null),
       h('section', null, h('h3', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
       ctx.prefs ? h('section', null, h('h3', null, 'Your Settings'),
         [['Cards in Your Hand', 'highFirst', [[false, 'Low to High'], [true, 'High to Low']]], ['Sound', 'sound', [[true, 'On'], [false, 'Off']]],
@@ -4905,7 +4971,7 @@
 
     const mine = seated ? out.plates[me] : null;
     const myTurn = seated && (out.asked || (g.actor != null ? g.actor === me : g.turn === me)) && !['handOver', 'gameOver'].includes(g.phase);
-    turnBegins(v, g, myTurn);
+    turnBegins(v, g, myTurn, out.turnSays);
     const tin = turnAge();
     const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') + (tin < 1100 ? ' turnin' : ''), style: tin < 1100 ? { '--tin': -Math.round(tin) + 'ms' } : null },
       out.steps || null,
