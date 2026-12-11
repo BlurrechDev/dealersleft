@@ -58,7 +58,10 @@ async function main() {
   { // the same browser coming back within that moment keeps the seat; a stranger using the name does not get it
     const r = table('hearts');
     join(r, 'p1', 'Ann'); join(r, 'p2', 'Bob');
+    assert(!r.keeps('key-of-bob'), 'a seat whose player is at the table is not one kept for their browser to take back');
     r.setConnected('p2', false);
+    // (What the site's own pages ask before they show the way back to a table: see /api/table in server.js.)
+    assert(r.keeps('key-of-bob') && !r.keeps('key-of-ann') && !r.keeps('somebody-elses-key') && !r.keeps(null) && !r.keeps({}), 'the seat of a player who has gone is kept for their browser, and for nobody else');
     assert.throws(() => r.handle('p9', { type: 'join', name: 'bob', key: 'somebody-elses-key' }), /already called bob/i, 'a name somebody here has is refused');
     assert(!r.members.has('p9'), 'and the refused player is not at the table');
     r.handle('p9', { type: 'join', name: 'Rob', key: 'somebody-elses-key' });
@@ -67,6 +70,7 @@ async function main() {
     assert.throws(() => r.handle('p9', { type: 'join', name: 'Ann', key: 'somebody-elses-key' }), /already called Ann/i, 'nor can a seated player change to a taken name');
     join(r, 'p2b', 'Bob');
     assert.strictEqual(r.seatOf('p2b'), 1, 'same browser: the old seat');
+    assert(!r.keeps('key-of-bob'), 'and once it is taken back it is no longer waiting');
     await sleep(120);
     assert.strictEqual(r.seats[1].kind, 'human');
   }

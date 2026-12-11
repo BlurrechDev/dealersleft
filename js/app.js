@@ -475,7 +475,7 @@
     booted: false, // whether we know yet if there is a server to share tables through
     ask: null,    // a pending "what is your name?" prompt: { title, cta, then }
     past: {}, // the lists of previous days on a daily game's page, each daily's own: how many days of it are shown (none: shut), and the day opened up
-    conn: null, view: null, server: null, rooms: [], solo: {}, joinCode: null, down: false, busy: false,
+    conn: null, view: null, server: null, rooms: [], solo: {}, mine: null, joinCode: null, down: false, busy: false,
     ui: { sel: [], drawer: false },
     // The player's own settings, kept on this device: hands run low to high unless flipped, and sound is on.
     prefs: { highFirst: store.get('highFirst', false) === true, sound: store.get('sound', true) !== false, keys: store.get('keys', true) !== false },
@@ -1037,6 +1037,9 @@
     // The host's changes are the host's own; anyone else keeps what they first saw until they have read the difference.
     if (!was || was.code !== view.code || view.host || !app.rulesSeen) app.rulesSeen = view.hosted ? tableRules(view) : null;
     app.view = view; app.down = false;
+    // A seat at a table with other people: the table is remembered, for the way back to it (keptTable).
+    if (view.you >= 0 && app.conn && !app.conn.local && view.seats.length > 1 && keptTable() !== view.code) keptTable(view.code);
+    app.mine = null;
     keepResult(view);
     // A Daily Scatter or Daily Solitaire run has just finished at the server: note which line of the board is ours, and fetch the board.
     const res = view.result;
@@ -1701,6 +1704,39 @@
   }
   // The table this tab has a seat at, kept for the tab alone (sessionStorage), until it leaves.
   const seatedHere = (code) => { try { if (code === undefined) return sessionStorage.getItem('ct.seated'); if (code) sessionStorage.setItem('ct.seated', code); else sessionStorage.removeItem('ct.seated'); } catch (e) { /* storage refused: always the invitation */ } return null; };
+  // The table this browser last had a seat at with other people: its code, kept (localStorage, so
+  // that another tab has it too) for the way back to the table that the site's own pages show while
+  // the table is open and the seat can be taken back. It is the secret key that takes the seat back
+  // (seatKey), as ever: the code only says which table to ask about. A table left before its game
+  // began, or once it is over, or by somebody watching, is forgotten as it is left (see leave), and
+  // any table once the server says it has closed. (About and Privacy says what is kept: engine/guide.js.)
+  const keptTable = (code) => {
+    if (code === undefined) { const c = store.get('table', null); return typeof c === 'string' && CODE.test(c) ? c : null; }
+    if (code) store.set('table', code); else store.del('table');
+    return null;
+  };
+  // Asks the server about that table: app.mine is what it says of it (as tableFacts) while a seat
+  // there is kept for this browser and its game is not over, else null. Asked as the list of open
+  // tables is (refreshRooms), and once a table has been told we have left it. An answer that did not
+  // come changes nothing.
+  async function findMine() {
+    const code = keptTable(), key = store.get('key', null);
+    let mine = null;
+    if (code && key && app.server && !app.view) {
+      try {
+        const res = await fetch('api/table', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, key }) });
+        if (res.status === 404) { if (keptTable() === code) keptTable(null); }
+        else if (!res.ok) return;
+        else { const t = await res.json(); if (t && GAMES[t.gameId] && t.seat && !t.over && keptTable() === code) mine = t; }
+      } catch (e) { return; }
+    }
+    if (app.view) mine = null;
+    if (JSON.stringify(mine) === JSON.stringify(app.mine)) return;
+    app.mine = mine;
+    if (!app.view && document.activeElement.tagName !== 'INPUT') render();
+  }
+  // Back to it: the seat is taken back by joining, as it is when the table's link is opened again.
+  const backToMine = () => { const t = app.mine; if (t) enterTable(t.code).then(() => { if (!app.view) findMine(); }); };
   // How a table reads in a line: "Hearts, American · Paul's Table · 2 of 4 Seated · In Play".
   const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}’s Table`, `${t.players} of ${t.seats} Seated`,
     t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
@@ -1740,7 +1776,12 @@
     stay = stay === true; // (not an event, when leave is a button's own handler)
     seatedHere(null);
     // Tell the table we are going, so the seat is dealt with now instead of after a wait.
-    if (app.conn && !app.conn.local && app.view) app.conn.send({ type: 'leave' }).catch(() => {});
+    const told = app.conn && !app.conn.local && app.view ? app.conn.send({ type: 'leave' }).catch(() => {}) : null;
+    // A seat left in a game still going is kept at the table, and the way back to it is shown (once
+    // the table has been told: findMine); any other table left is forgotten here.
+    const lv = app.view;
+    if (lv && app.conn && !app.conn.local && keptTable() === lv.code && !(lv.started && lv.you >= 0 && !lv.alone && !(lv.game && lv.game.phase === 'gameOver'))) keptTable(null);
+    if (told) told.then(findMine);
     if (app.conn) app.conn.close();
     app.noticeSeq = null;
     // What was happening at the table is no longer news once we have left it.
@@ -1831,6 +1872,7 @@
   async function refreshRooms() {
     if (!app.server || app.view || document.hidden) return;
     roomsAt = Date.now();
+    findMine();
     try {
       const res = await fetch('api/rooms');
       const data = await res.json();
@@ -2066,12 +2108,15 @@
       const D = DAILY[id], times = UI.dailyTimes(D.best);
       return { id, D, best: times[day] > 0 ? times[day] : 0, streak: UI.dailyStreak(D.best, day), ever: Object.keys(times).some((d) => times[d] > 0) };
     });
-    const carry = going.length > 0 || !!again, daysToo = dailies.some((x) => x.ever);
+    // First of all, the table with other people that a seat is still kept at (see findMine).
+    const mine = app.mine;
+    const carry = !!mine || going.length > 0 || !!again, daysToo = dailies.some((x) => x.ever);
     if (!carry && !daysToo) return null;
     const tile = (cls, title, lines, go, li) => h('li', { class: li || null },
       h('button', { type: 'button', class: 'ttile' + (cls ? ' ' + cls : ''), onclick: go }, h('b', null, title), lines));
     return h('section', { class: 'today' + (carry ? '' : ' daysonly'), 'aria-label': 'Carry On and Today' },
       h('ul', { class: 'tstrip' },
+        mine ? tile('go', 'Back to Your Table', [`${mine.host || 'Someone'}’s ${GAMES[mine.gameId].name} Table`, mine.started ? 'In Play' : 'Not Started Yet'].map((t) => h('small', null, t)), backToMine) : null,
         going.map((x) => tile('go', x.title, x.lines.filter(Boolean).map((t) => h('small', null, t)), x.go)),
         again ? tile('go', 'Play Again', rulesLine(again, app.opts[again]).split(' · ').map((t) => h('small', null, t)), () => { app.gameId = again; playLocal(); }) : null,
         daysToo ? dailies.map(({ id, D, best, streak }) => tile(best ? 'done' : '', D.name, [
@@ -2249,6 +2294,7 @@
         h('p', { class: 'lead' }, shown.blurb)),
       h('p', { class: 'facts' }, `${GUIDE.players(shown)} · ${alone ? 'Against the Clock' : 'Against the Computer or With Friends'} · Free, No Download, No Account`),
       recordLine(game.id),
+      mineSheet(),
       kept,
       day ? dailySheet(day) : null,
       h('div', { class: 'sheet' },
@@ -2335,6 +2381,16 @@
     if (mins < 60 * 24) return `${plural(Math.floor(mins / 60), 'Hour')} Ago`;
     if (mins < 60 * 24 * 7) return `${plural(Math.floor(mins / 1440), 'Day')} Ago`;
     return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  // A table at this game, with other people, that a seat is still kept at (see findMine): the way back to it.
+  function mineSheet() {
+    const t = app.mine;
+    if (!t || t.gameId !== app.gameId) return null;
+    return h('div', { class: 'sheet' },
+      h('h2', null, 'Your Seat at a Table'),
+      h('p', { class: 'leadlabel' }, tableLine(t)),
+      h('div', { class: 'cta' }, button('Back to Your Table', backToMine, 'primary big')),
+      h('p', { class: 'hint' }, 'Your seat is kept for you while the table is open.'));
   }
   function resumeSheet() {
     const sv = savedGame(app.gameId);
@@ -2527,6 +2583,37 @@
       case 'daily': return `${GUIDE.DAILY_DEALS.title} · ${site}`; // (as the server's page has it)
       default: return `${site}: Free Card Games Online, No Sign-Up`;
     }
+  }
+
+  // The page's own address and name in its head: the canonical link, og:url and og:title, which the
+  // server writes for the page first opened and which are kept up from then on as the title is. A
+  // browser's own Share button sends the canonical link, so it must be the page on screen: a game's
+  // page, About, Daily Deals, a result's link, and at a table other people can sit at (or its
+  // invitation) the table's own link, as the site's Share button sends it. A game against the computer
+  // has its game's page. The names are the server's for each (retitle, tablePage and resultPage in
+  // server.js). Nothing is done where the server wrote no address (opened from disk).
+  const HEAD = (() => {
+    const tag = (q) => document.querySelector(q), url = tag('meta[property="og:url"]');
+    let origin = null;
+    try { origin = new URL(url.getAttribute('content')).origin; } catch (e) { /* no address written */ }
+    return { origin, url, link: tag('link[rel="canonical"]'), title: tag('meta[property="og:title"]') };
+  })();
+  function headTags() {
+    if (!HEAD.origin) return;
+    const v = app.view, site = ' · Dealer’s Left';
+    const table = v ? (app.conn && !app.conn.local && v.seats.length > 1 ? v.code : null) : app.joinCode;
+    const id = v ? v.gameId : app.gameId, g = GUIDE.byId(id), way = !v && app.page === 'game' ? pathWay(id) : null;
+    const facts = !v && app.invite && app.invite.code === table ? app.invite.facts : null;
+    const path = table ? '?t=' + table
+      : v || app.page === 'game' || app.page === 'new' ? (way || g || { path: '' }).path
+      : app.page === 'result' ? '?r=' + app.res.sharedId : app.page === 'about' ? 'about' : app.page === 'daily' ? 'daily' : '';
+    const title = table ? (v ? joinTitle({ host: v.hostName, gameId: v.gameId }, table) : facts ? joinTitle(facts, table) : 'Join a Table at Dealer’s Left')
+      : v ? (g ? GUIDE.title(g) + site : pageTitle())
+      : app.page === 'result' ? pageTitle().replace(site, '') : pageTitle();
+    const set = (el, name, value) => { if (el && el.getAttribute(name) !== value) el.setAttribute(name, value); };
+    set(HEAD.link, 'href', `${HEAD.origin}/${path}`);
+    set(HEAD.url, 'content', `${HEAD.origin}/${path}`);
+    set(HEAD.title, 'content', title);
   }
 
   // One result, from a shared link to it.
@@ -3266,6 +3353,7 @@
     else if (app.page === 'game') screen = gameScreen();
     else screen = homeScreen();
     document.title = pageTitle();
+    headTags();
     if (app.ui.leaving && app.view) {
       screen.append(h('div', { class: 'modal', onclick: (e) => { if (e.target.classList.contains('modal')) { app.ui.leaving = false; render(); } } },
         h('div', { class: 'box', role: 'dialog', 'aria-modal': 'true', 'aria-label': leaveAsks(app.view)[0] },
@@ -3319,6 +3407,11 @@
     if (quiet && !asking && sameAsShown(screen)) return;
     const scroll = root.firstChild && !app.view ? window.scrollY : null;
     const drawerScroll = root.querySelector('.drawer') ? root.querySelector('.drawer').scrollTop : 0;
+    // (The panel at a hand's end, scrolled down to a button at its foot: it stays there when the
+    // button is pressed. It was drawn afresh from its top, and what the button opened was out of sight.)
+    // (Only the same panel, by its heading: another that takes its place starts from its top.)
+    const panelHead = (el) => { const head = el && el.querySelector('h2'); return head ? head.textContent : ''; };
+    const panelWas = root.querySelector('.felt > .panel'), panelScroll = panelWas ? panelWas.scrollTop : 0, panelName = panelHead(panelWas);
     const stripScroll = root.querySelector('.tstrip') ? root.querySelector('.tstrip').scrollLeft : 0; // (the front page's row, scrolled sideways on a phone)
     const where = app.view ? (app.view.started ? 'table' : 'lobby') : app.joinCode ? 'join' : app.page;
     const focused = byKeyboard ? focusNote() : null, boxBefore = !!root.querySelector('.modal');
@@ -3460,6 +3553,8 @@
     if (sameScreen) roomFor(window.scrollY);
     const drawer = root.querySelector('.drawer');
     if (drawer) drawer.scrollTop = drawerScroll;
+    const panel = root.querySelector('.felt > .panel');
+    if (panel && panelScroll && panelHead(panel) === panelName) panel.scrollTop = panelScroll;
     const strip = root.querySelector('.tstrip');
     if (strip && stripScroll) strip.scrollLeft = stripScroll;
     if (asking) { const box = root.querySelector('.modal input'); box.focus(); box.select(); }

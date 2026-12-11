@@ -697,9 +697,13 @@ async function api(req, res, url) {
 
   if (url.pathname === '/api/table') { // a table by its code, for an invitation: its game, its host, how many are seated
     if (!allow('page', addr)) return slowDown(res);
-    const entry = findRoom(res, addr, url.searchParams.get('code'));
+    // (Posted, with the secret key the browser joins with: also whether a seat here is kept for that
+    // browser, `seat`, for the way back to its table that the site's own pages show. The key is in the
+    // post's body, as it is in 'join', never in an address.)
+    const body = req.method === 'POST' ? (await readJson(req)) || {} : null;
+    const entry = findRoom(res, addr, body ? body.code : url.searchParams.get('code'));
     if (!entry) return;
-    return send(res, 200, tableFacts(entry.room));
+    return send(res, 200, body ? Object.assign(tableFacts(entry.room), { seat: entry.room.keeps(body.key) }) : tableFacts(entry.room));
   }
 
   if (url.pathname === '/api/solo' && req.method === 'POST') { // "I am playing this game against the computer" (or, with no game, "I have stopped")
@@ -1487,7 +1491,8 @@ async function resultPage(f, origin, r) {
     .replace(/(<meta name="description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
     .replace(/(<meta property="og:title" content=")[^"]*"/, (all, start) => `${start}${esc(about.title)}"`)
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(about.text)}"`)
-    .replace(`property="og:url" content="${origin}/"`, () => `property="og:url" content="${origin}/?r=${esc(r.id)}"`)), false);
+    .replace(`property="og:url" content="${origin}/"`, () => `property="og:url" content="${origin}/?r=${esc(r.id)}"`)
+    .replace(`rel="canonical" href="${origin}/"`, () => `rel="canonical" href="${origin}/?r=${esc(r.id)}"`)), false); // (as a table's: see tablePage)
 }
 // An invitation to a table (/?t=CODE, the link a host shares): the same page, with the link preview
 // saying whose table it is and at which game, and kept out of search engines; the app opens the table's
@@ -1505,7 +1510,10 @@ async function tablePage(f, origin, code, room) {
     .replace(/(<meta property="og:description" content=")[^"]*"/, (all, start) => `${start}${esc(text)}"`)
     .replace(/(property="og:image" content="|name="twitter:image" content=")[^"]*"/g, (all, start) => `${start}${picture(origin, game)}"`)
     .replace(/(<meta property="og:image:alt" content=")[^"]*"/, (all, start) => (game ? `${start}${esc(game.name)}: ${esc(game.blurb)}, on a green card table"` : all))
-    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?t=${esc(code)}"`)), false);
+    // (Its own address as its canonical link too: a browser's own Share button sends that, and a table
+    // shared that way must be the table, not the game list.)
+    .replace(`property="og:url" content="${origin}/"`, `property="og:url" content="${origin}/?t=${esc(code)}"`)
+    .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${origin}/?t=${esc(code)}"`)), false);
 }
 // What a result says in a link preview: "Bertie Won at Tripoley", and everyone's score.
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');

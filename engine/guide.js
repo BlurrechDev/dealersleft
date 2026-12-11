@@ -436,7 +436,7 @@
       ['Your results.', 'Your games against the computer and at private tables. The Results page can clear them.'],
       ['Games in progress.', 'One unfinished game of each kind played alone or against the computer, from a deal of Solitaire to a rubber of Bridge, so that you can pick it up again (but not the daily deals), and the running total of Vegas scoring at Solitaire.'],
       ['Your best times.', 'Your fastest 52 Pickup, your best time on each day at each daily game, and which line of the day’s board is yours.'],
-      ['Your seat.', 'A random key that lets you take your seat back if your connection drops, and, while the tab is open, a random mark for that tab at a table.'],
+      ['Your seat.', 'A random key that lets you take your seat back if your connection drops; the code of the last table you sat at with other people, so that you can be shown the way back to it while it is open; and, while the tab is open, a random mark for that tab and the code of the table it is at.'],
     ],
     browserNote: 'Clearing this site’s data in your browser removes all of it.',
   };

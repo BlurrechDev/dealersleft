@@ -679,9 +679,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Two seats one above the other on a felt too short for both (keepSeatsIn in js/ui.js): the backs of
    the cards are tucked under the name, which is drawn over them. */
 .felt.tight > .plate .pbox { z-index: 1; background: rgb(9, 37, 28); }
-.felt.tight > .plate .holes { margin-top: -18px; }
-/* (Seven or eight at a poker table on a phone, three seats down each side: only the foot of the backs shows under the name. Cards turned up are left whole.) */
+.felt.tight > .plate .holes:not(:has(.card:not(.back))) { margin-top: -18px; }
+/* (Seven or eight at a poker table on a phone, three seats down each side: only the foot of the backs shows under the name. Cards turned up are left whole, here and above: the tuck covered the corner their rank is written in.) */
 .felt.packed > .plate .holes:not(:has(.card:not(.back))) { margin-top: calc(10px - var(--mw) * 1.4); }
+/* (And at a showdown all round such a table: the name of a hand lies over the foot of the cards it names, in a box of its own, their ranks and suits clear above it.) */
+.felt.packed > .plate > .holes:has(.card:not(.back)) + .made { position: relative; z-index: 1; margin-top: -18px; padding: 1px 3px 2px; border-radius: 7px; background: rgba(8, 20, 16, .88); }
 /* (Eight on the smallest phone, each seat a little over the next: a bet is its number alone.) */
 .felt.lapped .betover > .betrow > .stake + .did { display: none; }
 /* A seat the computer is playing for someone (blue) or that the game is waiting on (gold). */
@@ -696,6 +698,11 @@ a.tip { color: var(--gold); font-weight: 600; }
 .hand.inert { pointer-events: none; opacity: .45; }
 .plate.won .pbox { background: #5a4513; border-color: var(--gold); }
 .badges { position: absolute; top: -10px; right: -8px; display: flex; gap: 2px; }
+/* (Poker's All-In on a phone: on the corner at the left, so the seat is no wider for it.) */
+.badges.lead { right: auto; left: -8px; }
+.badges.lead .badge.word { padding: 0 5px; font-size: 10px; letter-spacing: .02em; }
+/* (The dealer all-in, on a seat 70px wide: the two tags are 90px together. All-In stands further out, and only its rounded end is under Dealer's.) */
+.pbox:has(> .badges:not(.lead) .word) > .badges.lead { left: -12px; }
 .badge {
   display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 10px;
   background: var(--ink); color: #0b2a20; font-size: 10px; font-weight: 800;
@@ -731,7 +738,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .holes.many .card + .card { margin-left: calc(var(--mw) * -.62); }
 .made { font-size: 11px; color: var(--gold-felt); max-width: 120px; text-align: center; line-height: 1.2; }
 /* (On a phone a seat's hand is named no wider than the seat: a long one, "Pair of Fives, Ten and Nine Kickers", at a seat on the left ran in under the board.) */
-@media (max-width: 639px) { .felt > .plate .made { max-width: 88px; } }
+/* (And as wide as that at a seat on the right, which has only the 70px of its name to lay itself out in: a hand that takes three lines on the left took four or five there.) */
+@media (max-width: 639px) { .felt > .plate .made { box-sizing: border-box; width: max-content; max-width: 88px; } }
 /* Under a poker seat: the bet in front of it and what the player did last this round. */
 .betrow { display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .did { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 10px; background: rgba(0, 0, 0, .35); color: var(--ink); }
@@ -977,9 +985,13 @@ a.tip { color: var(--gold); font-weight: 600; }
 .slast.plast { margin: -4px auto 6px; max-width: min(320px, calc(100vw - 210px)); min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Once the hand has a result, who won each pot, over the cards; kept to the clear middle on a phone. */
 .pot.won {
-  flex-direction: column; gap: 4px; width: max-content; max-width: min(380px, calc(100vw - 200px)); margin: 0 auto 8px; padding: 6px 12px;
+  flex-direction: column; gap: 4px; width: max-content; max-width: min(380px, calc(100vw - 200px)); margin: 0 0 8px; padding: 6px 12px;
   border-radius: 12px; background: rgba(5, 22, 16, .86); border: 1px solid var(--gold); color: var(--ink); position: relative; left: 50%; transform: translateX(-50%);
 }
+/* (Centred over the board once, by its left edge and its own width, whether it is wider than the
+   board, as on a phone, or narrower. It had side margins of `auto` as well, which centred it a
+   second time wherever the board was the wider: on a laptop it stood to the right, by half the
+   difference, with a corner over the hand named under the seat at the top.) */
 .pwin { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
 .pwin b { font-size: 15px; color: var(--gold); }
 .pwin small { font-size: 12px; color: var(--ink); }
@@ -1251,6 +1263,17 @@ a.tip { color: var(--gold); font-weight: 600; }
 .sheap .card { --w: var(--tw); }
 .sheap .card + .card { margin-left: calc(var(--tw) * -.7); }
 .sheap .card.enter { animation: trin .22s ease-out both; }
+/* Seven or eight on a phone, a seat each side level with this row (see `close` in shedUI in js/ui.js):
+   the row keeps between them. The pile's cards are as far apart as the table says, and its count
+   and the way play goes are written across its foot, as a face-up card's word is. */
+.spile.close .srow { position: relative; gap: 8px; }
+.spile.close .sheap .card + .card { margin-left: calc(var(--hstep) - var(--tw)); }
+.spile.close.top1 .sheap .card:nth-last-child(n+2), .spile.close.top2 .sheap .card:nth-last-child(n+3), .spile.close.top3 .sheap .card:nth-last-child(n+4), .spile.close.top4 .sheap .card:nth-last-child(n+5) { display: none; }
+.spile.close.top1 .sheap .card:nth-last-child(1), .spile.close.top2 .sheap .card:nth-last-child(2), .spile.close.top3 .sheap .card:nth-last-child(3), .spile.close.top4 .sheap .card:nth-last-child(4) { margin-left: 0; }
+/* (From the pile's right-hand edge, which is the row's: under the top card's corner, and never past the row, however few cards the pile has room to show.) */
+.spile.close .sside { position: absolute; right: 0; bottom: 3px; z-index: 2; width: max-content; min-width: 0; flex-direction: row; gap: 3px; padding: 0 5px; border-radius: 8px; background: rgba(5, 22, 16, .9); font: 700 10px/16px var(--sans); white-space: nowrap; }
+.spile.close .sside:empty { display: none; }
+.spile.close .sdir { font-size: 14px; line-height: 16px; }
 .sheap.burnt .card { opacity: .38; filter: grayscale(.7); }
 .sneed { padding: 2px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgba(0, 0, 0, .3); color: var(--gold); }
 .slast { font-size: 12px; color: var(--muted-felt); text-align: center; }
@@ -1957,6 +1980,14 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @keyframes nudgein { from { transform: translate(-50%, -50%) scale(.3) rotate(-8deg); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 @keyframes nudgethrob { 0%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 0 6px rgba(228, 184, 92, .35), 0 14px 44px rgba(0, 0, 0, .6); } 50% { transform: translate(-50%, -50%) scale(1.07); box-shadow: 0 0 0 14px rgba(228, 184, 92, .16), 0 14px 44px rgba(0, 0, 0, .6); } }
 @media (max-width: 400px) { .turnnudge b { font-size: 28px; } .turnnudge { padding: 14px 22px 16px; } }
+/* (On a felt with no clear place big enough for it, the nudge goes on the bar at the top, where the
+   flash goes: as small as the flash, and throbbing still. See nudgeShow in js/ui.js.) */
+.turnnudge.onbar { top: calc(env(safe-area-inset-top, 0px) + 23px); padding: 6px 22px 7px; gap: 0; border-width: 2px; border-radius: 14px; animation-name: nudgein, nudgebar; }
+.turnnudge.onbar b { font-size: 24px; }
+.turnnudge.onbar:has(span) { padding: 3px 16px 4px; }
+.turnnudge.onbar:has(span) b { font-size: 19px; }
+.turnnudge.onbar span { font-size: 11px; line-height: 14px; white-space: nowrap; }
+@keyframes nudgebar { 0%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 0 4px rgba(228, 184, 92, .35), 0 8px 26px rgba(0, 0, 0, .55); } 50% { transform: translate(-50%, -50%) scale(1.05); box-shadow: 0 0 0 9px rgba(228, 184, 92, .16), 0 8px 26px rgba(0, 0, 0, .55); } }
 /* (The flash as a turn arrives: smaller, low on the felt, in and out in a second and a half.) */
 .turnnudge.brief { padding: 9px 22px 10px; border-width: 2px; border-radius: 14px; box-shadow: 0 0 0 4px rgba(228, 184, 92, .3), 0 8px 26px rgba(0, 0, 0, .55); animation: nudgeflash 1.5s ease both; }
 .turnnudge.brief b { font-size: 24px; }
@@ -1971,7 +2002,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .dock.turn::before { animation: none; }
   .dock.turnin::after { animation: none; opacity: 0; }
-  .turnnudge, .turnnudge.brief { animation: none; }
+  .turnnudge, .turnnudge.brief, .turnnudge.onbar { animation: none; }
 }
 
 /* ---------- chips, drawn ----------
