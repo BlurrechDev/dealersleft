@@ -297,7 +297,7 @@ async function main() {
       assert.deepStrictEqual([facts.code, facts.gameId, facts.style, facts.host, facts.players, facts.seats, facts.started, facts.over], [invited, 'hearts', 'american', "Ann O'Brien", 1, 4, false, false]);
       assert.deepStrictEqual(await (await fetch(`${A}/api/table?code=ZZZZZZ`)).json(), { error: 'There Is No Table With That Code' });
       const page = await (await fetch(`${A}/?t=${invited}`)).text();
-      assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien's Hearts Table">`) && page.includes(`<title>Join Ann O'Brien's Hearts Table · Dealer’s Left</title>`), 'the preview names the host and the game');
+      assert(page.includes(`<meta property="og:title" content="Join Ann O'Brien’s Hearts Table">`) && page.includes(`<title>Join Ann O'Brien’s Hearts Table · Dealer’s Left</title>`), 'the preview names the host and the game');
       assert(page.includes('<meta name="robots" content="noindex">') && page.includes(`property="og:url" content="${A}/?t=${invited}"`) && page.includes(`content="${A}/og/hearts.png"`));
       assert(page.includes('1 of 4 seated'), 'and how many are seated');
       const none = await (await fetch(`${A}/?t=QQQQQQ`)).text();

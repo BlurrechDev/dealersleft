@@ -432,7 +432,7 @@
     browserLead: 'Kept on your own device, and sent nowhere except as needed to play:',
     browser: [
       ['Your choices.', 'The name you last used, the game you last picked, and the rules and settings you last chose for each game.'],
-      ['Your preferences at the table.', 'Which way round your hand is sorted, and whether the sound is on.'],
+      ['Your preferences at the table.', 'Which way round your hand is sorted, whether the sound is on, and whether the shortcut keys are on.'],
       ['Your results.', 'Your games against the computer and at private tables. The Results page can clear them.'],
       ['Games in progress.', 'One unfinished game of each kind played alone or against the computer, from a deal of Solitaire to a rubber of Bridge, so that you can pick it up again (but not the daily deals), and the running total of Vegas scoring at Solitaire.'],
       ['Your best times.', 'Your fastest 52 Pickup, your best time on each day at each daily game, and which line of the day’s board is yours.'],

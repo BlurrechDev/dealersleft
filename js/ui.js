@@ -377,6 +377,42 @@
     document.addEventListener('pointerdown', wake, { passive: true });
     document.addEventListener('keydown', wake);
   }
+  // Your turn: two soft notes, the second higher.
+  function chime() {
+    const ac = PREFS.sound === false ? null : audioCtx();
+    if (!ac || ac.state !== 'running') return false;
+    const t0 = ac.currentTime + 0.02, out = ac.createGain();
+    out.gain.value = 0.3; out.connect(ac.destination);
+    for (const [f, at] of [[659.25, 0], [987.77, 0.13]]) {
+      for (const [mult, share] of [[1, 1], [2, 0.25]]) {
+        const o = ac.createOscillator(), g = ac.createGain(), t = t0 + at;
+        o.type = 'sine'; o.frequency.value = f * mult;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * share, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.45);
+      }
+    }
+    return true;
+  }
+  // The turn coming round to this player (asked for by players, 11 December 2026: it was easy to miss).
+  // Everyone sees it: a gold bar over their own cards that glows, and a wash of gold as the turn
+  // arrives (see .dock.turn in the style sheet). With other people at the table, or with the page out
+  // of sight, it is heard and felt as well: the chime, and a short double buzz on a phone that can
+  // give one (both follow the Sound setting), and the tab's title leads with Your Turn (see pageTitle
+  // in js/app.js). Not against the computer alone, where a turn comes round every few seconds.
+  let turnWas = { id: '', mine: false, told: false };
+  function turnBegins(v, g, myTurn) {
+    const id = (v.code || '') + ':' + g.game, began = myTurn && !(turnWas.id === id && turnWas.mine);
+    const company = v.seats.some((seat, i) => i !== v.you && seat.kind === 'human');
+    turnWas = { id, mine: myTurn, told: myTurn && company };
+    if (began && (company || document.hidden) && PREFS.sound !== false) {
+      chime();
+      // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
+      try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([70, 60, 70]); } catch (e) { /* not allowed here */ }
+    }
+    return began;
+  }
+  const yourTurn = () => turnWas.told;
+
   // Glass breaking, for the moment hearts are broken: a sharp crack, then the shards ringing as they fall.
   function shatter() {
     const ac = PREFS.sound === false ? null : audioCtx();
@@ -813,6 +849,7 @@
       if (!seated) out.prompt = 'Players Are Choosing Cards to Pass';
       else if (g.passed) { out.prompt = 'Waiting for the Others to Pass'; out.hand = handEl(g.hand); }
       else {
+        out.asked = true; // everyone passes at once: the table is waiting on us
         ui.sel = ui.sel.filter((c) => g.hand.includes(c)).slice(0, g.passCount);
         out.prompt = `Choose ${plural(g.passCount, 'Card')} to Pass ${way[2]} to ${v.seats[(me + off) % n].name}`;
         const ready = ui.sel.length === g.passCount;
@@ -1379,7 +1416,7 @@
     }
     const side = g.pots ? g.pots.map((x, k) => `${k ? (g.pots.length > 2 ? `Side ${k}` : 'Side') : 'Main'} ${fmt(x)}`).join(' \u00b7 ') : null;
     const last = g.log && g.log.length ? g.log[g.log.length - 1] : '';
-    return [h('div', { class: 'pot' }, h('span', null, 'Total Pot ', h('b', null, fmt(g.pot)))),
+    return [h('div', { class: 'pot' }, g.pot > 0 ? chipsEl(g.pot, 'big', 3, 6, sizes.narrow ? 21 : 24, 6) : null, h('span', null, 'Total Pot ', h('b', null, fmt(g.pot)))),
       side ? h('div', { class: 'pots' }, side) : null,
       // (On a phone the hand's first line is who has the button, or the bring-in: its number and the
       // blinds are in the bar, and there is no room here for both.)
@@ -1390,11 +1427,95 @@
     if (!lit) return;
     for (const el of els) if (el.dataset.card) el.classList.add(lit.includes(el.dataset.card) ? 'lit' : 'unlit');
   }
+  // Chips, drawn (asked for by players, 11 December 2026): a bet or a pot as little stacks beside its
+  // number, in a casino's colours (1 white, 5 red, 25 green, 100 black, 500 purple, 1,000 gold, then
+  // orange and blue). A picture of the amount and not a count of it: the biggest chips that make it
+  // up, a few to a stack and a few stacks, and one big chip changed for smaller ones where there
+  // would be fewer than three (six in a pot), so that a bet looks like a bet. The stacks stand on a line of fixed
+  // height and grow upwards over what is above them, so nothing moves as they come and go; the number
+  // is still there to be read, and a screen reader is told only the number.
+  const CHIPS = [100000, 25000, 5000, 1000, 500, 100, 25, 5, 1];
+  function chipStacks(amount, stacks, high, fewest) {
+    let left = Math.max(1, Math.round(Number(amount) || 0));
+    const got = [];
+    for (const d of CHIPS) { const k = Math.floor(left / d); if (k) { got.push([d, k]); left -= k * d; } }
+    const count = () => got.reduce((sum, x) => sum + x[1], 0);
+    while (count() < (fewest || 3) && got[0][0] > 1) {
+      const d = got[0][0], lower = CHIPS[CHIPS.indexOf(d) + 1];
+      if (--got[0][1] === 0) got.shift();
+      const there = got.find((x) => x[0] === lower);
+      if (there) there[1] += d / lower; else got.splice(got[0] && got[0][0] === d ? 1 : 0, 0, [lower, d / lower]);
+    }
+    return got.slice(0, stacks).map(([d, k]) => [d, Math.min(k, high)]);
+  }
+  // [the face, the edge, the marks on both] of each chip.
+  const CHIP_INK = { 1: ['#f4f0e4', '#cbc5b3', '#3c6fb8'], 5: ['#dc4039', '#a12621', '#fff3f1'], 25: ['#1fa868', '#13703f', '#effff6'], 100: ['#343a43', '#14171b', '#e9c069'],
+    500: ['#8a5fe0', '#54349a', '#f4edff'], 1000: ['#ecc467', '#b08526', '#fffaf0'], 5000: ['#ee8a44', '#a5511a', '#fff2e8'], 25000: ['#4f9be2', '#235c97', '#eff7ff'], 100000: ['#e066aa', '#933267', '#fff1f8'] };
+  // Drawn as a picture: each stack a column of discs seen from a little above, the edge of each
+  // marked as a casino chip's is, the marks of one chip between those of the next, the top one's
+  // face with its ring; lit from the left, with a thin dark line round it to lift it off the felt.
+  // (`w`: how wide a chip is, in pixels.)
+  function chipsEl(amount, cls, stacks, high, w, fewest) {
+    const NS = 'http://www.w3.org/2000/svg', el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const n2 = (x) => Math.round(x * 100) / 100;
+    const cols = chipStacks(amount, stacks || 2, high || 5, fewest), rx = w / 2, ry = w * 0.18, t = w * 0.135, gap = w * 0.1, pad = 1;
+    const tall = Math.max(...cols.map((c) => c[1])), W = cols.length * w + (cols.length - 1) * gap + pad * 2, H = pad + 2 * ry + tall * t + 2;
+    const svg = el('svg', { viewBox: `0 0 ${n2(W)} ${n2(H)}`, width: n2(W), height: n2(H), focusable: 'false' });
+    cols.forEach(([d, k], j) => {
+      const [face, edge, mark] = CHIP_INK[d], cx = pad + rx + j * (w + gap), base = H - 2 - ry, top = base - k * t;
+      const arc = (y) => `M${n2(cx - rx)} ${n2(y)}A${n2(rx)} ${n2(ry)} 0 0 0 ${n2(cx + rx)} ${n2(y)}`;
+      // The point at an angle round a chip whose face is centred at height y (`in`: how far out from the centre, 1 the rim).
+      const pt = (y, a, inn) => `${n2(cx + (inn || 1) * rx * Math.sin(a * Math.PI / 180))} ${n2(y + (inn || 1) * ry * Math.cos(a * Math.PI / 180))}`;
+      // (Its shadow on the felt: a sliver under the stack, no wider than it.)
+      svg.append(el('ellipse', { cx: n2(cx), cy: n2(base + 1), rx: n2(rx), ry: n2(ry), fill: 'rgba(0,0,0,.3)' }));
+      svg.append(el('path', { d: `${arc(base)}V${n2(top)}H${n2(cx - rx)}Z`, fill: edge }));
+      for (let i = 0; i < k; i++) {
+        const yt = base - (i + 1) * t;
+        // Its marks: six round the edge, those of one chip between those of the next. Each is the
+        // piece of the edge between two angles round the chip (0 is the front, 90 the right-hand
+        // side), so its top and bottom follow the edge's curve and it narrows as it goes round the
+        // side: it wraps round the chip, where a plain rectangle lay flat across it.
+        for (let a = (i % 2 ? 30 : 0) - 120; a <= 120; a += 60) {
+          const a1 = Math.max(-90, a - 15), a2 = Math.min(90, a + 15);
+          if (a2 > a1) svg.append(el('path', { d: `M${pt(yt, a1)}A${n2(rx)} ${n2(ry)} 0 0 0 ${pt(yt, a2)}L${pt(yt + t, a2)}A${n2(rx)} ${n2(ry)} 0 0 1 ${pt(yt + t, a1)}Z`, fill: mark }));
+        }
+        if (i < k - 1) svg.append(el('path', { d: arc(yt), fill: 'none', stroke: 'rgba(0,0,0,.42)', 'stroke-width': n2(Math.max(0.4, w * 0.028)) }));
+      }
+      // The light, and the shade, down the two sides of the column.
+      // (Each a strip of the column's side between two angles round it, as a mark is, so it ends on
+      // the stack's own curve top and bottom and runs out to its very edge: a plain rectangle stood
+      // a little in from the edge with square ends, which read as a second, crooked outline.)
+      for (const [a1, a2, ink] of [[-90, -62, 'rgba(255,255,255,.14)'], [-74, -50, 'rgba(255,255,255,.2)'], [38, 90, 'rgba(0,0,0,.12)'], [58, 90, 'rgba(0,0,0,.14)'], [74, 90, 'rgba(0,0,0,.14)']]) {
+        svg.append(el('path', { d: `M${pt(top, a1)}A${n2(rx)} ${n2(ry)} 0 0 0 ${pt(top, a2)}L${pt(base, a2)}A${n2(rx)} ${n2(ry)} 0 0 1 ${pt(base, a1)}Z`, fill: ink }));
+      }
+      // The top chip's face: its marks round the rim, and its ring.
+      svg.append(el('ellipse', { cx: n2(cx), cy: n2(top), rx: n2(rx), ry: n2(ry), fill: face }));
+      // (The same six marks carry on over the rim onto the face, each meeting its own on the edge below.)
+      for (let m = 0, a = (k - 1) % 2 ? 30 : 0; m < 6; m++, a += 60) {
+        svg.append(el('path', { d: `M${pt(top, a - 15)}A${n2(rx)} ${n2(ry)} 0 0 0 ${pt(top, a + 15)}L${pt(top, a + 15, 0.72)}A${n2(rx * 0.72)} ${n2(ry * 0.72)} 0 0 1 ${pt(top, a - 15, 0.72)}Z`, fill: mark }));
+      }
+      svg.append(el('ellipse', { cx: n2(cx), cy: n2(top), rx: n2(rx * 0.5), ry: n2(ry * 0.5), fill: 'none', stroke: mark, 'stroke-opacity': '.75', 'stroke-width': n2(Math.max(0.6, w * 0.04)) }));
+      svg.append(el('path', { d: `${arc(base)}V${n2(top)}A${n2(rx)} ${n2(ry)} 0 0 0 ${n2(cx - rx)} ${n2(top)}Z`, fill: 'none', stroke: 'rgba(4,16,12,.6)', 'stroke-width': n2(Math.max(0.5, w * 0.03)), 'stroke-linejoin': 'round' }));
+    });
+    return h('span', { class: 'chips ' + (cls || ''), 'aria-hidden': 'true' }, svg);
+  }
+  // The chips a player has, pictured small beside their number: under a name, and in the player's own bar.
+  const purse = (amount, mine) => (amount > 0 ? chipsEl(amount, 'mini', 2, mine ? 4 : 3, mine ? 13 : 11) : null);
+  // A bet: its chips and its number. (`seat`: in front of a seat, where on the smallest phones there is
+  // no room for chips beside the number: a seat at the edge would push them off the screen.)
+  const stakeEl = (tag, amount, title, text, seat) => h(tag, { class: 'stake' }, seat && sizes.w <= 340 ? null : chipsEl(amount, '', 2, sizes.narrow ? 4 : 5, sizes.narrow ? 15 : 17), h('span', { class: 'pill', title }, text == null ? fmt(amount) : text));
+
+  // The player's own bet, in their bar: after the chips they have left, a line between the two and
+  // the word for which it is, so the two numbers are not read as one. (The chips come first, so they
+  // stay where they are as a bet comes and goes. On the smallest phones the bet is its number alone,
+  // as a seat's is: with its chips, two amounts in the thousands and a Dealer badge ran past the edge.)
+  const myBet = (bet) => (bet > 0 ? h('span', { class: 'mybet' }, h('span', { class: 'mybetl' }, 'Bet'), stakeEl('span', bet, 'Your Bet This Round', null, true)) : null);
+
   // Under a seat: the bet in front of it, and what the player did last this betting round.
   // (`short`: beside the bet itself the word alone, "Call" and not "Call 20", "Raise" and not "Raise to 60",
   // where the room is a seat's width.)
   const betRow = (p, showDid, short) => (p.bet > 0 || (showDid && p.did) ? h('div', { class: 'betrow' },
-    p.bet > 0 ? h('span', { class: 'pill', title: 'Bet This Round' }, fmt(p.bet)) : null,
+    p.bet > 0 ? stakeEl('span', p.bet, 'Bet This Round', null, true) : null,
     showDid && p.did ? h('span', { class: 'did' + (p.did === 'All-In' ? ' allin' : ''), title: p.did }, short && p.bet > 0 ? p.did.replace(/ [\d,.]+$/, '').replace(/ to$/, '') : p.did) : null) : null);
   // A seat's bet and its cards. On a phone the bet lies on the backs of the cards, at their foot, so
   // the seat is no taller for it and nothing on the table moves as bets come and go. Cards on view
@@ -1438,7 +1559,7 @@
       else if (p.cards && !p.folded && !p.out && i !== v.you) cards = h('div', { class: holes }, p.hole ? null : Array.from({ length: p.cards }, () => cardEl(null, 'mini')));
       // (Folded: the cards go and their room stays to the end of the hand, so the name does not drop into it.)
       else if (p.cards && p.folded && !p.out && i !== v.you) cards = h('div', { class: holes + ' mucked', 'aria-hidden': 'true' }, cardEl(null, 'mini'));
-      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [purse(p.chips), fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       if (cards && g.lit && g.lit[i]) lightCards(cards.children, g.lit[i]);
       out.plates[i] = {
         sub, badges, tagRoom: true, extra: [betAndCards(p, !res && !p.folded && !p.out, cards, !p.hole), res && res.hands[i] && i !== v.you ? made(i) : null],
@@ -1497,6 +1618,7 @@
     if (g.phase === 'discard') {
       // Pineapple: everyone throws a card away at once. Tap one to lift it, then the button throws it.
       if (mine && g.players[me].toss) {
+        out.asked = true; // everyone throws at once: the table is waiting on us
         if (!mine.hole.includes(ui.toss)) ui.toss = null;
         out.prompt = 'Throw Away One of Your Cards';
         out.hand = handEl(mine.hole, { order: 'SHCD', selected: ui.toss ? [ui.toss] : [], onTap: (c) => { ui.toss = ui.toss === c ? null : c; ctx.rerender(); } });
@@ -1540,7 +1662,7 @@
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
     const named = !mine || twoMine ? null : g.myHand ? g.myHand + (g.myLow ? ' · ' + g.myLow : '') : res && res.hands[me] ? res.hands[me] + (res.lows && res.lows[me] ? ' · ' + res.lows[me] : '') : null;
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', named && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + named) : null];
+    if (mine) out.mine = mine.out ? 'Out' : [purse(mine.chips, true), fmt(mine.chips) + ' Chips', named && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + named) : null, myBet(mine.bet)];
     if (sizes.narrow && told && out.hand) out.hand = madeLine(out.hand, named, true);
     return out;
   }
@@ -1609,7 +1731,7 @@
       if (draw && g.phase === 'before' && i === g.sbSeat) badges.push({ t: 'SB', title: 'Small Blind' });
       if (draw && g.phase === 'before' && i === g.bbSeat) badges.push({ t: 'BB', title: 'Big Blind' });
       if (i === g.bringSeat) badges.push({ t: 'Bring-In', title: 'Brings It In', cls: 'word' });
-      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
+      const sub = p.out ? 'Out' : p.folded ? 'Folded' : [purse(p.chips), fmt(p.chips), p.allIn ? h('span', { class: 'allin' }, ' All-In') : null];
       const drew = draw && p.drew != null && !p.folded && !over ? h('div', { class: 'made' }, p.drew ? `Drew ${p.drew}` : 'Stood Pat') : null;
       const cards = cardsOf(p, i);
       if (cards && g.lit && g.lit[i]) lightCards(cards.querySelectorAll('.card'), g.lit[i]);
@@ -1730,7 +1852,7 @@
       if (ctx.local) out.controls = (out.controls || []).concat(button('New Game', ctx.newGame));
     }
     const myMade = g.myHand || (res && res.hands[me]);
-    if (mine) out.mine = mine.out ? 'Out' : [mine.bet > 0 ? h('span', { class: 'pill' }, fmt(mine.bet)) : null, ' ', fmt(mine.chips) + ' Chips', myMade && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + myMade) : null];
+    if (mine) out.mine = mine.out ? 'Out' : [purse(mine.chips, true), fmt(mine.chips) + ' Chips', myMade && !sizes.narrow ? h('span', { class: 'gold' }, ' · ' + myMade) : null, myBet(mine.bet)];
     if (sizes.narrow && told && mine && out.hand) out.hand = madeLine(out.hand, myMade, !draw);
     return out;
   }
@@ -2175,7 +2297,7 @@
       // Running out of chips: out of the game, or with no chips this deal, sitting out the poker.
       const gone = !!(g.out && g.out[i]), sits = folded && b.sitOut && b.sitOut[i];
       out.plates[i] = {
-        sub: gone ? 'Out' : sits ? 'Sits Out' : folded ? 'Folded' : fmt(g.chips[i]),
+        sub: gone ? 'Out' : sits ? 'Sits Out' : folded ? 'Folded' : [purse(g.chips[i]), fmt(g.chips[i])],
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: [
           (i === g.dealer && g.swapped === true) || (g.sale && g.sale.buyer === i) ? (!ended ? swappedTag() : null) : null,
@@ -2183,7 +2305,7 @@
           g.phase === 'auction' && g.sale.out.includes(i) ? h('div', { class: 'made' }, 'Passed') : null,
           g.phase === 'bidding' && (g.sale.folded || []).includes(i) ? h('div', { class: 'made' }, 'Folded') : null,
           onCorner && cn.bets[i] ? h('div', { class: 'pill', title: 'Has Chips on This Corner' }, 'A' + SYM[cn.bets[i]] + (cn.amounts && cn.amounts[i] > 1 ? ' ' + fmt(cn.amounts[i]) : '')) : null,
-          betting && b.paid[i] > 0 ? h('div', { class: 'pill', title: 'Bet on the Poker Hand' }, fmt(b.paid[i])) : null,
+          betting && b.paid[i] > 0 ? stakeEl('div', b.paid[i], 'Bet on the Poker Hand', null, true) : null,
           backsEl(g.counts[i]),
         ],
         cls: (g.turn === i ? 'turn ' : '') + (folded || gone ? 'folded ' : '') + ((show && pk.winners.includes(i)) || (ended && res.winner === i) ? 'won' : ''),
@@ -2526,7 +2648,7 @@
         order: 'SHCD', marks, legal: chains ? chains.flat() : null,
         onTap: mineLeads ? tapRun : null,
       });
-      out.mine = g.out && g.out[me] ? 'Out of the Game' : [fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null,
+      out.mine = g.out && g.out[me] ? 'Out of the Game' : [purse(g.chips[me], true), fmt(g.chips[me]) + ' Chips', (betting || show) && g.myBest ? h('span', { class: 'gold' }, ' · ' + g.myBest.text) : null,
         payRum ? h('span', { class: 'dimtx' }, ' · Outlined: Takes a Stake') : null];
     }
     return out;
@@ -2576,6 +2698,7 @@
     return el;
   }
 
+  let notesTwo = 0; // the width of screen at which Shed's words under the hand have needed two lines
   function shedHand(cards, opts, note) {
     const avail = Math.min(sizes.w, 980) - 20;
     const perRow = Math.max(6, Math.floor((avail - sizes.cw) / (sizes.cw * 0.34)) + 1);
@@ -2591,21 +2714,27 @@
         if (t && t === prev) marks[marks.length - 1].k++; else if (t) marks.push({ i, t, k: 1 });
         prev = t;
       });
-      if (!marks.length) return hand;
+      // (Where the rules give some cards something to do, the words' room is kept under a hand that has
+      // none of them just now, and two lines' room once a crowded hand has needed it: so the felt above,
+      // and the pile on it, do not move as such cards come and go.)
+      if (!marks.length && !opts.keepNotes) return hand;
       for (const m of marks) {
         const last = m.i + m.k === cards.length;
         m.w = (m.k - 1) * step + (last ? sizes.cw : Math.min(step, sizes.cw));
         m.mid = m.i * step + m.w / 2;
       }
       const tight = marks.some((m, k) => k && m.mid - marks[k - 1].mid < Math.max(m.w + marks[k - 1].w, (m.t.length + marks[k - 1].t.length) * 6.4) / 2 + 6);
+      if (tight) notesTwo = sizes.w;
       hand.classList.add('noted');
       return h('div', { class: 'handwrap' }, hand,
-        h('div', { class: 'cnotes' + (tight ? ' two' : ''), style: { width: sizes.cw + (cards.length - 1) * step + 'px' } },
+        h('div', { class: 'cnotes' + (tight || (opts.keepNotes && notesTwo === sizes.w) ? ' two' : ''), style: { width: sizes.cw + (cards.length - 1) * step + 'px' } },
           // Each word hangs from a bracket: a line exactly as wide as the part of its card (or cards)
           // that shows, turned up at both ends, so it is plain which cards the word belongs to.
           marks.map((m, k) => [
             h('i', { class: 'cmark', style: { left: m.mid - m.w / 2 + 1 + 'px', width: Math.max(6, m.w - 2) + 'px' } }),
-            h('span', { class: 'cnote' + (tight && k % 2 ? ' low' : ''), style: { left: m.mid + 'px' } }, m.t),
+            // (Centred under its bracket, but never so near an end of the row that the word runs past it,
+            // and off the screen: under a first card's sliver, "Neutralise" is wider than what shows.)
+            h('span', { class: 'cnote' + (tight && k % 2 ? ' low' : ''), style: { left: Math.max(m.t.length * 3.3 + 2, Math.min(sizes.cw + (cards.length - 1) * step - m.t.length * 3.3 - 2, m.mid)) + 'px' } }, m.t),
           ])));
     }
     return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), Object.assign({}, opts, { base: r * each }))));
@@ -2785,6 +2914,7 @@
 
     if (swapping) {
       if (seated && !g.ready[me]) {
+        out.asked = true; // everyone swaps at once: the table is waiting on us
         out.prompt = 'Swap Cards Between Your Hand and Your Face-Up Cards';
         // One card from the hand and one face-up card, either first, change places.
         const swap = (from) => (card, i) => {
@@ -2873,7 +3003,7 @@
           out.controls = [button(got.length ? ['Play', texts(got)] : 'Choose a Card to Play', () => go(my.from, gotAt), 'primary playbtn', !got.length),
             my.mayTake ? button(`Pick Up ${plural(g.pileCount, 'Card')}`, () => { ctx.ui.ssel = null; ctx.act({ type: 'pickup' }); }) : null];
         } else if (my.take) {
-          out.prompt = 'None of Your Face-Up Cards Will Go: Choose Which to Take Up';
+          out.prompt = sizes.narrow ? 'No Face-Up Card Will Go: Choose One to Take Up' : 'None of Your Face-Up Cards Will Go: Choose Which to Take Up'; // (one line on a phone)
           opts = { selAt: gotAt, on: pick(my.from, false) };
           out.controls = [pickUp(gotAt)];
         } else {
@@ -2904,7 +3034,8 @@
       if (live) tableOpts.cls = 'me live';
       // The face-up cards say what they do too, as the hand does (above all while choosing which to keep up).
       if (!over || g.shed === me) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots, over ? null : { note: does })));
-      if (hand.length) out.hand = shedHand(hand, Object.assign(handOpts, { arrive }), does);
+      const keepNotes = (o.jokers && o.jokers !== 'none') || C.RANKS.split('').some((r) => DOES[fx.by[r]]);
+      if (hand.length) out.hand = shedHand(hand, Object.assign(handOpts, { arrive, keepNotes }), does);
       else if (!over && !swapping && !place(me)) {
         const down = !ups.length;
         out.hand = h('div', { class: 'handnote' + (live ? ' turn' : '') }, live
@@ -2914,6 +3045,10 @@
       out.mine = place(me) ? ordinal(place(me)) + ' Out' : hand.length ? plural(hand.length, 'Card') + ' in Hand'
         : ups.length ? 'On Face-Up Cards' : g.down[me] ? 'On Face-Down Cards' : '';
     }
+    // The Play button comes and goes with every turn: its row is kept through the game (see
+    // renderTable), so the pile and the player's own table cards stay where they are; two rows once
+    // a challenge has offered two.
+    if (seated) out.hold = 'row';
     return out;
   }
 
@@ -2960,7 +3095,7 @@
     }
   }
   // A hand's bet, with any free bet the house put up beside it (Free Bet Blackjack).
-  const bjBet = (hand) => h('span', { class: 'pill', title: 'Bet' }, !hand.free ? fmt(hand.bet) : hand.bet ? `${fmt(hand.bet)} + ${fmt(hand.free)} Free` : `${fmt(hand.free)} Free`);
+  const bjBet = (hand, seat) => stakeEl('span', (hand.bet || 0) + (hand.free || 0), 'Bet', !hand.free ? fmt(hand.bet) : hand.bet ? `${fmt(hand.bet)} + ${fmt(hand.free)} Free` : `${fmt(hand.free)} Free`, seat);
   // A side bet, before and after its cards are known.
   const bjSide = (sb) => (!sb ? null : sb.won == null ? h('div', { class: 'pill', title: 'Side Bet' }, `Side ${fmt(sb.amount)}`)
     : h('span', { class: 'bjres ' + (sb.won > 0 ? 'good' : 'bad') }, sb.won > 0 ? `${sb.what}: Won ${fmt(sb.won)}` : `Side Bet Lost ${fmt(sb.amount)}`));
@@ -2990,12 +3125,12 @@
     for (let i = 0; i < n; i++) {
       const hands = g.table[i];
       out.plates[i] = {
-        sub: fmt(g.chips[i]), badges: [],
-        extra: betting ? [g.bets[i] != null ? h('div', { class: 'pill', title: 'Bet' }, fmt(g.bets[i])) : h('div', { class: 'made' }, 'Betting'), g.bets[i] != null ? bjSide(sides[i]) : null]
+        sub: [purse(g.chips[i]), fmt(g.chips[i])], badges: [],
+        extra: betting ? [g.bets[i] != null ? stakeEl('div', g.bets[i], 'Bet', null, true) : h('div', { class: 'made' }, 'Betting'), g.bets[i] != null ? bjSide(sides[i]) : null]
           : [h('div', { class: 'bjhands' }, hands.map((hand, k) =>
             h('div', { class: 'bjhand' + (g.turn === i && g.hi === k ? ' live' : '') + (hand.bust || hand.surrendered || hand.rescued ? ' dead' : '') },
               h('div', { class: 'holes' }, hand.cards.map((c) => cardEl(c, 'mini'))),
-              h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand)),
+              h('div', { class: 'bjline' }, h('span', { class: 'bjt' }, bjTotal(hand, P)), bjBet(hand, true)),
               bjTag(hand))), g.insured[i] ? h('div', { class: 'pill', title: 'Insurance' }, `Insured ${fmt(g.insured[i])}`) : null, bjSide(sides[i]))],
         cls: ((betting ? g.bets[i] == null : g.early ? asked(g.early, i) : g.insure ? asked(g.insure, i) : g.turn === i) ? 'turn ' : '') + (over && g.round[i] > 0 ? 'won' : ''),
       };
@@ -3029,8 +3164,8 @@
           why && hands.length > 1 ? h('div', { class: 'bjwhy' }, why) : null);
       }));
       const sb = sides[me];
-      out.mine = `${fmt(g.chips[me])} Chips` + (g.insured[me] ? ` · Insured ${fmt(g.insured[me])}` : '')
-        + (!sb ? '' : sb.won == null ? ` · Side Bet ${fmt(sb.amount)}` : sb.won > 0 ? ` · ${sb.what}: Won ${fmt(sb.won)}` : ' · Side Bet Lost');
+      out.mine = [purse(g.chips[me], true), `${fmt(g.chips[me])} Chips` + (g.insured[me] ? ` · Insured ${fmt(g.insured[me])}` : '')
+        + (!sb ? '' : sb.won == null ? ` · Side Bet ${fmt(sb.amount)}` : sb.won > 0 ? ` · ${sb.what}: Won ${fmt(sb.won)}` : ' · Side Bet Lost')];
     }
 
     const act = (type) => () => ctx.act({ type });
@@ -3098,6 +3233,18 @@
         if (seated && mine > 0) tell = `I finished ${fmt(mine)} chips ahead of the ${P ? 'banker at Pontoon' : g.opts.style === 'spanish' ? 'dealer at Spanish 21' : g.opts.style === 'freebet' ? 'dealer at Free Bet Blackjack' : 'dealer at Blackjack'}, over ${g.hands} hands.`;
       }
       out.controls = endControls(T, 'Deal Next Hand', tell);
+    }
+    // The buttons change with every step of a hand: the bets, then Hit and Stand, then none while the
+    // others and the dealer play. Their room is kept all through it (see renderTable), as tall as the
+    // bets, the tallest of them, from the first hand: so the felt is one height and the dealer's cards
+    // stay where they are.
+    if (seated) {
+      out.hold = 'row';
+      // (Two sets to measure: the bets, tallest on a phone, and Hit and Stand with Double and Split, tallest on a wider screen.)
+      out.tallest = () => ({ sets: [
+        [g.opts.side === 'off' ? null : h('div', { class: 'bjside' }, h('span', { class: 'bjsidel' }, '21+3'), [0].concat(g.sideSizes || []).map((x) => button(x ? fmt(x) : 'None', null, 'small'))),
+          h('div', { class: 'actions bjagain' }, button('Rebet', null, 'primary')), h('div', { class: 'bjbets' }, (g.betSizes || []).map((x) => button(fmt(x), null, 'betbtn')))],
+        [h('div', { class: 'actions bjgo' }, button('Hit', null, 'bjbig'), button('Stand', null, 'bjbig')), button('Double'), button('Split')]] });
     }
     return out;
   }
@@ -4673,7 +4820,7 @@
 
     const mine = seated ? out.plates[me] : null;
     const myTurn = seated && (out.asked || (g.actor != null ? g.actor === me : g.turn === me)) && !['handOver', 'gameOver'].includes(g.phase);
-    const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') },
+    const dock = h('div', { class: 'dock' + (myTurn ? ' turn' : '') + (turnBegins(v, g, myTurn) ? ' turnin' : '') },
       out.steps || null,
       h('div', { class: 'dockbar' },
         seated ? h('div', { class: 'meplate ' + (mine.cls || '') },
@@ -4712,10 +4859,13 @@
     // (The tallest a game says its buttons will be, measured in the dock, unseen, the first time: so
     // the room is as tall from the first hand, and the seats do not move when those buttons come.)
     if (held.tallest && dock && (ctl || felt.classList.contains('holding'))) {
-      const probe = h('div', { class: 'controls held', style: { position: 'absolute', left: '0', right: '0', top: '0', visibility: 'hidden' } }, held.tallest());
-      dock.prepend(probe); // (not last in the dock, where the foot of the page is added to it)
-      held.h = Math.max(held.h, probe.offsetHeight);
-      probe.remove();
+      const made = held.tallest();
+      for (const set of made.sets || [made]) {
+        const probe = h('div', { class: 'controls held', style: { position: 'absolute', left: '0', right: '0', top: '0', visibility: 'hidden' } }, set);
+        dock.prepend(probe); // (not last in the dock, where the foot of the page is added to it)
+        held.h = Math.max(held.h, probe.offsetHeight);
+        probe.remove();
+      }
       held.tallest = null;
       if (ctl) ctl.style.minHeight = held.h + 'px'; else felt.style.borderBottomWidth = held.h + 'px';
     }
@@ -4789,7 +4939,7 @@
     }
   }
 
-  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
+  window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, yourTurn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
     amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
     games: GAME_UI, kit: { keyWords, pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };

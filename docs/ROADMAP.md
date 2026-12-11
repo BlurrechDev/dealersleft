@@ -72,6 +72,23 @@ the Las Vegas Advisor (the house-rules review of 7 December 2026).
       8 December 2026, tested, live by 7064ad5 (entry below).
 - [x] **Pineapple and Crazy Pineapple** (M): three hole cards, one thrown away. Built 8 December
       2026, tested, live by 7064ad5 (entry below).
+- [ ] **Hokm** (L): the Persian trick-taking game, asked for by players (11 December 2026). Four
+      in two partnerships, 13 cards each; the ruler (hakem) sees their first five cards and names
+      trumps; follow suit; the first side to seven tricks takes the deal, and seven deals win the
+      game; taking all seven without reply (a kot) counts more. The ruler's side keeps the deal
+      while it wins. Nearest to what is built: Bridge's partners and trick play, without an auction
+      or a dummy. To settle before building: play runs anticlockwise, which no table here does yet;
+      what a kot counts (two, or three against the ruler); the two- and three-handed games. Check
+      every rule against Pagat first: this entry is from memory.
+- [ ] **Murlan** (L): the Albanian climbing game, asked for by players (11 December 2026). Four
+      players (two or three can play), 54 cards with both Jokers, ranking 3 low up through the Ace
+      and the 2 to the black Joker and the red; lead a single, a pair, three of a kind or a run of
+      five or more, and each player beats it with a higher play of the same kind or passes; four
+      of a kind is a bomb that beats anything else; first out of cards wins the hand, with points
+      by the order out, to a target (21 is usual). A new engine; nearest to what is built: Shed's
+      hand, pile and order out. To settle before building: the points for each place and the
+      target, whether the last hand's loser gives cards to its winner, and what may beat a bomb.
+      Check every rule against Pagat first: this entry is from memory.
 
 ### New Rules
 
@@ -139,6 +156,19 @@ The rest, by game:
       still to try on a phone: a tab thrown away in the background, and the Resume sheet's line.
 - [ ] **Continue on the home page**: `gamesInProgress()` / `gameInProgress()` in js/app.js say what
       is kept, for a strip on the front page (another branch).
+- [ ] **A table for real cards** (L), asked for by players (11 December 2026), and wanted: the
+      people sit round a real pack and the site keeps the chips or the score. A host opens a table
+      as now and everyone joins it on their phone by its link or code. For a betting game each
+      phone has its stack and the bet buttons (blinds, check, call, raise, fold, the pot and side
+      pots worked out), and the host says who won at the showdown; for a game scored by the hand
+      (Hearts, Rummy, Gin, Bridge, Shed's order out) somebody enters each hand's points and the
+      table of scores, the dealer's turn and the game's end are kept. A game with bidding (Bridge,
+      Singapore Bridge, a contract game) can take its auction on the phones, then the tricks made.
+      What is built already: the lobby, seats, the bet row and its pots, each game's scoring and
+      its table of scores. New: a table with no cards dealt, entering a result by hand (and
+      putting a wrong one right), and who may enter it. To settle first: which games to start
+      with (Poker's chips are the plainest case), and whether results from such a table are kept
+      apart from games played here.
 
 ### Search and Sharing
 

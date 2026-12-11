@@ -1705,7 +1705,7 @@
   const tableLine = (t) => [variantName(t.gameId, { style: t.style || 'custom' }), `${t.host || 'Someone'}’s Table`, `${t.players} of ${t.seats} Seated`,
     t.over ? 'Game Over' : t.started ? 'In Play' : null].filter(Boolean).join(' · ');
   // (plain: for the browser tab's title, with the apostrophe the server's title has.)
-  const joinTitle = (t, code, plain) => (t ? `Join ${t.host ? t.host + (plain ? "'s" : '’s') : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
+  const joinTitle = (t, code, plain) => (t ? `Join ${t.host ? t.host + '’s' : 'a'} ${GUIDE.byId(t.gameId).name} Table` : `Join Table ${code}`);
 
   // A code typed in, or a table picked from the list: a code that is no table is said at once, before
   // a name is asked for.
@@ -2512,7 +2512,8 @@
   // The browser tab's title, and the one search engines read, for the page on screen.
   function pageTitle() {
     const site = "Dealer’s Left", R = app.res;
-    if (app.view) return `${variantName(app.view.gameId, app.view.options)} · ${site}`;
+    // (At a table with other people, a turn leads the title: seen in the tab strip from another tab.)
+    if (app.view) return `${app.view.started && UI.yourTurn() ? 'Your Turn · ' : ''}${variantName(app.view.gameId, app.view.options)} · ${site}`;
     if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode, true) : 'Join a Table'} · ${site}`; }
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
     switch (app.page) {

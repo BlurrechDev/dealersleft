@@ -645,7 +645,7 @@ a.tip { color: var(--gold); font-weight: 600; }
 /* Words on the bare felt are lighter (see --muted-felt); those in a dark box on it, a seat or a
    notice, keep the page's own. */
 .felt { --muted: var(--muted-felt); }
-.felt .pbox, .felt .panel, .felt .callbox, .felt .swapnote { --muted: rgba(244, 240, 227, .66); }
+.felt .pbox, .felt .panel, .felt .callbox, .felt .swapnote { --muted: rgba(244, 240, 227, .88); } /* (the table's own: see the end of this sheet) */
 /* Poker, waiting for a turn: the room the buttons will stand in is kept at the foot of the felt, as
    bare felt (a clear border, which the seats are placed above: see renderTable in js/ui.js), so
    nothing on the table moves when they open. The buttons, when they come, fill the same room from
@@ -1294,6 +1294,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 }
 @keyframes sglow { 50% { box-shadow: 0 0 0 2px var(--gold), 0 0 38px 4px rgba(228, 184, 92, .9); } }
 .handnote { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 12px; text-align: center; font-size: 13px; color: var(--muted); }
+/* (Shed's, in place of an empty hand, is as tall waiting as on the player's turn, when it has an arrow and a heading: so the felt above does not move.) */
+.game-shed .handnote { justify-content: center; min-height: 91px; box-sizing: border-box; }
 .handnote.turn b { font-family: var(--serif); font-size: 22px; color: var(--gold); }
 .handnote.turn span { color: var(--ink); font-weight: 600; }
 .handnote.turn i { order: -1; font-style: normal; font-size: 20px; line-height: 1; color: var(--gold); animation: nudge 1s ease-in-out infinite; }
@@ -1888,3 +1890,49 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
   .auction { width: calc(100% - 176px); padding: 4px 3px; }
   .ahead { text-overflow: clip; font-size: 10.5px; padding-left: 0; padding-right: 0; }
 }
+
+/* ---------- words at the table: none of them faint ----------
+   Players found the grey words hard to read in the middle of a game (11 December 2026): the scores
+   under the names, the hand and the stakes in the bar, how many cards a seat holds. They were the
+   page's grey, 6.9 to 1 on the dark and small; at a table they are now nearly the ink (10 to 1 and
+   more), a little heavier, and the counts on the bare felt are the ink itself. What is less
+   important is told by its size and weight, not by fading it. */
+.screen.table { --muted: rgba(244, 240, 227, .88); }
+.screen.table .psub, .screen.table .bar .info { font-weight: 500; }
+.screen.table .backs, .screen.table .sstock, .screen.table .sside, .screen.table .rstock:not(.ok), .screen.table .rtop:not(.ok) { color: var(--ink); font-weight: 600; }
+.screen.table .backs { font-size: 12px; }
+/* A gold button that cannot be pressed yet often says what to do first ("Choose a Card to Play",
+   "Pass 0/3"): faded with the rest it was dark words on dull gold, 2.3 to 1. It is an outline with
+   light words instead: plainly not ready, and readable. */
+.screen.table .dock .btn.primary:disabled { opacity: 1; background: rgba(228, 184, 92, .1); border-color: rgba(228, 184, 92, .45); color: rgba(244, 240, 227, .88); }
+
+/* ---------- your turn ----------
+   Easy to miss as one gold line (players, 11 December 2026). Now a gold bar over the player's own
+   cards, glowing, and a wash of gold down the dock as the turn arrives. Neither takes any room, so
+   nothing moves. (The chime, the buzz and the tab's title: turnBegins in js/ui.js.) */
+.dock.turn { box-shadow: 0 -3px 22px rgba(228, 184, 92, .38); }
+.dock.turn::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: var(--gold); box-shadow: 0 0 12px 1px rgba(228, 184, 92, .75); pointer-events: none; animation: turnglow 1.8s ease-in-out infinite; }
+.dock.turnin::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(228, 184, 92, .34), rgba(228, 184, 92, 0) 70%); pointer-events: none; animation: turnin 1.1s ease-out both; }
+@keyframes turnglow { 50% { box-shadow: 0 0 4px 0 rgba(228, 184, 92, .35); opacity: .7; } }
+@keyframes turnin { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dock.turn::before { animation: none; }
+  .dock.turnin::after { animation: none; opacity: 0; }
+}
+
+/* ---------- chips, drawn ----------
+   (chipsEl in js/ui.js draws them.) The line they stand on has a fixed height and a tall stack grows
+   upwards out of it, so nothing moves as bets grow. */
+.chips { display: inline-flex; align-items: flex-end; height: 16px; flex: none; vertical-align: -3px; pointer-events: none; }
+.chips svg { display: block; flex: none; overflow: visible; }
+.chips.big { height: 22px; }
+/* (A player's own chips, small beside their number: under a name, and in the player's own bar.) */
+.chips.mini { height: 11px; margin-right: 4px; vertical-align: -1px; }
+/* (The player's own bet, in their bar: a line between it and the chips they have left, and its word.) */
+.mybet { display: inline-flex; align-items: baseline; gap: 5px; margin-left: 9px; padding-left: 9px; border-left: 1px solid rgba(244, 240, 227, .34); }
+.mybetl { font-size: 12px; font-weight: 500; color: var(--muted); }
+.stake { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.stake > .chips { align-self: flex-end; margin-bottom: 1px; }
+div.stake { display: flex; justify-content: center; }
+.betover > .betrow > .stake { box-shadow: none; }
+.betover > .betrow > .stake > .pill { box-shadow: 0 1px 3px rgba(0, 0, 0, .45); }

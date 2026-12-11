@@ -695,9 +695,12 @@ async function main() {
 
     const trip = await play('tripoley', { deals: 4 }, 3);
     // (Four deals, or fewer when everyone else's chips run out first: a line for each deal played.)
-    assert.strictEqual(trip.result.rounds.length, trip.r.state.dealNo, 'a line for each deal of Tripoley');
+    // (Once in a long while one deal takes everyone else's chips: a result keeps a sheet only from two
+    // lines up, so that game has none. Seen 11 December 2026, when this read the length of nothing.)
+    if (trip.r.state.dealNo < 2) assert.strictEqual(trip.result.rounds, null, 'a game over in one deal keeps no sheet');
+    else assert.strictEqual(trip.result.rounds.length, trip.r.state.dealNo, 'a line for each deal of Tripoley');
     assert(trip.r.state.dealNo === 4 || (trip.r.state.out || trip.r.state.names.map(() => false)).filter((x) => !x).length <= 1, 'Tripoley ends early only with one player left with chips');
-    adds(trip.result, trip.r.state.opts.chips); // chips won and lost, from the stake everyone started with
+    if (trip.result.rounds) adds(trip.result, trip.r.state.opts.chips); // chips won and lost, from the stake everyone started with
     const bridge = await play('bridge', { deals: 4 }, 3);
     assert.strictEqual(bridge.result.rounds.length, 4);
     adds(bridge.result, 0);

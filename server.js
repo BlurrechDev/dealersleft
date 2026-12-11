@@ -1495,7 +1495,7 @@ async function resultPage(f, origin, r) {
 // not: see lookUp) has a preview saying only that it is an invitation, so codes cannot be guessed here.
 async function tablePage(f, origin, code, room) {
   const html = await pageHtml(f, origin), t = room && tableFacts(room), game = t && GUIDE.byId(t.gameId);
-  const title = t ? `Join ${t.host ? t.host + "'s" : 'a'} ${NAMES[t.gameId] || t.gameId} Table` : 'Join a Table';
+  const title = t ? `Join ${t.host ? t.host + '’s' : 'a'} ${NAMES[t.gameId] || t.gameId} Table` : 'Join a Table';
   const text = (t ? `${NAMES[t.gameId] || t.gameId} at Dealer’s Left, ${t.players} of ${t.seats} seated${t.over ? ', the game finished' : t.started ? ', in play' : ''}. ` : '')
     + 'Free card games in the browser: nothing to install, no account.';
   return pack(Buffer.from(html
