@@ -367,22 +367,35 @@
     if (!A) return null;
     try {
       if (!audio) audio = new A();
-      if (audio.state === 'suspended') audio.resume();
+      // (Not running: asleep until the page is touched, or, on an iPhone, "interrupted" by a call or
+      // by a look at another app, which nothing woke again: after sending an invitation from
+      // Messages the table was silent for the rest of the game.)
+      if (audio.state !== 'running' && audio.state !== 'closed') { const p = audio.resume(); if (p && p.catch) p.catch(() => {}); }
     } catch (e) { return null; }
     return audio;
   }
-  // A phone only lets a page make sound once it has been touched, so wake the sound up on the first touch.
+  // A phone only lets a page make sound once it has been touched, so wake the sound up on each
+  // touch. On a touch screen it is the finger lifting that counts as a touch for this, not its
+  // landing (a landing may be the start of a scroll): with pointerdown alone an iPhone that had not
+  // typed anything never made a sound at all.
   if (typeof document !== 'undefined') {
     const wake = () => { if (PREFS.sound !== false) audioCtx(); };
-    document.addEventListener('pointerdown', wake, { passive: true });
-    document.addEventListener('keydown', wake);
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(type, wake, { passive: true, capture: true });
+    document.addEventListener('keydown', wake, true);
   }
-  // Your turn: two soft notes, the second higher.
-  function chime() {
+  // Your turn: two soft notes, the second higher. (`soft`: quieter, for a table of computer players,
+  // where it comes every few seconds.)
+  function chime(soft) {
     const ac = PREFS.sound === false ? null : audioCtx();
-    if (!ac || ac.state !== 'running') return false;
+    if (!ac) return false;
+    // (Still waking: played once it has woken, if that is soon enough to mean anything.)
+    if (ac.state !== 'running') {
+      const asked = Date.now();
+      try { const p = ac.resume(); if (p && p.then) p.then(() => { if (ac.state === 'running' && Date.now() - asked < 1500) chime(soft); }, () => {}); } catch (e) { /* not now */ }
+      return false;
+    }
     const t0 = ac.currentTime + 0.02, out = ac.createGain();
-    out.gain.value = 0.3; out.connect(ac.destination);
+    out.gain.value = soft ? 0.16 : 0.3; out.connect(ac.destination);
     for (const [f, at] of [[659.25, 0], [987.77, 0.13]]) {
       for (const [mult, share] of [[1, 1], [2, 0.25]]) {
         const o = ac.createOscillator(), g = ac.createGain(), t = t0 + at;
@@ -395,17 +408,19 @@
   }
   // The turn coming round to this player (asked for by players, 11 December 2026: it was easy to miss).
   // Everyone sees it: a gold bar over their own cards that glows, and a wash of gold as the turn
-  // arrives (see .dock.turn in the style sheet). With other people at the table, or with the page out
-  // of sight, it is heard and felt as well: the chime, and a short double buzz on a phone that can
-  // give one (both follow the Sound setting), and the tab's title leads with Your Turn (see pageTitle
-  // in js/app.js). Not against the computer alone, where a turn comes round every few seconds.
+  // arrives (see .dock.turn in the style sheet). It is heard and felt as well: the chime, and a short
+  // double buzz on a phone that can give one (an iPhone cannot), both following the Sound setting.
+  // Against the computer alone too (asked for the same day: it was first left out there, where a
+  // turn comes round every few seconds, and the player who tried it alone took it for broken), but
+  // quieter. With other people at the table the tab's title leads with Your Turn (see pageTitle in
+  // js/app.js).
   let turnWas = { id: '', mine: false, told: false };
   function turnBegins(v, g, myTurn) {
     const id = (v.code || '') + ':' + g.game, began = myTurn && !(turnWas.id === id && turnWas.mine);
     const company = v.seats.some((seat, i) => i !== v.you && seat.kind === 'human');
     turnWas = { id, mine: myTurn, told: myTurn && company };
-    if (began && (company || document.hidden) && PREFS.sound !== false) {
-      chime();
+    if (began && PREFS.sound !== false) {
+      chime(!company && !document.hidden);
       // (A browser gives no buzz, and writes a complaint, until the page has been touched.)
       try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([70, 60, 70]); } catch (e) { /* not allowed here */ }
     }
