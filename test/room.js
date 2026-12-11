@@ -736,6 +736,45 @@ async function main() {
   }
   console.log('room     ok  computer speed: Normal, Fast and Instant');
 
+  // ---------- taking back Ready (Shed) and the cards passed (Hearts) ----------
+  {
+    // Two people and a computer player: the first to be ready may change their mind until the other is.
+    const r = table('shed', { quick: false, speed: 1000 });
+    join(r, 'a', 'Ann'); join(r, 'b', 'Bob');
+    r.handle('a', { type: 'configure', options: { players: 3 } });
+    r.handle('a', { type: 'start' });
+    const s = r.state, act = (pid, action) => r.handle(pid, { type: 'game', action });
+    assert.strictEqual(s.phase, 'swap');
+    assert.throws(() => act('a', { type: 'unready' }), /not ready/i);
+    act('a', { type: 'ready' });
+    assert.strictEqual(s.ready[0], true);
+    assert.throws(() => act('a', { type: 'ready' }), /not your turn/i, 'a player the table is not waiting on may only take Ready back');
+    assert.throws(() => act('a', { type: 'swap', hand: s.hands[0][0], up: s.up[0][0] }), /not your turn/i);
+    act('a', { type: 'unready' });
+    assert.deepStrictEqual([s.ready[0], s.phase, r.game.pending(s).includes(0)], [false, 'swap', true]);
+    act('a', { type: 'swap', hand: s.hands[0][0], up: s.up[0][0] });
+    act('a', { type: 'ready' }); act('b', { type: 'ready' });
+    if (!s.ready[2]) GAMES.shed.act(s, 2, GAMES.shed.bot(s, 2));
+    assert.strictEqual(s.phase, 'play');
+    assert.throws(() => act(s.turn === 0 ? 'b' : 'a', { type: 'unready' }), /not your turn/i, 'not once the game has begun');
+
+    const h = table('hearts', { quick: false, speed: 1000 });
+    join(h, 'a', 'Ann'); join(h, 'b', 'Bob');
+    h.handle('a', { type: 'start' });
+    const hs = h.state, hact = (pid, action) => h.handle(pid, { type: 'game', action });
+    assert.strictEqual(hs.phase, 'pass');
+    const mine = hs.hands[0].slice(0, 3), others = hs.hands[0].slice(3, 6);
+    hact('a', { type: 'pass', cards: mine });
+    assert.deepStrictEqual(h.viewFor('a').game.passing, mine);
+    assert.throws(() => hact('a', { type: 'pass', cards: others }), /not your turn/i);
+    hact('a', { type: 'unpass' });
+    assert.strictEqual(h.viewFor('a').game.passed, false);
+    assert.throws(() => hact('a', { type: 'unpass' }), /no cards to take back/i);
+    hact('a', { type: 'pass', cards: others });
+    assert.deepStrictEqual(hs.passSel[0], others);
+  }
+  console.log('room     ok  Ready in Shed and the cards passed in Hearts can be taken back while others choose');
+
   // ---------- finishing Shed at once ----------
   {
     // Against the computer: once out, the rest of the game is played straight away.
@@ -864,8 +903,8 @@ async function main() {
     const tried = (room, pid, a, what) => { try { room.handle(pid, a); } catch (e) { assert(told(e), `${what}: ${e && e.stack}`); return e.message; } return null; };
     const FIELDS = ['amount', 'card', 'cards', 'call', 'level', 'seat', 'take', 'sc', 'suit', 'at', 'hand', 'i', 'jump', 'up', 'upAt', 'from', 'key', 'kind', 'lo', 'meld', 'min', 'pass', 'short', 'big', 'melds', 'give', 'side', 'back', 'count', 'to'];
     const TYPES = {
-      poker: ['call', 'check', 'discard', 'fold', 'raise', 'bring', 'draw'], hearts: ['pass', 'play', 'claim'], bridge: ['call', 'play', 'contract', 'partner', 'swap'], pickup: ['grab'],
-      tripoley: ['bid', 'raise', 'play', 'lead', 'sell'], shed: ['play', 'swap', 'ready', 'flip', 'pickup'], rummy: ['draw', 'meld', 'layoff', 'discard', 'buy', 'undo'], kalooki: ['draw', 'meld', 'layoff', 'discard'],
+      poker: ['call', 'check', 'discard', 'fold', 'raise', 'bring', 'draw'], hearts: ['pass', 'unpass', 'play', 'claim'], bridge: ['call', 'play', 'contract', 'partner', 'swap'], pickup: ['grab'],
+      tripoley: ['bid', 'raise', 'play', 'lead', 'sell'], shed: ['play', 'swap', 'ready', 'unready', 'flip', 'pickup'], rummy: ['draw', 'meld', 'layoff', 'discard', 'buy', 'undo'], kalooki: ['draw', 'meld', 'layoff', 'discard'],
       contract: ['draw', 'meld', 'layoff', 'discard', 'buy'], rummy500: ['draw', 'meld', 'layoff', 'discard'], gin: ['draw', 'discard', 'knock', 'pass'], blackjack: ['bet', 'hit', 'double', 'insure'],
       solitaire: ['move', 'draw', 'undo'], pyramid: ['move', 'draw', 'undo'], tripeaks: ['move', 'draw', 'undo'], freecell: ['move', 'undo'], spider: ['move', 'deal', 'undo'],
     };

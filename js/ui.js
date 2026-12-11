@@ -460,31 +460,15 @@
     if (nudge.el) nudge.el.remove();
     nudge = { timer: 0, watch: 0, flash: 0, el: null, company: nudge.company, says: nudge.says, armed: 0 };
   }
-  // The flash as the turn arrives: the same words, smaller, low on the felt where they hide neither
-  // the cards in the middle nor the player's own, and gone of themselves. (A moment after the turn
-  // begins, not as it does: the table is still being drawn then, and there is no felt to measure.)
-  // Where on the felt the flash goes: as low as it can be, near the player's own cards, without
-  // lying over anything: a card, a name, a pile, a line of words. (It was always at the foot of the
-  // felt, which in Shed is where the player's own three cards on the table are: it hid them for a
-  // second and a half at every turn, "which just slows down gameplay for that game".) What is on
-  // the felt is measured as it stands, so this needs to know nothing of any one game; where nowhere
-  // is clear, the place that covers least.
-  function clearOf(felt, at) {
-    const half = Math.min(110, at.width / 2 - 16), tall = 30, cx = at.left + at.width / 2, low = at.bottom - 52;
-    const things = [];
-    for (const x of felt.querySelectorAll('*')) {
-      if (x.classList.contains('ring') || !(x.matches('.card, .pbox, .chips') || !x.firstElementChild) || x.closest('svg')) continue;
-      const r = x.getBoundingClientRect(), wide = Math.min(r.right, cx + half) - Math.max(r.left, cx - half);
-      if (r.height > 0 && wide > 0) things.push([r.top, r.bottom, wide]);
-    }
-    let best = low, least = Infinity;
-    for (let y = low; y >= at.top + 44 && least > 0; y -= 8) {
-      let under = 0;
-      for (const [top, bottom, wide] of things) under += Math.max(0, Math.min(bottom, y + tall) - Math.max(top, y - tall)) * wide;
-      if (under < least) { least = under; best = y; }
-    }
-    return Math.round(best);
-  }
+  // The flash as the turn arrives: the same words, smaller, and gone of themselves. (A moment
+  // after the turn begins, not as it does: the table is still being drawn then, with nothing to measure.)
+  // Where the flash goes: at the top of the screen, over the bar with the table's name in it, where
+  // there is never a card. (It began at the foot of the felt, which in Shed is where the player's
+  // own three cards on the table are; then at the lowest place on the felt that lay over nothing,
+  // which on a short phone was nowhere, and the place that covered least was the deck and the
+  // pile: "just as problematic as covering the shed". Nothing on the felt is covered now, in any
+  // game, at any size.) The style sheet puts it there: nothing is measured, so a page still
+  // settling as the table opens cannot send it anywhere else.
   // Something else said the same way, to everyone at the table: in Shed, who plays again after a
   // burn. It is its own thing and not the nudge's, which goes the moment the turn is someone else's.
   let said = { el: null, timer: 0 };
@@ -495,7 +479,7 @@
       clearTimeout(said.timer);
       if (said.el) said.el.remove();
       if (nudge.el && nudge.el.classList.contains('brief')) { nudge.el.remove(); nudge.el = null; }
-      const el = said.el = h('div', { class: 'turnnudge brief said', 'aria-hidden': 'true', style: { top: clearOf(felt, felt.getBoundingClientRect()) + 'px' } }, h('b', null, title), sub ? h('span', null, sub) : null);
+      const el = said.el = h('div', { class: 'turnnudge brief said', 'aria-hidden': 'true' }, h('b', null, title), sub ? h('span', null, sub) : null);
       document.body.append(el);
       said.timer = setTimeout(() => { el.remove(); if (said.el === el) said.el = null; }, 2000);
     }, 40);
@@ -505,8 +489,7 @@
     const felt = document.querySelector('.screen.table .felt');
     if (!turnDock() || !felt || nudge.el || document.hidden || document.querySelector('.modal')) return;
     if (said.el) { said.el.remove(); said.el = null; }
-    const at = felt.getBoundingClientRect();
-    const el = nudge.el = h('div', { class: 'turnnudge brief' + (nudge.says && nudge.says[1] ? ' said' : ''), 'aria-hidden': 'true', style: { top: clearOf(felt, at) + 'px' } },
+    const el = nudge.el = h('div', { class: 'turnnudge brief' + (nudge.says && nudge.says[1] ? ' said' : ''), 'aria-hidden': 'true' },
       h('b', null, nudge.says ? nudge.says[0] : 'Your Turn'), nudge.says && nudge.says[1] ? h('span', null, nudge.says[1]) : null);
     document.body.append(el);
     nudge.flash = setTimeout(() => { nudge.flash = 0; if (nudge.el === el) { el.remove(); nudge.el = null; } }, nudge.says && nudge.says[1] ? 2000 : 1500);
@@ -985,7 +968,13 @@
       const arrow = way[1];
       out.felt.push(h('div', { class: 'note' }, `Pass ${plural(g.passCount, 'Card')} ${way[2]} ${arrow}`));
       if (!seated) out.prompt = 'Players Are Choosing Cards to Pass';
-      else if (g.passed) { out.prompt = 'Waiting for the Others to Pass'; out.hand = handEl(g.hand); }
+      else if (g.passed) {
+        // The cards chosen stand raised in the hand, and can be taken back while anyone is still choosing.
+        const mine = g.passing || [];
+        out.prompt = 'Waiting for the Others to Pass';
+        out.hand = handEl(g.hand, { selected: mine });
+        out.controls = [button('Change Cards', () => { ui.sel = mine.slice(); ctx.act({ type: 'unpass' }); })];
+      }
       else {
         out.asked = true; // everyone passes at once: the table is waiting on us
         ui.sel = ui.sel.filter((c) => g.hand.includes(c)).slice(0, g.passCount);
@@ -2878,20 +2867,29 @@
     return h('div', { class: 'hands' }, Array.from({ length: rows }, (_, r) => handEl(cards.slice(r * each, (r + 1) * each), Object.assign({}, opts, { base: r * each }))));
   }
 
-  // The end of the game: the pile as it finished (so the last card played can be seen), and what
-  // the Shed still had in hand. Their cards on the table are turned over where they lie.
+  // The end of the game: what the Shed was left with, and the pile as it finished (so the last
+  // card played can be seen). The Shed's cards are shown as they sat on the table: each face-down
+  // card turns over, one after another, behind the face-up card that lay on it, with the hand under
+  // them. (They were three flat rows of small cards, the face-down ones told from the others by a
+  // blue outline and a line of words saying so: "we don't like the game over view of the final
+  // shed". The cards turn over on the table itself too, at the same moments, but on a phone the
+  // panel lies over them.)
   function shedLeft(T) {
-    const { g } = T, left = g.left;
+    const { g, v } = T, left = g.left;
     const burned = !g.pile.length && g.last && g.last.burn ? g.last.cards : null;
     const pile = burned || g.pile.slice(-6);
-    if (!pile.length && !(left && (left.hand.length || left.up.length || left.down.length))) return null;
-    return h('div', { class: 'sleft' },
-      pile.length ? h('div', { class: 'sgroup' }, h('span', null, burned ? 'The Last Cards Played Burned the Pile' : 'The Pile at the End'),
-        h('div', { class: 'scards' }, pile.map((c, i) => cardEl(c, 'mini' + (i === pile.length - 1 || burned ? ' last' : ''))))) : null,
-      left && left.hand.length ? h('div', { class: 'sgroup wide' }, h('span', null, `Left in Hand: ${left.hand.length}`), shedFan(left.hand)) : null,
-      // (The face-down cards turn over on the table too, but on a phone the panel lies over them.)
-      left && (left.up.length || left.down.length) ? h('div', { class: 'sgroup' }, h('span', null, left.down.length && left.up.length ? 'On the Table (Outlined: Face Down)' : left.down.length ? 'Face Down on the Table' : 'Face Up on the Table'),
-        h('div', { class: 'scards' }, left.up.map((c) => cardEl(c, 'mini')), left.down.map((c) => cardEl(c, 'mini fdown')))) : null);
+    const n = left ? left.hand.length + left.up.length + left.down.length : 0;
+    if (!pile.length && !n) return null;
+    const rev = n && left.down.length ? shedReveal(T) : null;
+    const label = (...words) => h('div', { class: 'swl' + (words.length > 1 ? ' two' : '') }, words.map((w) => h('span', null, w)));
+    const wide = n > 0 && left.hand.length > 5; // a big hand has the whole width, its name over it
+    return h('div', { class: 'swhat' },
+        n && (left.up.length || left.down.length) ? h('div', { class: 'swrow' },
+          label(...(left.down.length ? ['Face Down'] : []), ...(left.up.length ? ['Face Up'] : [])),
+          shedTable(left.up, left.down.length, { cls: 'shown', places: g.opts.dealt === 4 ? 4 : 3, upAt: g.upAt && g.upAt[g.shed], downAt: g.downAt && g.downAt[g.shed], reveal: left.down.length ? left.down : null, gone: rev ? rev.gone : 0 })) : null,
+        n && left.hand.length ? h('div', { class: 'swrow' + (wide ? ' wide' : '') }, label(wide ? `In Hand: ${left.hand.length}` : 'In Hand'), h('div', { class: 'swhand' }, shedFan(left.hand))) : null,
+        pile.length ? h('div', { class: 'swrow pile' }, label(burned ? 'Burned the Pile' : 'Pile at the End'),
+          h('div', { class: 'scards' }, pile.map((c, i) => cardEl(c, 'mini' + (i === pile.length - 1 || burned ? ' last' : ''))))) : null);
   }
   // A hand laid out the way it is held: overlapping, each card's corner showing, in one row that
   // closes up to fit however many there are (and a second row once one would be too tight to read).
@@ -3074,12 +3072,16 @@
         handOpts = { asIs: true, selAt: chosenAt('hand'), onTap: swap('hand') };
         tableOpts = { cls: 'me', selAt: chosenAt('up'), onUp: swap('up') };
         out.controls = [button('Ready', () => { ctx.ui.ssel = null; ctx.act({ type: 'ready' }); }, 'primary')];
-      } else out.prompt = 'Waiting for the Others to Choose Their Cards';
+      } else {
+        out.prompt = 'Waiting for the Others to Choose Their Cards';
+        // Ready can be taken back for as long as somebody else is still choosing (asked for by a
+        // player, 11 December 2026: a card seen too late could not be swapped).
+        if (seated) out.controls = [button('Not Ready', () => { ctx.ui.ssel = null; ctx.act({ type: 'unready' }); })];
+      }
     } else if (over) {
       const order = g.out.concat(g.shed);
       out.panel = h('div', { class: 'panel' },
-        h('h2', null, 'Game Over'),
-        h('p', { class: 'gold' }, `${T.name(g.shed)} ${g.shed === v.you ? 'Are' : 'Is'} the Shed`),
+        h('div', { class: 'shead' }, h('h2', null, 'Game Over'), h('p', { class: 'gold' }, `${T.name(g.shed)} ${g.shed === v.you ? 'Are' : 'Is'} the Shed`)),
         shedLeft(T),
         standings(T, order.map((i, k) => ({ label: T.name(i), value: i === g.shed ? 'The Shed' : ordinal(k + 1) + ' Out', win: k === 0 }))));
       out.prompt = 'Game Over';
@@ -3180,9 +3182,11 @@
       const live = (!!my && my.from !== 'hand') || asked;
       if (live) tableOpts.cls = 'me live';
       // The face-up cards say what they do too, as the hand does (above all while choosing which to keep up).
-      if (!over || g.shed === me) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots, over ? null : { note: does })));
+      // (Once the game is over the Shed's cards are in the panel, which on a phone lay over these.)
+      if (!over) out.felt.push(shedTable(ups, g.down[me], Object.assign(tableOpts, mySlots, over ? null : { note: does })));
       const keepNotes = (o.jokers && o.jokers !== 'none') || C.RANKS.split('').some((r) => DOES[fx.by[r]]);
-      if (hand.length) out.hand = shedHand(hand, Object.assign(handOpts, { arrive, keepNotes }), does);
+      // (Once the game is over the Shed's hand is in the panel, with the rest of what they were left with.)
+      if (hand.length && !over) out.hand = shedHand(hand, Object.assign(handOpts, { arrive, keepNotes }), does);
       else if (!over && !swapping && !place(me)) {
         const down = !ups.length;
         out.hand = h('div', { class: 'handnote' + (live ? ' turn' : '') }, live
@@ -4847,29 +4851,34 @@
     const LOG_SHORT = 12, lines = g.log.slice().reverse(), all = !phone || ctx.ui.logAll || lines.length <= LOG_SHORT + 3;
     // A heading that folds what is under it away: the whole line is the button.
     const fold = (title, open, toggle) => h('h3', null, h('button', { class: 'fold', type: 'button', 'aria-expanded': String(open), onclick: () => { toggle(); ctx.rerender(); } }, title, h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')));
-    // The Game Log and How to Play both fold away, on every screen (asked for by a player, 11
-    // December 2026; How to Play already did on a phone, the log, called Log then, nowhere). The log
-    // is open until it is shut; How to Play is shut on a phone, where it is long, and open elsewhere.
-    const logOpen = !ctx.ui.logShut, howOpen = ctx.ui.howOpen == null ? !phone : !!ctx.ui.howOpen;
-    const logEl = () => h('section', null, fold('Game Log', logOpen, () => { ctx.ui.logShut = logOpen; }),
-      !logOpen ? null : lines.length ? h('ol', { class: 'log' }, (all ? lines : lines.slice(0, LOG_SHORT)).map((line) => h('li', null, rich(logLine(T, line))))) : h('p', { class: 'dimtx' }, 'Nothing Yet'),
-      all || !logOpen ? null : button(`Show All ${lines.length} Lines`, () => { ctx.ui.logAll = true; ctx.rerender(); }, 'small'));
+    // Every part of the menu folds away under its heading, on every screen (asked for by a player,
+    // 11 December 2026, first for the Game Log, called Log then, and How to Play, and then for the
+    // rest: "Rules and Your Settings aren't collapsible properly yet". How to Play already did on
+    // a phone, and nothing else anywhere). Each is open until it is shut, but for How to Play on a
+    // phone, where it is long. `body` is made only when it is to be seen.
+    const folds = ctx.ui.folds || (ctx.ui.folds = {});
+    const part = (key, title, body, shut) => {
+      const open = folds[key] == null ? !shut : !!folds[key];
+      return h('section', null, fold(title, open, () => { folds[key] = !open; }), open ? body() : null);
+    };
+    const logEl = () => part('log', 'Game Log', () => [
+      lines.length ? h('ol', { class: 'log' }, (all ? lines : lines.slice(0, LOG_SHORT)).map((line) => h('li', null, rich(logLine(T, line))))) : h('p', { class: 'dimtx' }, 'Nothing Yet'),
+      all ? null : button(`Show All ${lines.length} Lines`, () => { ctx.ui.logAll = true; ctx.rerender(); }, 'small')]);
     return h('aside', { class: 'drawer' + (ctx.ui.drawer ? ' open' : ''), 'aria-label': 'Rules and Log' },
       h('div', { class: 'dhead' }, h('h2', null, 'Rules and Log'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: () => { ctx.ui.drawer = false; ctx.rerender(); } }, '×')),
       // The smallest phones, at a poker table: Share is here and not in the bar, which has the poker
       // hands button to fit beside a long name ("Seven-Card Stud") and the stakes (see the style sheet).
       ctx.shareHere ? h('div', { class: 'dshare' }, h('button', { class: 'btn small', type: 'button', onclick: ctx.shareHere }, shareIcon(), ' Share')) : null,
-      last ? h('section', null, h('h3', null, 'Last Trick'),
+      last ? part('trick', 'Last Trick', () =>
         h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
       // On a phone the log comes first (what just happened is what the drawer is opened for most),
       // its latest lines showing and the rest a tap away; on a wider screen it runs to the foot as before.
       phone ? logEl() : null,
-      bridgeSheetShown(g) ? h('section', null, h('h3', null, 'Score Sheet'), bridgeSheet(T))
-        : v.rounds && v.rounds.length ? h('section', null, h('h3', null, `${roundWord(g.game)} by ${roundWord(g.game)}`), sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
-      !how ? null : h('section', null, fold('How to Play', howOpen, () => { ctx.ui.howOpen = !howOpen; }),
-        howOpen ? how.map((line) => h('p', { class: 'howto' }, rich(line))) : null),
-      h('section', null, h('h3', null, 'Rules'), h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
-      ctx.prefs ? h('section', null, h('h3', null, 'Your Settings'),
+      bridgeSheetShown(g) ? part('sheet', 'Score Sheet', () => bridgeSheet(T))
+        : v.rounds && v.rounds.length ? part('sheet', `${roundWord(g.game)} by ${roundWord(g.game)}`, () => sheetEl(g.game, v.rounds, v.seats.map((seat, i) => ({ i, name: T.name(i) })))) : null,
+      !how ? null : part('how', 'How to Play', () => how.map((line) => h('p', { class: 'howto' }, rich(line))), phone),
+      part('rules', 'Rules', () => h('dl', { class: 'rules' }, ctx.rules(v).map(([k, val]) => [h('dt', null, k), h('dd', null, rich(val))]))),
+      ctx.prefs ? part('prefs', 'Your Settings', () =>
         [['Cards in Your Hand', 'highFirst', [[false, 'Low to High'], [true, 'High to Low']]], ['Sound', 'sound', [[true, 'On'], [false, 'Off']]],
           // (Patience: its keys, each a single letter or Space, can be turned off, for whoever speaks to their computer or presses keys by accident.)
           patAsked ? ['Shortcut Keys (Z, D, H, Space)', 'keys', [[true, 'On'], [false, 'Off']]] : null].filter(Boolean).map(([label, key, choices]) =>

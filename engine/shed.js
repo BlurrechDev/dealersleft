@@ -496,8 +496,18 @@
     else drop(from(s, seat, src), cards, at);
   }
 
+  // Ready can be taken back while the table is still waiting on somebody else (the game begins the
+  // moment the last player is ready, so a player who is ready and still swapping is waiting on
+  // someone). The room lets this one move through from a player it is not waiting on.
+  const mayAlso = (s, seat, a) => s.phase === 'swap' && !!s.ready[seat] && !!a && a.type === 'unready';
+
   function act(s, seat, a) {
     if (s.phase === 'swap') {
+      if (a.type === 'unready') {
+        if (!s.ready[seat]) throw new Error('You Are Not Ready');
+        s.ready[seat] = false;
+        return;
+      }
       if (s.ready[seat]) throw new Error('You Are Ready');
       if (a.type === 'swap') {
         // Of two of the same face-up card, the one tapped (`upAt`) is the one that moves.
@@ -719,7 +729,7 @@
   return {
     id: 'shed', name: 'Shed', minPlayers: 2, maxPlayers: MAX, defaults, PRESETS, normalise, decksFor, deckKeys,
     EFFECTS, POWERS, CODES, USUAL, NEEDED, checkRanks, asCodes, effects, ranksOf, canon, ADVANCED, bespoke, rankName, ranksName,
-    seats, create, act, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE, JUMP, JOKER,
+    seats, create, act, mayAlso, advance, next, pending, view, bot, idleMove, say, timed, timeUp, GRACE, JUMP, JOKER,
     // While a chance to jump in is open no turn clock runs: a clock on a plate would say who holds the rank.
     open: (s) => s.phase === 'play' && !!s.jump,
     stillIn: (s) => s.names.map((_, i) => i).filter((i) => isIn(s, i)), // who is still playing: the table can finish the game at once when they are all the computer's

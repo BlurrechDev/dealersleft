@@ -581,7 +581,9 @@
           const seat = this.seatOf(pid), move = a.action == null ? {} : a.action;
           if (!plainFields(move)) throw new Error('Unknown Move');
           if (!this.state || seat < 0) throw new Error('You Are Not Playing at This Table');
-          if (!this.game.pending(this.state).includes(seat)) {
+          // (A game may let a player it is not waiting on take back what they have done while it
+          // waits on the others: Ready in Shed, the cards passed in Hearts.)
+          if (!this.game.pending(this.state).includes(seat) && !(this.game.mayAlso && this.game.mayAlso(this.state, seat, move))) {
             if (this.game.realtime) return; // a grab that arrives a moment late is simply too slow
             throw new Error('It Is Not Your Turn');
           }

@@ -249,7 +249,17 @@
     return clean(follow.length ? follow : hand.slice());
   }
 
+  // Cards passed can be taken back while the table is still waiting on somebody else's (they change
+  // hands the moment the last player has chosen). The room lets this one move through from a
+  // player it is not waiting on.
+  const mayAlso = (s, seat, a) => s.phase === 'pass' && !!s.passSel[seat] && !!a && a.type === 'unpass';
+
   function act(s, seat, a) {
+    if (a.type === 'unpass') {
+      if (s.phase !== 'pass' || !s.passSel[seat]) throw new Error('You Have No Cards to Take Back');
+      s.passSel[seat] = null;
+      return;
+    }
     if (a.type === 'pass') {
       if (s.phase !== 'pass' || s.passSel[seat]) throw new Error('You Cannot Pass Cards Now');
       const cards = Array.from(new Set(Array.isArray(a.cards) ? a.cards : [])); // (anything but a list is no cards)
@@ -419,6 +429,7 @@
       hand: mine ? s.hands[seat] : [], counts: s.hands.map((h) => h.length),
       passDir: s.passDir, passCount: s.opts.passCount,
       passed: s.phase === 'pass' && mine ? !!s.passSel[seat] : false,
+      passing: s.phase === 'pass' && mine && s.passSel[seat] ? s.passSel[seat].slice() : null, // (their own, to show them)
       waitingOn: s.phase === 'pass' ? pending(s) : [],
       received: mine && s.phase === 'play' && s.trickNo === 0 ? s.received[seat] : null,
       // The card that must open the hand, while it still has to be led.
@@ -673,7 +684,7 @@
 
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 5, defaults, PRESETS, PASS_MODES, THREE_PASS, FIVE_PASS, fitPass, passOff, normalise,
-    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, legal, points, allPen, say, handName,
+    seats: (opts) => normalise(opts).players, create, act, mayAlso, advance, next, pending, view, bot, legal, points, allPen, say, handName,
     PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, textOf, dealtDeck, canon, ADVANCED, bespoke,
   };
 });

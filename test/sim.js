@@ -391,6 +391,18 @@ function run(game, s, check) {
       dirs.push(five.passDir);
       if (five.phase === 'pass') {
         const sent = five.hands.map((h) => h.slice(0, 3));
+        // Cards passed can be taken back, and others chosen, while anyone is still choosing.
+        if (k === 0) {
+          const before = five.hands[0].slice();
+          assert(!hearts.mayAlso(five, 0, { type: 'unpass' }), 'nothing passed: nothing to take back');
+          assert.throws(() => hearts.act(five, 0, { type: 'unpass' }), /no cards to take back/i);
+          hearts.act(five, 0, { type: 'pass', cards: before.slice(-3) });
+          assert.deepStrictEqual([hearts.view(five, 0).passed, hearts.view(five, 0).passing, hearts.view(five, 1).passing], [true, before.slice(-3), null]);
+          assert(hearts.mayAlso(five, 0, { type: 'unpass' }) && !hearts.mayAlso(five, 0, { type: 'pass' }) && !hearts.mayAlso(five, 1, { type: 'unpass' }));
+          assert(!hearts.pending(five).includes(0));
+          hearts.act(five, 0, { type: 'unpass' });
+          assert.deepStrictEqual([hearts.pending(five), five.hands[0], hearts.view(five, 0).passed], [[0, 1, 2, 3, 4], before, false]);
+        }
         sent.forEach((cards, i) => hearts.act(five, i, { type: 'pass', cards }));
         const off = hearts.passOff(dirs[k], 5);
         sent.forEach((cards, i) => assert(cards.every((c) => five.hands[(i + off) % 5].includes(c)), 'passed to the right player'));
@@ -2838,8 +2850,20 @@ function run(game, s, check) {
   const [h, u] = [s.hands[0][0], s.up[0][1]];
   S.act(s, 0, { type: 'swap', hand: h, up: u });
   assert(s.hands[0].includes(u) && s.up[0].includes(h));
+  // Ready can be taken back while someone else is still choosing, and the cards swapped again.
+  assert(!S.mayAlso(s, 0, { type: 'unready' }), 'not ready: nothing to take back');
+  assert.throws(() => S.act(s, 0, { type: 'unready' }), /not ready/i);
+  S.act(s, 0, { type: 'ready' });
+  assert.deepStrictEqual(S.pending(s), [1, 2]);
+  assert(S.mayAlso(s, 0, { type: 'unready' }) && !S.mayAlso(s, 0, { type: 'swap' }) && !S.mayAlso(s, 1, { type: 'unready' }), 'only Ready, and only by the player who is');
+  assert.throws(() => S.act(s, 0, { type: 'swap', hand: s.hands[0][0], up: s.up[0][0] }), /you are ready/i);
+  S.act(s, 0, { type: 'unready' });
+  assert.deepStrictEqual([s.phase, S.pending(s), s.ready], ['swap', [0, 1, 2], [false, false, false]]);
+  S.act(s, 0, { type: 'swap', hand: u, up: h });
+  assert(s.hands[0].includes(h) && s.up[0].includes(u), 'swapped back after taking Ready back');
   for (const i of [0, 1, 2]) S.act(s, i, i ? S.bot(s, i) : { type: 'ready' });
   assert.deepStrictEqual([s.phase, s.turn], ['play', (s.dealer + 1) % 3]);
+  assert(!S.mayAlso(s, 0, { type: 'unready' }), 'not once the game has begun');
   s = S.create({ players: 3, style: 'standard', swap: false }, names(3), C.seeded(3));
   const low = (seat) => Math.min(99, ...s.hands[seat].concat(s.up[seat]).filter((c) => !'2T'.includes(c[0])).map((c) => C.rv(c)));
   assert(low(s.turn) <= Math.min(low(0), low(1), low(2)), 'the lowest card starts');

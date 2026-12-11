@@ -1333,6 +1333,33 @@ a.tip { color: var(--gold); font-weight: 600; }
 .scards { display: flex; flex-wrap: wrap; gap: 4px; }
 .sleft .card.mini { --w: max(30px, calc(var(--mw) * .86)); }
 .sgroup.wide { flex: 1 1 100%; min-width: 0; }
+/* Shed, game over: what the Shed was left with, drawn as it sat on the table, on a patch of felt.
+   The face-down cards turn over behind the face-up ones that lay on them; the hand is under them,
+   and under that the pile as it finished. Each row has its name beside it. */
+.shead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-bottom: 6px; }
+.shead h2, .shead p { margin: 0; }
+.swhat { --mw: 44px; display: flex; flex-direction: column; gap: 9px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 30%, #1c6e55 0%, var(--felt) 55%, var(--felt-deep) 130%); box-shadow: inset 0 2px 10px rgba(0, 0, 0, .3); }
+.swrow { display: flex; align-items: stretch; gap: 10px; min-width: 0; }
+.swrow.wide { flex-direction: column; gap: 4px; }
+.swrow.pile { padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .16); }
+.swrow.pile:first-child { padding-top: 0; border-top: 0; }
+.swrow.pile .card.mini { --w: 30px; }
+.swl { flex: 0 0 76px; display: flex; flex-direction: column; justify-content: center; font-size: 11px; font-weight: 600; line-height: 1.15; color: rgba(244, 240, 227, .82); text-transform: uppercase; letter-spacing: .06em; }
+.swrow.wide .swl { flex: none; }
+/* (Two names for the two rows of cards: one beside the half of each face-down card that shows, one beside the face-up cards.) */
+.swl.two span:first-child { flex: 0 0 calc(var(--mw) * .7 + 4px); display: flex; align-items: center; }
+.swl.two span:last-child { flex: 1; display: flex; align-items: center; }
+.swhat .stable { justify-content: flex-start; gap: 6px; }
+.swhat .stable:not(.stacked) { padding-top: 0; }
+/* (A face-down card whose face-up card had been played stands in the upper row, with the others that were face down.) */
+.swhat .stable.stacked .sslot > .sflip { top: calc(var(--mw) * -.7); }
+.swhand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.swhat .scards.fan { --fw: var(--mw); }
+.swhand .card.mini { --w: 38px; }
+.swhand .scards.fan { --fw: 38px; }
+.game-shed .panel .scores td { padding: 4px; }
+@media (min-width: 640px) { .swhat { --mw: 50px; } .swl { flex-basis: 84px; } .swhand .card.mini { --w: 44px; } .swhand .scards.fan { --fw: 44px; } }
 .claimrow { flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .claimrow .hint { margin: 0; font-size: 12.5px; }
 .scards.fan { flex-wrap: nowrap; gap: 0; --fw: max(30px, calc(var(--mw) * .86)); }
@@ -1574,8 +1601,8 @@ a.tip { color: var(--gold); font-weight: 600; }
 .hand .card.arrive { animation: arrive .32s ease-out var(--ad, 0ms) both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-54px); } to { opacity: 1; transform: none; } }
 .plate .stable.final { --mw: 40px; }
-/* The Shed's game-over panel sits a little higher, clear of the cards turned over below it. */
-.game-shed .panel { top: 41%; max-height: 80%; }
+/* The Shed's game-over panel has the whole felt: the Shed's own cards are drawn in it, not under it. */
+.game-shed .panel { top: 50%; max-height: 97%; padding: 12px 16px; }
 
 /* Blackjack: the dealer in the middle of the felt, each player's hand under their name */
 .bjdealer { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
@@ -1927,6 +1954,9 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 /* (The flash as a turn arrives: smaller, low on the felt, in and out in a second and a half.) */
 .turnnudge.brief { padding: 9px 22px 10px; border-width: 2px; border-radius: 14px; box-shadow: 0 0 0 4px rgba(228, 184, 92, .3), 0 8px 26px rgba(0, 0, 0, .55); animation: nudgeflash 1.5s ease both; }
 .turnnudge.brief b { font-size: 24px; }
+/* (The flash lies on the bar at the top of the screen, level with the table's name, clear of every card.) */
+.turnnudge.brief { top: calc(env(safe-area-inset-top, 0px) + 23px); }
+.turnnudge.brief.said { top: calc(env(safe-area-inset-top, 0px) + 36px); }
 /* (Said to the whole table the same way, with a line under it: in Shed, who plays again after a burn.) */
 .turnnudge.brief.said { animation-duration: 2s; gap: 1px; }
 .turnnudge.brief.said b { font-size: 22px; }
