@@ -2199,3 +2199,9 @@ body:has(.screen.table.turned) > .turnnudge:not(.brief) { display: none; }
    seat's to someone watching): on a phone the row reaches the bottom-left corner, so the contract and
    tricks box goes up to the top-left one, beside the seat at the top. */
 @media (max-width: 640px) { .felt:has(> .dummy.rel0) > .chipbox { bottom: auto; top: 8px; } }
+/* Eight at Poker on the smallest phone, the seats down each side lapped: a seat's bet (and its word, as
+   Check) beside its cards, towards the middle, not under them where the seat below lay over it (bug 45).
+   betr: a seat on the left, its bet to the right of its cards; betl: on the right, to the left. */
+.felt.lapped > .plate.betr .betover > .betrow, .felt.lapped > .plate.betl .betover > .betrow { top: 1px; bottom: auto; transform: none; flex-direction: column; align-items: flex-start; gap: 2px; z-index: 6; }
+.felt.lapped > .plate.betr .betover > .betrow { left: calc(100% + var(--bx, 3px)); }
+.felt.lapped > .plate.betl .betover > .betrow { left: auto; right: calc(100% + var(--bx, 3px)); align-items: flex-end; }

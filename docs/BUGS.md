@@ -8,21 +8,7 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-### 45. Poker with eight on the smallest phone: a seat's bet lies under the seat below it (low)
-
-Found 12 December 2026, Texas Hold'em against seven computers, 320×568.
-
-With eight at the table the seats down each side are lapped, each a little over the next, and the bet under a seat's cards ("650") is under the name of the seat below, half hidden for as long as the bet stands. A seat's word for what it did ("Check") lies over the next seat's name in the same way. What was bet can still be read in the middle ("Edith Bets 650") and on the player's own Call button. Seven at the table, and larger phones, were not seen to do it.
-
-Fix to consider: when the seats are lapped, draw a bet beside the seat's cards on the side towards the middle, where it is clear of the seat below (the board in the middle is lower than most seats' bets, but not all); or draw each seat over the one below it while a bet stands under it.
-
-### 47. Bridge on a phone: a long suit in dummy reaches the trick's nearest card (low)
-
-Found 12 December 2026 at 375×812, after dummy's cards were laid in suit columns along the foot of the felt when the player is dummy (as they already were along the top for the computer's dummy).
-
-Each suit is a column cascading down with every corner showing. With four cards or fewer in every suit it stays clear of the trick; a suit of five reaches the card played from that side, and one of six or more lies a little under it, at the top as at the foot. Nothing is hidden that matters (the card played sits over the column), but it looks crowded.
-
-Fix to consider: when dummy's longest column would reach the trick, move the trick's nearest card in a little, or let the column overlap more tightly past four cards.
+None.
 
 ## Fixed
 
@@ -87,7 +73,7 @@ These went live on 12 December 2026, in 4f7efd7:
 - **Bug 39. Seven-Card Stud's "Showing" line lay over the seat below it on the smallest phone.** Found 12 December 2026 at 320×568 with four computers: with two seats down the right side lapped one over the other, the upper seat's line under its cards ("Showing Pair of Eights") stood out either side of the lower seat's name and over its chips. While a hand is played, a line that a lower seat laps over is no longer shown; at a hand's end every hand is still named. Seen at 320×568 over eleven hands: the seats were lapped in 60 of 165 looks, a line was hidden in 42, and no line lay over another seat's name.
 - **Bug 40. Rummy 500's middle ran past the felt on the smallest phone.** Found 12 December 2026 at 320×568: with the line naming the discards under them, the piles, that line, the log and the melds were taller than the room under the top seat and were drawn behind the player's own bar, and the side seats' "82 Pts · Melded 47" lay over the log. On a phone a seat's melded count is now a line under its score, so the seat is as narrow as at the other Rummy games; and when the middle is still more than the felt has room for, the discards stand beside the stock, the line naming them goes, the melds keep the top of a row, and the middle scrolls. Seen at 320×568: seats 70 wide, the log clear of them, the middle inside the felt over 30 seconds of play. Not seen: a long discard spread in that layout.
 - **Bug 41. Shed on the smallest phone: a long line under the pile reached the player's table cards, and two tags under them ran together.** On a phone screen 640 tall or less the line under the pile is two rows at most; on a phone 400 wide or less a card's tag may take two rows and is no wider than the card unless one word is wider. Seen at 320×568 with "Neutralise", "Miss A Go" and "Neutralise" side by side under three face-up cards: 50, 32 and 50 wide, 2px apart. The two-row line was not seen with a long line in play.
-- **Bug 42. An Omaha Hi-Lo showdown of eight on the smallest phone: the winners' box lay over the top seat's hand.** Found 12 December 2026 at 320×568 with seven computers: the box in the middle named each winner's hand again, three lines each, and covered the hand named under the seat at the top, its foot near the left seat's low hand. At a crowded table on a phone, with cards shown at the seats, the box now names only who won what ("Dev Wins 210", "Bertie Wins 210"); each hand is named at its own seat. Not seen again after the change: a showdown of eight is a matter of luck to reach.
+- **Bug 42. An Omaha Hi-Lo showdown of eight on the smallest phone: the winners' box lay over the top seat's hand.** Found 12 December 2026 at 320×568 with seven computers: the box in the middle named each winner's hand again, three lines each, and covered the hand named under the seat at the top, its foot near the left seat's low hand. At a crowded table on a phone, with cards shown at the seats, the box now names only who won what ("Dev Wins 210", "Bertie Wins 210"); each hand is named at its own seat. Seen on 12 December 2026 after it went live: Omaha Hi-Lo at 320×568 with seven computers, a showdown of six with the pot split high and low, the box saying only "Felix Wins 360" and "Bertie Wins 360", clear of every hand at the seats.
 - **Bug 43. Pyramid and TriPeaks's Game Over on a phone on its side cut off the waste and the stock.** Found 12 December 2026 at 667×375: in play the buttons are in the bar and the row under the felt is one line, but at the game's end Play Again and the tip link came in under the felt, which lost some 60px, and the cards laid out for the taller felt were cut off at its foot. On a phone on its side the buttons at a patience game's end now go in the Game Over box. Seen in TriPeaks at 667×375: the felt kept its height and the waste was whole. Not seen in Pyramid, Solitaire, FreeCell or Spider, which take the same path.
 - **Bug 44. A very wide, short window spread the column's contents across 1,360 pixels.** Found 12 December 2026 at 2000×500, Hearts: the felt keeps a phone's width and the column takes the rest, and the player's name and the prompt at its head were some 1,300 apart. What is in the column now keeps to the middle 820 of it. Seen at 2000×500: the name, the buttons and the hand between 910 and 1730, nothing cut. Windows under some 1,460 wide are as they were.
 
@@ -97,4 +83,5 @@ These went live on 12 December 2026, in b44f2f6:
 
 ## Fixed, Not Yet Live
 
-None.
+- **Bug 45. Poker with eight on the smallest phone: a seat's bet lay under the seat below it.** Found 12 December 2026 at 320×568. With the seats down each side lapped, a seat's bet and its word ("650", "Check") now stand beside its cards on the side towards the middle, clear of its own edge and the seat below, instead of under the cards where the lower seat lay over them. Seen in Texas Hold'em with seven computers: the blinds, calls and checks at Bertie, Clara and Edith all clear of the seats below.
+- **Bug 47. Bridge on a phone: a long suit in dummy reached the trick's nearest card.** Found 12 December 2026 at 375×812. The trick now moves away from dummy, along the top or the foot, as far as a suit column over or under any card's place needs, clear of the seat at the top, reckoned from where the cards go whether played yet or not and kept for the deal, so nothing moves as cards arrive. Seen with dummy's hands set up for it: six spades over the North card moved the trick 42px down, seven spades of the player's own as dummy over the South card moved it 18px up, and a long suit off to the side moved nothing.

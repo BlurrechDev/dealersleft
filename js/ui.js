@@ -5352,6 +5352,7 @@
   // above it for a Dealer tag. Measured, so it holds for every game and every size of screen.
   let held = { key: '', h: 0 }; // the room kept for Poker's buttons: which table and size of screen, and how tall
   let foot = { key: '', h: 0 }; // the dock and that room together, while a hand is played: kept so at the hand's end
+  let dumShift = 0; // (see keepSeatsIn: how far Bridge's trick is moved this deal, clear of dummy)
   function keepSeatsIn() {
     const felt = document.querySelector('.felt');
     if (!felt) return;
@@ -5482,6 +5483,15 @@
           // (A seat lapped by the one below it: the line under its cards, Seven-Card Stud's "Showing a
           // Pair of Eights", stood out either side of the lower seat's name and lay over its chips. It
           // is not shown while it is under another seat, in play.)
+          // (And its bet, and its word for what it did, which lay under the lower seat's name, half hidden for as
+          // long as the bet stood, bug 45: they stand beside its cards instead, on the side towards the middle.)
+          // (Clear of the seat's own edge, which is wider than its cards, as the seat below is: --bx.)
+          col.forEach((i, k) => {
+            if (k === col.length - 1) return;
+            const right = (rects[i].left + rects[i].right) / 2 < (f.left + f.right) / 2, c = plates[i].querySelector(':scope .betover');
+            plates[i].classList.add(right ? 'betr' : 'betl');
+            if (c) { const cr = c.getBoundingClientRect(); plates[i].style.setProperty('--bx', Math.round(Math.max(0, right ? rects[i].right - cr.right : cr.left - rects[i].left) + 3) + 'px'); }
+          });
           col.forEach((i, k) => {
             const made = !felt.dataset.after && k < col.length - 1 && plates[i].querySelector(':scope .made'); // (in play: a hand's end names every hand, below)
             if (!made) return;
@@ -5503,6 +5513,33 @@
       const over = Math.max(0, ...rects.filter((r) => (r.top + r.bottom) / 2 < mid && r.right > b.left && r.left < b.right).map((r) => r.bottom + 4 - b.top));
       const room = Math.max(0, f.bottom - 4 - b.bottom);
       if (over) box.style.translate = `0 ${Math.round(Math.min(over, room))}px`;
+    }
+    // Bridge's dummy laid along the top or the foot (in suit columns on a phone): a long suit reached the
+    // nearest card of the trick (bug 47). The trick moves away from dummy as far as the felt allows
+    // (clear of the seat at the top when it moves up), reckoned from where dummy's own card and the
+    // one opposite go, whether played yet or not, and kept for the deal: the trick does not move
+    // under the cards as they come, nor as dummy's columns grow shorter.
+    const dum = felt.querySelector(':scope > .dummy.rel2, :scope > .dummy.rel0'), tcs = dum ? [...felt.querySelectorAll(':scope > .tcard')] : [];
+    if (!dum) dumShift = 0;
+    else if (tcs.length) {
+      const cw = tcs[0].offsetWidth, ch = tcs[0].offsetHeight, up = dum.classList.contains('rel2'), fw = f.right - f.left;
+      // Where each seat's card of the trick goes (as trickEls has them, from the places seatPos gives four seats).
+      const base = sizes.side ? 55 : 48, A = sizes.narrow ? 37 : 41, B = sizes.narrow ? 39 : 37;
+      const spots = [[0, B], [-A, 0], [0, -B], [A, 0]].map(([dx, dy]) => {
+        const x = f.left + fw * (50 + dx * 0.34) / 100, y = f.top + f.height * (base + dy * 0.42) / 100;
+        return { left: x - cw / 2, right: x + cw / 2, top: y - ch / 2, bottom: y + ch / 2 };
+      });
+      const cols = [...dum.querySelectorAll(':scope > .drow, :scope > .dlabel')].map((x) => x.getBoundingClientRect());
+      const pairs = spots.flatMap((sp) => cols.filter((c) => c.right > sp.left && c.left < sp.right).map((c) => [sp, c]));
+      const top = Math.min(...spots.map((r) => r.top)), bot = Math.max(...spots.map((r) => r.bottom));
+      let dy;
+      if (up) dy = Math.min(Math.max(0, ...pairs.map(([sp, c]) => c.bottom + 4 - sp.top)), Math.max(0, f.bottom - 4 - bot));
+      else {
+        const roof = Math.max(f.top, ...rects.filter((r) => r.bottom < top + ch && (r.top + r.bottom) / 2 < f.top + f.height / 3 && r.right > f.left + fw * 0.3 && r.left < f.right - fw * 0.3).map((r) => r.bottom));
+        dy = -Math.min(Math.max(0, ...pairs.map(([sp, c]) => sp.bottom + 4 - c.top)), Math.max(0, top - 4 - roof));
+      }
+      if (Math.abs(dy) > Math.abs(dumShift)) dumShift = Math.round(dy);
+      if (dumShift) for (const x of tcs) x.style.translate = `0 ${dumShift}px`;
     }
     // Tripoley's poker showdown on a phone: the rows that name the hands start under the round board,
     // or as near under it as the felt has room for. (They began a little above its foot, the lowest
