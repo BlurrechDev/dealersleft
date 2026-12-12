@@ -8,7 +8,7 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-None. (Bugs 39 to 44, the last found, are fixed and wait to go live: see the foot of this file.)
+None.
 
 ## Fixed
 
@@ -68,7 +68,7 @@ These went live on 12 December 2026, in 56f4fd3:
 - **Bug 38. Shed's pile lay over the seats on the smallest phone.** Shed reckoned the felt's height from the screen and came out some 15px short at 320×568, so the pile was set over the seat above it and under the player's own table cards. The layout now uses the felt's height as last drawn, where it has been drawn. Seen at 320×568 with three computers: the pile sits between the seats. Not seen with seven or eight, or sideways (where the felt's height is given and nothing changes). What is left at 320 is logged as bug 41.
 - **Seen in the browser since going live, from the twenty-one:** bug 19 (the Results card says "Took 20.3 Seconds" for a 52 Pickup game, the table's own time, where the device's own clock said 26), bug 20 (as dummy at Bridge the tag says Dummy and the prompt "You Are Dummy: Bertie Plays Your Cards"), bug 26 (a call for the whole stack says "All-In 15"), bug 30 (two pots won by the player are named "You Win the Main Pot, 25" and "You Win the Side Pot, 180", on the table and in the prompt), bug 33 (Hearts scores of one read "1 Pt" and "−1 Pt"). Bug 3's piles in Liverpool Rummy and Kalooki at 768×1024 were not seen under a seat.
 
-## Fixed, Not Yet Live
+These went live on 12 December 2026, in 4f7efd7:
 
 - **Bug 39. Seven-Card Stud's "Showing" line lay over the seat below it on the smallest phone.** Found 12 December 2026 at 320×568 with four computers: with two seats down the right side lapped one over the other, the upper seat's line under its cards ("Showing Pair of Eights") stood out either side of the lower seat's name and over its chips. While a hand is played, a line that a lower seat laps over is no longer shown; at a hand's end every hand is still named. Seen at 320×568 over eleven hands: the seats were lapped in 60 of 165 looks, a line was hidden in 42, and no line lay over another seat's name.
 - **Bug 40. Rummy 500's middle ran past the felt on the smallest phone.** Found 12 December 2026 at 320×568: with the line naming the discards under them, the piles, that line, the log and the melds were taller than the room under the top seat and were drawn behind the player's own bar, and the side seats' "82 Pts · Melded 47" lay over the log. On a phone a seat's melded count is now a line under its score, so the seat is as narrow as at the other Rummy games; and when the middle is still more than the felt has room for, the discards stand beside the stock, the line naming them goes, the melds keep the top of a row, and the middle scrolls. Seen at 320×568: seats 70 wide, the log clear of them, the middle inside the felt over 30 seconds of play. Not seen: a long discard spread in that layout.
@@ -76,3 +76,7 @@ These went live on 12 December 2026, in 56f4fd3:
 - **Bug 42. An Omaha Hi-Lo showdown of eight on the smallest phone: the winners' box lay over the top seat's hand.** Found 12 December 2026 at 320×568 with seven computers: the box in the middle named each winner's hand again, three lines each, and covered the hand named under the seat at the top, its foot near the left seat's low hand. At a crowded table on a phone, with cards shown at the seats, the box now names only who won what ("Dev Wins 210", "Bertie Wins 210"); each hand is named at its own seat. Not seen again after the change: a showdown of eight is a matter of luck to reach.
 - **Bug 43. Pyramid and TriPeaks's Game Over on a phone on its side cut off the waste and the stock.** Found 12 December 2026 at 667×375: in play the buttons are in the bar and the row under the felt is one line, but at the game's end Play Again and the tip link came in under the felt, which lost some 60px, and the cards laid out for the taller felt were cut off at its foot. On a phone on its side the buttons at a patience game's end now go in the Game Over box. Seen in TriPeaks at 667×375: the felt kept its height and the waste was whole. Not seen in Pyramid, Solitaire, FreeCell or Spider, which take the same path.
 - **Bug 44. A very wide, short window spread the column's contents across 1,360 pixels.** Found 12 December 2026 at 2000×500, Hearts: the felt keeps a phone's width and the column takes the rest, and the player's name and the prompt at its head were some 1,300 apart. What is in the column now keeps to the middle 820 of it. Seen at 2000×500: the name, the buttons and the hand between 910 and 1730, nothing cut. Windows under some 1,460 wide are as they were.
+
+## Fixed, Not Yet Live
+
+Nothing yet.
