@@ -23,6 +23,7 @@
     const racing = n > 1, mine = seated && g.lay;
     const over = g.phase === 'gameOver';
     const out = { felt: [], plates: {}, info: [g.day ? W.daily : null].concat(extra.info || []), prompt: '', controls: null, hand: null, panel: null };
+    if (extra.low) out.low = true; // (the buttons in the bar on a phone on its side, as Solitaire's: see renderTable in js/ui.js)
     for (let i = 0; i < n; i++) out.plates[i] = { sub: `${g.race[i].home} of ${total} Cleared`, badges: [], cls: '', hidden: true };
     const best = Math.max(...g.race.map((r) => r.home));
     const raceEl = () => h('div', { class: 'srace' + (n > 3 ? ' many' : ''), role: 'list', 'aria-label': 'The Race' }, g.race.map((r, i) => {
@@ -137,11 +138,13 @@
   const hintFor = (T) => { const x = T.ctx.ui.patHint, g = T.g; return x && x.at === `${g.deal}/${g.moves}/${g.home}` ? x.move || { type: 'none' } : null; };
 
   // How big the cards can be: `across` cards (and gaps) in the width, `tall` card heights (and
-  // `gaps` gaps) in the height under the bar and above the dock.
-  function cardSize(T, across, tall, gaps) {
-    const W = Math.min(sizes.w, 900), pad = sizes.narrow ? 4 : 12;
+  // `gaps` gaps) in the height under the bar and above the dock. low: on a phone on its side the
+  // buttons are in the bar and the dock is one line (Pyramid: see renderTable in js/ui.js), and the
+  // height is what that leaves.
+  function cardSize(T, across, tall, gaps, low) {
+    const W = Math.min(sizes.w, 900), pad = sizes.narrow ? 4 : low ? 6 : 12;
     const gap = sizes.narrow ? 2 : Math.max(3, Math.min(8, Math.round(W * 0.008)));
-    const room = sizes.h - 44 - 104 - 2 * pad - (T.n > 1 ? 48 : 0) - gaps * gap - 8;
+    const room = sizes.h - (low ? K.lowChrome() + (sizes.foot || 0) : 44 + 104) - 2 * pad - (T.n > 1 ? 48 : 0) - gaps * gap - 8;
     const cw = Math.floor(Math.max(28, Math.min(104, (W - 2 * pad - (across - 1) * gap) / across, room / tall / 1.4)));
     return { cw, ch: Math.round(cw * 1.4), gap, pad, room };
   }
@@ -156,9 +159,14 @@
     // What the last move did, for a screen reader (patienceSaid in js/ui.js): the cards taken, the card turned.
     patienceSaid(T, [{ cards: g.lay }, { cards: g.turned ? [g.turned] : [], fresh: 'Turned' }, { cards: g.waste }],
       (cards, did) => (did === 'move' ? `${cards.map(cardName).join(' and ')} Taken` : null));
-    const { cw, ch, gap, pad, room } = cardSize(T, 7, 4.1, 1);
+    // A phone on its side: the cards are sized from the height, and each row covers three fifths
+    // of the one above, which leaves every rank on show (the suits do not matter here), so that
+    // all seven rows stand in the felt. They were drawn for 300 pixels of height where there were
+    // 231, and the last row, the only one that can be played at the start, was out of sight.
+    const low = !!sizes.low, lap = low ? 0.4 : 0.52;
+    const { cw, ch, gap, pad, room } = cardSize(T, 7, low ? 1 + 6 * lap : 4.1, 1, low);
     // Each row half covers the one above; more of each card shows where the height allows (a phone).
-    const step = Math.round(Math.max(ch * 0.52, Math.min(ch * 0.62, (room - ch) / 6))), unit = cw + gap;
+    const step = Math.round(Math.max(ch * lap, Math.min(ch * 0.62, (room - ch) / 6))), unit = cw + gap;
     // What may be taken, and with what.
     const open = [];
     g.lay.forEach((c, i) => { if (c && c !== CT.cards.DOWN && E.OVER[i].every((j) => g.lay[j] == null)) open.push([String(i), c]); }); // (face down while counting down)
@@ -215,7 +223,7 @@
       g.waste.length > 1 ? cardEl(g.waste[g.waste.length - 2], 'under') : null,
       wtop ? take(cardEl(wtop, mark('w')), 'w', wtop) : h('div', { class: 'card slot' }));
     pyr.append(stock, turned, waste);
-    const passes = h('div', { class: 'ppass', style: { left: '0px', top: (ch + 4) + 'px', width: (2 * unit - gap) + 'px' } }, `Pass ${g.passes} of ${g.passLimit}`);
+    const passes = h('div', { class: 'ppass', style: { left: '0px', top: (ch + 4) + 'px', width: (2 * unit - gap) + 'px', textAlign: low ? 'left' : '' } }, `Pass ${g.passes} of ${g.passLimit}`); // (in the low layout from the stock’s left edge: centred, its last letter lay on the fourth row)
     pyr.append(passes);
 
     // What a hint said, in words: the King or the pair to take, by name (both ringed on the layout).
@@ -223,7 +231,7 @@
     const say = hint && hint.type === 'none' ? 'Nothing to Take: Give Up' : hint && hint.type === 'draw' ? (g.stock ? 'Hint: Turn a Card From the Stock' : 'Hint: Turn the Waste Over')
       : named.length === 1 ? ['Hint: Take the ', cardText(named[0])] : named.length === 2 ? ['Hint: Take the ', cardText(named[0]), ' and the ', cardText(named[1])] : null;
     return frame(T, { el: pyr, style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } }, {
-      send, info: [g.stock || g.canDraw ? `Stock: ${g.stock}` : null], say,
+      send, info: [g.stock || g.canDraw ? `Stock: ${g.stock}` : null], say, low: true,
       stuckLine: 'Nothing on Show or in the Stock Makes 13',
       hint: () => E.choose(g, g.opts, Math.random) || (g.canDraw ? { type: 'draw' } : null),
     });
@@ -238,7 +246,9 @@
     if (!g.lay) return frame(T, {}, { send });
     // What the last move did, for a screen reader: the card played to the waste and any it uncovered, or the card turned from the stock.
     patienceSaid(T, [{ cards: g.lay, to: 'Back to the Peaks', fresh: 'Turned' }, { cards: g.waste.slice(-1), to: 'to the Waste', fresh: ui.patDid === 'draw' ? 'Turned' : null }]);
-    const { cw, ch, gap, pad, room } = cardSize(T, 10, 2.6 + 1.5, 2);
+    // (A phone on its side: the buttons in the bar, as Pyramid’s, and the cards sized from the height that
+    // leaves: under the buttons the cards were 28 across on a screen 320 tall, and the stock stood 2 pixels into the dock.)
+    const { cw, ch, gap, pad, room } = cardSize(T, 10, 2.6 + 1.5, 2, !!sizes.low);
     const step = Math.round(Math.max(ch * 0.5, Math.min(ch * 0.62, (room - 2.6 * ch) / 3))), unit = cw + gap;
     const wtop = g.waste[g.waste.length - 1];
     const fits = (c) => !!wtop && E.fits(c, wtop, g.opts.wrap);
@@ -279,7 +289,7 @@
     const say = hint && hint.type === 'none' ? 'Nothing to Play: Give Up' : hint && hint.type === 'draw' ? 'Hint: Turn a Card From the Stock'
       : lit && lit !== DOWN && wtop ? ['Hint: ', cardText(lit), ' Onto ', cardText(wtop)] : null;
     return frame(T, { el, style: { '--sw': cw + 'px', '--sg': gap + 'px', padding: pad + 'px' } }, {
-      send, info: [`Stock: ${g.stock}`, g.opts.wrap ? null : 'Ace Low Only'], say,
+      send, info: [`Stock: ${g.stock}`, g.opts.wrap ? null : 'Ace Low Only'], say, low: true,
       stuckLine: 'No Card on Show Goes on the Waste or on Any Card Left in the Stock',
       hint: () => E.choose(g, g.opts, Math.random) || (g.canDraw ? { type: 'draw' } : null),
     });

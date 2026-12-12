@@ -2035,3 +2035,93 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 div.stake { display: flex; justify-content: center; }
 .betover > .betrow > .stake { box-shadow: none; }
 .betover > .betrow > .stake > .pill { box-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+
+/* ---------- a phone on its side, at a game played round a table ----------
+   (.side and .turned, set by renderTable in js/ui.js: see tableShape there.) Under the felt, the
+   hand and the buttons left it between nothing and 130 pixels of a screen 375 tall. Sideways, the
+   dock is a column down the right-hand side and the felt has the full height beside it. The felt
+   is drawn as a phone's is, so the rules a phone's width brings are said again here for it: the
+   screen is wider than those rules look for, though the felt is not. --fw is the felt's width,
+   --dockw the column's. */
+.table.side { display: grid; grid-template-columns: minmax(0, 1fr) var(--dockw); grid-template-rows: auto minmax(0, 1fr); background: var(--chrome);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } /* (clear of a phone's camera, its corners and its home bar) */
+.side > .bar { grid-column: 1 / -1; }
+.side > .felt { grid-column: 1; grid-row: 2; }
+.side > .dock { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden auto; border-top: 0; border-left: 1px solid var(--line); }
+/* The player's name and what is asked of them at the head of the column, their cards at its foot
+   and the buttons over the cards: the cards stay where they are as the buttons come and go. */
+.side > .dock > * { flex: none; }
+.side > .dock > .dockbar { margin-bottom: auto; }
+.screen.table.side .dockbar { min-height: 42px; flex-wrap: wrap; align-content: center; row-gap: 0; padding-top: 3px; }
+.screen.table.side .dockbar .prompt { flex: 1 1 auto; font-size: 13px; }
+/* (The column is short: a little less air round the buttons, so that Poker's slider, its two rows
+   of amounts, its three buttons and the two cards under them all stand in a screen 375 tall. What
+   a phone keeps clear at its foot is kept by the table itself, above, and not again here.) */
+.side > .dock > :last-child, .side .hands .hand:last-child { padding-bottom: 6px; }
+:where(.side) .hand { padding-top: 18px; padding-bottom: 6px; } /* (room above for a card lifted, as on a tall screen) */
+.side .controls { padding-top: 6px; gap: 6px; }
+.side .raise { gap: 5px; }
+.side .bidbox { gap: 4px; }
+.side .handkey.mymade { padding-top: 0; }
+.side > .dock.turn { border-left-color: var(--gold); box-shadow: -3px 0 22px rgba(228, 184, 92, .38); }
+.side > .dock.turn::before { left: 0; right: auto; top: 0; bottom: 0; width: 3px; height: auto; }
+/* A phone's seats and words. */
+.side .pbox { min-width: 70px; max-width: 108px; padding: 3px 7px 4px; }
+.side .pname { font-size: 12px; max-width: 78px; }
+.side .psub .tclock.soon, .side .psub .tclock.mine { display: block; }
+.side .psub { font-size: 11px; }
+.side .meplate .psub { font-size: 12.5px; }
+.side .chipbox { font-size: 11.5px; padding: 4px 8px; max-width: calc(var(--fw) * .42); }
+.side .chipbox .big { font-size: 15px; }
+.side.game-bridge .chipbox { max-width: calc(var(--fw) * .6); }
+.side .felt > .plate .made, .side .felt:has(.board.two) .made { box-sizing: border-box; width: max-content; max-width: 88px; } /* (as wide as its words want, as on a phone upright: at a seat on the right it had only the width of the name) */
+.side .shout b { font-size: clamp(34px, calc(var(--fw) * .11), 64px); }
+.side .shout.count b, .side .shout.go b { font-size: clamp(56px, calc(var(--fw) * .18), 110px); }
+/* Poker: the pot, the board and what was last done keep to the felt's own width. */
+.side .slast.plast { max-width: min(320px, calc(var(--fw) - 210px)); white-space: normal; height: 30px; line-height: 15px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.side .pot.won { max-width: min(380px, calc(var(--fw) - 200px)); }
+.side .bcard { --w: min(var(--tw), calc((var(--fw) - 214px) / 5)); }
+.side .board.two { transform: translate(-50%, calc(-50% + min(var(--tw), calc((var(--fw) - 214px) / 5)) * .7 + 3px)); }
+.side .bmine { max-width: min(320px, calc(var(--fw) * .8)); }
+/* Bridge: the dummy, and the bidding. */
+.side .dummy.rel2, .side .dummy.rel0 { --mw: min(calc((var(--fw) - 110px) / 8.7), calc(var(--cw) * .74)); }
+.side .dummy.rel2 { --mw: min(46px, calc((var(--fw) - 130px) / 4.4)); gap: 6px; }
+.side .dummy.rel2 .dlabel { align-self: flex-start; }
+.side .dummy.rel2 .drow { flex-direction: column; }
+.side .dummy.rel2 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
+/* Shed. */
+.side .slast.shint { max-width: min(300px, calc(var(--fw) * .8)); }
+.side .swhat { --mw: 44px; }
+.side .swl { flex-basis: 76px; }
+.side .swhand .card.mini { --w: 38px; }
+.side .swhand .scards.fan { --fw: 38px; }
+/* Rummy and its family. */
+.side .rmid { top: 90px; transform: translateX(-50%); width: 52%; max-height: calc(100% - 96px); } /* (under the seat at the top, its cards and a Dealer tag over it) */
+.side .rmid.crowd { width: 52%; }
+.side .rstock .card, .side .rtop .card { --w: calc(var(--tw) * .9); }
+.side .rmelds { max-height: none; min-height: 0; flex: 0 1 auto; gap: 5px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); justify-items: center; }
+.side .rmeld { max-width: 100%; }
+.side .rwide { display: none; }
+.side .rpile { max-width: 160px; }
+.side .rpilekey { max-width: 170px; }
+.side .slog { max-width: calc(100% - 16px); } /* (a seat at the side holding thirteen cards or more: their backs and the count reach the middle) */
+.side .gpanel { max-width: min(calc(var(--fw) * .94), 460px); }
+/* Blackjack. */
+.side .bjhands { flex-direction: column; align-items: center; gap: 5px; }
+.side .bjbets { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; max-width: 360px; }
+.side .bjbets .btn { min-width: 0; }
+.side .hand.bjmine:empty { min-height: 0; padding: 0; } /* (no room is kept for the cards while the bets are placed: with a side bet's row the column was 31 pixels short) */
+/* 52 Pickup's cards. */
+.side .pcard { --w: clamp(38px, calc(var(--fw) * .115), 68px); }
+
+/* A table that does not fit a screen this short asks to be turned: a card over the table, under
+   the bar, with nothing to press. What is under it is out of sight and out of reach. */
+.turned > .felt, .turned > .dock { visibility: hidden; }
+.turned > .bar { position: relative; z-index: 9; }
+/* (The box that says Your Turn again after ten seconds would drop onto this card: the flash on the bar and the note still say it.) */
+body:has(.screen.table.turned) > .turnnudge:not(.brief) { display: none; }
+.turnover { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 56px 16px 12px;
+  background: radial-gradient(ellipse at 50% 42%, #1c6e55 0%, var(--felt) 45%, var(--felt-deep) 100%); }
+.turncard { width: min(400px, 100%); padding: 18px 20px; text-align: center; background: #081e16; border: 1px solid var(--gold); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+.turncard h2 { font-size: 22px; margin: 0 0 6px; }
+.turncard p { margin: 0; color: rgba(244, 240, 227, .88); }
