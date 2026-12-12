@@ -54,14 +54,14 @@ const MINIFY = process.env.MINIFY !== 'off';
 const STATUS_KEY = (process.env.STATUS_TOKEN || '').length >= 16 ? crypto.createHash('sha256').update(process.env.STATUS_TOKEN).digest() : null;
 // STATE_DIRECTORY is set by systemd (StateDirectory= in the service file).
 const DATA_DIR = path.resolve(process.env.DATA_DIR || (process.env.STATE_DIRECTORY || '').split(':')[0] || path.join(__dirname, 'data'));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
-const STATIC = /^\/(?:index\.html|favicon\.svg|favicon\.ico|apple-touch-icon\.png|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8' };
+const STATIC = /^\/(?:index\.html|favicon\.svg|favicon\.ico|apple-touch-icon\.png|icon-(?:192|512)\.png|manifest\.webmanifest|og\.png|robots\.txt|indexnow\.txt|og\/[\w-]+\.png|(?:css|js|engine)\/[\w.-]+\.(?:js|css))$/;
 // What the page may do, sent with every answer. Everything it loads is its own: no third-party scripts,
 // styles, fonts or frames, nothing inline, and nothing not named here. Trusted Types: the page may only
 // write markup as text through its named policies, in js/app.js: the logo, and the address of the long
 // words (engine/guidetext.js), the one script the app loads itself.
 const CSP = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "connect-src 'self'",
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "connect-src 'self'", "manifest-src 'self'",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
   "require-trusted-types-for 'script'", 'trusted-types logo words',
 ].join('; ');
@@ -909,7 +909,7 @@ function fileFor(rel) {
 
 // Read every file the site is made of before the first visitor arrives.
 function warmFiles() {
-  const names = ['/index.html', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png', '/og.png', '/robots.txt', '/indexnow.txt'];
+  const names = ['/index.html', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/og.png', '/robots.txt', '/indexnow.txt'];
   for (const dir of ['css', 'js', 'engine', 'og']) {
     try { for (const name of fs.readdirSync(path.join(ROOT, dir))) names.push(`/${dir}/${name}`); } catch (e) { /* no such folder */ }
   }
@@ -1111,7 +1111,8 @@ const ALIASES = {
   '500-rum': 'rummy-500', 'rummy-500s': 'rummy-500', 'contract': 'contract-rummy', liverpool: 'liverpool-rummy',
   shanghai: 'shanghai-rummy', kaluki: 'kalooki', 'kalooki-rummy': 'kalooki', michigan: 'tripoley', 'michigan-rummy': 'tripoley',
   '21': 'blackjack', 'twenty-one': 'blackjack', vingt: 'pontoon', 'vingt-et-un': 'pontoon', 'spanish-blackjack': 'spanish-21',
-  'pickup-52': '52-pickup', 'fifty-two-pickup': '52-pickup',
+  'pickup-52': '52-pickup', 'fifty-two-pickup': '52-pickup', pickup: '52-pickup', '52pickup': '52-pickup',
+  stud: 'seven-card-stud', pineapple: 'pineapple-poker', draw: 'five-card-draw',
   privacy: 'about', 'about-us': 'about', results: '#/results',
 };
 const aliasOf = (word) => (ALIASES[word] ? '/' + ALIASES[word] : null);
@@ -1147,7 +1148,7 @@ const AFTER_MAIN = /<\/main>\n(?:<noscript>[\s\S]*?<\/noscript>\n)?/;
 function plainPage(html, at, inside, here, title) {
   return html
     .replace(/<!-- Plain scripts[^>]*-->\n/, '').replace(/<!-- data-words:[^>]*-->\n/, '').replace(/ data-words="[^"]*"/, '').replace(/<script src="[^"]*"[^>]*><\/script>\n/g, '').replace(/<noscript>[\s\S]*?<\/noscript>\n/, '')
-    .replace(/(href=")((?:css|js)\/|favicon\.svg|apple-touch-icon\.png)/g, (all, attr, name) => attr + at + name)
+    .replace(/(href=")((?:css|js)\/|favicon\.svg|apple-touch-icon\.png|manifest\.webmanifest)/g, (all, attr, name) => attr + at + name)
     .replace('<main id="app"></main>', () => `<main id="app"><div class="screen home lobby">
 ${bar(at, title)}
 ${inside}

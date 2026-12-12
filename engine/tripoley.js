@@ -277,6 +277,20 @@
     if (answered.every(Boolean)) dealCards(s);
   }
 
+  // A stake on a corner can be taken back, and the corners answered again, while the table is still
+  // waiting on somebody else (no card is dealt until the last has answered). The room lets this one
+  // move through from a player it is not waiting on, as Hearts's cards passed and Ready in Shed.
+  const mayAlso = (s, seat, a) => s.phase === 'corner' && !!s.corner && !!s.corner.bets && !!s.corner.bets[seat] && cornerAnswered(s)[seat] && !!a && a.type === 'uncorner';
+  function cornerBack(s, seat) {
+    const c = s.corner;
+    if (s.phase !== 'corner' || !c || !c.bets || !c.bets[seat] || !cornerAnswered(s)[seat]) throw new Error('You Have No Corner Bet to Take Back');
+    const su = c.bets[seat], amount = c.amounts ? c.amounts[seat] || 1 : 1;
+    s.corners[su] -= amount; s.chips[seat] += amount;
+    c.bets[seat] = null; if (c.amounts) c.amounts[seat] = 0;
+    c.answered[seat] = false;
+    log(s, `${s.names[seat]} Takes ${amount === 1 ? 'a Chip' : chipsText(amount)} Back From the ${C.label('A' + su)} Corner`);
+  }
+
   // The corners bet on this deal, in the order of the four Aces.
   const cornersBet = (c) => (c && c.bets ? C.SUITS.filter((su) => c.bets.includes(su)) : []); // (a game saved before 6 Dec 2026 has none)
 
@@ -709,6 +723,7 @@
   function act(s, seat, a) {
     const name = s.names[seat];
     a = a || {};
+    if (a.type === 'uncorner') return cornerBack(s, seat);
     if (s.phase === 'corner') {
       if (a.type !== 'corner') throw new Error('The Corners Are Being Bet On');
       return cornerMove(s, seat, a);
@@ -1002,7 +1017,7 @@
   return {
     id: 'tripoley', name: 'Tripoley', minPlayers: 3, maxPlayers: 7, defaults, normalise, STAKES, LAYOUTS,
 
-    seats, create, act, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, botWait, PLAY_MS, BID_MS,
+    seats, create, act, mayAlso, advance, next, pending, view, bot, idleMove, say, handName, timed, timeUp, open, botWait, PLAY_MS, BID_MS,
     bestFive, leadsFor, score,
   };
 });

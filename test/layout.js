@@ -271,8 +271,8 @@ console.log('layout   ok  Shed says what the next card has to be, an Ace include
   assert.deepStrictEqual([UI.sizes.side, UI.sizes.w, UI.sizes.hw, UI.sizes.fh, UI.sizes.cw, UI.sizes.narrow], [true, 347, 320, 328, 48, true], 'sideways at 667 by 375: a felt 347 by 328 beside a column 320 wide');
   UI.sideSizes(false);
   assert.deepStrictEqual([UI.sizes.side, UI.sizes.w, UI.sizes.h, UI.sizes.hw, UI.sizes.narrow], [false, 667, 375, 667, false], 'and the screen\u2019s own sizes put back');
-  // Too small for it, and too wide to be a phone's felt: every table asks to be turned.
-  for (const [w, h, touch] of [[568, 320, true], [639, 360, true], [667, 374, true], [1280, 500, false], [1600, 480, false]]) {
+  // Too small for it: every table asks to be turned.
+  for (const [w, h, touch] of [[568, 320, true], [639, 360, true], [667, 374, true], [1280, 389, false]]) {
     screen(w, h, touch);
     for (const game of TABLES) assert.strictEqual(shape(game, 2, { style: 'casino' }), 'turn', `${game} asks to be turned at ${w} by ${h}`);
     for (const game of OWN) assert.strictEqual(shape(game, 1), null, `${game} keeps the layout of its own at ${w} by ${h}`);
@@ -285,6 +285,19 @@ console.log('layout   ok  Shed says what the next card has to be, an Ace include
     UI.sideSizes(true);
     assert.strictEqual(UI.sizes.w, fw, `the felt at ${w} by ${h}`);
     assert(UI.sizes.w < 640 && UI.sizes.hw >= 320 && UI.sizes.w + UI.sizes.hw === w, `a phone\u2019s felt and a phone\u2019s column at ${w} by ${h}`);
+    UI.sideSizes(false);
+  }
+  // A short window wider still (12 December 2026: these asked to be made taller, every table of them): the
+  // games with a sideways layout have it, the felt kept just under the width at which a table stops being
+  // drawn as a phone's and the column given the rest; the games without one still ask.
+  for (const [w, h] of [[1142, 500], [1280, 500], [1600, 480], [2560, 500]]) {
+    screen(w, h, false);
+    for (const [game, n] of [['poker', 6], ['hearts', 4], ['rummy', 4], ['kalooki', 4], ['gin', 2], ['blackjack', 5], ['pickup', 4]]) assert.strictEqual(shape(game, n, { style: 'casino' }), 'side', `${game} is laid out sideways at ${w} by ${h}`);
+    for (const game of ['stud', 'bridge', 'shed', 'contract', 'rummy500', 'tripoley']) assert.strictEqual(shape(game), 'turn', `${game} asks for a taller window at ${w} by ${h}`);
+    assert.strictEqual(shape('poker', 7), 'turn', `seven at Poker ask for a taller window at ${w} by ${h}`);
+    for (const game of OWN) assert.strictEqual(shape(game, 1), null, `${game} keeps the layout of its own at ${w} by ${h}`);
+    UI.sideSizes(true);
+    assert.deepStrictEqual([UI.sizes.side, UI.sizes.w, UI.sizes.hw, UI.sizes.narrow], [true, 639, w - 639, true], `a phone’s felt, 639 wide, and the rest to the column at ${w} by ${h}`);
     UI.sideSizes(false);
   }
   // Upright phones, tablets and desks: as they were.

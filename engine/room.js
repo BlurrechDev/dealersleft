@@ -181,7 +181,9 @@
     rummy500: (s) => ({ scores: s.scores, winners: s.winners, unit: 'Pts' }), // Rummy 500: points melded, less points held, hand by hand
     // Gin Rummy: the points of the hands won, and once the game is over the bonuses with them.
     gin: (s) => ({ scores: s.totals || s.scores, winners: s.winners, unit: 'Pts' }),
-    pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day }),
+    // (`played`: the time on the table's own clock, every throw's together. The Results page shows it: the time from
+    // the first deal to the last, which it shows for other games, counts the Get Ready and the pause at the end as well.)
+    pickup: (s) => ({ scores: s.scores, winners: s.winners, unit: s.opts.scoring === 'rank' || s.opts.mystery ? 'Pts' : 'Cards', ms: s.n === 1 ? s.ms : null, day: s.day, played: s.allMs != null ? s.allMs : s.ms }),
     // Blackjack is scored by how far ahead of their stake each player finished (behind is below nought).
     blackjack: (s) => ({ scores: s.names.map((_, i) => blackjack.net(s, i)), winners: s.winners, unit: 'Chips' }),
     // Solitaire: the cards each player brought home, all 52 for one who got out; the time only for a game that came out.
@@ -251,6 +253,7 @@
       game: gameId, style: styleOf(gameId, s.opts), at: Date.now(),
       unit: f.unit, low: !!f.low, ms: f.ms == null ? null : f.ms, day: f.day || null,
       ...(f.points != null ? { points: f.points } : null), // Solitaire's points or Vegas dollars
+      ...(f.played > 0 ? { played: Math.round(f.played) } : null), // 52 Pickup: the scramble's own time, in milliseconds
       players: s.names.map((name, i) => ({ name, score: Number(f.scores[i]) || 0, won: won.includes(i), bot: !seats[i] || seats[i].kind !== 'human' })),
     };
   }

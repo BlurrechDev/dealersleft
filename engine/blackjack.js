@@ -442,9 +442,20 @@
     return t;
   }
 
+  // A bet can be taken back, and another placed, while the table is still waiting on somebody else's
+  // (the cards are dealt the moment the last bet is down). The room lets this one move through from a
+  // player it is not waiting on, as Hearts's cards passed and Ready in Shed.
+  const mayAlso = (s, seat, a) => s.phase === 'bet' && s.bets[seat] > 0 && !!a && a.type === 'unbet';
+
   function act(s, seat, a) {
     rules(s);
     a = a || {};
+    if (a.type === 'unbet') {
+      if (s.phase !== 'bet' || !(s.bets[seat] > 0)) throw new Error('You Have No Bet to Take Back');
+      s.chips[seat] += s.bets[seat] + (s.sides[seat] ? s.sides[seat].amount : 0);
+      s.bets[seat] = null; s.sides[seat] = null;
+      return;
+    }
     if (s.phase === 'bet') {
       if (a.type !== 'bet') throw new Error('Place Your Bet First');
       if (s.bets[seat] != null) throw new Error('Your Bet Is Already Down');
@@ -766,7 +777,7 @@
   }
 
   return {
-    id: 'blackjack', name: 'Blackjack', defaults, PRESETS, normalise, seats, create, act, advance, next, pending, view, bot, idleMove, say, handName,
+    id: 'blackjack', name: 'Blackjack', defaults, PRESETS, normalise, seats, create, act, mayAlso, advance, next, pending, view, bot, idleMove, say, handName,
     total, points, advise, net, legal, pairBet, threeBet, bonusOf, MIN, MAX, BETS, SIDE_BETS,
   };
 });

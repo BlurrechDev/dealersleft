@@ -1005,6 +1005,7 @@
       day: typeof r.day === 'string' && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : null,
       unit: r.unit || 'Pts', low: !!r.low, players: r.players.map((p) => ({ name: p.name, score: p.score, won: !!p.won, bot: !!p.bot })),
       points: typeof r.points === 'number' && isFinite(r.points) ? r.points : null,
+      played: typeof r.played === 'number' && r.played > 0 ? r.played : null,
       you: view.you, where: view.hosted ? (view.public ? 'public' : 'private') : 'solo',
       rounds: sheetOf(r),
     });
@@ -1746,7 +1747,10 @@
   // A code typed in, or a table picked from the list: a code that is no table is said at once, before
   // a name is asked for.
   async function joinTable(code) {
-    code = String(code || '').trim().toUpperCase();
+    // (A table's whole link pasted into the box, as a friend sent it: the code is lifted out of it.
+    // The box used to cut it to eight characters, "https://", and say A Table Code Is Six Letters.)
+    const link = /[?&]t=([A-Za-z]{4,8})(?![A-Za-z])/.exec(String(code || ''));
+    code = (link ? link[1] : String(code || '').trim()).toUpperCase();
     if (!CODE.test(code)) return toast('A Table Code Is Six Letters');
     const t = await tableFacts(code);
     if (t === null) return toast('There Is No Table With That Code');
@@ -2004,7 +2008,7 @@
   // The box a table code is typed into. A code is not a word: no correcting, completing, suggesting
   // or spell-checking, and nothing for a password manager to offer.
   function codeBox() {
-    const box = h('input', { name: 'code', type: 'text', maxLength: 8, placeholder: 'Table Code', 'aria-label': 'Table Code' });
+    const box = h('input', { name: 'code', type: 'text', maxLength: 200, placeholder: 'Table Code', 'aria-label': 'Table Code' }); // (room for a whole link: see joinTable)
     const off = { autocomplete: 'off', autocorrect: 'off', autocapitalize: 'characters', spellcheck: 'false', inputmode: 'text', enterkeyhint: 'go', 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-form-type': 'other' };
     for (const k in off) box.setAttribute(k, off[k]);
     return box;
@@ -2097,7 +2101,8 @@
     // Games in progress, the latest first: every game against the computer kept on this device as it
     // is played (see savedGame), patience by how far it has got, a table by its deal or players.
     const going = GAME_LIST.map((g) => savedGame(g.id)).filter(Boolean).sort((a, b) => b.at - a.at)
-      .map((sv) => ({ id: sv.gameId, title: `Resume ${GAMES[sv.gameId].name}`,
+      // (Named as the table's own title names it, Resume Seven-Card Stud, Resume Singapore Bridge: the family's name, Resume Poker, did not say what would open.)
+      .map((sv) => ({ id: sv.gameId, title: `Resume ${sv.kind === 'table' ? tableText(sv).split(' \u00b7 ')[0] : GAMES[sv.gameId].name}`,
         lines: sv.kind === 'table' ? tableText(sv).split(' \u00b7 ').slice(1).slice(-2) : [savedFar(sv), sv.at ? `Left ${agoText(sv.at)}` : null],
         go: () => resumeGame(sv.gameId) }));
     // (A game already there to resume is not offered again as a new one.) Then, on a phone only, every
@@ -2165,7 +2170,15 @@
           // that a list of the page's buttons or links tells them apart and its spoken name starts as it reads.)
           h('div', { class: 'dbtns' },
             h('button', { type: 'button', class: 'btn primary', 'aria-label': `${best ? 'Play Again' : 'Play'}: ${D.today}`, onclick: () => playDaily(id) }, best ? 'Play Again' : 'Play'),
-            page ? h('a', { class: 'btn', 'aria-label': `Previous Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game }, 'Previous Days') : null));
+            // (Opened with the earlier days already shown, and brought into sight: the game's page used to
+            // open with them folded away, and Show Previous Days had to be pressed as well.)
+            page ? h('a', { class: 'btn', 'aria-label': `Previous Days: ${D.name}`, href: ownAddresses() ? siteDir() + page.path + plainSearch() : homePath() + plainSearch() + '#/' + D.game,
+              onclick: inPlace(() => {
+                app.past[id] = { shown: 14, day: null };
+                openPage(page);
+                const head = Array.from(document.querySelectorAll('.bhead')).find((el) => el.firstChild && el.firstChild.textContent === 'Previous Days');
+                if (head) head.scrollIntoView({ block: 'start' });
+              }) }, 'Previous Days') : null));
       })),
       h('div', { class: 'sheet' },
         h('h2', null, 'How the Daily Deals Work'),
@@ -2502,7 +2515,9 @@
     // A winner is first; anyone else is one place behind everybody who did better. Level scores share a place.
     const better = (a, b) => (r.low ? a.score < b.score : a.score > b.score);
     const place = (p) => (p.won ? 1 : 1 + order.filter((q) => q.won || better(q, p)).length);
-    const took = r.secs ? `Took ${tookText(r.secs)}` : null;
+    // (52 Pickup: the time the table itself gave, to the tenth of a second. It was the time from the deal to
+    // the end, Get Ready and all: "Took 26 Sec" for a scramble the table had said was won in 21.0 Seconds.)
+    const took = r.played ? (alone && r.ms ? null : `Took ${(r.played / 1000).toFixed(1)} Seconds`) : r.secs ? `Took ${tookText(r.secs)}` : null;
     // A daily run says which day's it was, wherever it was played (at the server it is a private table of one).
     const where = !mine ? null : r.day ? `${(DAILY[dailyKey(r)] || DAILY.pickup).name}, ${dayText(r.day)}` : r.where === 'private' ? 'Private Table' : r.where === 'public' ? 'Public Table'
       : alonePatience(r.game) && alone ? null : r.game === 'blackjack' ? 'Against the Dealer' : alone ? 'Against the Clock' : 'Against the Computer';
@@ -2569,7 +2584,7 @@
   function pageTitle() {
     const site = "Dealer’s Left", R = app.res;
     // (At a table with other people, a turn leads the title: seen in the tab strip from another tab.)
-    if (app.view) return `${app.view.started && UI.yourTurn() ? 'Your Turn · ' : ''}${variantName(app.view.gameId, app.view.options)} · ${site}`;
+    if (app.view) return `${app.view.started && UI.yourTurn() ? UI.yourTurn() + ' · ' : ''}${variantName(app.view.gameId, app.view.options)} · ${site}`;
     if (app.joinCode) { const t = app.invite && app.invite.code === app.joinCode && app.invite.facts; return `${t ? joinTitle(t, app.joinCode, true) : 'Join a Table'} · ${site}`; }
     const game = GAMES[app.gameId] && GAME_LIST.find((g) => g.id === app.gameId);
     switch (app.page) {
@@ -3074,7 +3089,10 @@
     // (Nor is a play of one's own that the log tells of told back, Shed's "Ada Plays 7♥": only one
     // that something came of, "Ada Plays 10♠: The Pile Is Burned".)
     const own = (line) => { const m = me && /^(.+?) (?:Plays the|Plays|Play the|Play|Played) [^:,]+$/.exec(line); return !!m && m[1] === me; };
-    sayQueue.push(...newLines(was.log, now.log).filter((line) => !own(line)).map(yours));
+    // (Poker's log has the cards that came and the cards shown, for reading afterwards: the board is
+    // heard as it is dealt, from the table itself, and the hands at a showdown by their names.)
+    const read = (line) => /^(?:Flop|Turn|River): /.test(line) || / Shows (?:\S+[♠♥♦♣] ?)+$/.test(line);
+    sayQueue.push(...newLines(was.log, now.log).filter((line) => !own(line) && !read(line)).map(yours));
     const shown = new Set(was.notes.map((x) => x.id));
     sayQueue.push(...now.notes.filter((x) => !shown.has(x.id)).map((x) => x.text));
     sayLater();
@@ -3142,7 +3160,7 @@
   }
   // At a table, a control that has gone when the table is drawn again (the card played, the button
   // pressed) is not followed by whatever now stands where it was in the page, which is as likely the
-  // Rules and Log button as anything. Where it was is noted: a card by its row (a hand, a patience
+  // Menu button as anything. Where it was is noted: a card by its row (a hand, a patience
   // board), which one of the row's it was, and in patience its column; a button under or on the
   // felt by its place among those beside it.
   const rowKey = (row) => row.classList[0] || '';
@@ -3258,7 +3276,7 @@
     if (foot) foot.inert = !!top;
   }
   // Escape shuts the box on top, as a tap beside it does (a box that must be answered has neither);
-  // with no box up, the Rules and Log drawer. The focus goes back to what opened it (see drawPage).
+  // with no box up, the Menu drawer. The focus goes back to what opened it (see drawPage).
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     const boxes = root.querySelectorAll('.modal'), top = boxes[boxes.length - 1];
@@ -3479,7 +3497,7 @@
       focusOpener = null;
     } else if (!byKeyboard) {
       if (!box) focusOpener = null;
-      // (Rules and Log shut with a finger or the mouse: the focus to its button all the same, not left on
+      // (The Menu shut with a finger or the mouse: the focus to its button all the same, not left on
       // nothing, for a screen reader on a touch screen to go on from. No ring is drawn for it.)
       if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
     } else if (drawerShut && !box) drawerShut.focus({ preventScroll: true });
@@ -3615,6 +3633,17 @@
         app.leftTo = null;
         if (st && st.d > 0 && st.prev === to && location.href !== to) return history.back();
         history.replaceState(st, '', to);
+      }
+      // Forward, into a game against the computer that Back had stepped out of (a swipe the other
+      // way on a phone, after a Back swipe made by mistake): the game kept on this device is opened
+      // again, in the same entry. With none kept there is nothing there to go forward to, and the
+      // step is taken back. (The entry's address used to be rewritten as the game's page, which was
+      // then in the history twice running, and the next Back press seemed to do nothing.)
+      const fwd = /^#\/(\w+)\/play$/.exec(location.hash);
+      if (fwd && GAMES[fwd[1]] && history.state && history.state.table) {
+        if (!savedGame(fwd[1])) return history.back();
+        app.ask = null; app.ui.sharing = null; app.leftTop = false;
+        return resumeGame(fwd[1]);
       }
       const top = app.leftTop;
       app.leftTop = false;

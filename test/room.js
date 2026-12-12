@@ -940,9 +940,9 @@ async function main() {
     const tried = (room, pid, a, what) => { try { room.handle(pid, a); } catch (e) { assert(told(e), `${what}: ${e && e.stack}`); return e.message; } return null; };
     const FIELDS = ['amount', 'card', 'cards', 'call', 'level', 'seat', 'take', 'sc', 'suit', 'at', 'hand', 'i', 'jump', 'up', 'upAt', 'from', 'key', 'kind', 'lo', 'meld', 'min', 'pass', 'short', 'big', 'melds', 'give', 'side', 'back', 'count', 'to'];
     const TYPES = {
-      poker: ['call', 'check', 'discard', 'fold', 'raise', 'bring', 'draw'], hearts: ['pass', 'unpass', 'play', 'claim'], bridge: ['call', 'play', 'contract', 'partner', 'swap'], pickup: ['grab'],
-      tripoley: ['bid', 'raise', 'play', 'lead', 'sell'], shed: ['play', 'swap', 'ready', 'unready', 'flip', 'pickup'], rummy: ['draw', 'meld', 'layoff', 'discard', 'buy', 'undo'], kalooki: ['draw', 'meld', 'layoff', 'discard'],
-      contract: ['draw', 'meld', 'layoff', 'discard', 'buy'], rummy500: ['draw', 'meld', 'layoff', 'discard'], gin: ['draw', 'discard', 'knock', 'pass'], blackjack: ['bet', 'hit', 'double', 'insure'],
+      poker: ['call', 'check', 'discard', 'undiscard', 'fold', 'raise', 'bring', 'draw'], hearts: ['pass', 'unpass', 'play', 'claim'], bridge: ['call', 'play', 'contract', 'partner', 'swap'], pickup: ['grab'],
+      tripoley: ['bid', 'raise', 'play', 'lead', 'sell', 'corner', 'uncorner'], shed: ['play', 'swap', 'ready', 'unready', 'flip', 'pickup'], rummy: ['draw', 'meld', 'layoff', 'discard', 'buy', 'undo'], kalooki: ['draw', 'meld', 'layoff', 'discard'],
+      contract: ['draw', 'meld', 'layoff', 'discard', 'buy'], rummy500: ['draw', 'meld', 'layoff', 'discard'], gin: ['draw', 'discard', 'knock', 'pass'], blackjack: ['bet', 'unbet', 'hit', 'double', 'insure'],
       solitaire: ['move', 'draw', 'undo'], pyramid: ['move', 'draw', 'undo'], tripeaks: ['move', 'draw', 'undo'], freecell: ['move', 'undo'], spider: ['move', 'deal', 'undo'],
     };
     assert.deepStrictEqual(Object.keys(TYPES).sort(), Object.keys(GAMES).sort(), 'every game is tried');

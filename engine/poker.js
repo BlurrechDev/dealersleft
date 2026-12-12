@@ -249,7 +249,8 @@
   const canAct = (p) => !p.out && !p.folded && !p.allIn;
   // (The big blind ante is dead money in the pot, no one player's stake: see sidePots.)
   const potTotal = (s) => s.players.reduce((t, p) => t + p.total, 0) + (s.bbAnte || 0);
-  function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
+  // (120 lines kept and 60 sent to the table, where 80 and 40 were: a hand has the cards that came and the cards shown in it now.)
+  function log(s, text) { s.log.push(text); if (s.log.length > 120) s.log.shift(); }
 
   function nextSeat(s, from, pred) {
     for (let i = 1; i <= s.n; i++) {
@@ -344,10 +345,11 @@
   // goes on from once all have chosen.
   function startDiscard(s, from) {
     s.discardFrom = from; s.phase = 'discard'; s.turn = null; s.auto = 0;
-    for (const p of s.players) p.toss = !p.out && !p.folded && p.hole.length > 1;
+    for (const p of s.players) { p.toss = !p.out && !p.folded && p.hole.length > 1; p.tossed = null; }
   }
   function endDiscard(s) {
     s.discarded = true;
+    for (const p of s.players) p.tossed = null;
     log(s, 'Everyone Has Thrown Away a Card');
     const from = s.discardFrom;
     s.phase = from === 'deal' ? 'preflop' : from;
@@ -410,12 +412,24 @@
     if (full && s.raises === RAISE_CAP) s.noCap = s.players.filter(canAct).length <= 2;
   }
 
+  // The card thrown away can be taken back while the table is still waiting on somebody else's (nobody
+  // has seen it, and nothing happens until the last player has chosen). The room lets this one move
+  // through from a player it is not waiting on, as Hearts's cards passed and Ready in Shed.
+  const mayAlso = (s, seat, a) => s.phase === 'discard' && !!s.players[seat] && !!s.players[seat].tossed && !!a && a.type === 'undiscard';
+
   function act(s, seat, a) {
+    if (a && a.type === 'undiscard') {
+      const p = s.players[seat];
+      if (s.phase !== 'discard' || !p || !p.tossed) throw new Error('You Have No Card to Take Back');
+      p.hole.splice(Math.min(p.tossed.at, p.hole.length), 0, p.tossed.card); p.tossed = null; p.toss = true;
+      return;
+    }
     if (s.phase === 'discard') {
       const p = s.players[seat];
       if (!p || !p.toss) throw new Error('You Have Already Thrown Away a Card');
       if (!a || a.type !== 'discard' || !p.hole.includes(a.card)) throw new Error('Choose One of Your Cards to Throw Away');
-      p.hole.splice(p.hole.indexOf(a.card), 1); p.toss = false;
+      const at = p.hole.indexOf(a.card);
+      p.hole.splice(at, 1); p.toss = false; p.tossed = { card: a.card, at }; // (kept until all have chosen: see mayAlso)
       if (!s.players.some((q) => q.toss)) endDiscard(s);
       return;
     }
@@ -479,6 +493,7 @@
       s.board2 = s.board.slice(); s.shared = s.board.length;
       log(s, 'All-In: The Board Is Run Twice');
     }
+    const had = s.board.length;
     if (s.board2) {
       const k = s.phase === 'preflop' ? 3 : 1;
       for (let i = 0; i < k; i++) s.board.push(s.deck.pop());
@@ -489,6 +504,10 @@
       if (s.phase === 'preflop') { s.board.push(s.deck.pop(), s.deck.pop(), s.deck.pop()); s.phase = 'flop'; }
       else { s.board.push(s.deck.pop()); s.phase = s.phase === 'flop' ? 'turn' : 'river'; }
     }
+    // The cards that came, written down as they come: "Flop: 9♥ 3♠ K♣", "Turn: J♦". (The log said who
+    // bet and who won, and never on what: a hand could not be followed afterwards.)
+    const street = { flop: 'Flop', turn: 'Turn', river: 'River' }[s.phase], came = (b) => b.slice(had).map(C.label).join(' ');
+    log(s, s.board2 ? `${street}: ${came(s.board)} on the First Board, ${came(s.board2)} on the Second` : `${street}: ${came(s.board)}`);
     if (s.players.filter(canAct).length <= 1) { s.turn = null; s.auto = 1300; return; } // all-in: run the board out
     s.turn = nextSeat(s, s.button, canAct);
   }
@@ -579,6 +598,9 @@
   // What a player has come to: their chips, less what they were staked again when buying back in.
   const score = (s, i) => s.players[i].chips - (s.rebuys ? s.rebuys[i] : 0) * s.opts.chips;
   const BOARD_WORD = ['', ' on the First Board', ' on the Second Board'];
+  // A pot's name where a hand has more than one to win, as the table names them while it is played:
+  // "the Main Pot", "the Side Pot", or "Side Pot 2" of several.
+  const potName = (k, count) => (k === 0 ? 'the Main Pot' : count > 2 ? `Side Pot ${k}` : 'the Side Pot');
 
   function finish(s, showdown) {
     s.turn = null; s.auto = 0;
@@ -605,14 +627,17 @@
     }
     // Chips to the winners of a pot or part of one: odd chips go to the first winner clockwise from
     // the button. `extra` marks a Hi-Lo share (half: 'high' or 'low', scoop, noLow).
+    // (`pot`: which pot, where more than one is won: 0 the main pot, 1 the first side pot. See potName.)
+    let potNo = null, potCount = 0;
     const pay = (amount, winners, board, how, extra, verb) => {
       const order = winners.slice().sort((a, b) => ((a - s.button - 1 + s.n) % s.n) - ((b - s.button - 1 + s.n) % s.n));
       const share = Math.floor(amount / order.length);
       let odd = amount - share * order.length;
       for (const i of order) { s.players[i].chips += share + (odd > 0 ? 1 : 0); if (result.took) result.took[i] = (result.took[i] || 0) + share + (odd > 0 ? 1 : 0); odd--; }
-      result.pots.push(Object.assign(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false }, extra));
+      result.pots.push(Object.assign(board ? { amount, winners, returned: false, board } : { amount, winners, returned: false }, potNo != null ? { pot: potNo, of: potCount } : null, extra));
       const who = winners.map((i) => s.names[i]).join(' and ');
-      log(s, `${who} ${verb || (winners.length > 1 ? 'Split' : 'Wins')} ${amount}${BOARD_WORD[board || 0]}${how}`);
+      const which = potNo != null ? `${potName(potNo, potCount)}, ` : '';
+      log(s, `${who} ${verb || (winners.length > 1 ? 'Split' : 'Wins')} ${which}${amount}${BOARD_WORD[board || 0]}${how}`);
     };
     // One pot (or half of one, run twice) to its best hands. Hi-Lo, half to the best high hand and half
     // to the best low (the odd chip to the high half), each half shared by any who tie for it, so a
@@ -636,7 +661,12 @@
       pay(half, lowWinners, board, ` With ${lowName}`, { half: 'low' });
     };
     const pots = sidePots(s);
+    // (How many pots there are to win: a last pot that only one player is in for is their own bet, given back.)
+    potCount = pots.filter((pot, idx) => !(pot.eligible.length === 1 && pots.length > 1 && idx > 0)).length;
+    // The cards shown, for the log: "Clara Shows K♠ 10♠".
+    if (showdown) for (const i of inHand) log(s, `${s.names[i]} Shows ${s.players[i].hole.map(C.label).join(' ')}`);
     pots.forEach((pot, idx) => {
+      potNo = potCount > 1 ? idx : null;
       // A bet nobody could match is not won: it goes back, and the table is told so. (Any of that
       // pot that came from a player who folded is won, as a pot of its own.)
       if (pot.eligible.length === 1 && pots.length > 1 && idx > 0) {
@@ -656,7 +686,8 @@
     });
     s.result = result;
     const buying = s.opts.rebuy === 'buy';
-    for (const p of s.players) { if (!buying && !p.out && p.chips === 0) p.out = true; p.bet = 0; }
+    // (Whoever has lost their last chip is written down as out: only buying back in was.)
+    s.players.forEach((p, i) => { if (!buying && !p.out && p.chips === 0) { p.out = true; log(s, `${s.names[i]} Is Out`); } p.bet = 0; });
     if (buying) {
       // Buying back in, nobody goes out: the game runs to its length, and whoever has come furthest wins.
       if (s.handNo >= s.opts.hands) {
@@ -694,14 +725,14 @@
       players: s.players.map((p, i) => Object.assign({
         chips: p.chips, bet: p.bet, folded: p.folded, allIn: p.allIn, out: p.out, cards: p.hole.length,
         hole: i === seat || shown.includes(i) ? p.hole : null, did: p.did || null, // (did: what they did last this betting round)
-      }, p.toss ? { toss: true } : null)), // (toss: still to choose a card to throw away)
+      }, p.toss ? { toss: true } : null, i === seat && p.tossed && s.phase === 'discard' ? { tossed: p.tossed.card } : null)), // (toss: still to choose a card to throw away; tossed: their own card thrown away, which they can still take back)
       actions: seat === s.turn && pending(s).length ? limits(s, seat) : null,
       myHand: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? (s.result && s.result.showdown && s.result.hands[seat]) || describe(best(s.opts, me.hole, s.board), s.short) : null, // (at a showdown as the table reads it, kicker and all)
       myHand2: me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? (s.result && s.result.showdown && s.result.hands2 && s.result.hands2[seat]) || describe(best(s.opts, me.hole, s.board2), s.short) : null,
       // Hi-Lo: the low you hold, if any, on each board.
       myLow: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board.length >= 3 ? lowText(s.opts, me.hole, s.board) : null,
       myLow2: s.opts.split === 'hilo' && me && s.opts.tellHand !== false && me.hole.length && !me.folded && s.board2 && s.board2.length >= 3 ? lowText(s.opts, me.hole, s.board2) : null,
-      result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-40),
+      result: s.result, winner: s.winner, winners: s.winners || (s.winner != null ? [s.winner] : null), log: s.log.slice(-60),
       // The main and side pots while someone is all-in; at a showdown, the cards that play for each winner.
       pots: s.result ? null : potsShown(s), lit: litCards(s),
     };
@@ -843,7 +874,7 @@
   return {
     id: 'poker', name: 'Poker', minPlayers: 2, maxPlayers: 8, defaults, PRESETS, normalise,
     limits, put, nextSeat, canAct, shownPot, unmatched, blindMult, fullBase, counted, potsShown, fiveOf, // (the betting, for Stud and Draw: stud.js)
-    seats: maxSeats, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
+    seats: maxSeats, create, act, mayAlso, advance, next, pending, view, bot, idleMove, slow, say, handName,
     evaluate, best, cmp, describe, describeAll, aHand, sidePots, equity, score, lowOf, cmpLow, describeLow,
   };
 });

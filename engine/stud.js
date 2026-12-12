@@ -423,7 +423,8 @@
     });
     s.result = result;
     const buying = s.opts.rebuy === 'buy';
-    for (const p of s.players) { if (!buying && !p.out && p.chips === 0) p.out = true; p.bet = 0; }
+    // (Whoever has lost their last chip is written down as out, as at Poker.)
+    s.players.forEach((p, i) => { if (!buying && !p.out && p.chips === 0) { p.out = true; log(s, `${s.names[i]} Is Out`); } p.bet = 0; });
     if (buying) {
       if (s.handNo >= s.opts.hands) {
         const top = Math.max(...s.players.map((p, i) => P.score(s, i)));

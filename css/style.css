@@ -2012,7 +2012,7 @@ html.sdragging, html.sdragging * { cursor: grabbing !important; }
 .turnnudge.brief.said { animation-duration: 2s; gap: 1px; }
 .turnnudge.brief.said b { font-size: 22px; }
 .turnnudge.brief.said span { font-size: 12.5px; }
-@keyframes nudgeflash { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 12% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; } 20%, 78% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 0; } }
+@keyframes nudgeflash { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 12% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; } 20%, 92% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 0; } } /* (solid until it goes, and gone in an eighth of a second: fading slowly on the bar, it could be read through, tangled with the game's name) */
 @media (prefers-reduced-motion: reduce) {
   .dock.turn::before { animation: none; }
   .dock.turnin::after { animation: none; opacity: 0; }
@@ -2125,3 +2125,14 @@ body:has(.screen.table.turned) > .turnnudge:not(.brief) { display: none; }
 .turncard { width: min(400px, 100%); padding: 18px 20px; text-align: center; background: #081e16; border: 1px solid var(--gold); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .turncard h2 { font-size: 22px; margin: 0 0 6px; }
 .turncard p { margin: 0; color: rgba(244, 240, 227, .88); }
+.nobr { white-space: nowrap; }
+/* (Your Games with nothing in it: the button stood hard against the line above it.) */
+.sheet > .hint.first + .more { margin-top: 12px; }
+/* The Rummy family's panel at a hand's end, where the felt has the room: it was 380 wide on a felt of
+   1,280, with In Hand broken in two, a total broken from its Pts and seven cards left in a row of six
+   and a row of one. (On a phone it is 92% of the felt, as it was.) */
+.panel.rpanel { width: min(480px, 92%); }
+.rpanel .rleft { max-width: 340px; }
+.rscores th { white-space: nowrap; }
+/* Tripoley on a small board: who took a stake, kept inside the stake's own place (see `snug` in js/ui.js). */
+.tstake small.snug { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }

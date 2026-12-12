@@ -53,4 +53,8 @@ function ico(pngs) {
 
 fs.writeFileSync(path.join(ROOT, 'favicon.ico'), ico([[32, draw(32)], [16, draw(16)]]));
 fs.writeFileSync(path.join(ROOT, 'apple-touch-icon.png'), draw(180, true));
-for (const f of ['favicon.ico', 'apple-touch-icon.png']) console.log(`${f}  ${fs.statSync(path.join(ROOT, f)).size} bytes`);
+// For manifest.webmanifest (the site added to an Android home screen, or installed): square as well,
+// since the launcher cuts its own shape out of them, and the drawing keeps well inside that.
+fs.writeFileSync(path.join(ROOT, 'icon-192.png'), draw(192, true));
+fs.writeFileSync(path.join(ROOT, 'icon-512.png'), draw(512, true));
+for (const f of ['favicon.ico', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) console.log(`${f}  ${fs.statSync(path.join(ROOT, f)).size} bytes`);

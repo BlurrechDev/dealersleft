@@ -2184,6 +2184,29 @@ function run(game, s, check) {
   console.log('tripoley ok  the holder of the card wanted cannot pass; the other colour leads next');
 }
 
+// With more than one pot to win, each is named in the result and in the log (12 December 2026: "Bertie
+// Wins 600" and "Bertie Wins 750" did not say which was which); a hand with one pot is told as it was.
+{
+  const play = (stack) => {
+    const s = poker.create({ style: 'holdem', sb: 10, chips: 1000 }, names(3), C.seeded(7));
+    const short = s.turn;
+    if (stack) s.players[short].chips = stack;
+    poker.act(s, short, { type: 'raise', amount: 100 });
+    poker.act(s, s.turn, { type: 'raise', amount: 300 }); poker.act(s, s.turn, { type: 'call' });
+    if (!stack) poker.act(s, short, { type: 'call' });
+    while (s.phase !== 'handOver' && s.phase !== 'gameOver') { if (s.auto) poker.advance(s); else poker.act(s, s.turn, { type: 'check' }); }
+    return s;
+  };
+  const two = play(100), won = two.result.pots.filter((x) => !x.returned);
+  assert.deepStrictEqual(Array.from(new Set(won.map((x) => [x.pot, x.of, x.pot ? 400 : 300].join()))), ['0,2,300', '1,2,400'], 'a main pot of 300 and a side pot of 400');
+  assert.strictEqual(won.filter((x) => x.pot === 0).reduce((a, x) => a + x.amount, 0), 300);
+  assert.strictEqual(won.filter((x) => x.pot === 1).reduce((a, x) => a + x.amount, 0), 400);
+  assert(two.log.some((l) => /^.+ (Wins|Split) the Main Pot, \d+ With /.test(l)) && two.log.some((l) => /^.+ (Wins|Split) the Side Pot, \d+ With /.test(l)), 'each named in the log');
+  const one = play(0);
+  assert(one.result.pots.every((x) => x.pot === undefined) && one.log.some((l) => /^.+ (Wins|Split) 900 With /.test(l)) && !one.log.some((l) => / Pot, /.test(l)), 'one pot is not named');
+  console.log('poker    ok  with a side pot each pot is named in the result and the log; one pot alone is not');
+}
+
 // An all-in that nobody can match in full: the unmatched part goes back, and the log says so.
 {
   let found = 0;
@@ -2276,7 +2299,11 @@ function run(game, s, check) {
     poker.act(s, Z, { type: 'raise', amount: 1500 }); poker.act(s, W, { type: 'fold' }); poker.act(s, X, { type: 'fold' });
     assert.strictEqual(poker.shownPot(s), 1280, 'the pot shown keeps the dead money');
     while (s.phase !== 'handOver') { if (s.auto) poker.advance(s); else poker.act(s, s.turn, { type: 'check' }); }
-    assert.strictEqual(s.log[s.log.length - 1], `${s.names[Z]} Gets 1000 Back: Nobody Could Match the Bet`);
+    // (The log's last lines: the bet given back, and then whoever lost their last chip written down as out.)
+    assert.strictEqual(s.log.filter((l) => !/ Is Out$/.test(l)).pop(), `${s.names[Z]} Gets 1000 Back: Nobody Could Match the Bet`);
+    assert.strictEqual(s.log[s.log.length - 1], `${s.names[Y]} Is Out`, 'the player who lost their last chip is written down as out');
+    assert(s.log.some((l) => /^Flop: (\S+[♠♥♦♣] ){2}\S+[♠♥♦♣]$/.test(l)) && s.log.some((l) => /^Turn: \S+[♠♥♦♣]$/.test(l)) && s.log.some((l) => /^River: \S+[♠♥♦♣]$/.test(l)), 'the cards that came are in the log');
+    assert(s.log.some((l) => l.startsWith(`${s.names[Z]} Shows `)) && s.log.some((l) => l.startsWith(`${s.names[Y]} Shows `)), 'and the cards shown');
     assert.strictEqual(s.result.pots.filter((p) => !p.returned).reduce((a, p) => a + p.amount, 0), 1280);
   }
   // Buying back in, the blinds stop doubling once the big blind is a quarter of the starting chips.
@@ -2329,6 +2356,69 @@ function run(game, s, check) {
   console.log('poker    ok  your own hand named or not, the poker hands guide shown or not (Tripoley too)');
 }
 
+// Three things done by everyone at once can be taken back while the table still waits on somebody else
+// (12 December 2026): a bet at Blackjack, the card thrown away at Pineapple, a stake on a corner at Tripoley.
+{
+  // Blackjack: the bet and the side bet come back, and another can be placed.
+  let s = blackjack.create({ players: 3, side: 'pairs' }, names(3), C.seeded(3));
+  const had = s.chips[0];
+  assert.strictEqual(s.phase, 'bet');
+  assert(!blackjack.mayAlso(s, 0, { type: 'unbet' }), 'no bet down: nothing to take back');
+  assert.throws(() => blackjack.act(s, 0, { type: 'unbet' }), /no bet to take back/i);
+  blackjack.act(s, 0, { type: 'bet', amount: 50, side: 10 });
+  assert.deepStrictEqual([s.chips[0], blackjack.pending(s)], [had - 60, [1, 2]]);
+  assert(blackjack.mayAlso(s, 0, { type: 'unbet' }) && !blackjack.mayAlso(s, 0, { type: 'bet' }) && !blackjack.mayAlso(s, 1, { type: 'unbet' }), 'only the take-back, and only by the player whose bet is down');
+  blackjack.act(s, 0, { type: 'unbet' });
+  assert.deepStrictEqual([s.chips[0], s.bets[0], s.sides[0], blackjack.pending(s)], [had, null, null, [0, 1, 2]], 'the chips are back and the table waits on them again');
+  blackjack.act(s, 0, { type: 'bet', amount: 20 });
+  assert.deepStrictEqual([s.chips[0], s.bets[0], blackjack.view(s, 0).sides[0]], [had - 20, 20, null], 'another bet, with no side bet this time');
+  blackjack.act(s, 1, { type: 'bet', amount: 10 }); blackjack.act(s, 2, { type: 'bet', amount: 10 });
+  assert.notStrictEqual(s.phase, 'bet');
+  assert(!blackjack.mayAlso(s, 0, { type: 'unbet' }), 'not once the cards are dealt');
+  assert.throws(() => blackjack.act(s, 0, { type: 'unbet' }), /no bet to take back/i);
+
+  // Pineapple: the card goes back where it was in the hand, unseen by anyone else throughout.
+  s = poker.create({ style: 'pineapple', sb: 10 }, names(4), C.seeded(11));
+  assert.strictEqual(s.phase, 'discard');
+  const hole = s.players[1].hole.slice(), gone = hole[1];
+  assert(!poker.mayAlso(s, 1, { type: 'undiscard' }), 'nothing thrown away: nothing to take back');
+  assert.throws(() => poker.act(s, 1, { type: 'undiscard' }), /no card to take back/i);
+  poker.act(s, 1, { type: 'discard', card: gone });
+  assert.deepStrictEqual([poker.pending(s), poker.view(s, 1).players[1].tossed, poker.view(s, 0).players[1].tossed, poker.view(s, 0).players[1].hole], [[0, 2, 3], gone, undefined, null], 'their own card is shown to them alone');
+  assert(poker.mayAlso(s, 1, { type: 'undiscard' }) && !poker.mayAlso(s, 1, { type: 'discard' }) && !poker.mayAlso(s, 0, { type: 'undiscard' }));
+  poker.act(s, 1, { type: 'undiscard' });
+  assert.deepStrictEqual([s.players[1].hole, poker.pending(s), poker.view(s, 1).players[1].tossed], [hole, [0, 1, 2, 3], undefined], 'back in its place, and a card is to be thrown again');
+  poker.act(s, 1, { type: 'discard', card: hole[0] });
+  for (const i of [0, 2, 3]) poker.act(s, i, poker.bot(s, i));
+  assert.notStrictEqual(s.phase, 'discard');
+  assert.deepStrictEqual(s.players[1].hole, hole.slice(1), 'the second choice stands');
+  assert(s.players.every((p) => !p.tossed) && !poker.mayAlso(s, 1, { type: 'undiscard' }), 'not once everyone has chosen');
+  assert.throws(() => poker.act(s, 1, { type: 'undiscard' }), /no card to take back/i);
+
+  // Tripoley: the chips come back off the corner, the table is told, and the corners are answered again.
+  s = tripoley.create({ players: 4, deals: 4, corners: true }, names(4), C.seeded(9));
+  assert.strictEqual(s.phase, 'corner');
+  const chips = s.chips[2];
+  assert(!tripoley.mayAlso(s, 2, { type: 'uncorner' }), 'no stake: nothing to take back');
+  assert.throws(() => tripoley.act(s, 2, { type: 'uncorner' }), /no corner bet to take back/i);
+  tripoley.act(s, 2, { type: 'corner', suit: 'H', amount: 5 });
+  assert.deepStrictEqual([s.chips[2], s.corners.H, tripoley.pending(s)], [chips - 5, 5, [0, 1, 3]]);
+  assert(tripoley.mayAlso(s, 2, { type: 'uncorner' }) && !tripoley.mayAlso(s, 2, { type: 'corner' }) && !tripoley.mayAlso(s, 0, { type: 'uncorner' }));
+  tripoley.act(s, 2, { type: 'uncorner' });
+  assert.deepStrictEqual([s.chips[2], s.corners.H, s.corner.bets[2], s.corner.amounts[2], tripoley.pending(s)], [chips, 0, null, 0, [0, 1, 2, 3]]);
+  assert.strictEqual(s.log[s.log.length - 1], `${s.names[2]} Takes 5 Chips Back From the A♥ Corner`);
+  assert(tripoley.view(s, 2).mayCorner, 'and they are asked again');
+  tripoley.act(s, 1, { type: 'corner', suit: null });
+  assert(!tripoley.mayAlso(s, 1, { type: 'uncorner' }), 'an answer of no bet is not a stake');
+  tripoley.act(s, 2, { type: 'corner', suit: 'S', amount: 1 });
+  tripoley.act(s, 0, { type: 'corner', suit: null }); tripoley.act(s, 3, { type: 'corner', suit: null });
+  assert.notStrictEqual(s.phase, 'corner');
+  assert.deepStrictEqual([s.corners.S, s.corners.H, s.chips[2]], [1, 0, chips - 1], 'the second stake stands');
+  assert(!tripoley.mayAlso(s, 2, { type: 'uncorner' }), 'not once the cards are dealt');
+  assert.throws(() => tripoley.act(s, 2, { type: 'uncorner' }), /no corner bet to take back/i);
+  console.log('takeback ok  a bet at Blackjack, the card thrown away at Pineapple and a stake on a corner at Tripoley are taken back while the table waits on others, and not after');
+}
+
 // Poker's house rules (7 December 2026): 5- and 6-Card Omaha, the straddle, bomb pots, the big blind
 // ante, running it twice and buying back in. A game saved before them (none of their options) plays
 // exactly as it did: these marks were taken from the engine before any of them was added.
@@ -2346,7 +2436,11 @@ function run(game, s, check) {
   // the article taken out of those lines, each game's mark was the one it had before.)
   // (11 December 2026: taken again for Hold’em and Short-Deck, where one winning hand each is now named with its
   // kicker, "With Two Pair, Kings and Sevens, Ten Kicker"; with the kicker taken out of that line, each mark was the one before.)
-  const was = { holdem: 'd3554dc859ba8797 29', limit: 'f87389e362415eec 14', omaha: 'b3c1431ebc33588b 61', shortdeck: '4c8ae44ccc14def6 39', custom: '44be224d64ab57ec 18' };
+  // (12 December 2026: taken again for the log, which now has the cards that came ("Flop: 9♥ 3♠ K♣"), the cards
+  // shown, who went out, and which pot was won where a hand has more than one, and keeps 120 lines where it kept 80.
+  // Each game was played by the engine as it was and as it is: the chips after every hand, the number of hands and
+  // the winner were the same, and with the new lines and the pots' names taken out the log's lines were the ones before.)
+  const was = { holdem: '143bc99416743a81 29', limit: '1fd32696c3e6273e 14', omaha: 'ee126e62c643a462 61', shortdeck: '0a631a2fad168088 39', custom: '1a0ce40adda2383d 18' };
   const sets = { holdem: { style: 'holdem' }, limit: { style: 'limit' }, omaha: { style: 'omaha' }, shortdeck: { style: 'shortdeck' }, custom: { style: 'custom', hole: 5, ante: 1, limit: 'no', blindsUp: 8 } };
   for (const k of Object.keys(was)) {
     const { s, chips } = playOut(Object.assign({ chips: 500, sb: 25 }, sets[k]), 4, 77);

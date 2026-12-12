@@ -8,179 +8,13 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-### 3. Rummy on a phone: the seat at the top lies over the stock and the discard pile (low)
+### 35. Leaving a game begun on a variant's page lands on the family's page (low)
 
-Found 11 December 2026, Rummy with three computer players, 390×664.
+Found 12 December 2026, Pontoon against the dealer, 1280×800.
 
-The backs of that seat's cards lie over the top edge of both piles, and the count of its cards is half hidden behind the discard pile. The lower half of the felt is empty. Kalooki, Gin Rummy (the one opponent's cards over the stock and the upcard) and Liverpool Rummy do the same. Rummy 500, whose stock stands alone under the seat, is clear.
+A game begun from `/pontoon` and left with the browser's Back button lands on `/blackjack`, Blackjack's page, with Blackjack's heading. The Resume button is there and the game list's tile says Resume Pontoon, so nothing is lost, but the player is not where they started. The same is likely from any page of a way of playing (`/seven-card-stud`, `/british-hearts`). It may be meant: the code that steps back says the page becomes "the game's page". Seen while checking bug 22; not caused by its fix.
 
-Fix to consider: move the piles down clear of the seat above them, as Poker's pot and board now are.
-
-### 5. No web app manifest (low)
-
-Found 11 December 2026. `/manifest.webmanifest` and `/manifest.json` both answer 404.
-
-Added to an Android home screen the site is a plain bookmark that opens in a browser tab, where it could be an app of its own name and icon that fills the screen. The icons it would need are there already.
-
-Fix to consider: add a manifest and link it from every page. The Content Security Policy will need `manifest-src 'self'`.
-
-### 6. The tab's title says Your Turn when the table says something else (low)
-
-Found 11 December 2026, Shed.
-
-When a player is made to miss a go, or may jump in, the table says "You Miss a Go" or "Jump In?", but the browser tab's title still leads with "Your Turn".
-
-Fix to consider: the title takes the same words as the table.
-
-### 7. The brief Your Turn on the bar tangles with the title as it fades (low)
-
-Found 11 December 2026, Rummy and Contract Bridge, 390×664.
-
-For the moment it is fading, the words Your Turn can be read through, over the game's name and the score beside it.
-
-Fix to consider: fade the bar's own words out under it, or keep it solid until it goes.
-
-### 8. Tripoley on a phone: the poker showdown lies over the foot of the board (low)
-
-Found 11 December 2026, Tripoley with three computer players, 390×664.
-
-When the poker hands are shown, the rows that name them start a few pixels above the foot of the round board, so the lowest stake on it (the Ace of Hearts') is all but touched, and the rows' top corners meet the backs of the cards of the seats at either side.
-
-Fix to consider: start the rows under the board, as the rummy sequence does.
-
-### 11. Previous Days on the Daily Deals page takes two taps (low)
-
-Found 11 December 2026, `/daily`, 390×664.
-
-Each game's Previous Days button opens that game's page with the earlier days still folded away, so the same thing has to be asked for again with Show Previous Days.
-
-Fix to consider: open the page with the days already shown, and scrolled to them.
-
-### 12. A table's link pasted into the Table Code box is refused (low)
-
-Found 11 December 2026, the home page, Have a Table Code?
-
-The box takes eight characters, so a pasted link is cut to "http://l" (or "https://") and Join Table answers "A Table Code Is Six Letters". A friend who is sent the link and pastes it into the box, not the address bar, is turned away with words that do not say what went wrong.
-
-Fix to consider: let the box take a whole link and lift the code out of `?t=`; keep the six-letter message for everything else. (`codeBox` and `joinTable` in js/app.js.)
-
-### 13. A Resume tile names the family, not the game that was left (low)
-
-Found 11 December 2026, the home page, 390×664.
-
-A game of Seven-Card Stud left part-way is offered as "Resume Poker", Singapore Bridge as "Resume Bridge" and British Hearts as "Resume Hearts". There is one saved game to a family, so the tile is not wrong, but it does not say what will open.
-
-Fix to consider: name the game as the table's own title does ("Resume Seven-Card Stud"), or keep the family and add the game as the tile's second line.
-
-### 14. Your Games with nothing in it: the button touches the words above it (low)
-
-Found 11 December 2026, `/results`, Your Games, in a browser with no finished games, 390×664.
-
-"No finished games in this browser yet." has no space under it, so Choose a Game to Play sits hard against the line, with 14px of space below the button and none above.
-
-Fix to consider: a 12px gap above `.more` where it follows `.hint.first` in a `.sheet`.
-
-### 19. 52 Pickup: the table and the Results page give two different times for the same game (low)
-
-Found 11 December 2026, 52 Pickup against the computer, then `/results`, Your Games.
-
-Game Over said "Bertie Wins the Scramble in 21.0 Seconds"; the same game on the Results page says "Took 26 Sec". The second counts the Get Ready countdown and the pause at the end. In a game that is all about the clock, two times for one game look like a mistake.
-
-Fix to consider: for 52 Pickup (and any other game that is timed on the table) show the table's own time on the Results card, to the tenth of a second.
-
-### 20. Bridge: when you are dummy, your own bar says only "Dm" (low)
-
-Found 11 December 2026, Contract Bridge against the computer, 390×664, with partner as declarer.
-
-The badge beside your name reads "Dm". Its meaning (Dummy) is in a tooltip, which a phone never shows, and a screen reader is given "Dm". It is the only sign that your cards are being played for you and that there is nothing for you to do this deal. There is room for the word: the bar had 250px spare.
-
-Fix to consider: write "Dummy" in full, as a word badge like Dealer (`badges.push({ t: 'Dm', … })` in the Bridge part of js/ui.js); and let the waiting line say so too: "You Are Dummy: Bertie Plays Your Cards".
-
-### 22. Forward does not go back into a game, and leaves a dead Back press behind (low)
-
-Found 11 December 2026, Hearts against the computer, from the home page: the Hearts tile, Play, then the browser's Back and Forward.
-
-Back from the table goes to the Hearts page, as it should, and the game is kept. Forward (a swipe the other way on a phone, after a Back swipe made by mistake) does not open the table again: the address `#/hearts/play` is turned into `/hearts`, so the same page is shown a second time and the history now holds it twice. The next Back press seems to do nothing.
-
-Fix to consider: when `#/<game>/play` is reached through the history and there is a kept game for it, open that game (as Resume Your Game does); where there is none, go back one step in place of writing a second entry for the game's page.
-
-### 23. Some short addresses are not found where their neighbours are sent on (low)
-
-Found 11 December 2026, by asking the server for likely addresses.
-
-`/omaha`, `/holdem`, `/klondike`, `/spider`, `/pyramid`, `/gin`, `/shithead` and `/black-maria` are all sent on to the right page. These are not, and give Page Not Found: `/stud` (Seven-Card Stud), `/pineapple` (Pineapple), `/draw` (Five-Card Draw), `/pickup` and `/52pickup` (52 Pickup). Nothing on the site links to them; they are what somebody types from memory.
-
-Fix to consider: add them to the list of addresses the server sends on (beside the ones that already are, in server.js).
-
-### 25. Tripoley on a phone: who took a stake is written over the names of the stakes beside it (low)
-
-Found 11 December 2026, Tripoley against three computer players, 390×664, late in the rummy of deal 7.
-
-When a stake on the board is won, a label says who took it ("You +28", "Clara +16"). On a phone the board is about 170px across and each label is 50 to 60px wide, so it runs out of its own pocket: "You +28" lay over the name of K♥Q♥, "Ada +4" over the word Pot, and "You +4" over Q♥. With four or five stakes taken the board's own names can no longer be read. (Bug 8 is the poker showdown over the board's foot; this is the board's own labels.)
-
-Fix to consider: on a narrow board keep the label inside its pocket: the name alone, cut short, with the amount where the stake's count was (it is 0 by then); or show who took what in the line under the board and only mark the pocket as taken.
-
-### 26. Poker: calling with your whole stack is offered as Call, not All-In (low)
-
-Found 11 December 2026, Texas Hold'em at a shared table. A player with 990 chips facing a bet of 1,000 was offered "Fold" and "Call 990".
-
-A raise that takes the whole stack is named for what it is ("All-In 1,000"), but a call that does the same is not, so the button does not say that pressing it puts in everything the player has.
-
-Fix to consider: "Call 990, All-In" or "All-In 990" where the call is the whole stack.
-
-### 27. Rummy 500: a score below nothing is written with a hyphen (low)
-
-Found 11 December 2026, Rummy 500 against three computer players, after a hand that left two players below nothing.
-
-On the seats, on your own bar and in the Total column at a hand's end a score below nothing reads "-51 Pts", with a hyphen, where the In Hand column beside it, and every other game, write a true minus sign: "−51". Hearts has a helper for this (`minus`); Rummy's seats and its hand-end table (js/ui.js about lines 4427 and 4668) write the bare number.
-
-Fix to consider: write those scores through the same helper.
-
-### 28. Rummy 500 and Kalooki on a wide screen: the hand's result is squeezed into a narrow panel (low)
-
-Found 11 December 2026, Rummy 500 and Kalooki, 1280×800.
-
-The panel at a hand's end is 380px wide on a felt 1,280px wide. In it the heading In Hand breaks onto two lines, a total such as "−13 Pts" breaks between the number and Pts, and seven cards left in a hand break into a row of six and a row of one. In Kalooki, with thirteen cards left in a hand, each total breaks the same way ("63" over "Pts") and the cards run to two rows. Rummy's own panel, with fewer cards and a column fewer, fits.
-
-Fix to consider: let the panel for these games be wider where the felt has the room (480px or so), and keep the totals and headings from breaking (`white-space: nowrap`).
-
-### 30. Poker: with side pots, the result does not say which pot is which (low)
-
-Found 11 December 2026, Texas Hold'em, three players all-in for 150, 400 and 700 and a fourth calling.
-
-While the hand runs, the pots are named: "Main 600 · Side 1 750 · Side 2 600". At the end the banner and the line on your bar read "Bertie Wins 600 · Bertie Wins 750 · Clara Wins 600": the same player twice with no word on why, and no pot named. (The sums are right: 600, 750 and 600 went where they should.)
-
-Fix to consider: name them as they were named during the hand ("Bertie Wins the Main Pot, 600" / "Side Pot 1, 750"), or put one player's winnings together: "Bertie Wins 1,350: Main Pot and Side Pot 1".
-
-### 32. Poker: the Game Log does not say what cards came, or who went out (low)
-
-Found 11 December 2026, Texas Hold'em, reading the log after a hand that ended with three players all-in.
-
-The log went from "Paul Calls 680" straight to "Bertie Wins 600 With a Full House, Kings Over Nines". The flop, the turn and the river are never written in it (engine/poker.js logs no board card), so a hand cannot be followed afterwards: the log says who bet and who won but not on what. A player who loses their last chips is not mentioned either; only buying back in is ("Ran Out of Chips and Bought Back In").
-
-Fix to consider: a line for each street as it is dealt ("Flop: 9♥ 3♠ K♣", "Turn: J♦", "River: 9♠"), the cards shown at a showdown, and "Ada Is Out" when a player loses their last chips.
-
-### 33. A score of one is written "1 Pts" (low)
-
-Found 11 December 2026, Hearts against three computer players, at the end of hand 2: "Clara +1 1 Pts".
-
-The seats, your own bar and the table at a hand's end write the score and then "Pts" whatever the number, in Hearts and in the Rummy family (js/ui.js about lines 950, 4427, 4668, 4712 and 4831). The Results page already gets it right ("1 Pt").
-
-Not seen, but the code would do the same with one chip or one trick in a few places: "1 Chips" on your bar at Blackjack and in a Tripoley corner's label, and "Claim the Last 1 Tricks" if a claim is offered with one card left (js/ui.js about lines 916 to 926, 2521 and 3318).
-
-Fix to consider: one helper that writes "1 Pt" and "−1 Pt" and "Pts" otherwise (it could be the same helper that bug 27 needs for the minus sign), used everywhere a score is written.
-
-### 34. Shed on a phone: your own face-down cards can lie over the pile's wording (low)
-
-Found 11 December 2026, Shed against two computer players at 390 by 664, late in a game: two face-down cards of my own left on the table and none face up, a hand of one and then five, me the dealer, straight after picking up the pile from a turned-over card.
-
-My two face-down cards stood about 50px higher than they usually do, over the pile's "Jack or Higher" and the line under it that says who played what, and stayed there while the computer players took their turns. They normally stand 4px above the room kept for the buttons, clear of the wording.
-
-Not seen when the same cards were put on the table by hand in a new game: the cards then stood where they should, on my turn and while waiting.
-
-The likely cause, from the code and from what had happened earlier in that game: the room kept under the felt for the buttons is as tall as the buttons have been at this table so far (`held` in js/ui.js, about line 5034, and `keepSeatsIn`). Earlier in that game I had been asked "You Miss a Go: Challenge With an 8 or a 3?", which has two buttons, one above the other on a phone. From then on about twice the room was kept, my table cards stood that much higher, and the pile's place (`shedRoom`, about line 277, which reckons on the pile resting just above those cards) took no account of it. Not yet run again to be sure.
-
-Fix to consider: in Shed keep room for one row of buttons only and let the two-button prompts push the felt up for as long as they last, or give `shedRoom` the room kept so the pile and its wording move up with the cards.
+Fix to consider: remember the page a game was begun on and step back to that.
 
 ## Fixed
 
@@ -188,7 +22,7 @@ Nothing yet.
 
 ## Fixed, Not Yet Live
 
-All of these are committed locally and none is pushed or deployed. The numbered ones were open bugs above and keep their numbers; they were fixed by two helpers on 11 December 2026 and merged in 0ded7fb (bugs 4, 9, 10, 15, 16, 21, 24, 29 and 31) and 70e56e2 (bugs 1, 2, 17 and 18), and each says what was and was not looked at again after the merge.
+All of these are committed locally and none is pushed or deployed. The numbered ones were open bugs above and keep their numbers; they were fixed by two helpers on 11 December 2026 and merged in 0ded7fb (bugs 4, 9, 10, 15, 16, 21, 24, 29 and 31) and 70e56e2 (bugs 1, 2, 17 and 18), and each says what was and was not looked at again after the merge. The twenty-one after those (bugs 3, 5 to 8, 11 to 14, 19, 20, 22, 23, 25 to 28, 30 and 32 to 34) were fixed on 12 December 2026, and so were six things asked for that day, listed last; each says what was seen in the browser and what was not.
 
 - **Poker seats lay on one another with seven or eight at a phone-sized table.** Found 10 December 2026. Seats down each side are now stood clear of one another, with the backs of their cards tucked away as far as needed, and the pot and board move down clear of the seat above them. On the smallest phone with eight players the seats still lap a little. With eight at a phone-sized table the backs of the other players' cards are down to a 10px strip, and a seat's bet then covers that strip, so only the word Folded tells who is still in. It does not cure bug 16: cards shown at the end still have their ranks under the name when the table is crowded.
 - **Tab from your cards went to Leave Table, not to the button that plays them.** Found 10 December 2026. Tab now goes from the bar to the hand, to the buttons, and on.
@@ -208,3 +42,30 @@ All of these are committed locally and none is pushed or deployed. The numbered 
 - **Bug 2. Shed and Hearts on a phone on its side: seats lie over the middle of the table.** Hearts is laid out sideways, and seen so on the merged code at 667 by 375, with the ten-second Your Turn box in a clear part of the felt. Shed asks for the phone to be turned: its seats and words lie over one another on a felt that small.
 - **Bug 17. Pyramid on a phone on its side: the rows you play from are cut off.** Pyramid has a low layout of its own, its rows lapped and its buttons in the bar; TriPeaks was given the same. Seen on the merged code at 667 by 375: all seven rows on the felt, no card outside it.
 - **Bug 18. A phone on its side: no game played round a table has a layout for it.** On a screen 500 tall or less and wider than tall, every table is either laid out sideways or says so over itself. Sideways: Poker with up to six, Hearts, Rummy and Kalooki with up to four, Gin Rummy, Blackjack and Spanish 21, and 52 Pickup, on a screen at least 640 wide and 375 tall (390 with a mouse). Asked to turn, or "Make This Window Taller" with a mouse: Bridge, Shed, Tripoley, Rummy 500, Contract and Liverpool Rummy, Seven-Card Stud and Razz, Pontoon, Poker with seven or eight, Rummy and Kalooki with five or more, and every table on a screen smaller than that. Seen on the merged code: Bridge's card at 667 by 375, Rummy sideways in a 911 by 420 window, and Rummy unchanged at 390 by 664. The rest is by the helper's measurements, and `test/layout.js` holds which game gets which. **To decide:** a very wide, short window (about 1,140 wide or more, 500 tall or less) now gets Make This Window Taller at every table. **Not done:** no notched phone was tried; a real phone at 844 by 390 could not be emulated with touch; at Pyramid's and TriPeaks's Game Over in the low layout the cards behind the panel are cut by the dock, though the panel and Play Again fit; the brief Your Turn on the bar covers the bar's figures for a second and a half sideways.
+- **Bug 3. Rummy on a phone: the seat at the top lies over the stock and the discard pile.** The piles are measured against the seat above them once the seats are placed, and start under it; the melds, which scroll, have that much less of the felt. Seen at 390 by 664 with the Dealer tag on the seat at the top, which is when it showed: the piles 4px clear of the backs, the count readable. Kalooki, Gin Rummy and Liverpool Rummy use the same code and were not looked at.
+- **Bug 5. No web app manifest.** `manifest.webmanifest` is linked from every page, with icons 192 and 512 across made by `deploy/icons.js`, and the server sends it with its own type and allows it in the page's policy (`manifest-src 'self'`). Seen on the local server: the file, both icons, the link on the game list and on a game's page, and the header. Not tried: adding the site to an Android home screen, or Chrome's Install. Home Screen notifications were left for later.
+- **Bug 6. The tab's title says Your Turn when the table says something else.** The tab's title takes its words from the ten-second box, so the two always agree. Seen only where both say Your Turn; not seen with the box saying anything else.
+- **Bug 7. The brief Your Turn on the bar tangles with the title as it fades.** The bar's flash stays solid until it is nearly over, and then goes at once, so it is never half over the title. Not looked at in the browser: the test browser does not run the animation reliably.
+- **Bug 8. Tripoley on a phone: the poker showdown lies over the foot of the board.** On a phone the rows start under the board, or as near under it as the felt has room for. Seen at 390 by 664 with three hands shown: the rows began 3px under the board. With four or five hands shown the rows are taller than the felt under the board and will still reach its foot; not looked at.
+- **Bug 11. Previous Days on the Daily Deals page takes two taps.** Previous Days opens the game's page with the earlier days already shown and the page scrolled to them. Seen for Daily Solitaire at 1280 by 800.
+- **Bug 12. A table's link pasted into the Table Code box is refused.** The box takes up to 200 characters, and a code is lifted out of a pasted link, or out of a message with the link in it. Seen: "Join us:" and a table's link opened Join for that table.
+- **Bug 13. A Resume tile names the family, not the game that was left.** The tile is named for the game that was left: Resume Pontoon, seen on the game list after leaving a Pontoon game.
+- **Bug 14. Your Games with nothing in it: the button touches the words above it.** There is a 12px gap between the words and the button. Measured in the browser.
+- **Bug 19. 52 Pickup: the table and the Results page give two different times for the same game.** A finished game of 52 Pickup carries the table's own time, every throw's together, and the Results card says "Took 21.0 Seconds" from it; the server keeps it for a public table. Games finished before this show as they did. Not seen in the browser, where the test browser cannot pick the cards up; no test covers the wording.
+- **Bug 20. Bridge: when you are dummy, your own bar says only "Dm".** The tag reads Dummy in full, and the line under the felt says You Are Dummy and who plays the cards, or who is waited for. Not looked at in the browser.
+- **Bug 22. Forward does not go back into a game, and leaves a dead Back press behind.** Forward into a game against the computer opens the game kept on this device again, in the same entry of the history; with none kept, the step is taken back. Seen with a Pontoon game: Forward reopened it at the same hand, and Back left it again.
+- **Bug 23. Some short addresses are not found where their neighbours are sent on.** `/stud`, `/pineapple`, `/draw`, `/pickup` and `/52pickup` are sent on to their games. Seen on the local server.
+- **Bug 25. Tripoley on a phone: who took a stake is written over the names of the stakes beside it.** On a board under 270 across, who took a stake is their name alone, cut short where it is too long, and what they took stands where the stake's count was. Seen at 390 by 664 for one stake (the Kitty, "+4" over "You", inside its place). Not seen with a long name, two winners of one stake, or four or five stakes taken at once. The Pot's label and the corners' are as they were.
+- **Bug 26. Poker: calling with your whole stack is offered as Call, not All-In.** A call that takes every chip the player has is offered as All-In and the amount, at Poker, Stud, Draw and Tripoley. Not looked at in the browser.
+- **Bug 27. Rummy 500: a score below nothing is written with a hyphen.** Scores are written with a true minus everywhere they are shown. Seen in Rummy 500: "−54 Pts" in the hand's result and in the player's own bar.
+- **Bug 28. Rummy 500 and Kalooki on a wide screen: the hand's result is squeezed into a narrow panel.** The Rummy family's panel at a hand's end is up to 480px wide where the felt has the room, its headings and totals do not break, and a hand's cards have 340px. Seen in Rummy 500 at 1280 by 800: In Hand on one line, each total on one line, seven cards in one row. Kalooki with thirteen cards left was not looked at; they will still run to two rows.
+- **Bug 30. Poker: with side pots, the result does not say which pot is which.** Where a hand has more than one pot to win, each is named as it was while the hand was played: "Bertie Wins the Main Pot, 600", "the Side Pot", or "Side Pot 2" of several, on the table and in the log. A bet given back is not counted as a pot. `test/sim.js` covers a hand with a main and a side pot, and one with a single pot. Not seen in the browser, where no hand with a side pot came up.
+- **Bug 32. Poker: the Game Log does not say what cards came, or who went out.** The log has the cards as they come ("Flop: 5♠ Q♠ 5♥", "Turn: 10♥", "River: 6♣"), the cards each player shows at a showdown, and who is out; Stud's has who is out. It keeps 120 lines and sends 60, where it kept 80 and sent 40. The line under the pot still shows the last thing anyone did, and a screen reader does not hear the cards twice. Seen in the Menu after a hand of Hold'em. `test/sim.js` looks for the new lines; its marks for a game saved before the house rules were taken again, after checking that the play was the same and the old lines were all still there.
+- **Bug 33. A score of one is written "1 Pts".** One point is "1 Pt" and one chip "1 Chip", in seats, bars, hand results, standings and Tripoley's corners. Not looked for in the browser.
+- **Bug 34. Shed on a phone: your own face-down cards can lie over the pile's wording.** Shed's layout now reckons with the room kept under the felt once a two-button prompt has made it taller, so the pile and its wording move up with the player's own table cards. The bug was never made to happen again, so the cure is not confirmed either: it follows from the likely cause.
+- **Asked for 12 December 2026: a bet at Blackjack can be taken back.** While the table is still waiting on anyone else's bet, Change Your Bet gives the bet and any side bet back and asks again. `test/sim.js` covers it; seen at a table of two, where 50 came back and the bet was asked for again.
+- **Asked for 12 December 2026: the card thrown away at Pineapple can be taken back.** While anyone else is still choosing, Take Back the card puts it back in its place in the hand and a card is chosen again; nobody else sees it at any point. `test/sim.js` covers it; seen at a table of two.
+- **Asked for 12 December 2026: a stake on a corner at Tripoley can be taken back.** While anyone else is still to answer, Take Back Your Stake returns the chips, tells the table, and the corners are answered again. An answer of No Corner Bet is not a stake and cannot be changed. `test/sim.js` covers it; seen at a table of three, where the chip came back off the A♥ corner and the corners were asked again.
+- **Asked for 12 December 2026: the side menu is called Menu.** It was Rules and Log. Seen.
+- **Asked for 12 December 2026: no buzz as a turn arrives.** A phone that buzzes no longer does when the turn comes round; it still does with the ten-second Your Turn box. Not tried on a phone.
+- **Asked for 12 December 2026: a short, wide window has the sideways table where there is one.** A window 500 tall or less and wider than some 1,140 used to ask to be made taller at every table. The games with a sideways layout now have it there, the felt kept just under 640 wide and the column given the rest; the others still ask. `test/layout.js` covers which is which; seen for Hearts at 1280 by 500 and Pineapple at 1600 by 480. On a very wide window the column is very wide and the hand sits in the middle of it; not looked at beyond 1600.

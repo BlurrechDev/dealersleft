@@ -393,7 +393,20 @@ async function main() {
     assert(tripText.includes('<a href="52-pickup">52 Pickup</a>') && !tripText.includes('<a href="tripoley">'), 'links to the other games');
     assert(/src="js\/all\.js\?v=\w+"/.test(tripText), 'and the app, to play');
     assert.strictEqual((await fetch(B + '/52-pickup')).status, 200);
-    assert.strictEqual((await fetch(B + '/pickup')).status, 404, 'a game\'s page is at its own address only');
+    // (A game's short name as an address: no page of its own, so the game has one address only. Some are sent
+    // on to the game, as /gin always was and /pickup, /stud, /pineapple and /draw are since 12 December 2026.)
+    assert.strictEqual((await fetch(B + '/rummy500')).status, 404, 'a game\'s page is at its own address only');
+    for (const [from, to] of [['/pickup', '/52-pickup'], ['/52pickup', '/52-pickup'], ['/stud', '/seven-card-stud'], ['/pineapple', '/pineapple-poker'], ['/draw', '/five-card-draw']]) {
+      const r = await fetch(B + from, { redirect: 'manual' });
+      assert.deepStrictEqual([r.status, r.headers.get('location')], [301, to], `${from} is sent on to ${to}`);
+    }
+    // The site can be added to a home screen: a manifest every page links to, with its icons, allowed by the page's policy.
+    const man = await fetch(B + '/manifest.webmanifest'), manifest = await man.json();
+    assert(/^application\/manifest\+json/.test(man.headers.get('content-type')), 'the manifest is sent as one');
+    assert.deepStrictEqual([manifest.start_url, manifest.display, manifest.icons.map((i) => i.sizes).join()], ['/', 'standalone', '192x192,512x512,512x512,any']);
+    for (const i of manifest.icons) assert.strictEqual((await fetch(B + '/' + i.src)).status, 200, `the manifest's icon ${i.src} is there`);
+    assert(html.includes('<link rel="manifest" href="manifest.webmanifest">') && tripText.includes('<link rel="manifest" href="manifest.webmanifest">'), 'linked from the game list and from a game\'s page');
+    assert((await fetch(B + '/')).headers.get('content-security-policy').includes("manifest-src 'self'"), 'and the policy lets the browser fetch it');
     assert.strictEqual((await fetch(B + '/nosuchgame')).status, 404);
     assert(require('../engine/guide.js').GAMES.every((g) => html.includes(`<a class="gamecard g-${g.id}" href="${g.path}">`)), 'the game list links to every game\'s page');
     assert(html.includes('"@type": "WebSite", "name": "Dealer’s Left", "url": "https://cards.example/"') && !html.includes('noindex'));
