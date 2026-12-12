@@ -8,25 +8,6 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-### 1. Poker on a phone on its side: the table is empty between turns (high)
-
-Found 11 December 2026, Texas Hold'em against the computer, 667×375.
-
-The room kept at the foot of the felt for the bet buttons is as tall as the felt, so while it is not your turn there are no seats, no pot and no board to be seen: only bare felt over your two cards.
-
-Fix to consider: cap the room kept so the felt always has a height that can be used, or do not keep it at all on a screen this short.
-
-### 2. Shed and Hearts on a phone on its side: seats lie over the middle of the table (medium)
-
-Found 11 December 2026, against the computer, 667×375.
-
-- Shed: the felt is 119 pixels tall. The seat at the top lies over the stock and the pile, and the player's own table cards run into that seat's cards.
-- Hearts: the felt is 100 pixels tall. The seat at the top covers the note that says which way the cards are passed.
-
-Only Solitaire, FreeCell and Spider have a way of fitting a phone on its side (the buttons go into the bar). No other game does.
-
-Fix to consider: a note over the table, "Turn Your Phone Upright", when the felt is too short for a table game. Laying every game out afresh for a short, wide screen is a far bigger job.
-
 ### 3. Rummy on a phone: the seat at the top lies over the stock and the discard pile (low)
 
 Found 11 December 2026, Rummy with three computer players, 390×664.
@@ -34,18 +15,6 @@ Found 11 December 2026, Rummy with three computer players, 390×664.
 The backs of that seat's cards lie over the top edge of both piles, and the count of its cards is half hidden behind the discard pile. The lower half of the felt is empty. Kalooki, Gin Rummy (the one opponent's cards over the stock and the upcard) and Liverpool Rummy do the same. Rummy 500, whose stock stands alone under the seat, is clear.
 
 Fix to consider: move the piles down clear of the seat above them, as Poker's pot and board now are.
-
-### 4. The box that says Your Turn after ten seconds covers what the turn needs (medium)
-
-Found 11 December 2026, Rummy, 390×664. Known already in Shed, where it lies over the deck.
-
-In Rummy it covers the foot of the stock and of the discard pile and all the words under them: how many cards are left, what was just discarded, and the melds' heading.
-
-In Blackjack it covers the dealer's cards, which are what the choice to hit or stand turns on.
-
-In Hearts, while cards are being chosen to pass, it covers "Pass 3 Cards Right →" and the count of cards beside the seat on the left.
-
-Fix to consider: put it on the bar at the top, where the brief Your Turn now goes, larger and throbbing.
 
 ### 5. No web app manifest (low)
 
@@ -79,25 +48,6 @@ When the poker hands are shown, the rows that name them start a few pixels above
 
 Fix to consider: start the rows under the board, as the rummy sequence does.
 
-### 9. No way back to your table from the site's own pages (medium)
-
-Found 11 December 2026, Hearts hosted on one browser and joined from another, 390×664.
-
-A player who leaves a table in play is told "Open the table again in this browser to take it back", and is then put on the game's page, where nothing leads back: no link, no code, no banner. The same holds for a player who lands on the home page with a game still going (a new tab, a bookmark, the address typed). The seat is still theirs, and the Back button does return to it, but otherwise they need the link or the six letters again from whoever has them.
-
-Fix to consider: while a table this browser sat at is still going, a line at the top of the home page and the game pages, "Back to Paul's Hearts Table". It means keeping the table's code in the browser, so About's privacy wording would need the line added.
-
-### 10. The page's canonical link and share tags are not kept up as you move about (medium, to be confirmed on an iPhone)
-
-Found 11 December 2026.
-
-The canonical link, `og:url` and `og:title` in the page's head are written once by the server and never changed by the page. Two things follow.
-
-- A table's own page, `/?t=CODE`, is served with the home page as its canonical link. Safari's own Share button is understood to send the canonical link where there is one, so a table shared that way would be the home page, without the code. The site's own Share and Copy Link buttons send the right link.
-- Moving from the home page to a game, or from a table to a game's page, leaves the head naming the page first loaded.
-
-Fix to consider: serve a table's page with no canonical link (it is not to be indexed in any case), and have the page set the canonical link as it sets the title.
-
 ### 11. Previous Days on the Daily Deals page takes two taps (low)
 
 Found 11 December 2026, `/daily`, 390×664.
@@ -130,51 +80,6 @@ Found 11 December 2026, `/results`, Your Games, in a browser with no finished ga
 
 Fix to consider: a 12px gap above `.more` where it follows `.hint.first` in a `.sheet`.
 
-### 15. Shed with seven or eight on a phone: the side seats lie over the deck and the pile's count (medium)
-
-Found 11 December 2026, Shed (House Rules) against the computer with eight players, 390×664. Six players and fewer are clear.
-
-With seven or eight at the table there is a seat on each side level with the deck and the pile. As the pile fans out to five cards it pushes the deck to the left and its own count to the right, and both go under those seats: the seat on the left covers most of the deck and half of its count, and the seat on the right covers "9 Cards" and the arrow that shows which way play is going. With seven it is clear while the pile is short and happens as it grows.
-
-Before play, while cards are being swapped, the hint in the middle ("Tap a card in your hand, then one of your face-up cards, to swap them.") runs under the face-up cards of the seats on both sides, so its first and last words cannot be read.
-
-Fix to consider: with seven or more on a narrow screen, fan the pile more tightly (or show its top three with a count) so the row of deck, pile and count stays between the side seats; put the count and the arrow under the pile, not beside it; and keep the swap hint to the width between the seats.
-
-### 16. Poker on a phone with seven or eight: cards shown at the end have their ranks under the name (medium)
-
-Found 11 December 2026, Omaha Hi-Lo against seven computer players, 390×664; the same at an eight-way showdown in Texas Hold'em. On the live site and in the seat fix that is not yet live.
-
-When the seats do not fit, each seat's cards are tucked 18px under its name (`.felt.tight`). That is right for backs, but at a showdown the cards are face up, and the tuck covers the corner where the rank and suit are written: only the big suit at the foot of each card can be seen. The name of the hand is written underneath, so who won can be followed, but the cards cannot be read. In the Omaha hand it happened with one seat showing and the lower third of the felt empty: the felt was still keeping 121px clear for the bet buttons, which are not there at a hand's end.
-
-Seen again on 11 December 2026 at a Texas Hold'em showdown where two players were all-in and the other six had folded: the winner's two cards were tucked under the name with their ranks hidden, though most of the felt was free.
-
-Fix to consider: never tuck a seat whose cards are face up (as `.packed` already leaves them alone); and at a hand's end give the kept room back first, before any tucking, so the seats spread down the felt. (`keepSeatsIn` in js/ui.js: the order is now tight, packed, then the kept room.)
-
-### 17. Pyramid on a phone on its side: the rows you play from are cut off (high)
-
-Found 11 December 2026, Pyramid against the clock or alone, 667×375.
-
-The pyramid is drawn at a size that needs about 300px of height, and the felt has 231px. The sixth row is cut through and the seventh, the only row that can be played at the start, is out of sight under the bar with Undo, Hint and Give Up. The felt does not scroll, so the game cannot be played until the phone is turned upright. Solitaire, FreeCell and Spider have a layout for this shape (buttons in the bar at the top, `lowtable`); TriPeaks fits as it is; Pyramid has neither.
-
-Fix to consider: give Pyramid the same low layout (the buttons up in the bar), and size its cards from the height as well as the width, with the rows lapped more deeply, so that seven rows always fit the felt.
-
-### 18. A phone on its side: no game played round a table has a layout for it (high in that shape)
-
-Found 11 December 2026, 667×375. This is the general case of bugs 1, 2 and 17, which stay open as its worst examples.
-
-The hand and the buttons take the same height on a short, wide screen as on a tall one, and the table gets what is left, which is between nothing and 130px:
-
-- **Bridge and Singapore Bridge, bidding:** the bid buttons and the hand fill the screen and the table has no height at all. The seats and the auction (who has bid what) cannot be seen, so a call is made blind.
-- **Blackjack, Pontoon, Spanish 21:** the felt is 115px tall. The banker's cards are cut off above it and the side seats' bets and results below it.
-- **Rummy, and the rest of its family:** the felt is 127px tall. The stock and the discard pile are cut off at the top, the melds at the foot, and the seats lie over the line that says what was just played.
-- Poker (bug 1), Shed and Hearts (bug 2) and Pyramid (bug 17) as written up there.
-
-It is not only phones. A short, wide window on a laptop is the same shape, and a laptop zoomed in to 150% or 200% makes one: at 911×420 Hearts has a felt 139px tall and the top seat's cards lie over the line that says which way to pass.
-
-Solitaire, FreeCell, Spider and TriPeaks are sound in this shape, and so is every page that is not a table.
-
-Fix to consider, the small one first: where the screen is no taller than 500px and wider than it is tall, and the game has no low layout, lay a plain card over the table: "Turn Your Phone Upright", with one line under it, and nothing else to press. That is honest and takes an hour. The full cure is a low layout for tables: the hand and the buttons in a column down the right-hand side, and the felt the full height of the screen beside them.
-
 ### 19. 52 Pickup: the table and the Results page give two different times for the same game (low)
 
 Found 11 December 2026, 52 Pickup against the computer, then `/results`, Your Games.
@@ -191,16 +96,6 @@ The badge beside your name reads "Dm". Its meaning (Dummy) is in a tooltip, whic
 
 Fix to consider: write "Dummy" in full, as a word badge like Dealer (`badges.push({ t: 'Dm', … })` in the Bridge part of js/ui.js); and let the waiting line say so too: "You Are Dummy: Bertie Plays Your Cards".
 
-### 21. Bridge on a phone: Show All Four Hands cuts off the end of every hand (medium)
-
-Found 11 December 2026, Contract Bridge, the panel at the end of a deal, 390×664.
-
-Each hand is laid out as thirteen small cards in a row 390px wide inside a panel with 357px of room. The thirteenth card of every hand is cut in half by the panel's edge and its rank cannot be read (at 320px wide, two cards go). The panel can be pushed sideways with a finger, which nothing suggests and which slides the heading and the score away too.
-
-With the four hands showing, Score Sheet opens below the foot of the panel, out of sight, and nothing moves: the button seems to do nothing until the panel is scrolled.
-
-Fix to consider: lap the cards more closely when the row is wider than the panel (the `fan` rows in the panel: set the overlap from the width, as a hand in the dock does), or break each hand onto two lines by suit; and bring the score sheet into view when it opens.
-
 ### 22. Forward does not go back into a game, and leaves a dead Back press behind (low)
 
 Found 11 December 2026, Hearts against the computer, from the home page: the Hearts tile, Play, then the browser's Back and Forward.
@@ -216,14 +111,6 @@ Found 11 December 2026, by asking the server for likely addresses.
 `/omaha`, `/holdem`, `/klondike`, `/spider`, `/pyramid`, `/gin`, `/shithead` and `/black-maria` are all sent on to the right page. These are not, and give Page Not Found: `/stud` (Seven-Card Stud), `/pineapple` (Pineapple), `/draw` (Five-Card Draw), `/pickup` and `/52pickup` (52 Pickup). Nothing on the site links to them; they are what somebody types from memory.
 
 Fix to consider: add them to the list of addresses the server sends on (beside the ones that already are, in server.js).
-
-### 24. Poker on a phone: a side seat that is all-in lies over the first card of the board (low)
-
-Found 11 December 2026, Texas Hold'em at a shared table of eight, 390×664, after two players went all-in.
-
-"All-In" is written beside the seat's chips ("2,100 All-In"), which makes the name plate 108px wide where the others are about 82px. At a side seat level with the board it then covers the left 15px of the first board card, rank and all. A long name alone does not do it: names are cut short with dots.
-
-Fix to consider: on a narrow screen show All-In as a badge on the plate's corner (as Dealer, SB and BB are), or on its own line under the chips, so the plate keeps its width.
 
 ### 25. Tripoley on a phone: who took a stake is written over the names of the stakes beside it (low)
 
@@ -257,16 +144,6 @@ The panel at a hand's end is 380px wide on a felt 1,280px wide. In it the headin
 
 Fix to consider: let the panel for these games be wider where the felt has the room (480px or so), and keep the totals and headings from breaking (`white-space: nowrap`).
 
-### 29. Poker on a wide screen: the winner's banner sits to the right of the middle (medium)
-
-Found 11 December 2026, Texas Hold'em against three computer players, 1280×800, at a showdown with five cards on the board. On the live site too.
-
-The banner that says who won is not over the middle of the board: its middle was at 752px on a felt whose middle is 640px, so it began over the third card and ended at the fifth, and its corner lay over the name of the hand under the top seat's cards ("Full House, Kings Over Nines" was cut off at "Kings Over").
-
-The cause is in css/style.css, `.pot.won`: it is centred twice. `margin: 0 auto` centres it in the board, and then `left: 50%; transform: translateX(-50%)` moves it right by half of the difference between the board's width and its own. On a phone the banner is wider than the board, the margin does nothing and the second centring is what is wanted; on a wide screen, where the five cards are wider than the banner, both act.
-
-Fix to consider: drop the auto margin at the sides (`margin: 0 0 8px`) and keep the `left`/`transform` pair, which centres it in both cases; then check that it clears the top seat at a full-board showdown.
-
 ### 30. Poker: with side pots, the result does not say which pot is which (low)
 
 Found 11 December 2026, Texas Hold'em, three players all-in for 150, 400 and 700 and a fourth calling.
@@ -274,14 +151,6 @@ Found 11 December 2026, Texas Hold'em, three players all-in for 150, 400 and 700
 While the hand runs, the pots are named: "Main 600 · Side 1 750 · Side 2 600". At the end the banner and the line on your bar read "Bertie Wins 600 · Bertie Wins 750 · Clara Wins 600": the same player twice with no word on why, and no pot named. (The sums are right: 600, 750 and 600 went where they should.)
 
 Fix to consider: name them as they were named during the hand ("Bertie Wins the Main Pot, 600" / "Side Pot 1, 750"), or put one player's winnings together: "Bertie Wins 1,350: Main Pot and Side Pot 1".
-
-### 31. Poker: a seat still says All-In after the pot has been paid (low)
-
-Found 11 December 2026, the same hand, and at the shared table earlier the same day.
-
-At a hand's end a player who was all-in and won is shown with their new chips and the old word: "1,350 All-In", "2,100 All-In". They are no longer all-in; the hand is over and the chips are theirs. (The word also makes the name plate wide: bug 24.)
-
-Fix to consider: drop All-In from the plate once the hand has a result.
 
 ### 32. Poker: the Game Log does not say what cards came, or who went out (low)
 
@@ -319,10 +188,23 @@ Nothing yet.
 
 ## Fixed, Not Yet Live
 
-The first three are committed (43ec510) and not deployed; the rest are in the working copy, neither committed nor deployed.
+All of these are committed locally and none is pushed or deployed. The numbered ones were open bugs above and keep their numbers; they were fixed by two helpers on 11 December 2026 and merged in 0ded7fb (bugs 4, 9, 10, 15, 16, 21, 24, 29 and 31) and 70e56e2 (bugs 1, 2, 17 and 18), and each says what was and was not looked at again after the merge.
 
 - **Poker seats lay on one another with seven or eight at a phone-sized table.** Found 10 December 2026. Seats down each side are now stood clear of one another, with the backs of their cards tucked away as far as needed, and the pot and board move down clear of the seat above them. On the smallest phone with eight players the seats still lap a little. With eight at a phone-sized table the backs of the other players' cards are down to a 10px strip, and a seat's bet then covers that strip, so only the word Folded tells who is still in. It does not cure bug 16: cards shown at the end still have their ranks under the name when the table is crowded.
 - **Tab from your cards went to Leave Table, not to the button that plays them.** Found 10 December 2026. Tab now goes from the bar to the hand, to the buttons, and on.
 - **A Poker showdown named every hand alike when a kicker settled it.** Found 10 December 2026. Hands of one name are now told apart: "Pair of Fives, Queen Kicker". Stud has the same change, not yet looked at in the browser.
 - **When a table was cut to fewer seats, people lost their seats before the computer's players did.** Asked for 11 December 2026. The computer's players now go first. If there are still more people than seats, the seats stay with the people listed first, as before, and each person who loses one is told so in the lobby, with who changed the table, how many seats and how many people, and a Take a Seat button when a seat comes free. `test/room.js` covers it; seen in the browser with four people cut to three seats.
 - **In Shed the cards picked up stood in the hand before the pile had come down to it.** Asked for 11 December 2026. The hand used to make room at once, and when the next player played within a second or so the flight was cut off and the cards simply appeared. Now the hand stays as it was until the pile lands in it, the pile flies on over whatever has been played since, and it sets off at once if somebody plays while it is still held up. Timed in the browser on a phone-sized screen: the new cards show only as the flight ends.
+- **Bug 4. The box that says Your Turn after ten seconds covers what the turn needs.** The box now goes in the middle of the largest part of the felt that is clear of every seat, card and word, and on the bar at the top, smaller, where the felt has no such place (Shed at the swap, Poker once the board has cards, Blackjack, Rummy with melds down). It is placed again when the table is redrawn or the window changes size. Seen on the merged code in Rummy on a phone-sized screen, where it went to the bar.
+- **Bug 9. No way back to your table from the site's own pages.** The home page shows a Back to Your Table tile, and the game's own page a Your Seat at a Table sheet, while a seat is kept for this browser at a table with other people and its game is not over. The browser keeps the code of the last such table (`ct.table`), and About and Privacy says so. Seen on the merged code: left a Hearts game in play, the sheet and the tile showed, and the tile put me back in my seat with my cards. Not tried: the browser's Back button out of a table, and a second tab while the first is still seated (the helper reports no tile then).
+- **Bug 10. The page's canonical link and share tags are not kept up as you move about.** The page now keeps its canonical link, og:url and og:title up as it moves about, and a shared table's page and a shared result's page are served with their own address as canonical (still noindex). Checked by the helper in a headless browser; not loaded for a shared result, and whether Safari's Share button sends the canonical link is still to be confirmed on an iPhone.
+- **Bug 15. Shed with seven or eight on a phone: the side seats lie over the deck and the pile's count.** The stock and the pile keep between the side seats: the pile shows as many top cards as fit, the count and direction sit across its foot, and the swap hint and the last move keep to the gap between the seats (a shorter hint where it is under 130px). Checked by the helper at 390 by 664, 360 by 740 and 320 by 568 with seven and eight; not looked at again after the merge.
+- **Bug 16. Poker on a phone with seven or eight: cards shown at the end have their ranks under the name.** Cards shown are never tucked under the name; the room kept for the bet buttons is given back first, and a hand's name lies over the foot of its own cards where seats are still short of room. Clean at 390 by 664 with six, seven and eight, Hold'em and Omaha Hi-Lo, by the helper's measurements. **Not cured:** an Omaha Hi-Lo showdown of eight at 320 by 568 still has two seats overlapping, and eight in play at 320 still lap, as before.
+- **Bug 21. Bridge on a phone: Show All Four Hands cuts off the end of every hand.** Each hand takes the panel's width and closes up to fit, and Score Sheet opened at the foot of the panel is scrolled into sight. A result panel now keeps its scroll across a redraw in every game, while its heading is the same. Checked by the helper at 390 by 664 and 320 by 568; not looked at again after the merge.
+- **Bug 24. Poker on a phone: a side seat that is all-in lies over the first card of the board.** On a phone All-In is a small tag on the seat's left corner, so the seat is no wider for it. With the dealer all-in the two tags overlap by 6px and both words read; at 320 wide with eight the tag is clipped 4px at the screen's edge. Checked by the helper; not looked at again after the merge.
+- **Bug 29. Poker on a wide screen: the winner's banner sits to the right of the middle.** The banner is centred once. Seen on the merged code at 1024 wide: the banner's middle and the felt's are both at 512.
+- **Bug 31. Poker: a seat still says All-In after the pot has been paid.** All-In is no longer said once the hand has its result. Checked by the helper at 390 by 664 and 1280 by 800; not looked at again after the merge.
+- **Bug 1. Poker on a phone on its side: the table is empty between turns.** Poker with up to six is laid out sideways: the felt on the left, and the chips, the slider, the buttons and your cards in a column on the right, so nothing comes and goes under the felt. With seven or eight the table says Turn Your Phone Upright. Seen on the merged code at 667 by 375 with five: every button inside the screen, no scrolling.
+- **Bug 2. Shed and Hearts on a phone on its side: seats lie over the middle of the table.** Hearts is laid out sideways, and seen so on the merged code at 667 by 375, with the ten-second Your Turn box in a clear part of the felt. Shed asks for the phone to be turned: its seats and words lie over one another on a felt that small.
+- **Bug 17. Pyramid on a phone on its side: the rows you play from are cut off.** Pyramid has a low layout of its own, its rows lapped and its buttons in the bar; TriPeaks was given the same. Seen on the merged code at 667 by 375: all seven rows on the felt, no card outside it.
+- **Bug 18. A phone on its side: no game played round a table has a layout for it.** On a screen 500 tall or less and wider than tall, every table is either laid out sideways or says so over itself. Sideways: Poker with up to six, Hearts, Rummy and Kalooki with up to four, Gin Rummy, Blackjack and Spanish 21, and 52 Pickup, on a screen at least 640 wide and 375 tall (390 with a mouse). Asked to turn, or "Make This Window Taller" with a mouse: Bridge, Shed, Tripoley, Rummy 500, Contract and Liverpool Rummy, Seven-Card Stud and Razz, Pontoon, Poker with seven or eight, Rummy and Kalooki with five or more, and every table on a screen smaller than that. Seen on the merged code: Bridge's card at 667 by 375, Rummy sideways in a 911 by 420 window, and Rummy unchanged at 390 by 664. The rest is by the helper's measurements, and `test/layout.js` holds which game gets which. **To decide:** a very wide, short window (about 1,140 wide or more, 500 tall or less) now gets Make This Window Taller at every table. **Not done:** no notched phone was tried; a real phone at 844 by 390 could not be emulated with touch; at Pyramid's and TriPeaks's Game Over in the low layout the cards behind the panel are cut by the dock, though the panel and Play Again fit; the brief Your Turn on the bar covers the bar's figures for a second and a half sideways.
