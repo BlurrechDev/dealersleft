@@ -58,11 +58,13 @@
     // buttons in the bar and keep one line for a dock (see renderTable), the cards having the rest.
     sizes.low = ht <= 500 && w > ht;
     // What a phone keeps clear at the foot of the screen (its home bar), which the dock stands above.
-    sizes.foot = 0;
+    sizes.foot = 0; sizes.edgeL = 0; sizes.edgeR = 0; // (and at its left and right edges when it is on its side: its camera, its corners)
     if (document.body && window.getComputedStyle) {
-      const probe = h('div', { style: { position: 'fixed', visibility: 'hidden', paddingBottom: 'env(safe-area-inset-bottom)' } });
+      const probe = h('div', { style: { position: 'fixed', visibility: 'hidden', paddingBottom: 'env(safe-area-inset-bottom)', paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' } });
       document.body.append(probe);
-      sizes.foot = parseFloat(window.getComputedStyle(probe).paddingBottom) || 0;
+      const cs = window.getComputedStyle(probe);
+      sizes.foot = parseFloat(cs.paddingBottom) || 0;
+      sizes.edgeL = parseFloat(cs.paddingLeft) || 0; sizes.edgeR = parseFloat(cs.paddingRight) || 0;
       probe.remove();
     }
     sizes.w = w; sizes.h = ht;
@@ -70,6 +72,59 @@
     st.setProperty('--cw', sizes.cw + 'px');
     st.setProperty('--tw', Math.round(sizes.cw * 0.86) + 'px');
     st.setProperty('--mw', Math.round(Math.max(28, sizes.cw * 0.52)) + 'px');
+    // (As measured: a table laid out sideways is drawn from sizes of its own, and these are put back once it is drawn.)
+    sizes.side = false; sizes.hw = w; sizes.fh = 0;
+    screenSizes = { w, h: ht, cw: sizes.cw, narrow: sizes.narrow, hw: w, fh: 0, side: false };
+  }
+
+  // A phone on its side, or a window as short and wide, at a game played round a table. The hand
+  // and the buttons, laid under the felt, take as much height there as on a tall screen, and the
+  // felt is left with between nothing and 130 pixels. So the table is laid out sideways: the dock
+  // is a column down the right-hand side, the felt has the full height beside it, and each is drawn
+  // as a phone's is: the felt as on a phone as wide as the felt, the hand as on a phone as wide as
+  // the column (sizes.w and sizes.hw). A game with no such layout, or a screen too small for it,
+  // says so over the table and asks for the phone to be turned (see renderTable). Solitaire,
+  // FreeCell, Spider, Pyramid and TriPeaks have a low layout of their own (js/patience.js).
+  // (52 Pickup is laid out sideways with the rest: left the width of the screen, its felt was 195
+  // pixels tall over the room kept for the cards picked up, and 143 for the result at the end.)
+  // For each game laid out sideways: the least height of screen (inside what a phone keeps clear at
+  // its foot) at which everything on its table has been seen to fit, under a finger and with a
+  // mouse (whose buttons are shorter, but the sizes tried were not the same), and the most players.
+  // Poker's slider and rows of amounts fill the column of a screen 375 tall. Poker with seven or
+  // eight has three seats down each side, and three hands shown at the end, each named, are taller
+  // than a felt this short. Rummy and Kalooki with five or more have seats low down each side,
+  // where the melds would want the width. The games that ask to be turned, and what stood in the
+  // way of each: Bridge (a declarer's dummy at the top, four cards to a suit, reaches the seat
+  // beside it and the trick), Seven-Card Stud (from fifth street a seat's cards reach the pot),
+  // Rummy 500 and Contract Rummy (under the spread of discards, or with two melds a player, the
+  // melds are left a strip less than one meld tall), Tripoley (its betting is 25 pixels taller
+  // than the column) and Shed (whose seats and words lie over one another on a felt this small,
+  // upright as well). Pontoon is one of Blackjack's ways of playing: see tableShape.
+  const SIDEWAYS = { poker: [375, 390, 6], hearts: [375, 390, 8], rummy: [375, 390, 4], kalooki: [375, 390, 4], gin: [375, 390, 2], blackjack: [375, 390, 8], pickup: [375, 390, 8] };
+  const SIDE_LEAST = 640; // and the least width: a felt and a column each as wide as the smallest phone
+  const OWN_LOW = ['solitaire', 'freecell', 'spider', 'pyramid', 'tripeaks'];
+  let screenSizes = null; // what measure found, kept while a sideways table has sizes of its own
+  const sideBar = () => (isTouch() ? 47 : 39); // the bar at the top, with the line under it
+  const sideDock = (w) => Math.round(Math.max(320, w * 0.44)); // how wide the column is
+  const SIDE_FELT = 640; // a felt this wide or wider is no phone's: no table is laid out sideways on a screen so wide
+  // 'side' for a table to be laid out sideways, 'turn' for one that asks to be turned, null on any other screen.
+  function tableShape(game, n, opts) {
+    const s = screenSizes;
+    if (!s || !(s.h <= 500 && s.w > s.h) || OWN_LOW.includes(game)) return null;
+    // (Pontoon, and Blackjack with a five-card hand that wins: the words under such a hand, Five-Card Trick, reach the dealer's cards.)
+    const long = game === 'blackjack' && !!opts && (opts.style === 'pontoon' || !!opts.charlie);
+    const need = long ? null : SIDEWAYS[game], w = s.w - (sizes.edgeL || 0) - (sizes.edgeR || 0), ht = s.h - (sizes.foot || 0);
+    return need && w >= SIDE_LEAST && ht >= need[isTouch() ? 0 : 1] && n <= need[2] && w - sideDock(w) < SIDE_FELT ? 'side' : 'turn';
+  }
+  // The sizes a sideways table is drawn from, or the screen's own again.
+  function sideSizes(on) {
+    const s = screenSizes;
+    if (!s) return;
+    if (!on) { Object.assign(sizes, s); return; }
+    const w = s.w - (sizes.edgeL || 0) - (sizes.edgeR || 0), dock = sideDock(w), fw = w - dock, fh = s.h - sideBar() - (sizes.foot || 0);
+    const cw = Math.round(Math.max(46, Math.min(92, dock * 0.15, fw * 0.15)));
+    // (h: Shed reckons its felt as the screen's height less the bar, 44, and the hand under it, 1.4 cards and 145. Here the felt's own height comes back out of that sum.)
+    Object.assign(sizes, { side: true, w: fw, hw: dock, fh, cw, narrow: fw < 640, h: Math.round(fh + 44 + cw * 1.4 + 145) });
   }
 
   const JOKER = 'XX'; // Kalooki's wild card
@@ -347,7 +402,7 @@
   const signed = (x) => (x > 0 ? '+' + x : x < 0 ? '−' + -x : '0');
   // How far apart the cards of a hand of n sit, left edge to left edge.
   function handStep(n) {
-    const avail = Math.min(sizes.w, 980) - 20;
+    const avail = Math.min(sizes.hw || sizes.w, 980) - 20; // (hw: sideways, the hand is in a column narrower than the felt)
     return n > 1 ? Math.min(n > 6 ? sizes.cw * 0.6 : sizes.cw + 8, (avail - sizes.cw) / (n - 1)) : sizes.cw;
   }
   // The player's own settings (kept on their device): which way a hand is ordered, and sound.
@@ -681,7 +736,8 @@
     const fw = felt ? felt.clientWidth : window.innerWidth, fh = felt ? felt.clientHeight : window.innerHeight * 0.6;
     return trick.map((t) => {
       const p = T.pos(t.seat);
-      const x = 50 + (p.x - 50) * 0.34, y = 48 + (p.y - 50) * 0.42;
+      // (Sideways the felt is short, and the seat at the top reaches further down it: the trick lies a little lower, clear of that seat's cards.)
+      const x = 50 + (p.x - 50) * 0.34, y = (sizes.side ? 55 : 48) + (p.y - 50) * 0.42;
       const fresh = T.isNew('t' + t.card);
       const el = cardEl(t.card, 'tcard' + (fresh ? ' enter' : '') + (winner != null ? ' collect' : '') + (winner === t.seat ? ' winner' : '') + (T.g.partnerCard === t.card ? ' called' : ''));
       el.setAttribute('aria-label', `${cardName(t.card)}, Played by ${T.name(t.seat)}`);
@@ -1630,7 +1686,7 @@
   const purse = (amount, mine) => (amount > 0 ? chipsEl(amount, 'mini', 2, mine ? 4 : 3, mine ? 13 : 11) : null);
   // A bet: its chips and its number. (`seat`: in front of a seat, where on the smallest phones there is
   // no room for chips beside the number: a seat at the edge would push them off the screen.)
-  const stakeEl = (tag, amount, title, text, seat) => h(tag, { class: 'stake' }, seat && sizes.w <= 340 ? null : chipsEl(amount, '', 2, sizes.narrow ? 4 : 5, sizes.narrow ? 15 : 17), h('span', { class: 'pill', title }, text == null ? fmt(amount) : text));
+  const stakeEl = (tag, amount, title, text, seat) => h(tag, { class: 'stake' }, seat && (sizes.w <= 340 || sizes.side) ? null : chipsEl(amount, '', 2, sizes.narrow ? 4 : 5, sizes.narrow ? 15 : 17), h('span', { class: 'pill', title }, text == null ? fmt(amount) : text));
 
   // The player's own bet, in their bar: after the chips they have left, a line between the two and
   // the word for which it is, so the two numbers are not read as one. (The chips come first, so they
@@ -2442,14 +2498,15 @@
     // The layout, as the round board it is played on: the Pot in the middle and the other eight
     // stakes in a ring around it, each growing until somebody wins it.
     const feltEl = document.querySelector('.felt');
-    const fw = feltEl ? feltEl.clientWidth : window.innerWidth, fh = feltEl ? feltEl.clientHeight : window.innerHeight * 0.6;
+    // (Sideways, the felt's size is known before it is drawn, and nothing under it changes its height.)
+    const fw = sizes.side ? sizes.w : feltEl ? feltEl.clientWidth : window.innerWidth, fh = sizes.side ? sizes.fh : feltEl ? feltEl.clientHeight : window.innerHeight * 0.6;
     // On a phone the felt is reckoned at its height with the most below it (a two-line prompt, and a
     // slider if the table bets any amount or bids for the spare hand), so the board keeps its size as
     // the controls come and go.
     const slider = g.opts.betting === 'limit' || g.opts.betting === 'nolimit' || g.opts.spare === 'auction' || g.opts.spare === 'bid' || (g.corners && g.opts.cornerBet === 'any');
     // (The allowance is for the steps above the prompt and the slider's two rows of buttons: it was
     // 60px short, and the foot of the board was cut off while betting.)
-    const steady = Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 260 : 190))));
+    const steady = sizes.side ? fh : Math.round(Math.min(feltEl ? fh : Infinity, sizes.h - 46 - (1.4 * sizes.cw + (slider ? 260 : 190))));
     const usualAt = (height) => Math.round(Math.max(150, Math.min(250, fw * (n >= 6 ? 0.5 : 0.56), height * 0.38))); // a full table sits closer in
     const phone = sizes.narrow ? tripoleyLayout(fw, steady, seated ? n - 1 : n, !!g.corners) : null;
     const usual = usualAt(fh);
@@ -2827,7 +2884,7 @@
 
   let notesTwo = 0; // the width of screen at which Shed's words under the hand have needed two lines
   function shedHand(cards, opts, note) {
-    const avail = Math.min(sizes.w, 980) - 20;
+    const avail = Math.min(sizes.hw || sizes.w, 980) - 20;
     const perRow = Math.max(6, Math.floor((avail - sizes.cw) / (sizes.cw * 0.34)) + 1);
     const rows = Math.ceil(cards.length / perRow) || 1, each = Math.ceil(cards.length / rows);
     if (rows === 1) {
@@ -3208,7 +3265,7 @@
   // A plate hangs from its top edge, so that the hand under a name grows downwards and never pushes the
   // name off the top of the felt. The felt's height is estimated: the bar above it, the player's own hand below.
   function bjSeat(p) {
-    const fh = sizes.h - 44 - (sizes.cw * 1.4 + 165);
+    const fh = sizes.side ? sizes.fh : sizes.h - 44 - (sizes.cw * 1.4 + 165);
     return { x: p.x, y: p.y, top: Math.round(Math.max(6, Math.min(fh - 150, (p.y / 100) * fh - 22))) };
   }
 
@@ -3262,7 +3319,7 @@
     if (o.standMin) lines.push(`${P ? 'Stick' : 'Stand'} on ${o.standMin} or More`);
     if (o.always21) lines.push('Your 21 Always Wins');
     if (o.bonuses) lines.push('Bonuses on 21');
-    return lines.flatMap((x, i) => (i ? [h('br'), x] : [x]));
+    return (sizes.side ? lines.slice(0, 2) : lines).flatMap((x, i) => (i ? [h('br'), x] : [x])); // (sideways the first two: a third line is as wide as the room between the seats, and the Rules have them all)
   }
   const BJ_ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
 
@@ -3303,7 +3360,7 @@
     if (seated) {
       const hands = g.table[me];
       const gap = hands.length > 2 ? 10 : 22;
-      const avail = (Math.min(sizes.w, 980) - 20 - (hands.length - 1) * gap) / Math.max(1, hands.length);
+      const avail = (Math.min(sizes.hw || sizes.w, 980) - 20 - (hands.length - 1) * gap) / Math.max(1, hands.length);
       out.hand = h('div', { class: 'hand bjmine' + (hands.length > 2 ? ' many' : '') }, hands.map((hand, k) => {
         const count = hand.cards.length;
         const step = count > 1 ? Math.min(hands.length === 1 && count <= 3 ? sizes.cw + 8 : sizes.cw * 0.5, (avail - sizes.cw) / (count - 1)) : sizes.cw;
@@ -4493,7 +4550,7 @@
       }
       // (Your own moves are your own to remember; and a plain draw says nothing once more has followed it.)
       const said = turns.filter((t) => !mine || t.who !== mine).map((t) => (t.who ? `${t.who} ${(t.parts.length > 1 ? t.parts.filter((x) => x !== 'Draws') : t.parts).join(', ')}` : t.parts[0]));
-      const keep = said.slice(-Math.min(n, sizes.narrow ? 4 : 6)); // (each other player, and a line such as the stock being remade)
+      const keep = said.slice(-Math.min(n, sizes.side ? 2 : sizes.narrow ? 4 : 6)); // (each other player, and a line such as the stock being remade; sideways, on a short felt, two lines, for the melds under them)
       return keep.length ? h('div', { class: 'slog' }, keep.map((line) => h('div', { class: 'slast' }, rich(logLine(T, line))))) : null;
     })();
     if (!over && r5) {
@@ -4875,7 +4932,7 @@
   // on a phone they stand one above another, and more than two are shared between two lines, as
   // evenly as their lengths allow (52 Pickup's "Daily Scatter" over "52 Left · 12.3 Seconds").
   function infoLines(facts) {
-    if (!sizes.narrow || facts.length <= 2) return facts.map((x) => [x]);
+    if (!sizes.narrow || sizes.side || facts.length <= 2) return facts.map((x) => [x]); // (sideways, the bar is as wide as the screen)
     const len = (list) => list.reduce((sum, x) => sum + (x.nodeType ? x.textContent : String(x)).length + 3, -3);
     let cut = 1;
     for (let k = 2; k < facts.length; k++) if (Math.max(len(facts.slice(0, k)), len(facts.slice(k))) < Math.max(len(facts.slice(0, cut)), len(facts.slice(cut)))) cut = k;
@@ -4925,8 +4982,16 @@
       phone ? null : logEl());
   }
 
+  // The table, laid out for the screen it is on: as ever, sideways, or under a card that asks for
+  // the phone to be turned (see tableShape). A sideways table is drawn from sizes of its own.
   function renderTable(v, ctx) {
-    const g = v.game, n = v.seats.length;
+    const shape = tableShape(v.game.game, v.seats.length, v.game.opts);
+    sideSizes(shape === 'side');
+    try { return drawTable(v, ctx, shape); } finally { sideSizes(false); }
+  }
+
+  function drawTable(v, ctx, shape) {
+    const g = v.game, n = v.seats.length, side = shape === 'side';
     const seated = v.you >= 0, me = seated ? v.you : 0;
     const prev = ctx.seen || new Set(), keys = new Set(), says = [];
     PREFS = ctx.prefs || {};
@@ -4998,8 +5063,13 @@
     // the buttons open: while waiting it is bare felt in front of the player (a clear border at the
     // felt's foot, which the seats are placed above), and the buttons then stand in the same room.
     // As tall as the buttons have been at this table so far (see keepSeatsIn), from a first reckoning.
+    // (Sideways, the buttons are in the column beside the felt and take nothing from it as they come
+    // and go: no room is kept. The felt is still marked, with nothing kept at its foot, so that its
+    // seats are stood clear of one another as they are on a phone: see keepSeatsIn.)
     let hold = 0;
-    if (out.hold && seated && playing) {
+    const apart = side && g.phase !== 'gameOver' && ((!!out.hold && seated) || g.game === 'poker' || g.game === 'stud'); // (Poker: for a player who is out, or watching, as well)
+    if (side) held = { key: '', h: 0 };
+    else if (out.hold && seated && playing) {
       const key = g.game + out.hold + (isTouch() ? 't' : '') + sizes.w, big = isTouch() ? 44 : 42, small = isTouch() ? 44 : 34;
       if (held.key !== key) held = { key, h: out.hold === 'raise' ? 8 + 34 + 6 + small + 6 + small + 8 + big : 8 + big, tallest: out.tallest || null };
       hold = held.h;
@@ -5008,8 +5078,8 @@
     // would grow and every seat move, to move back at the deal. The dock and the room kept, as tall
     // together as they were when the hand's last card was played, are kept so until the deal: the
     // difference is bare felt at the felt's foot, set once the page is drawn (see keepSeatsIn).
-    const footKey = seated && myStatus === 'here' ? g.game + (isTouch() ? 't' : '') + sizes.w + 'x' + window.innerHeight : null;
-    const felt = h('div', { class: 'felt' + (hold && !out.controls ? ' holding' : ''), style: hold && !out.controls ? { borderBottomWidth: hold + 'px' } : null,
+    const footKey = seated && myStatus === 'here' && !side ? g.game + (isTouch() ? 't' : '') + sizes.w + 'x' + window.innerHeight : null;
+    const felt = h('div', { class: 'felt' + ((hold && !out.controls) || apart ? ' holding' : ''), style: hold && !out.controls ? { borderBottomWidth: hold + 'px' } : null,
       'data-foot': footKey && playing ? footKey : null, 'data-after': footKey && g.phase === 'handOver' ? footKey : null }, h('div', { class: 'ring' }));
     for (let i = 0; i < n; i++) if (!(seated && i === me) && !out.plates[i].hidden) felt.append(plateEl(T, i, out.plates[i]));
     felt.append(...out.felt.filter(Boolean));
@@ -5033,7 +5103,16 @@
 
     // (A long name, 'Hearts, British (Black Maria)': on the smallest phones Share goes into the drawer to make room for it, as at a poker table.)
     const longName = String(ctx.title(v)).length > 18;
-    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') + (low ? ' lowtable' : '') + (longName ? ' longname' : '') },
+    // Sideways: the cards' sizes, the column's width and the felt's, for the style sheet (.side).
+    const px = (x) => Math.round(x) + 'px';
+    const vars = side ? { '--cw': px(sizes.cw), '--tw': px(sizes.cw * 0.86), '--mw': px(Math.max(28, sizes.cw * 0.52)), '--dockw': px(sizes.hw), '--fw': px(sizes.w), '--fh': px(sizes.fh) } : null;
+    // A table with no layout for a screen this short: a card over it says so, and nothing under it
+    // can be pressed or reached by the keys. The bar stays: Leave Table, Share and the menu.
+    const touch = isTouch();
+    const turn = shape !== 'turn' ? null : h('div', { class: 'turnover', role: 'status' }, h('div', { class: 'turncard' },
+      h('h2', null, touch ? 'Turn Your Phone Upright' : 'Make This Window Taller'),
+      h('p', null, touch ? 'This table does not fit on a screen this short.' : 'This table does not fit in a window this short.')));
+    return h('div', { class: 'screen table game-' + g.game + (out.counting ? ' counting' : '') + (low ? ' lowtable' : '') + (longName ? ' longname' : '') + (side ? ' side' : '') + (turn ? ' turned' : ''), style: vars },
       h('header', { class: 'bar' },
         backButton('Leave Table', ctx.leave),
         h('h1', { class: 'title' }, ctx.title(v)),
@@ -5042,7 +5121,7 @@
         ctx.shareHere ? h('button', { class: 'icon sharebtn', type: 'button', 'aria-label': 'Share', title: 'Share', onclick: ctx.shareHere }, shareIcon()) : null,
         out.ranks || null,
         h('button', { class: 'icon', type: 'button', 'aria-label': 'Rules and Log', 'aria-expanded': String(!!ctx.ui.drawer), onclick: () => { ctx.ui.drawer = !ctx.ui.drawer; ctx.rerender(); } }, '☰')),
-      felt, dock, drawerEl(T), out.modal || null);
+      felt, dock, turn, drawerEl(T), out.modal || null);
   }
 
   // Once the table is drawn: a seat that pokes out of the felt (a tall one placed by its middle near
@@ -5180,7 +5259,7 @@
   }
 
   window.CTUI = { h, rich, fmt, plural, button, cardEl, cardName, bidName, stillOnly, measure, sizes, renderTable, keepSeatsIn, yourTurn, boardEl, dayTime, localDay, dailyTimes, dailyStreak, gameRecord, recordText, shareIcon, backButton, sheetEl, sheetToggle, roundWord, placed, SYM,
-    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, // (the last line for test/layout.js)
+    amountControls, seatPos, tripoleyWide, WIDE_SEAT, WIDE_FOOT, bjWhy, shedNeed, patienceLayout, patienceCorner, tableShape, sideSizes, // (the last line for test/layout.js)
     // For tables drawn in files of their own (js/patience.js: Pyramid and TriPeaks), which add themselves to `games`.
-    games: GAME_UI, kit: { keyWords, pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };
+    games: GAME_UI, kit: { lowChrome: () => (isTouch() ? 47 : 38) + LOW_DOCK, keyWords, pressable, endControls, standings, cardName, cardText, sinceEl, upText, fanfare, dailyBest, dailyBrag, dayText, ordinal, money, patienceKeys, keyTip, hintNames, patienceSaid } };
 })();
