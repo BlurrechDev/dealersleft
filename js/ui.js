@@ -4674,8 +4674,8 @@
         // (Rummy 500: what each has put down this hand, melds and cards laid off, beside their score.)
         sub: g.gone[i] ? 'Out' : pts(g.scores[i]) + ((kal || con) && !over && g.opened[i] ? ' \u00b7 Down' : ''),
         // (Rummy 500's melded count is a line of its own at a seat on the smallest phone: the seat was too
-        // wide for the felt beside the piles, and its words lay over the log. See .r5m.)
-        ...(r5 && !over && !g.gone[i] ? { subMore: h('span', { class: 'r5m' }, h('span', { class: 'r5dot' }, ' \u00b7 '), `Melded ${g.melded[i]}`) } : null),
+        // wide for the felt beside the piles, and its words lay over the log. See .pmore.)
+        ...(r5 && !over && !g.gone[i] ? { subMore: h('span', { class: 'pmore' }, h('span', { class: 'pdot' }, ' \u00b7 '), `Melded ${g.melded[i]}`) } : null),
         cls: (g.turn === i ? 'turn ' : '') + (g.gone[i] ? 'folded' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: over || g.gone[i] ? null : [backsEl(g.counts[i])],
@@ -4960,7 +4960,10 @@
 
     for (let i = 0; i < n; i++) {
       out.plates[i] = {
-        sub: pts(g.scores[i]) + (g.won[i] ? ` · ${plural(g.won[i], 'Hand')} Won` : ''),
+        sub: pts(g.scores[i]),
+        // (The hands won are a line of their own at a seat on a phone, as Rummy 500's melded count: "116 Pts ·
+        // 3 Hands Won" ran out of the seat at the top of the smallest phone. See .pmore.)
+        ...(g.won[i] ? { subMore: h('span', { class: 'pmore' }, h('span', { class: 'pdot' }, ' · '), `${plural(g.won[i], 'Hand')} Won`) } : null),
         cls: g.turn === i ? 'turn' : '',
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: over ? null : [backsEl(g.counts[i])],

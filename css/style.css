@@ -1605,11 +1605,11 @@ h3.bumph { margin-top: 14px; }
   /* Rummy 500: the pile keeps to the clear strip between the players at either side, ten cards a row. */
   .rpile { max-width: 160px; }
   .rpilekey { max-width: 170px; }
-  /* (Rummy 500 at a seat: the count melded under the score, so the seat is as narrow as the others.
+  /* (Rummy 500 and Gin Rummy at a seat: the count melded, or of hands won, under the score, so the seat is as narrow as the others.
      The middle scrolls as a whole when the piles, the hint, the log and the melds are more than the
      felt has under the seat at the top: they were drawn past its foot, behind the player's own bar.) */
-  .felt > .plate .r5m { display: block; }
-  .felt > .plate .r5dot { display: none; }
+  .felt > .plate .pmore { display: block; }
+  .felt > .plate .pdot { display: none; }
   .rmid { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .rmid.cramped { flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start; align-items: center; column-gap: 10px; }
   .rmid.cramped > .rpile { flex: 0 1 auto; min-width: 0; }

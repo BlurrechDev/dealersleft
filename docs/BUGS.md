@@ -8,7 +8,14 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-None.
+### 45. Poker with eight on the smallest phone: a seat's bet lies under the seat below it (low)
+
+Found 12 December 2026, Texas Hold'em against seven computers, 320×568.
+
+With eight at the table the seats down each side are lapped, each a little over the next, and the bet under a seat's cards ("650") is under the name of the seat below, half hidden for as long as the bet stands. A seat's word for what it did ("Check") lies over the next seat's name in the same way. What was bet can still be read in the middle ("Edith Bets 650") and on the player's own Call button. Seven at the table, and larger phones, were not seen to do it.
+
+Fix to consider: when the seats are lapped, draw a bet beside the seat's cards on the side towards the middle, where it is clear of the seat below (the board in the middle is lower than most seats' bets, but not all); or draw each seat over the one below it while a bet stands under it.
+
 
 ## Fixed
 
@@ -79,4 +86,4 @@ These went live on 12 December 2026, in 4f7efd7:
 
 ## Fixed, Not Yet Live
 
-Nothing yet.
+- **Bug 46. Gin Rummy's seat line ran out of its box on the smallest phone.** Found 12 December 2026 at 320×568: the computer's "116 Pts · 3 Hands Won" was 123 wide in a seat 92 wide, the ends of it outside the box. On a phone the hands won are now a line of their own under the score, as Rummy 500's melded count has been since bug 40; the player's own bar keeps it on one line. Seen at 320×568 with the score and hands won set in a saved game: "116 Pts" over "3 Hands Won", 71 wide, inside the box.
