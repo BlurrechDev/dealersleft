@@ -342,7 +342,11 @@
     // the other on a phone: see `held`. The felt is that much shorter from then on. It was not reckoned
     // with, and the player's own table cards, which stand on that room, rose over the pile's wording.)
     const more = held.key.startsWith('shed') ? Math.max(0, held.h - (8 + (isTouch() ? 44 : 42))) : 0;
-    const cw = sizes.cw, nar = sizes.narrow, fh = sizes.h - 44 - (cw * 1.4 + 145) - more; // the felt: the bar above it, the player's own hand below
+    // (The felt as it was last drawn, where it has been: the reckoning of the hand and the buttons under it
+    // was some 15px short on the smallest phone, and the pile lay over the seat above it and under the
+    // player's own table cards. Sideways the felt's height is given.)
+    const drawn = !sizes.side && document.querySelector('.screen.table.game-shed > .felt');
+    const cw = sizes.cw, nar = sizes.narrow, fh = drawn && drawn.clientHeight > 120 ? drawn.clientHeight : sizes.h - 44 - (cw * 1.4 + 145) - more; // the felt: the bar above it, the player's own hand below
     const plate = nar ? 68 : 58; // a name plate (on a phone with its clock on a line of its own) and the gaps under it
     const fit = (height) => (height - plate) / 2.42; // a hand's backs over three table cards: 2.42 widths tall
     const size = (...limits) => Math.round(Math.max(26, Math.min(...limits)));
@@ -5453,7 +5457,9 @@
     // table on a small phone, where the seat at the top reaches down to it).
     // So does Poker's pot and board on a phone, under the seat at the top in the middle that an
     // even number of players has: the pot was written under that seat's name.
-    for (const box of felt.querySelectorAll(':scope > .auction, :scope > .board')) {
+    // (And Tripoley's round board on the smallest phone, drawn at its smallest in the middle of the felt where
+    // the phone's own layout finds no bigger one: the seat at the top lay over its 10♥ stake and the Kitty.)
+    for (const box of felt.querySelectorAll(':scope > .auction, :scope > .board, :scope > .tboard:not([style*="top"])')) {
       const b = box.getBoundingClientRect(), mid = (b.top + b.bottom) / 2;
       const over = Math.max(0, ...rects.filter((r) => (r.top + r.bottom) / 2 < mid && r.right > b.left && r.left < b.right).map((r) => r.bottom + 4 - b.top));
       const room = Math.max(0, f.bottom - 4 - b.bottom);

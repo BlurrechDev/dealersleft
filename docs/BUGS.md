@@ -8,21 +8,33 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-### 35. Leaving a game begun on a variant's page lands on the family's page (low)
+### 39. Seven-Card Stud's "Showing" line lies over the seat below it on the smallest phone (low)
 
-Found 12 December 2026, Pontoon against the dealer, 1280×800.
+Found 12 December 2026, Seven-Card Stud against four computers, 320×568.
 
-A game begun from `/pontoon` and left with the browser's Back button lands on `/blackjack`, Blackjack's page, with Blackjack's heading. The Resume button is there and the game list's tile says Resume Pontoon, so nothing is lost, but the player is not where they started. The same is likely from any page of a way of playing (`/seven-card-stud`, `/british-hearts`). It may be meant: the code that steps back says the page becomes "the game's page". Seen while checking bug 22; not caused by its fix.
+With two seats down the right side, the upper one's line under its cards ("Showing Pair of Eights") lies across the lower one's name and chip count for much of the hand. It can still be read, and the lower seat's name comes clear when the line goes, but the two are on top of each other. Larger phones (375 and up) were not seen to do it.
 
-Fix to consider: remember the page a game was begun on and step back to that.
+Fix to consider: on a felt this short, let `keepSeatsIn` treat a seat's `.made` line as part of the seat when it pushes seats apart, or keep the line to one row beside the cards.
+
+### 40. Rummy 500's middle runs past the felt on the smallest phone when it has a hint under the discards (low)
+
+Found 12 December 2026, Rummy 500 against three computers, 320×568.
+
+When the hint "No discard would go into a meld for you now" is shown under the discards, the piles, the hint, the log and the melds together are taller than the room left under the top seat: the log and the melds are drawn below the felt's foot, behind the player's own bar, and the side seats' score lines lie over the log. Liverpool Rummy and Kalooki, which have no such hint, now fit (bug 36).
+
+Fix to consider: on a short phone felt, give the hint one line with an ellipsis, or drop it while the melds need the room, as the log now gives way.
+
+### 41. Shed on the smallest phone: a long line under the pile reaches the player's table cards, and two tags under them run together (low)
+
+Found 12 December 2026, Shed against three computers, 320×568, after bug 38's fix.
+
+When the line under the pile takes three rows ("Ada Plays J♠: Play Changes Direction"), its last row is drawn over the player's own face-up cards. The tags under those cards, "Miss A Go" and "Neutralise" side by side, run into each other on cards this narrow. Both can still be made out.
+
+Fix to consider: keep the line under the pile to two rows on a short felt, and let a tag under a narrow card shorten ("Miss Go") or sit on two rows.
 
 ## Fixed
 
-Nothing yet.
-
-## Fixed, Not Yet Live
-
-All of these are committed locally and none is pushed or deployed. The numbered ones were open bugs above and keep their numbers; they were fixed by two helpers on 11 December 2026 and merged in 0ded7fb (bugs 4, 9, 10, 15, 16, 21, 24, 29 and 31) and 70e56e2 (bugs 1, 2, 17 and 18), and each says what was and was not looked at again after the merge. The twenty-one after those (bugs 3, 5 to 8, 11 to 14, 19, 20, 22, 23, 25 to 28, 30 and 32 to 34) were fixed on 12 December 2026, and so were six things asked for that day, listed last; each says what was seen in the browser and what was not.
+All of these went live on 12 December 2026, in 0c5d8e5. The numbered ones were open bugs above and keep their numbers; they were fixed by two helpers on 11 December 2026 and merged in 0ded7fb (bugs 4, 9, 10, 15, 16, 21, 24, 29 and 31) and 70e56e2 (bugs 1, 2, 17 and 18), and each says what was and was not looked at again after the merge. The twenty-one after those (bugs 3, 5 to 8, 11 to 14, 19, 20, 22, 23, 25 to 28, 30 and 32 to 34) were fixed on 12 December 2026, and so were six things asked for that day, listed last; each says what was seen in the browser and what was not.
 
 - **Poker seats lay on one another with seven or eight at a phone-sized table.** Found 10 December 2026. Seats down each side are now stood clear of one another, with the backs of their cards tucked away as far as needed, and the pot and board move down clear of the seat above them. On the smallest phone with eight players the seats still lap a little. With eight at a phone-sized table the backs of the other players' cards are down to a 10px strip, and a seat's bet then covers that strip, so only the word Folded tells who is still in. It does not cure bug 16: cards shown at the end still have their ranks under the name when the table is crowded.
 - **Tab from your cards went to Leave Table, not to the button that plays them.** Found 10 December 2026. Tab now goes from the bar to the hand, to the buttons, and on.
@@ -69,3 +81,11 @@ All of these are committed locally and none is pushed or deployed. The numbered 
 - **Asked for 12 December 2026: the side menu is called Menu.** It was Rules and Log. Seen.
 - **Asked for 12 December 2026: no buzz as a turn arrives.** A phone that buzzes no longer does when the turn comes round; it still does with the ten-second Your Turn box. Not tried on a phone.
 - **Asked for 12 December 2026: a short, wide window has the sideways table where there is one.** A window 500 tall or less and wider than some 1,140 used to ask to be made taller at every table. The games with a sideways layout now have it there, the felt kept just under 640 wide and the column given the rest; the others still ask. `test/layout.js` covers which is which; seen for Hearts at 1280 by 500 and Pineapple at 1600 by 480. On a very wide window the column is very wide and the hand sits in the middle of it; not looked at beyond 1600.
+
+## Fixed, Not Yet Live
+
+- **Bug 35. Leaving a game begun on a variant's page lands on the family's page.** When a game is left with Back and the page stepped back onto is the page of a way of playing that game (`/pontoon`), that page stays, where it used to be rewritten to the family's page (`/blackjack`). Seen at 768×1024: a Pontoon game begun on `/pontoon`, a bet placed, then Back, landed on `/pontoon` with Pontoon's heading and title; Forward reopened the game and Back again landed on `/pontoon`. Not seen: the same on `/seven-card-stud` or `/british-hearts`, which take the same path.
+- **Bug 36. Liverpool Rummy and Kalooki's melds could not be seen on the smallest phone.** At 320×568 the piles and four log lines took all of the room in the middle, and the melds were given 6px: nothing laid down on the table could be seen. On a phone the log now gives way before the melds, keeping its newest line, and the melds keep 52px at least once there are any. Seen in Liverpool Rummy at 320×568 (one log line and a whole meld row shown, the rest scrolling); 768×1024 is as it was. Not seen in Kalooki at 320, which shares the rule.
+- **Bug 37. Tripoley's board lay under the seat at the top on the smallest phone.** At 320×568 the board, at its smallest and centred, had the top seat's cards over its 10♥ and Kitty stakes. The board is now moved down clear of the seats, as Poker's board and Bridge's auction already were. Seen at 320×568 with three computers; not seen with seven.
+- **Bug 38. Shed's pile lay over the seats on the smallest phone.** Shed reckoned the felt's height from the screen and came out some 15px short at 320×568, so the pile was set over the seat above it and under the player's own table cards. The layout now uses the felt's height as last drawn, where it has been drawn. Seen at 320×568 with three computers: the pile sits between the seats. Not seen with seven or eight, or sideways (where the felt's height is given and nothing changes). What is left at 320 is logged as bug 41.
+- **Seen in the browser since going live, from the twenty-one:** bug 19 (the Results card says "Took 20.3 Seconds" for a 52 Pickup game, the table's own time, where the device's own clock said 26), bug 20 (as dummy at Bridge the tag says Dummy and the prompt "You Are Dummy: Bertie Plays Your Cards"), bug 26 (a call for the whole stack says "All-In 15"), bug 30 (two pots won by the player are named "You Win the Main Pot, 25" and "You Win the Side Pot, 180", on the table and in the prompt), bug 33 (Hearts scores of one read "1 Pt" and "−1 Pt"). Bug 3's piles in Liverpool Rummy and Kalooki at 768×1024 were not seen under a seat.

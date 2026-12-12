@@ -3632,7 +3632,10 @@
         const to = new URL(app.leftTo, location.href).href, st = history.state;
         app.leftTo = null;
         if (st && st.d > 0 && st.prev === to && location.href !== to) return history.back();
-        history.replaceState(st, '', to);
+        // (Stepped back onto the page of a way of playing this game, /pontoon, where the game was
+        // begun: that page stays. It was rewritten as the game's own, /blackjack, and a Pontoon
+        // player was left on Blackjack's page.)
+        if (!pathWay(app.gameId)) history.replaceState(st, '', to);
       }
       // Forward, into a game against the computer that Back had stepped out of (a swipe the other
       // way on a phone, after a Back swipe made by mistake): the game kept on this device is opened
