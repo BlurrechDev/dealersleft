@@ -1605,6 +1605,17 @@ h3.bumph { margin-top: 14px; }
   /* Rummy 500: the pile keeps to the clear strip between the players at either side, ten cards a row. */
   .rpile { max-width: 160px; }
   .rpilekey { max-width: 170px; }
+  /* (Rummy 500 at a seat: the count melded under the score, so the seat is as narrow as the others.
+     The middle scrolls as a whole when the piles, the hint, the log and the melds are more than the
+     felt has under the seat at the top: they were drawn past its foot, behind the player's own bar.) */
+  .felt > .plate .r5m { display: block; }
+  .felt > .plate .r5dot { display: none; }
+  .rmid { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .rmid.cramped { flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start; align-items: center; column-gap: 10px; }
+  .rmid.cramped > .rpile { flex: 0 1 auto; min-width: 0; }
+  .rmid.cramped > .rpilekey { display: none; }
+  .rmid.cramped > .slog, .rmid.cramped > .rmelds { flex-basis: 100%; }
+  .rmid.cramped > .rmelds:has(.rmeld) { min-height: 34px; }
 }
 
 /* Gin Rummy: the hand shown in its melds, a little apart, with the deadwood after them and dimmed
@@ -2142,3 +2153,25 @@ body:has(.screen.table.turned) > .turnnudge:not(.brief) { display: none; }
 .tstake small.snug { padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
 /* Tripoley's poker showdown on a phone: the rows a little closer, so that four hands fit under the board. */
 @media (max-width: 639px) { .tshow { gap: 3px; } .tshow .ts { padding: 3px 8px; } }
+/* A seat's hand named under its cards, lapped by the seat below it (see keepSeatsIn). */
+.felt.lapped .made.lapped { visibility: hidden; }
+/* Shed on a short phone felt: the line under the pile is two rows at most, so a long one ("Plays the J♠:
+   Play Changes Direction") does not reach the player's own face-up cards; and a card's word under a
+   narrow card may take two rows and is no wider than the card, so two side by side do not run together. */
+@media (max-width: 639px) and (max-height: 640px) {
+  .game-shed .slast:not(.shint) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
+@media (max-width: 400px) {
+  .stable .snote { white-space: normal; width: max-content; max-width: calc(100% + 2px); min-width: min-content; text-align: center; font-size: 8.5px; line-height: 10px; padding: 1px 2px; }
+}
+/* A hand's end at a crowded table on a phone, cards shown at the seats: each hand is named at its own seat,
+   so the winners' box in the middle names only who won what, and is as short as it can be. (It named the
+   hands again, three lines each, and lay over the hand named under the seat at the top: Omaha Hi-Lo, eight.) */
+.felt.packed:has(> .plate .holes .card:not(.back)) .pot.won .pwin small { display: none; }
+/* The buttons to play again in the Game Over box, a phone on its side at Pyramid, TriPeaks and the other patience games. */
+.panel > .controls.inpanel { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 0; padding: 0; }
+.panel > .controls.inpanel .btn { min-height: 38px; padding: 4px 14px; font-size: 14px; }
+/* A very wide, short window (wider than some 1,450): the felt stays a phone's width and the column takes the
+   rest, but what is in the column keeps to the middle 820 of it. The player's name and the prompt were
+   1,300 apart at the head of a column 1,360 wide, with nothing between them. */
+.side > .dock > * { box-sizing: border-box; width: 100%; max-width: 820px; margin-inline: auto; }

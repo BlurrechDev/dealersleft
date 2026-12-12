@@ -4672,7 +4672,10 @@
       out.plates[i] = {
         // In Kalooki a player who has made their first meld is "down", and may add to any meld.
         // (Rummy 500: what each has put down this hand, melds and cards laid off, beside their score.)
-        sub: g.gone[i] ? 'Out' : pts(g.scores[i]) + ((kal || con) && !over && g.opened[i] ? ' \u00b7 Down' : '') + (r5 && !over ? ` \u00b7 Melded ${g.melded[i]}` : ''),
+        sub: g.gone[i] ? 'Out' : pts(g.scores[i]) + ((kal || con) && !over && g.opened[i] ? ' \u00b7 Down' : ''),
+        // (Rummy 500's melded count is a line of its own at a seat on the smallest phone: the seat was too
+        // wide for the felt beside the piles, and its words lay over the log. See .r5m.)
+        ...(r5 && !over && !g.gone[i] ? { subMore: h('span', { class: 'r5m' }, h('span', { class: 'r5dot' }, ' \u00b7 '), `Melded ${g.melded[i]}`) } : null),
         cls: (g.turn === i ? 'turn ' : '') + (g.gone[i] ? 'folded' : ''),
         badges: i === g.dealer ? [{ t: 'Dealer', title: 'Dealer', cls: 'word' }] : [],
         extra: over || g.gone[i] ? null : [backsEl(g.counts[i])],
@@ -5114,7 +5117,7 @@
       h('div', { class: 'pbox' },
         tag ? h('div', { class: 'ptag' }, tag) : null,
         h('div', { class: 'pname' }, s.name, !tag && !s.connected ? h('span', { class: 'off', title: 'Connection Lost' }, ' ⌁') : null),
-        h('div', { class: 'psub' }, h('span', { class: 'pst' }, info.sub), until ? [' ', clockEl(until)] : null),
+        h('div', { class: 'psub' }, h('span', { class: 'pst' }, info.sub, info.subMore || null), until ? [' ', clockEl(until)] : null),
         // (`lead`: a tag for the corner on the left, Poker's All-In on a phone; the rest are on the right,
         // and drawn after it, so Dealer lies over the end of it where the two meet on a narrow seat.)
         [true, false].map((lead) => { const list = (info.badges || []).filter((b) => !!b.lead === lead); return list.length ? h('div', { class: 'badges' + (lead ? ' lead' : '') }, list.map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : null; })),
@@ -5251,6 +5254,11 @@
     // go in the bar while the game is played and the dock is one line, so the cards have the height
     // that two rows of chrome would take (patienceSizes counts on it).
     const low = !!out.low && sizes.low && playing && myStatus === 'here' && !!out.controls;
+    // (And once the game is over, Pyramid and TriPeaks, the buttons to play again go in the box that says
+    // so, not in a dock grown taller under cards laid out for one line: the waste and the stock were
+    // cut off at the foot of the felt behind them.)
+    const lowEnd = !!out.low && sizes.low && !playing && myStatus === 'here' && !!out.controls && !!out.panel;
+    if (lowEnd) { out.panel.append(h('div', { class: 'controls inpanel' }, out.controls)); out.controls = null; }
     // Poker: the buttons come and go with every turn, and are tall (a slider and three rows on a
     // phone). The room they need is kept all through a hand, so the seats stay where they are when
     // the buttons open: while waiting it is bare felt in front of the player (a clear border at the
@@ -5288,7 +5296,7 @@
       h('div', { class: 'dockbar' },
         seated ? h('div', { class: 'meplate ' + (mine.cls || '') },
           h('b', null, v.seats[me].name), ' ',
-          h('span', { class: 'psub' }, out.mine || mine.sub),
+          h('span', { class: 'psub' }, out.mine || [mine.sub, mine.subMore || null]),
           (mine.badges || []).map((b) => h('span', { class: 'badge ' + (b.cls || ''), title: b.title }, b.t))) : h('div', { class: 'meplate' }, 'Watching'),
         h('div', { class: 'prompt' }, out.prompt, myClock, nextClock)),
       out.controls && !low ? h('div', { class: 'controls' + (hold ? ' held' : ''), style: hold ? { minHeight: hold + 'px' } : null }, out.controls) : null,
@@ -5449,6 +5457,15 @@
           const top = f.top + (tagged(plates[col[0]]) ? 18 : 6), last = rects[col[col.length - 1]].top;
           if (col.length < 2 || rects[col[0]].top >= top - 1) continue;
           col.forEach((i, k) => shift(i, top + (k * (last - top)) / (col.length - 1) - rects[i].top));
+          // (A seat lapped by the one below it: the line under its cards, Seven-Card Stud's "Showing a
+          // Pair of Eights", stood out either side of the lower seat's name and lay over its chips. It
+          // is not shown while it is under another seat, in play.)
+          col.forEach((i, k) => {
+            const made = !felt.dataset.after && k < col.length - 1 && plates[i].querySelector(':scope .made'); // (in play: a hand's end names every hand, below)
+            if (!made) return;
+            const m = made.getBoundingClientRect();
+            if (m.bottom + moved[i].dy > rects[col[k + 1]].top + 2) made.classList.add('lapped');
+          });
         }
       }
     }
@@ -5487,6 +5504,11 @@
         piles.style.top = top + 'px';
         piles.style.maxHeight = Math.max(120, f.height - top - 6) + 'px';
       }
+      // (Still more than the felt has room for, the smallest phone in Rummy 500, where the discards are
+      // spread under the stock with a line naming them: the spread stands beside the stock, the line
+      // goes, and the melds keep the top of a row, which scrolls. The log and the melds were below the
+      // foot of the felt, behind the player's own bar.)
+      if (piles.scrollHeight > piles.clientHeight + 2) piles.classList.add('cramped');
     }
   }
 

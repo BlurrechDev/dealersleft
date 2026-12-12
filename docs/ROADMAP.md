@@ -169,6 +169,20 @@ The rest, by game:
       putting a wrong one right), and who may enter it. To settle first: which games to start
       with (Poker's chips are the plainest case), and whether results from such a table are kept
       apart from games played here.
+- [ ] **Your Turn notifications** (M), a possible entry: put off by the owner on 12 December 2026
+      ("Not Now"), and kept here to come back to. A player at a shared table whose phone is locked
+      or on another app is told when it is their turn, as the ten-second Your Turn box does while
+      the page is open. What is there already: the web app manifest and its icons (live 12 December
+      2026, in 0c5d8e5), so the site can be added to a Home Screen, which an iPhone needs before
+      it will show a site's notifications (iOS 16.4 and later); Android's Chrome needs no install.
+      New: a service worker, Web Push with a key pair of the site's own (no paid service), the
+      server keeping each device's push address for as long as it sits at a table and sending one
+      notice when the table waits on that seat, and a button at the table (Notify Me When It's My
+      Turn) that asks the browser's permission only when pressed, never on arrival. To settle
+      first: shared tables only, or games against the computer too (which wait for ever and need
+      none); whether a notice is sent again when a turn runs long; and the About page's privacy
+      text, which must say that a device's push address is kept, for how long and why, since
+      nothing like it is kept now.
 
 ### Search and Sharing
 

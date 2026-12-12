@@ -8,29 +8,7 @@ How bad: **high** stops play or hides what is needed to play; **medium** gets in
 
 ## Open
 
-### 39. Seven-Card Stud's "Showing" line lies over the seat below it on the smallest phone (low)
-
-Found 12 December 2026, Seven-Card Stud against four computers, 320×568.
-
-With two seats down the right side, the upper one's line under its cards ("Showing Pair of Eights") lies across the lower one's name and chip count for much of the hand. It can still be read, and the lower seat's name comes clear when the line goes, but the two are on top of each other. Larger phones (375 and up) were not seen to do it.
-
-Fix to consider: on a felt this short, let `keepSeatsIn` treat a seat's `.made` line as part of the seat when it pushes seats apart, or keep the line to one row beside the cards.
-
-### 40. Rummy 500's middle runs past the felt on the smallest phone when it has a hint under the discards (low)
-
-Found 12 December 2026, Rummy 500 against three computers, 320×568.
-
-When the hint "No discard would go into a meld for you now" is shown under the discards, the piles, the hint, the log and the melds together are taller than the room left under the top seat: the log and the melds are drawn below the felt's foot, behind the player's own bar, and the side seats' score lines lie over the log. Liverpool Rummy and Kalooki, which have no such hint, now fit (bug 36).
-
-Fix to consider: on a short phone felt, give the hint one line with an ellipsis, or drop it while the melds need the room, as the log now gives way.
-
-### 41. Shed on the smallest phone: a long line under the pile reaches the player's table cards, and two tags under them run together (low)
-
-Found 12 December 2026, Shed against three computers, 320×568, after bug 38's fix.
-
-When the line under the pile takes three rows ("Ada Plays J♠: Play Changes Direction"), its last row is drawn over the player's own face-up cards. The tags under those cards, "Miss A Go" and "Neutralise" side by side, run into each other on cards this narrow. Both can still be made out.
-
-Fix to consider: keep the line under the pile to two rows on a short felt, and let a tag under a narrow card shorten ("Miss Go") or sit on two rows.
+None. (Bugs 39 to 44, the last found, are fixed and wait to go live: see the foot of this file.)
 
 ## Fixed
 
@@ -92,4 +70,9 @@ These went live on 12 December 2026, in 56f4fd3:
 
 ## Fixed, Not Yet Live
 
-Nothing yet.
+- **Bug 39. Seven-Card Stud's "Showing" line lay over the seat below it on the smallest phone.** Found 12 December 2026 at 320×568 with four computers: with two seats down the right side lapped one over the other, the upper seat's line under its cards ("Showing Pair of Eights") stood out either side of the lower seat's name and over its chips. While a hand is played, a line that a lower seat laps over is no longer shown; at a hand's end every hand is still named. Seen at 320×568 over eleven hands: the seats were lapped in 60 of 165 looks, a line was hidden in 42, and no line lay over another seat's name.
+- **Bug 40. Rummy 500's middle ran past the felt on the smallest phone.** Found 12 December 2026 at 320×568: with the line naming the discards under them, the piles, that line, the log and the melds were taller than the room under the top seat and were drawn behind the player's own bar, and the side seats' "82 Pts · Melded 47" lay over the log. On a phone a seat's melded count is now a line under its score, so the seat is as narrow as at the other Rummy games; and when the middle is still more than the felt has room for, the discards stand beside the stock, the line naming them goes, the melds keep the top of a row, and the middle scrolls. Seen at 320×568: seats 70 wide, the log clear of them, the middle inside the felt over 30 seconds of play. Not seen: a long discard spread in that layout.
+- **Bug 41. Shed on the smallest phone: a long line under the pile reached the player's table cards, and two tags under them ran together.** On a phone screen 640 tall or less the line under the pile is two rows at most; on a phone 400 wide or less a card's tag may take two rows and is no wider than the card unless one word is wider. Seen at 320×568 with "Neutralise", "Miss A Go" and "Neutralise" side by side under three face-up cards: 50, 32 and 50 wide, 2px apart. The two-row line was not seen with a long line in play.
+- **Bug 42. An Omaha Hi-Lo showdown of eight on the smallest phone: the winners' box lay over the top seat's hand.** Found 12 December 2026 at 320×568 with seven computers: the box in the middle named each winner's hand again, three lines each, and covered the hand named under the seat at the top, its foot near the left seat's low hand. At a crowded table on a phone, with cards shown at the seats, the box now names only who won what ("Dev Wins 210", "Bertie Wins 210"); each hand is named at its own seat. Not seen again after the change: a showdown of eight is a matter of luck to reach.
+- **Bug 43. Pyramid and TriPeaks's Game Over on a phone on its side cut off the waste and the stock.** Found 12 December 2026 at 667×375: in play the buttons are in the bar and the row under the felt is one line, but at the game's end Play Again and the tip link came in under the felt, which lost some 60px, and the cards laid out for the taller felt were cut off at its foot. On a phone on its side the buttons at a patience game's end now go in the Game Over box. Seen in TriPeaks at 667×375: the felt kept its height and the waste was whole. Not seen in Pyramid, Solitaire, FreeCell or Spider, which take the same path.
+- **Bug 44. A very wide, short window spread the column's contents across 1,360 pixels.** Found 12 December 2026 at 2000×500, Hearts: the felt keeps a phone's width and the column takes the rest, and the player's name and the prompt at its head were some 1,300 apart. What is in the column now keeps to the middle 820 of it. Seen at 2000×500: the name, the buttons and the hand between 910 and 1730, nothing cut. Windows under some 1,460 wide are as they were.
