@@ -16,6 +16,13 @@ With eight at the table the seats down each side are lapped, each a little over 
 
 Fix to consider: when the seats are lapped, draw a bet beside the seat's cards on the side towards the middle, where it is clear of the seat below (the board in the middle is lower than most seats' bets, but not all); or draw each seat over the one below it while a bet stands under it.
 
+### 47. Bridge on a phone: a long suit in dummy reaches the trick's nearest card (low)
+
+Found 12 December 2026 at 375×812, after dummy's cards were laid in suit columns along the foot of the felt when the player is dummy (as they already were along the top for the computer's dummy).
+
+Each suit is a column cascading down with every corner showing. With four cards or fewer in every suit it stays clear of the trick; a suit of five reaches the card played from that side, and one of six or more lies a little under it, at the top as at the foot. Nothing is hidden that matters (the card played sits over the column), but it looks crowded.
+
+Fix to consider: when dummy's longest column would reach the trick, move the trick's nearest card in a little, or let the column overlap more tightly past four cards.
 
 ## Fixed
 
@@ -84,6 +91,10 @@ These went live on 12 December 2026, in 4f7efd7:
 - **Bug 43. Pyramid and TriPeaks's Game Over on a phone on its side cut off the waste and the stock.** Found 12 December 2026 at 667×375: in play the buttons are in the bar and the row under the felt is one line, but at the game's end Play Again and the tip link came in under the felt, which lost some 60px, and the cards laid out for the taller felt were cut off at its foot. On a phone on its side the buttons at a patience game's end now go in the Game Over box. Seen in TriPeaks at 667×375: the felt kept its height and the waste was whole. Not seen in Pyramid, Solitaire, FreeCell or Spider, which take the same path.
 - **Bug 44. A very wide, short window spread the column's contents across 1,360 pixels.** Found 12 December 2026 at 2000×500, Hearts: the felt keeps a phone's width and the column takes the rest, and the player's name and the prompt at its head were some 1,300 apart. What is in the column now keeps to the middle 820 of it. Seen at 2000×500: the name, the buttons and the hand between 910 and 1730, nothing cut. Windows under some 1,460 wide are as they were.
 
-## Fixed, Not Yet Live
+These went live on 12 December 2026, in b44f2f6:
 
 - **Bug 46. Gin Rummy's seat line ran out of its box on the smallest phone.** Found 12 December 2026 at 320×568: the computer's "116 Pts · 3 Hands Won" was 123 wide in a seat 92 wide, the ends of it outside the box. On a phone the hands won are now a line of their own under the score, as Rummy 500's melded count has been since bug 40; the player's own bar keeps it on one line. Seen at 320×568 with the score and hands won set in a saved game: "116 Pts" over "3 Hands Won", 71 wide, inside the box.
+
+## Fixed, Not Yet Live
+
+None.
