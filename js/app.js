@@ -120,6 +120,8 @@
         hint: 'Counts double: a player who takes every trick in a hand, not just every penalty card, has shot the sun, and it is scored as the moon twice over.' },
       { key: 'showTaken', label: 'Penalty Cards Taken', choices: [[false, 'Points Only'], [true, 'Cards Shown']],
         hint: 'Cards shown: the hearts and other penalty cards each player has taken this hand lie face up beside them, for everyone to see.' },
+      { key: 'autoLast', label: 'Your Last Card', choices: [[true, 'Played for You'], [false, 'You Play It']],
+        hint: 'Played for you: with one card left, it is played when your turn comes, as it would have to be. You play it: it waits for you, as any other card does.' },
       { key: 'target', label: 'Play To', choices: [[50, '50 Points'], [100, '100 Points'], [150, '150 Points'], [250, '250 Points'], [500, '500 Points']], odd: (v) => `${v} Points`,
         other: { min: 10, max: 1000, steps: [5, 50], start: 200 } },
       { key: 'exact', label: 'Reaching the Target Exactly', choices: [['none', 'No Effect'], ['half', 'Score Halved'], ['zero', 'Score Back to Zero']],
@@ -157,6 +159,8 @@
       { key: 'deals', label: 'Length', choices: [[4, '4 Deals'], [8, '8 Deals'], [12, '12 Deals'], [16, '16 Deals'], [0, 'Endless']], when: (o) => o.style !== 'contract' || o.scoring !== 'rubber' },
       { key: 'rubbers', label: 'Length', choices: [[1, '1 Rubber'], [2, '2 Rubbers'], [3, '3 Rubbers'], [0, 'Endless']], when: (o) => o.style === 'contract' && o.scoring === 'rubber' },
 
+      { key: 'autoLast', label: 'Your Last Card', choices: [[true, 'Played for You'], [false, 'You Play It']],
+        hint: 'Played for you: with one card left in a hand, dummy’s too, it is played when its turn comes, as it would have to be. You play it: it waits for you, as any other card does.' },
     ],
     tripoley: [
       { key: 'players', label: 'Players', choices: [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], hint: 'The computer takes any seat nobody fills.' },
@@ -631,7 +635,7 @@
     poker: [['The Cards', ['hole', 'discard', 'exactlyTwo', 'deck', 'split', 'drawMax']], ['Betting', ['bet', 'limit', 'forced', 'ante', 'straddle', 'sb', 'blindsUp', 'openPair', 'bomb', 'runout']],
       ['Chips', ['chips', 'rebuy', 'hands']], ['Help at the Table', ['guide', 'tellHand']]],
     hearts: [['Play', ['firstLead', 'heartsLead', 'safeFirstTrick']], ['Passing', ['passMode', 'passCount']], ['Points', ['@pointsNote', 'spot', 'spades', 'jack', 'ten']],
-      ['The Moon', ['moon', 'moonEnds', 'moonScore', '@moonNote', 'sun']], ['The Game', ['target', 'exact', 'tie']], ['Help at the Table', ['showTaken']]],
+      ['The Moon', ['moon', 'moonEnds', 'moonScore', '@moonNote', 'sun']], ['The Game', ['target', 'exact', 'tie']], ['Help at the Table', ['showTaken', 'autoLast']]],
     shed: [['The Cards', ['decks', 'dealt', 'jokers']], ['What the Cards Do', ['@cards', 'challenge', 'stack', 'ten', 'threeBurn']],
       ['Play', ['first', 'swap', 'mustPlay', 'takeUp', 'burnAgain', 'jump']]],
     blackjack: [['The Table', ['hands', 'chips', 'decks', 'deck']], ['The Dealer', ['soft17', 'holeCard', 'ties', 'insurance']],
@@ -657,7 +661,7 @@
   // are nearest, or for a game without rule sets its usual rules. The settings that are not rules
   // (the players, the decks, which game this is) are left out. { name, base, rows: [[label, value]],
   // keys: the settings that differ }.
-  const NOT_RULES = ['players', 'decks', 'decksChosen', 'showTaken', 'guide', 'tellHand']; // and help at the table, which changes no rule
+  const NOT_RULES = ['players', 'decks', 'decksChosen', 'showTaken', 'guide', 'tellHand', 'autoLast']; // and help at the table, which changes no rule
   // Which game this is, where a setting says it (Singapore Bridge, Shanghai Rummy, Rummoli): never a change, kept by Back to.
   const VARIANT = { bridge: 'style', contract: 'contracts', tripoley: 'layout' };
   // (Decks follow the players only where a game has a choice of them; Blackjack's shoe is a rule like any other.)
@@ -2840,16 +2844,23 @@
     const startButton = () => button(empty && fills ? 'Start (Computer Fills Empty Seats)' : 'Start the Game', () => send({ type: 'start' }), 'primary big');
     const waitLine = () => h('p', { class: 'wait' }, `Waiting for ${v.hostName || 'the Host'} to Start the Game`);
     const sat = v.seats.filter((s) => s.kind !== 'empty').map((s, i) => (s.kind === 'bot' ? `${s.name} (Computer)` : s.name));
+    const inviteOpen = app.inviteOpen && app.inviteOpen.code === v.code ? app.inviteOpen.open : !!v.host && empty > 0;
     return h('div', { class: 'screen home lobby' + (phone ? ' footed' : '') },
       h('header', { class: 'bar' },
         UI.backButton('Leave Table', leave),
         h('div', { class: 'title' }, `Table ${v.code}`),
         h('div', { class: 'info' }, h('span', null, v.public ? 'Public' : 'Private'))),
       h('div', { class: 'sheet' },
-        h('h2', null, v.host ? 'Invite Players' : `${v.hostName || 'The Host'}’s Table`),
+        v.host ? null : h('h2', null, `${v.hostName || 'The Host'}’s Table`),
+        // The invitation folds away under its heading (asked for by the owner, 12 December 2026: many who
+        // join will not want to ask anyone else, and the table may be full). Open for the host while there
+        // is a seat to fill; shut for everyone else, and once every seat is taken, until it is opened.
+        h(v.host ? 'h2' : 'h3', { class: 'foldhead' }, h('button', { class: 'fold', type: 'button', 'aria-expanded': String(inviteOpen), onclick: () => { app.inviteOpen = { code: v.code, open: !inviteOpen }; render(); } },
+          'Invite Players', h('span', { class: 'chev', 'aria-hidden': 'true' }, inviteOpen ? '\u25b4' : '\u25be'))),
         // For friends in the same room: the code large enough to read out, and the link as a QR code
         // for a phone's camera. (A screen reader is given the code a letter at a time: whole, it is
         // read as a word, or not one.)
+        !inviteOpen ? null : [
         h('div', { class: 'invite' },
           h('p', { class: 'tcode' }, h('span', { class: 'flabel' }, 'Table Code'), h('b', { 'aria-hidden': 'true' }, v.code), h('span', { class: 'vh' }, String(v.code).split('').join(' '))),
           qrCode(url)),
@@ -2863,7 +2874,7 @@
           : h('div', { class: 'share' },
             h('input', { type: 'text', readOnly: true, value: url, 'aria-label': 'Link to This Table', onfocus: (e) => e.target.select() }),
             button('Copy Link', copyIt, 'small'),
-            button('Share Link', shareIt, 'small')),
+            button('Share Link', shareIt, 'small'))],
         v.host ? field({ label: 'Who Can Join', choices: [[false, 'Private: Link or Code Only'], [true, 'Public: Listed for Everyone']] }, v.public, (pub) => configure({ public: pub })) : null,
         h('p', { class: 'hint' }, v.public ? 'Public: when a game with two or more people finishes, the names and scores are shown to everyone on the Results page.'
           : 'Private: results are kept only in the browsers of the people who played.')),
@@ -3091,7 +3102,9 @@
     const own = (line) => { const m = me && /^(.+?) (?:Plays the|Plays|Play the|Play|Played) [^:,]+$/.exec(line); return !!m && m[1] === me; };
     // (Poker's log has the cards that came and the cards shown, for reading afterwards: the board is
     // heard as it is dealt, from the table itself, and the hands at a showdown by their names.)
-    const read = (line) => /^(?:Flop|Turn|River): /.test(line) || / Shows (?:\S+[♠♥♦♣] ?)+$/.test(line);
+    // (Nor Bridge's calls, each in the log for reading afterwards: each is heard as it is made, from the table.)
+    const bid = (line) => g.game === 'bridge' && / (?:Bids \d(?:NT|[♠♥♦♣])|Passes|Doubles|Redoubles)$/.test(line);
+    const read = (line) => /^(?:Flop|Turn|River): /.test(line) || / Shows (?:\S+[♠♥♦♣] ?)+$/.test(line) || bid(line);
     sayQueue.push(...newLines(was.log, now.log).filter((line) => !own(line) && !read(line)).map(yours));
     const shown = new Set(was.notes.map((x) => x.id));
     sayQueue.push(...now.notes.filter((x) => !shown.has(x.id)).map((x) => x.text));

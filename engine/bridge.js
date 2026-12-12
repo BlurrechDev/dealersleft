@@ -32,7 +32,7 @@
   const STRAINS = ['C', 'D', 'H', 'S', 'N'];
   const SUITS = ['S', 'H', 'D', 'C'];
   const COMPASS = ['South', 'West', 'North', 'East'];
-  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true, self: false, trumps: 'broken', finish: 'known' };
+  const defaults = { style: 'contract', deals: 8, players: 4, wash: false, scoring: 'chicago', rubbers: 1, honours: true, self: false, trumps: 'broken', finish: 'known', autoLast: true };
   const SCORINGS = ['chicago', 'duplicate', 'four', 'rubber'];
   // Duplicate boards, as printed on every board and repeating after sixteen: who deals (North,
   // East, South, West in turn) and who is vulnerable (None, N-S, E-W or Both).
@@ -58,6 +58,7 @@
     o.deals = Math.max(0, Math.floor(o.deals) || 0);
     o.scoring = o.style === 'contract' && SCORINGS.includes(o.scoring) ? o.scoring : 'chicago'; // (Minibridge: deal by deal)
     o.honours = o.honours !== false; // rubber and Chicago only: duplicate never counts them
+    o.autoLast = o.autoLast !== false; // the last card of a hand played for whoever holds it, dummy's too (see forced)
     o.rubbers = [0, 1, 2, 3].includes(Number(o.rubbers)) ? Number(o.rubbers) : defaults.rubbers; // 0: endless
     return o;
   }
@@ -65,7 +66,8 @@
   const isBid = (call) => /^[1-7][CDHSN]$/.test(call);
   const bidRank = (call) => (Number(call[0]) - 1) * 5 + STRAINS.indexOf(call[1]);
   const callText = (call) => (call === 'P' ? 'Pass' : call === 'X' ? 'Double' : call === 'XX' ? 'Redouble' : call[0] + C.SYM[call[1]]);
-  function log(s, text) { s.log.push(text); if (s.log.length > 80) s.log.shift(); }
+  // (Kept to 160 lines, the last 80 sent: every call of the bidding is in the log, a dozen or more a deal.)
+  function log(s, text) { s.log.push(text); if (s.log.length > 160) s.log.shift(); }
 
   const HCP = { A: 4, K: 3, Q: 2, J: 1 };
   const hcp = (hand) => hand.reduce((t, c) => t + (HCP[c[0]] || 0), 0);
@@ -113,7 +115,7 @@
     s.swapped = null;
     s.offers = s.spare ? Array.from({ length: s.n }, (_, k) => (s.dealer + k) % s.n) : [];
     s.contract = null; s.declarer = null; s.dummy = null; s.dummyShown = false; s.trump = null;
-    s.trick = []; s.trickWinner = null; s.lastTrick = null; s.leader = null;
+    s.trick = []; s.trickWinner = null; s.lastTrick = null; s.trickList = []; s.leader = null;
     s.tricks = new Array(s.n).fill(0); s.played = []; s.trumpBroken = false;
     s.partnerCard = null; s.partner = null; s.partnerRevealed = false; s.calling = false; s.swapShow = false; s.selfCall = false;
     s.points = null;
@@ -208,6 +210,9 @@
       if (s.phase !== 'auction' || s.turn !== seat) throw new Error('It Is Not Your Turn to Call');
       if (!legalCalls(s).includes(a.call)) throw new Error('That Call Is Not Allowed');
       s.auction.push({ seat, call: a.call });
+      // Every call is in the log ("Bertie Bids 1♠", "Clara Passes"), for reading afterwards: the bidding
+      // as a table is in the menu too. (Heard as it is made, from the table itself, not from the log.)
+      log(s, `${name} ${a.call === 'P' ? 'Passes' : a.call === 'X' ? 'Doubles' : a.call === 'XX' ? 'Redoubles' : `Bids ${a.call[0]}${C.SYM[a.call[1]]}`}`);
       const lb = lastBid(s);
       let passes = 0;
       for (let i = s.auction.length - 1; i >= 0 && s.auction[i].call === 'P'; i--) passes++;
@@ -350,6 +355,7 @@
     const w = s.trickWinner;
     s.tricks[w]++;
     s.lastTrick = { cards: s.trick, winner: w };
+    s.trickList = (s.trickList || []).concat([s.lastTrick]); // every trick of the hand, for the menu's Tricks Played
     s.trick = []; s.trickWinner = null;
     const need = 6 + s.contract.level;
     if (s.style === 'contract') {
@@ -561,6 +567,14 @@
     deal(s);
   }
 
+  // A move with no choice in it, made for whoever it falls to, when the table plays it so (opts.autoLast,
+  // on unless turned off): the last card of a hand, declarer's own or dummy's. The room makes it at
+  // the computer's pace, and it is not counted as a move made for them.
+  function forced(s, seat) {
+    if (s.opts.autoLast === false || s.phase !== 'play' || s.turn == null || s.auto || actor(s) !== seat || s.hands[s.turn].length !== 1) return null;
+    return { type: 'play', card: s.hands[s.turn][0] };
+  }
+
   function pending(s) {
     if (s.phase === 'swap' || s.phase === 'auction' || s.phase === 'partner' || s.phase === 'contract' || s.phase === 'play') {
       const a = actor(s);
@@ -602,8 +616,8 @@
       alone: !!s.selfCall && (s.partnerRevealed || over || (mine && seat === s.declarer)),
       // Minibridge: everyone's high-card points, as announced, and whether this is the game.
       mini: !!s.opts.mini, points: s.points || null,
-      scores: s.scores, result: s.result, lastTrick: s.lastTrick, winners: s.winners || null,
-      log: s.log.slice(-40),
+      scores: s.scores, result: s.result, lastTrick: s.lastTrick, trickList: s.trickList || (s.lastTrick ? [s.lastTrick] : []), winners: s.winners || null,
+      log: s.log.slice(-80),
     };
   }
 
@@ -1049,7 +1063,7 @@
 
   return {
     id: 'bridge', name: 'Bridge', minPlayers: 3, maxPlayers: 4, defaults, normalise, COMPASS, STRAINS,
-    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, view, bot, idleMove, slow, say, handName,
+    seats: (opts) => normalise(opts).players, create, act, advance, next, pending, forced, view, bot, idleMove, slow, say, handName,
     legalCalls, legalPlays, contractScore, GAME, botContract,
  rubberScore, scoreParts, undertricks, boardVul, BOARD_DEALER, callText, isBid, bidRank, hcp, washPoints, weak,
   };

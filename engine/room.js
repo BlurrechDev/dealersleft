@@ -725,6 +725,13 @@
       const s = this.seats[seat];
       return !!s && (s.kind === 'bot' || (s.kind === 'human' && this.cover && this.isAway(s.pid)));
     }
+    // Is a move made for this seat without waiting? The computer's, or one with no choice in it, which the
+    // game makes for whoever it falls to (g.forced: a player's last card at Hearts and Bridge, where the
+    // table plays it so), at the computer's pace.
+    isForced(seat) { const g = this.game, s = this.state; return !!(g.forced && s && g.forced(s, seat)); }
+    mayMove(seat) { return this.botControls(seat) || this.isForced(seat); }
+    // The move made for a seat the computer controls: the forced one where there is one, or the computer's own.
+    botMove(s, seat) { const g = this.game; return (g.forced && g.forced(s, seat)) || g.bot(s, seat); }
 
     // Can the rest of the game be played out at once? Only in a game that says who is still in it,
     // and only when every one of them is the computer's.
@@ -745,11 +752,11 @@
         if (s.phase === 'handOver') { g.next(s); continue; }
         const pend = g.pending(s);
         if (pend.length) {
-          const bots = pend.filter((k) => this.botControls(k));
+          const bots = pend.filter((k) => this.mayMove(k));
           if (!bots.length && !(g.timed && g.timed(s))) break; // somebody who is not the computer has a say after all
           // (A bot may have no move to make: one letting a timed window run out, as in an open bidding.)
           let moved = false;
-          for (const i of bots) { const move = g.bot(s, i); if (move) { this.playFor(i, move); moved = true; break; } }
+          for (const i of bots) { const move = this.botMove(s, i); if (move) { this.playFor(i, move); moved = true; break; } }
           if (moved) continue;
         }
         if (g.timed && g.timed(s)) { g.timeUp(s); continue; }
@@ -761,6 +768,9 @@
     // they can be told on their return what was played in their name.
     playFor(i, move) {
       const g = this.game, s = this.state, seat = this.seats[i];
+      // (A forced move, the last card, is the player's own: they are not told of it, nor is the game marked as helped.)
+      const own = g.forced && g.forced(s, i);
+      if (own && seat.kind === 'human' && !(this.cover && this.isAway(seat.pid))) { g.act(s, i, move); return; }
       let line = null;
       if (seat.kind === 'human') seat.helped = true; // this game is no longer all their own work
       if (seat.kind === 'human' && g.say) { try { line = g.say(s, i, move); } catch (e) { line = null; } }
@@ -803,7 +813,7 @@
             if (this.state !== s || !g.pending(s).includes(i) || !this.botControls(i)) return this.tick();
             const began = Date.now();
             if (this.hosted && thinking(began)) return this.tick(); // (see BOT_SHARE)
-            try { this.playFor(i, g.bot(s, i)); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
+            try { this.playFor(i, this.botMove(s, i)); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
             this.changed();
           }, g.botDelay(s, i) * this.speed * hurry);
         }
@@ -813,7 +823,7 @@
       // game's timed window starts afresh, as it does with each new bid.
       const w = g.timed ? g.timed(s) : null, key = w ? w.id : null;
       if (!this.passed || this.passed.s !== s || this.passed.key !== key) this.passed = { s, key, seats: [] };
-      const seat = pend.find((i) => this.botControls(i) && !this.passed.seats.includes(i));
+      const seat = pend.find((i) => this.mayMove(i) && !this.passed.seats.includes(i));
       if (seat == null) return;
       const own = g.botWait ? g.botWait(s, seat) : null; // the game may set its own pace for a move
       // (Instant and Fast are for somebody playing: a shared table with only the computer in its
@@ -823,11 +833,11 @@
         : (pend.length > 1 ? 350 : 700 + Math.random() * 500) * (quick === 'fast' ? 1 : NORMAL_PACE) * this.speed;
       this.timer = setTimeout(() => {
         this.timer = null;
-        if (this.state === s && g.pending(s).includes(seat) && this.botControls(seat)) {
+        if (this.state === s && g.pending(s).includes(seat) && this.mayMove(seat)) {
           let move;
           const began = Date.now();
           if (this.hosted && thinking(began)) return this.tick(); // (see BOT_SHARE)
-          try { move = g.bot(s, seat); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
+          try { move = this.botMove(s, seat); } catch (e) { console.error('bot move failed', e); return; } finally { thought(began); }
           if (move == null) {
             const now = g.timed ? g.timed(s) : null;
             if (this.passed.s === s && this.passed.key === (now ? now.id : null)) this.passed.seats.push(seat);

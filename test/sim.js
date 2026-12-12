@@ -6961,6 +6961,32 @@ function run(game, s, check) {
   console.log(`bridge   ok  the table review: "Bertie's 3♦ Doubled", every hand shown once a deal is over (${deals} deals); Hearts says what each player took`);
 }
 
+// Bridge's log has every call of the bidding; Hearts and Bridge keep every trick of a hand; a last card
+// is the one move with no choice in it, forced only where the table plays it so.
+{
+  for (const [game, autoLast] of [[hearts, true], [hearts, false], [bridge, true], [bridge, false]]) {
+    const s = game.create({ autoLast }, names(4), C.seeded(11));
+    let forced = 0, steps = 0;
+    while (s.phase !== 'handOver' && steps++ < 5000) {
+      if (s.auto) { game.advance(s); continue; }
+      const i = game.pending(s)[0];
+      const f = game.forced(s, i);
+      if (f) { forced++; assert.strictEqual(s.hands[game.id === 'bridge' ? s.turn : i].length, 1, 'only a last card is forced'); }
+      game.act(s, i, f || game.bot(s, i));
+    }
+    assert.strictEqual(forced, autoLast ? 4 : 0, `${game.id}: four last cards forced, or none (autoLast ${autoLast})`);
+    assert.strictEqual(game.view(s, 0).trickList.length, 13, `${game.id}: thirteen tricks kept`);
+    if (game.id === 'bridge') {
+      const calls = s.log.filter((l) => / (?:Bids \d(?:NT|[♠♥♦♣])|Passes|Doubles|Redoubles)$/.test(l));
+      assert.strictEqual(calls.length, s.auction.length, 'every call of the bidding is in the log');
+      s.auction.forEach((a, k) => assert(calls[k].startsWith(s.names[a.seat] + ' '), 'in the order made, by who made it'));
+    }
+  }
+  assert.strictEqual(bridge.normalise({}).autoLast, true, 'played for you unless turned off');
+  assert.strictEqual(hearts.normalise({ autoLast: false }).autoLast, false);
+  console.log('trick    ok  Bridge logs every call in order; Hearts and Bridge keep all 13 tricks; only a last card is played for a player, and only with the option on');
+}
+
 // A room of computer players, each on its own clock, clears the table without anyone taking turns.
 const room = new Room({ gameId: 'pickup', options: { players: 4, rounds: 1, pace: 'fast' }, speed: 0.002 });
 room.onUpdate = (r) => {

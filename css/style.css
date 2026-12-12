@@ -1045,12 +1045,13 @@ h3.bumph { margin-top: 14px; }
 .dummy.live .card.ok { cursor: pointer; box-shadow: 0 0 0 2px var(--gold), 0 1px 3px rgba(0, 0, 0, .4); }
 .dummy .card.sel { transform: translateY(8px); z-index: 2; }
 /* On a phone, dummy across the top is four suit columns, each cascading downward with every card's
-   corner showing, rather than four rows squeezed side by side. */
+   corner showing, rather than four rows squeezed side by side. Along the foot (the player's own cards
+   when they are dummy) the same. */
 @media (max-width: 640px) {
-  .dummy.rel2 { --mw: min(46px, calc((100vw - 130px) / 4.4)); gap: 6px; }
-  .dummy.rel2 .dlabel { align-self: flex-start; }
-  .dummy.rel2 .drow { flex-direction: column; }
-  .dummy.rel2 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
+  .dummy.rel2, .dummy.rel0 { --mw: min(46px, calc((100vw - 130px) / 4.4)); gap: 6px; }
+  .dummy.rel2 .dlabel, .dummy.rel0 .dlabel { align-self: flex-start; }
+  .dummy.rel2 .drow, .dummy.rel0 .drow { flex-direction: column; }
+  .dummy.rel2 .drow .card + .card, .dummy.rel0 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
 }
 /* Bridge, the end of a deal: how the score was made, and every hand once asked for. */
 .bscore { font-size: 13px; }
@@ -2100,10 +2101,10 @@ div.stake { display: flex; justify-content: center; }
 .side .bmine { max-width: min(320px, calc(var(--fw) * .8)); }
 /* Bridge: the dummy, and the bidding. */
 .side .dummy.rel2, .side .dummy.rel0 { --mw: min(calc((var(--fw) - 110px) / 8.7), calc(var(--cw) * .74)); }
-.side .dummy.rel2 { --mw: min(46px, calc((var(--fw) - 130px) / 4.4)); gap: 6px; }
-.side .dummy.rel2 .dlabel { align-self: flex-start; }
-.side .dummy.rel2 .drow { flex-direction: column; }
-.side .dummy.rel2 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
+.side .dummy.rel2, .side .dummy.rel0 { --mw: min(46px, calc((var(--fw) - 130px) / 4.4)); gap: 6px; }
+.side .dummy.rel2 .dlabel, .side .dummy.rel0 .dlabel { align-self: flex-start; }
+.side .dummy.rel2 .drow, .side .dummy.rel0 .drow { flex-direction: column; }
+.side .dummy.rel2 .drow .card + .card, .side .dummy.rel0 .drow .card + .card { margin-left: 0; margin-top: calc(var(--mw) * 1.4 * -.66); }
 /* Shed. */
 .side .slast.shint { max-width: min(300px, calc(var(--fw) * .8)); }
 .side .swhat { --mw: 44px; }
@@ -2175,3 +2176,26 @@ body:has(.screen.table.turned) > .turnnudge:not(.brief) { display: none; }
    rest, but what is in the column keeps to the middle 820 of it. The player's name and the prompt were
    1,300 apart at the head of a column 1,360 wide, with nothing between them. */
 .side > .dock > * { box-sizing: border-box; width: 100%; max-width: 820px; margin-inline: auto; }
+/* Bridge's bidding as a table in the menu: the felt's box, standing in the page. */
+.dauction .auction { position: static; transform: none; width: 100%; max-width: 360px; margin: 4px 0 2px; }
+/* The menu's Tricks Played: each trick under its number and who took it, the latest first. */
+.ptrick + .ptrick { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ptno { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.ptno .dimtx { font-weight: 400; }
+.ptrick ~ .btn { margin-top: 10px; }
+/* The lobby's Invite Players, folding away under its heading: the whole line is the button. */
+.sheet .foldhead .fold { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.sheet .foldhead .chev { font-size: 15px; color: var(--muted); }
+.sheet h3.foldhead { font-size: 16px; margin: 14px 0 10px; }
+.sheet .foldhead + .invite { margin-top: 4px; }
+/* The button that waits for a card to be chosen, while it is your turn ("Choose a Card to Play"):
+   a dim outline was missed (players, 12 December 2026). Now bright gold words in a thick gold
+   outline that glows and pulses, so the turn is plain at a glance; it still turns solid gold, steady,
+   once a card is chosen and it can be pressed. Off your turn it stays the quiet outline. */
+.screen.table .dock.turn .btn.primary:disabled { background: rgba(228, 184, 92, .3); border: 2px solid var(--gold); color: #fff1c9; font-weight: 700; box-shadow: 0 0 0 0 rgba(228, 184, 92, .55), 0 0 16px rgba(228, 184, 92, .35); animation: waitpulse 1.6s ease-in-out infinite; }
+@keyframes waitpulse { 50% { box-shadow: 0 0 0 7px rgba(228, 184, 92, 0), 0 0 28px rgba(228, 184, 92, .7); background: rgba(228, 184, 92, .45); } }
+@media (prefers-reduced-motion: reduce) { .screen.table .dock.turn .btn.primary:disabled { animation: none; } }
+/* Dummy laid along the foot of the felt (the player's own cards when they are dummy, or the south
+   seat's to someone watching): on a phone the row reaches the bottom-left corner, so the contract and
+   tricks box goes up to the top-left one, beside the seat at the top. */
+@media (max-width: 640px) { .felt:has(> .dummy.rel0) > .chipbox { bottom: auto; top: 8px; } }

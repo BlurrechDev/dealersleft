@@ -35,7 +35,7 @@
   // How many seats to the left each pass goes.
   const PASS_OFF = { left: 1, across: 2, left2: 2, right2: -2, right: -1 };
   const passOff = (dir, n) => (PASS_OFF[dir] + n) % n;
-  const defaults = Object.assign({ style: 'american', players: 4, target: 100, showTaken: false }, PRESETS.american);
+  const defaults = Object.assign({ style: 'american', players: 4, target: 100, showTaken: false, autoLast: true }, PRESETS.american);
   const TARGET = [10, 1000]; // the lowest and highest score a game may be played to
 
   // ---------- what each card is worth (Advanced Rules) ----------
@@ -113,6 +113,7 @@
     o.passMode = fitPass(o.players, o.passMode);
     o.target = Math.max(TARGET[0], Math.min(TARGET[1], Math.floor(o.target) || 100));
     o.showTaken = o.showTaken === true;
+    o.autoLast = o.autoLast !== false; // a player's last card played for them when their turn comes (see forced)
     o.moonEnds = o.moonEnds !== false;
     o.jack = o.jack === true;
     o.moonScore = o.moonScore === 'self' || o.moonScore === 'best' ? o.moonScore : 'others';
@@ -203,7 +204,7 @@
     s.hands = [];
     for (let i = 0; i < s.n; i++) s.hands.push(C.sortHand(deck.slice(i * per, (i + 1) * per)));
     s.taken = s.hands.map(() => []);
-    s.trick = []; s.trickNo = 0; s.trickWinner = null; s.lastTrick = null;
+    s.trick = []; s.trickNo = 0; s.trickWinner = null; s.lastTrick = null; s.trickList = [];
     s.heartsBroken = false; s.handResult = null; s.auto = 0; s.claim = null;
     s.received = s.hands.map(() => null);
     s.passDir = passDirection(s);
@@ -328,6 +329,7 @@
     const pts = cards.reduce((t, c) => t + points(s, c), 0);
     if (pts) log(s, `${s.names[w]} Takes ${pts} Point${pts === 1 ? '' : 's'}`);
     s.lastTrick = { cards: s.trick, winner: w };
+    s.trickList = (s.trickList || []).concat([s.lastTrick]); // every trick of the hand, for the menu's Tricks Played
     s.trick = []; s.trickWinner = null; s.trickNo++;
     if (s.hands[0].length) {
       // The moon is shot the moment one player holds every penalty card. Where the table plays it
@@ -416,6 +418,14 @@
     deal(s);
   }
 
+  // A move with no choice in it, made for whoever it falls to, when the table plays it so (opts.autoLast,
+  // on unless turned off): a player's last card. The room makes it at the computer's pace, and it is
+  // not counted as a move made for them. (Asked for by the owner, 12 December 2026.)
+  function forced(s, seat) {
+    if (s.opts.autoLast === false || s.phase !== 'play' || s.turn !== seat || s.hands[seat].length !== 1) return null;
+    return { type: 'play', card: s.hands[seat][0] };
+  }
+
   function pending(s) {
     if (s.phase === 'pass') return s.passSel.map((p, i) => (p ? -1 : i)).filter((i) => i >= 0);
     if (s.phase === 'play' && s.turn != null) return [s.turn];
@@ -440,7 +450,7 @@
       scores: s.scores, handPoints: handPoints(s), heartsBroken: s.heartsBroken,
       // Where the table plays it that way: the penalty cards each player has taken this hand, face up.
       takenPen: s.opts.showTaken ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0 || (c === 'TC' && s.opts.ten))) : null,
-      handResult: s.handResult, lastTrick: s.lastTrick, winners: s.winners || null,
+      handResult: s.handResult, lastTrick: s.lastTrick, trickList: s.trickList || (s.lastTrick ? [s.lastTrick] : []), winners: s.winners || null,
       // Once the hand is scored: the cards worth something that each player took, with what each was
       // worth at this table (the 10♣, where it doubles, as 0), for the result to say who took what.
       took: s.handResult ? s.taken.map((cards) => cards.filter((c) => points(s, c) !== 0 || (c === 'TC' && s.opts.ten)).map((c) => [c, points(s, c)])) : null,
@@ -684,7 +694,7 @@
 
   return {
     id: 'hearts', name: 'Hearts', minPlayers: 3, maxPlayers: 5, defaults, PRESETS, PASS_MODES, THREE_PASS, FIVE_PASS, fitPass, passOff, normalise,
-    seats: (opts) => normalise(opts).players, create, act, mayAlso, advance, next, pending, view, bot, legal, points, allPen, say, handName,
+    seats: (opts) => normalise(opts).players, create, act, mayAlso, advance, next, pending, forced, view, bot, legal, points, allPen, say, handName,
     PTS_CARDS, PTS, MOON_PTS, TARGET, checkPoints, pointsOf, textOf, dealtDeck, canon, ADVANCED, bespoke,
   };
 });

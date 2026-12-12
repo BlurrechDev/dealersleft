@@ -1373,7 +1373,7 @@
     const { g, me, ctx } = T, ui = ctx.ui;
     const rel = (g.dummy - me + 4) % 4, p = T.pos(g.dummy);
     const el = h('div', { class: `dummy rel${rel}${canPlay ? ' live' : ''}`, 'data-keys': '', style: { left: p.x + '%', top: p.y + '%' } },
-      h('div', { class: 'dlabel' + (g.turn === g.dummy ? ' turn' : '') }, T.v.seats[g.dummy].name, h('span', { class: 'dimtx' }, ' Dummy')));
+      h('div', { class: 'dlabel' + (g.turn === g.dummy ? ' turn' : '') }, g.dummy === T.v.you ? 'You Are Dummy' : [T.v.seats[g.dummy].name, h('span', { class: 'dimtx' }, ' Dummy')]));
     for (const st of suitOrder(g.trump)) {
       const cards = g.dummyHand.filter((c) => c[1] === st).sort((a, b) => C.rv(b) - C.rv(a));
       if (!cards.length) continue;
@@ -1561,7 +1561,10 @@
       const fromHand = myAct && g.turn === me;
       if (fromDummy || fromHand) out.play = { legal: g.legal, go: (card) => ctx.act({ type: 'play', card }) };
       else if (seated && !g.calling) out.waitPlay = g.actor != null ? `Waiting for ${v.seats[g.actor].name}` : 'Waiting';
-      if (g.dummyHand && !(seated && g.dummy === me)) { out.felt.push(dummyEl(T, fromDummy)); out.plates[g.dummy].hidden = true; }
+      // Dummy's cards lie face up on the table, the player's own too when they are dummy, as at a real
+      // table (asked for by the owner, 12 December 2026: they were left in the player's hand below).
+      const meDummy = !!g.dummyHand && seated && g.dummy === me;
+      if (g.dummyHand) { out.felt.push(dummyEl(T, fromDummy)); if (!meDummy) out.plates[g.dummy].hidden = true; }
       if (fromDummy) out.prompt = 'Play a Card From Dummy';
       else if (fromHand) {
         if (!g.trick.length) out.prompt = sg && g.trump && !g.trumpBroken && !anyTrump ? (sizes.narrow ? 'Your Lead: Trumps Not Broken' : 'Your Lead (Trumps Not Broken Yet)') : 'Your Lead';
@@ -1573,7 +1576,9 @@
       // (Not on a phone, where the line has no room for it: the tag beside the player's own name says whose partner.)
       if (iHold && !g.calling) out.prompt = [out.prompt, sizes.narrow ? null : h('span', { class: 'gold' }, `  ·  You Are ${bidder}’s Partner`)];
       if (g.mayClaim) out.controls = [claimButton(T)];
-      if (seated) {
+      if (meDummy) {
+        out.hand = h('div', { class: 'handnote dummynote' }, h('span', null, g.declarer != null ? `Your cards are on the table, for ${v.seats[g.declarer].name} to play.` : 'Your cards are on the table.'));
+      } else if (seated) {
         out.hand = handEl(g.hand, {
           order, called: iHold || (iBid && alone) ? called : null, legal: fromHand ? g.legal : fromDummy ? [] : null, selected: fromHand && lifting(ctx.ui) ? ctx.ui.sel : null,
           onTap: fromHand ? (card) => tapToPlay(T, card, (x) => ctx.act({ type: 'play', card: x })) : null,
@@ -5140,7 +5145,7 @@
 
   function drawerEl(T) {
     const { g, v, ctx } = T;
-    const last = g.lastTrick, phone = sizes.narrow, how = ctx.howTo && ctx.howTo(v);
+    const tricks = g.trickList || (g.lastTrick ? [g.lastTrick] : []), phone = sizes.narrow, how = ctx.howTo && ctx.howTo(v);
     const LOG_SHORT = 12, lines = g.log.slice().reverse(), all = !phone || ctx.ui.logAll || lines.length <= LOG_SHORT + 3;
     // A heading that folds what is under it away: the whole line is the button.
     const fold = (title, open, toggle) => h('h3', null, h('button', { class: 'fold', type: 'button', 'aria-expanded': String(open), onclick: () => { toggle(); ctx.rerender(); } }, title, h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')));
@@ -5162,8 +5167,22 @@
       // The smallest phones, at a poker table: Share is here and not in the bar, which has the poker
       // hands button to fit beside a long name ("Seven-Card Stud") and the stakes (see the style sheet).
       ctx.shareHere ? h('div', { class: 'dshare' }, h('button', { class: 'btn small', type: 'button', onclick: ctx.shareHere }, shareIcon(), ' Share')) : null,
-      last ? part('trick', 'Last Trick', () =>
-        h('div', { class: 'lasttrick' }, last.cards.map((t) => h('div', { class: t.seat === last.winner ? 'lt win' : 'lt' }, cardEl(t.card, 'mini'), h('span', null, T.name(t.seat)))))) : null,
+      // Every trick of this hand, the latest first: two of them, and the rest a press away (asked for by the
+      // owner, 12 December 2026; it was the last trick alone). Each says which it was and who took it.
+      tricks.length ? part('trick', 'Tricks Played', () => {
+        const SHORT = 2, all = ctx.ui.tricksAll || tricks.length <= SHORT + 1;
+        const list = tricks.map((t, k) => ({ t, no: k + 1 })).reverse();
+        return [
+          (all ? list : list.slice(0, SHORT)).map(({ t, no }) => h('div', { class: 'ptrick' },
+            h('p', { class: 'ptno' }, `Trick ${no}`, h('span', { class: 'dimtx' }, ` \u00b7 ${T.name(t.winner)} Took It`)),
+            h('div', { class: 'lasttrick' }, t.cards.map((c) => h('div', { class: c.seat === t.winner ? 'lt win' : 'lt' }, cardEl(c.card, 'mini'), h('span', null, T.name(c.seat))))))),
+          all ? (ctx.ui.tricksAll && tricks.length > SHORT + 1 ? button('Show Fewer', () => { ctx.ui.tricksAll = false; ctx.rerender(); }, 'small') : null)
+            : button(`Show All ${tricks.length} Tricks`, () => { ctx.ui.tricksAll = true; ctx.rerender(); }, 'small')];
+      }) : null,
+      // Bridge: the bidding of this deal as a table, a column for each player and a row for each round,
+      // as it stood on the felt while it was made (asked for by the owner, 12 December 2026: the felt
+      // shows only the contract once play begins). Each call is in the log as well.
+      g.game === 'bridge' && g.auction && g.auction.length ? part('bidding', 'Bidding', () => h('div', { class: 'dauction' }, auctionEl(T))) : null,
       // On a phone the log comes first (what just happened is what the drawer is opened for most),
       // its latest lines showing and the rest a tap away; on a wider screen it runs to the foot as before.
       phone ? logEl() : null,

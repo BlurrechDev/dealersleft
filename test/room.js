@@ -991,6 +991,32 @@ async function main() {
     clearTimeout(h.timer); clearTimeout(h.afk); h.onUpdate = () => {}; h.close();
   }
   console.log('room     ok  wrong kinds of thing: an object, a list within a list or a deep one, anywhere in a request, is refused in plain words in every game, never a fault');
+  { // a player's last card is played for them, at the computer's pace, unless the table turns that off
+    for (const [id, autoLast] of [['hearts', true], ['hearts', false], ['bridge', true]]) {
+      const r = table(id, { quick: true });
+      join(r, 'p1', 'Ann'); r.handle('p1', { type: 'configure', gameId: id, options: { autoLast } }); r.handle('p1', { type: 'start' });
+      const me = r.seatOf('p1');
+      let waited = false;
+      const t0 = Date.now();
+      // Play Ann's turns (and dummy's, where she declares) as she would, all but a last card.
+      while (r.state && !['handOver', 'gameOver'].includes(r.state.phase) && Date.now() - t0 < 4000) {
+        const s = r.state, g = r.game;
+        if (!s.auto && g.pending(s).includes(me)) {
+          const hand = s.hands[id === 'bridge' && s.turn != null ? s.turn : me];
+          if (s.phase === 'play' && hand.length === 1) {
+            if (!autoLast) { await sleep(60); waited = g.pending(r.state).includes(me) && r.state.hands[me].length === 1; r.handle('p1', { type: 'game', action: { type: 'play', card: hand[0] } }); }
+          } else { const move = g.bot(s, me); if (move) r.handle('p1', { type: 'game', action: move }); }
+        }
+        await sleep(2);
+      }
+      assert(r.state && r.state.phase === 'handOver', `${id}: the hand is played out (autoLast ${autoLast})`);
+      if (!autoLast) assert(waited, `${id}: with the option off, the last card waits for the player`);
+      assert(!r.seats[me].helped && !r.seats[me].missed, `${id}: a last card played for the player is not a move made in their name`);
+      assert.strictEqual(r.state.trickList.length, 13, `${id}: every trick of the hand is kept`);
+      clearTimeout(r.timer); clearTimeout(r.afk); r.onUpdate = () => {}; r.close();
+    }
+  }
+  console.log('room     ok  a player\u2019s last card is played for them where the table plays it so (Hearts, Bridge), and waits for them where it does not; every trick of a hand kept');
   console.log('all good');
 }
 
